@@ -474,7 +474,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Filter a list\n\n`/ · ⌘/Ctrl+F`\n\nThe user presses / in a full list.\n\n**Response** The filter field gains focus and the scope selector expands vertically.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif) · [[service#U26|U26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437) · [[routes#Route 12|↗12]]"
+      "text": "### Filter a list\n\n`/ · ⌘/Ctrl+F`\n\nThe user presses / in a service list.\n\n**Response** The field gains focus. The bar above the results expands to show where to search.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif) · [[service#U26|U26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U27",
@@ -483,7 +483,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Find initial matches\n\nThe user types part of a title or subtitle.\n\n**Response** Loaded rows appear first. The filter reuses cached pages and checks indexed liked tracks against the current list after a restart. Missing pages load in sequence.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif) · [[service#U27|U27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242) · [[routes#Route 12|↗12]]"
+      "text": "### Find initial matches\n\nThe user types part of a title or subtitle.\n\n**Response** Loaded matches appear first. Missing pages load in sequence. After a restart, the filter checks saved track details against the current list of likes.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif) · [[service#U27|U27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U28",
@@ -493,7 +493,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Show more matches\n\nThe service returns another page while a filter is active.\n\n**Response** New matches fade in while existing matches stay visible.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif) · [[service#U28|U28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242) · [[routes#Route 12|↗12]]"
+      "text": "### Show more matches\n\nThe service returns another page while a filter is active.\n\n**Response** New matches fade in while existing matches stay visible.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif) · [[service#U28|U28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U29",
@@ -503,7 +503,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Move focus to results\n\n`↑ ↓ → Enter`\n\nIn the field, the user selects a match with the arrows and presses Enter.\n\n**Response** Focus moves to the selected row. If loading another page failed, Enter in the field retries it.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif) · [[service#U29|U29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L135) · [[routes#Route 12|↗12]]"
+      "text": "### Move focus to results\n\n`↑ ↓ · Enter`\n\nIn the field, the user selects a match with the arrows and presses Enter.\n\n**Response** Focus moves to the selected row. Press / to return to the field with the same words.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif) · [[service#U29|U29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L135) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U30",
@@ -513,7 +513,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a filtered track\n\n`Enter`\n\nThe user presses Enter on a track in the filtered list.\n\n**Response** Playback starts at the selected occurrence and continues in the original list order.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif) · [[service#U30|U30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L379) · [[queue.canvas|Queue]] · [[routes#Route 12|↗12]]"
+      "text": "### Play a filtered track\n\n`Enter`\n\nThe user presses Enter on a track in the filtered list.\n\n**Response** Playback starts at the selected occurrence. In albums, playlists and liked tracks, it continues in the original order.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-partial-retry.gif) · [[service#U30|U30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L379) · [[queue.canvas|Queue]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U31",
@@ -523,7 +523,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear the filter\n\n`Esc`\n\nThe user presses Esc or clears the text.\n\n**Response** The list returns to its position before filtering. The scope selector collapses when focus leaves the field.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif) · [[service#U31|U31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L147)"
+      "text": "### Clear the filter\n\n`Esc`\n\nThe user presses Esc or clears the text.\n\n**Response** The list returns to its position before filtering. The search options collapse when focus leaves the field.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif) · [[service#U31|U31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L147)"
     },
     {
       "id": "U54",
@@ -533,7 +533,7 @@
       "width": 452,
       "height": 358,
       "color": "1",
-      "text": "### Retry the next page\n\nThe user clicks Try again after the next page fails to load.\n\n**Response** The player resumes searching subsequent pages.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif) · [[service#U54|U54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437) · [[routes#Route 12|↗12]]"
+      "text": "### Retry the next page\n\nThe user clicks Try again after the next page fails to load.\n\n**Response** The player retries the failed page and focuses the selected result. Enter in the field does the same.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-partial-retry.gif) · [[service#U54|U54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U55",
@@ -543,7 +543,7 @@
       "width": 452,
       "height": 358,
       "color": "1",
-      "text": "### Retry an empty result\n\n`Enter`\n\nAfter an error, the user presses Enter in a list without matches.\n\n**Response** The player retries the search immediately.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-empty-retry.gif) · [[service#U55|U55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L36)"
+      "text": "### Retry an empty result\n\n`Enter`\n\nAfter a page fails, the user presses Enter in the empty results.\n\n**Response** The player retries the failed page.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-empty-retry.gif) · [[service#U55|U55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L36)"
     },
     {
       "id": "U32",
@@ -552,7 +552,7 @@
       "y": 1620,
       "width": 452,
       "height": 358,
-      "text": "### Hover over a scope\n\nThe user moves the pointer over another scope and away.\n\n**Response** The label gradually brightens and dims.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif) · [[service#U32|U32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437)"
+      "text": "### Preview a search option\n\nThe user moves the pointer over the other search option and away.\n\n**Response** The label dims slightly, then brightens again.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif) · [[service#U32|U32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475)"
     },
     {
       "id": "U33",
@@ -562,7 +562,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change search scope\n\n`Tab`\n\nThe user presses Tab in the field or clicks Entire catalog.\n\n**Response** The highlight slides over 235 ms. The search button appears immediately.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif) · [[service#U33|U33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437)"
+      "text": "### Switch between list and catalog\n\n`Tab`\n\nThe user presses Tab in the field or clicks Entire catalog.\n\n**Response** The highlight slides to the other option. Press Enter to search the catalog.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif) · [[service#U33|U33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475)"
     },
     {
       "id": "U34",
@@ -767,7 +767,7 @@
       "width": 520,
       "height": 270,
       "color": "6",
-      "text": "### Motion · U27\n\nNew matches fade in as they load. `Esc` clears the filter.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)"
+      "text": "### Motion · U27\n\nNew matches fade in as they load. `Esc` clears the filter.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)"
     },
     {
       "id": "service-preview",
@@ -776,7 +776,7 @@
       "y": -735,
       "width": 600,
       "height": 314,
-      "text": "![New matches fade in as they load and Esc clears the filter|412](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)"
+      "text": "![Matches fade in as the list loads. Down selects a track and Esc clears the filter.|467](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)"
     },
     {
       "id": "service-clip-svc-artist",
@@ -848,7 +848,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "![Enter retries a failed search when no matches appear|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-empty-retry.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-empty-retry.gif)"
+      "text": "![Enter retries a failed page when there are no matches yet.|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-empty-retry.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-empty-retry.gif)"
     }
   ],
   "edges": [

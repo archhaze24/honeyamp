@@ -434,30 +434,91 @@ fn pill_bounds(list: Bounds<Pixels>, catalog: Bounds<Pixels>, amount: f32) -> Bo
     bounds
 }
 
+// Changing scope or retrying a scan can replace the action, its key hint and
+// the count together. Keep the two buttons still while the highlight travels.
+struct ScopeRoom {
+    group: f32,
+    spare: f32,
+}
+
+impl ScopeRoom {
+    fn new(width: f32, action: f32, count: f32) -> Self {
+        // Outer padding, two gaps and the action's horizontal padding.
+        let room = (width - 16. - 16. - (action + 26.) - count).max(0.);
+        Self { group: room, spare: 0. }
+    }
+
+    fn fit_group(&mut self, labels: f32, switch: bool, icons: bool) {
+        let padding = if icons { 34. } else { 16. };
+        let buttons = if switch { 2. } else { 1. };
+        let wanted = labels + 6. + buttons * padding;
+        self.spare = (self.group - wanted).max(0.);
+        self.group = self.group.min(wanted);
+    }
+
+    fn reserve(&mut self, width: f32) -> bool {
+        if width > self.spare {
+            return false;
+        }
+        self.spare -= width;
+        true
+    }
+
+    fn shortcut(&self, hint: Option<SharedString>, window: &Window, cx: &App) -> Option<SharedString> {
+        hint.filter(|key| {
+            let width = honeyamp_ui::controls::label_width(key, FontWeight::NORMAL, 11., window, cx);
+            6. + (width + 10.).max(20.) <= self.spare
+        })
+    }
+}
+
 pub(super) fn scope_bar(
     owner: &Entity<MainWindow>,
-    source: &Browser,
-    editing: bool,
-    retry_context: Option<honeyamp_core::keymap::Context>,
+    main: &MainWindow,
     frame: &Frame,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Div> {
+    let source = &main.source;
+    let editing = main.filter.read(cx).focus_handle(cx).is_focused(window);
+    let retry_context = source.scan_failed().then(|| main.key_context(window, cx));
     let visible = editing || source.matches().is_some();
     let reveal = scope_motion("scope-reveal", 0., f32::from(visible), window, cx);
     if !visible && reveal == 0. {
         return None;
     }
     let p = frame.palette;
-    let mut bar =
-        div().flex().flex_none().items_center().gap_2().px_2().text_size(px(text::SMALL.size)).text_color(p.text_2);
+    let measure = |text| honeyamp_ui::controls::label_width(&text, FontWeight::NORMAL, text::SMALL.size, window, cx);
+    let action = measure(tr("playlist-retry").into()).max(measure(tr("ui-search").into()));
+    let count = measure(honeyamp_i18n::format("app-matches", &[("count", 99_999.into())]).into());
+    let mut room = ScopeRoom::new(main.shell.read(cx).center_width(), action, count);
+    let tab = measure("Tab".into()) + 10. + 8.;
     let can_switch = source.descriptor.as_ref().is_some_and(|d| d.search);
+    let list_title = list_name(source).unwrap_or(tr("source-filter-list"));
+    let catalog_title = tr("source-search-all");
+    let compact = can_switch && room.group < 74. + 80. + measure(catalog_title.into());
+    let (list, catalog) = if compact { (tr("source-list"), tr("source-catalog")) } else { (list_title, catalog_title) };
+    let labels = measure(list.to_owned().into()).min(180.) + if can_switch { measure(catalog.into()) } else { 0. };
+    let icons = !compact || room.group >= labels + 74.;
+    room.fit_group(labels, can_switch, icons);
+    let mut bar = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .px_2()
+        .text_size(px(text::SMALL.size))
+        .text_color(p.text_2)
+        // Let the click move focus. On press the grid would take it and
+        // remove the key hints before the pointer is released.
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
     let target = f32::from(can_switch && source.catalog_search);
     let slide = scope_motion("scope-slide", target, target, window, cx);
     // Measure both labels in this layout pass. They can differ in width and truncate independently.
     let pill = std::rc::Rc::new(std::cell::Cell::<Option<Bounds<Pixels>>>::new(None));
     let paint = pill.clone();
     let mut group = div()
+        .max_w(px(room.group))
         .relative()
         .flex()
         .min_w_0()
@@ -482,9 +543,7 @@ pub(super) fn scope_bar(
                 pill.set(Some(pill_bounds(*list, *rest.first().unwrap_or(list), slide)));
             }
         });
-    for (catalog, label) in
-        [(false, list_name(source).unwrap_or(tr("source-filter-list"))), (true, tr("source-search-all"))]
-    {
+    for (catalog, label, title) in [(false, list, list_title), (true, catalog, catalog_title)] {
         if catalog && !can_switch {
             continue;
         }
@@ -493,6 +552,7 @@ pub(super) fn scope_bar(
         let amount = if catalog { slide } else { 1. - slide };
         let color = honeyamp_ui::tint::mix(p.text_2, p.ink, amount);
         let (button, hover) = hover_surface(id, window, cx, |_, _, _| {});
+        let full = SharedString::from(title.to_owned());
         let button = button
             .flex()
             .items_center()
@@ -500,9 +560,12 @@ pub(super) fn scope_bar(
             .min_w_0()
             .cursor_pointer()
             .rounded_full()
-            .px_3()
+            .px_2()
             .py_1()
             .text_color(color)
+            .when(compact || !catalog, |button| {
+                button.tooltip(move |_, cx| honeyamp_ui::controls::Tooltip::view(full.clone(), cx))
+            })
             .opacity(1. - 0.14 * hover)
             .on_click(move |_, w, cx| {
                 main.update(cx, |main, cx| {
@@ -510,7 +573,8 @@ pub(super) fn scope_bar(
                     w.focus(&main.filter.read(cx).focus_handle(cx), cx);
                 })
             })
-            .child(icon(if catalog { Icon::Search } else { Icon::List }, 14., color))
+            .when(icons, |button| button.child(icon(if catalog { Icon::Search } else { Icon::List }, 14., color)))
+            .when(catalog, |button| button.flex_none())
             .child(div().min_w_0().max_w(px(180.)).truncate().child(label.to_owned()));
         group = group.child(button);
     }
@@ -521,6 +585,7 @@ pub(super) fn scope_bar(
             honeyamp_core::keymap::Context::Filter,
             honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Tab),
         )
+        && room.reserve(tab)
     {
         bar = bar.child(div().flex_none().rounded(px(4.)).border_1().border_color(p.line).px_1().child("Tab"));
     }
@@ -533,7 +598,7 @@ pub(super) fn scope_bar(
         );
         bar = bar.child(
             honeyamp_ui::controls::Button::new("submit-catalog", tr("ui-search"))
-                .shortcut(hint)
+                .shortcut(room.shortcut(hint, window, cx))
                 .on_click(move |_, w, cx| main.update(cx, |main, cx| main.submit_filter(w, cx))),
         );
     }
@@ -552,17 +617,20 @@ pub(super) fn scope_bar(
             }
             _ => None,
         };
-        bar = bar.child(div().flex_none().opacity(0.65 + 0.35 * retry).child(
-            honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry")).shortcut(hint).on_click(
-                move |_, _, cx| {
-                    main.update(cx, |main, cx| {
-                        if main.source.matches().is_some_and(|hit| hit.scanning.ptr_eq(&scan)) {
-                            main.retry_filter(cx);
-                        }
-                    })
-                },
+        bar = bar.child(
+            div().flex_none().opacity(0.65 + 0.35 * retry).child(
+                honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry"))
+                    .shortcut(room.shortcut(hint, window, cx))
+                    .on_click(move |_, w, cx| {
+                        main.update(cx, |main, cx| {
+                            if main.source.matches().is_some_and(|hit| hit.scanning.ptr_eq(&scan)) {
+                                main.retry_filter(cx);
+                                main.focus_grid(w, cx);
+                            }
+                        })
+                    }),
             ),
-        ));
+        );
     }
     let status = source.scan_status();
     let shown = scope_motion("scope-status", 0., f32::from(status.is_some()), window, cx);
@@ -584,6 +652,28 @@ pub(super) fn scope_bar(
 mod tests {
     use super::{Matches, Page};
     use serde_json::json;
+
+    #[test]
+    fn scope_hints_only_spend_space_left_by_the_labels_retry_and_count() {
+        for width in [420., 480., 560., 648., 900.] {
+            for (action, count) in [(55., 93.), (109., 105.)] {
+                let mut room = super::ScopeRoom::new(width, action, count);
+                let full = room.group >= 235.;
+                let labels = if full { 260. } else { 82. };
+                let icons = room.group >= labels + 74. || full;
+                room.fit_group(labels, true, icons);
+                let before = room.group;
+                let tab = if room.reserve(40.) { 40. } else { 0. };
+                let enter = if room.reserve(46.) { 46. } else { 0. };
+                assert_eq!(before, room.group);
+                assert!(room.group + tab + enter + action + count + 58. <= width);
+                assert!(room.group >= 120.);
+                if width >= 800. {
+                    assert_eq!((tab, enter), (40., 46.));
+                }
+            }
+        }
+    }
 
     #[test]
     fn scope_highlight_tracks_both_edges_of_unequal_buttons() {

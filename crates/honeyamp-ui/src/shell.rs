@@ -669,6 +669,7 @@ pub struct Shell {
     /// shows something of its own for it (over the window).
     left_in_place: bool,
     width_hint: WidthHint,
+    center_width: f32,
     window_width: f32,
     panel_swipe: Option<PanelSwipe>,
     /// Whether a frame has been drawn: what does not fit the first one is hidden
@@ -731,6 +732,7 @@ impl Shell {
             queue_slide: Tween::fixed(0.0),
             left_in_place: true,
             width_hint: WidthHint::new(),
+            center_width: 0.0,
             window_width: 0.0,
             panel_swipe: None,
             laid_out: false,
@@ -776,6 +778,11 @@ impl Shell {
             self.focused = side;
             cx.notify();
         }
+    }
+
+    /// Available width in logical pixels between the current panel edges.
+    pub fn center_width(&self) -> f32 {
+        self.center_width
     }
 
     /// The width the centre is about to gain or lose while a panel slides. Hand it to
@@ -1244,6 +1251,7 @@ impl Render for Shell {
         // keep the original column count until the gesture commits.
         let proposed = SidebarRooms::new(left, right, scale);
         let rooms = proposed.fit(width, scale);
+        self.center_width = (snap(width - 2.0 * sizes::GAP) - rooms.total() / scale).max(0.0);
         let target_rooms = SidebarRooms::new(self.left.target(), self.right.target(), scale).fit(width, scale);
         let left_width = rooms.left / scale;
         let right_width = rooms.right / scale;

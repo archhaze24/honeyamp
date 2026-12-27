@@ -562,6 +562,7 @@ plugins-music-source-info = ライブラリのタブを置き換え、検索リ�
 source-local = ローカルライブラリ
 source-collection = マイコレクション
 source-catalog = カタログ
+source-list = リスト
 source-filter-list = リストを絞り込む
 source-search-all = カタログ全体
 source-category-query-too-long = このカテゴリで検索するには検索語を短くしてください。

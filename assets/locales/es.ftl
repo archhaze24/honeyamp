@@ -568,6 +568,7 @@ plugins-music-source-info = Sustituye las pestañas de la biblioteca y envía la
 source-local = Biblioteca local
 source-collection = Tu colección
 source-catalog = Catálogo
+source-list = Lista
 source-filter-list = Filtrar esta lista
 source-search-all = Todo el catálogo
 source-category-query-too-long = Acorta la búsqueda para usar esta categoría.

@@ -456,17 +456,17 @@ Motion without a recording · Tab moves
 
 `/ · ⌘/Ctrl+F`
 
-**Start** Full list.
+**Start** Service list.
 
-**Event** The user presses / in a full list.
+**Event** The user presses / in a service list.
 
-**Response** The filter field gains focus and the scope selector expands vertically.
+**Response** The field gains focus. The bar above the results expands to show where to search.
 
-**Check** The home page offers only catalog search.
+**Check** In a narrow window, can you read List and Catalog next to the match count?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437) · [filter](commands.md#filter) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475) · [filter](commands.md#filter) · [Route 12](routes.md#route-12)
 
-- Demo · [The filter opens and its scope switches between the list and the catalog](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif)
+- Demo · [Tab switches between the list and the catalog.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif)
 
 ### U27
 
@@ -476,13 +476,13 @@ Motion without a recording · Tab moves
 
 **Event** The user types part of a title or subtitle.
 
-**Response** Loaded rows appear first. The filter reuses cached pages and checks indexed liked tracks against the current list after a restart. Missing pages load in sequence.
+**Response** Loaded matches appear first. Missing pages load in sequence. After a restart, the filter checks saved track details against the current list of likes.
 
-**Check** Editing the query reuses loaded pages. A two-letter query also checks the alternate keyboard layout.
+**Check** Queries of two or more letters also check the other keyboard layout. Watch the covers below row three while typing. Do any turn into a music note?
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242) · [Route 12](routes.md#route-12)
 
-- Demo · [New matches fade in as they load and Esc clears the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)
+- Demo · [Matches fade in as the list loads. Down selects a track and Esc clears the filter.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)
 
 ### U28
 
@@ -498,25 +498,25 @@ Motion without a recording · Tab moves
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242) · [Route 12](routes.md#route-12)
 
-- Demo · [New matches fade in as they load and Esc clears the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)
+- Demo · [Matches fade in as the list loads. Down selects a track and Esc clears the filter.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)
 
 ### U29
 
 **Move focus to results**
 
-`↑ ↓ → Enter`
+`↑ ↓ · Enter`
 
 **Start** List matches.
 
 **Event** In the field, the user selects a match with the arrows and presses Enter.
 
-**Response** Focus moves to the selected row. If loading another page failed, Enter in the field retries it.
+**Response** Focus moves to the selected row. Press / to return to the field with the same words.
 
-**Check** With the second occurrence selected, the first Enter moves focus without changing the queue. The next plays that occurrence.
+**Check** Find a track that appears twice. Select its second entry. The first Enter leaves the queue alone. Does the next play that entry?
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L135) · [filter-next](commands.md#filter-next) · [filter-previous](commands.md#filter-previous) · [focus](commands.md#focus) · [Route 12](routes.md#route-12)
 
-- Demo · [New matches fade in as they load and Esc clears the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)
+- Demo · [Matches fade in as the list loads. Down selects a track and Esc clears the filter.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)
 
 ### U30
 
@@ -528,13 +528,13 @@ Motion without a recording · Tab moves
 
 **Event** The user presses Enter on a track in the filtered list.
 
-**Response** Playback starts at the selected occurrence and continues in the original list order.
+**Response** Playback starts at the selected occurrence. In albums, playlists and liked tracks, it continues in the original order.
 
 **Check** For duplicate entries, does playback start at the selected position and continue with the next track in the original list?
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L379) · [activate](commands.md#activate) · [open](commands.md#open) · [Queue](queue.md) · [Route 12](routes.md#route-12)
 
-- Demo · [The retry button requests missing results and Enter selects an original track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif)
+- Demo · [Click Try again or press Enter in the field to retry. Enter in the results plays the selected track.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-partial-retry.gif)
 
 ### U31
 
@@ -546,33 +546,33 @@ Motion without a recording · Tab moves
 
 **Event** The user presses Esc or clears the text.
 
-**Response** The list returns to its position before filtering. The scope selector collapses when focus leaves the field.
+**Response** The list returns to its position before filtering. The search options collapse when focus leaves the field.
 
 **Check** Does the list return to its original scroll position?
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L147) · [filter-clear](commands.md#filter-clear)
 
-- Demo · [New matches fade in as they load and Esc clears the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-filter.gif)
+- Demo · [Matches fade in as the list loads. Down selects a track and Esc clears the filter.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-filter.gif)
 
 ### U32
 
-**Hover over a scope**
+**Preview a search option**
 
 **Start** Filter field.
 
-**Event** The user moves the pointer over another scope and away.
+**Event** The user moves the pointer over the other search option and away.
 
-**Response** The label gradually brightens and dims.
+**Response** The label dims slightly, then brightens again.
 
-**Check** Hovering leaves the scope and query unchanged.
+**Check** Does the selected option stay put? Hover over List to see its full name.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475)
 
-- Demo · [The filter opens and its scope switches between the list and the catalog](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif)
+- Demo · [Tab switches between the list and the catalog.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif)
 
 ### U33
 
-**Change search scope**
+**Switch between list and catalog**
 
 `Tab`
 
@@ -580,13 +580,13 @@ Motion without a recording · Tab moves
 
 **Event** The user presses Tab in the field or clicks Entire catalog.
 
-**Response** The highlight slides over 235 ms. The search button appears immediately.
+**Response** The highlight slides to the other option. Press Enter to search the catalog.
 
-**Check** Another Tab restores the list filter with the same text.
+**Check** Tab again returns to the list with the same text. In a narrow window, the buttons read List and Catalog.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475)
 
-- Demo · [The filter opens and its scope switches between the list and the catalog](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif)
+- Demo · [Tab switches between the list and the catalog.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif)
 
 ### U34
 
@@ -950,13 +950,13 @@ Motion without a recording · Tab moves
 
 **Event** The user clicks Try again after the next page fails to load.
 
-**Response** The player resumes searching subsequent pages.
+**Response** The player retries the failed page and focuses the selected result. Enter in the field does the same.
 
-**Check** Editing the query alone never retries the failed request.
+**Check** Hold the mouse button down. Try again should stay under the pointer until release. Editing the query alone never retries the request.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L475) · [Route 12](routes.md#route-12)
 
-- Demo · [The retry button requests missing results and Enter selects an original track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif)
+- Demo · [Click Try again or press Enter in the field to retry. Enter in the results plays the selected track.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-partial-retry.gif)
 
 ### U55
 
@@ -966,16 +966,16 @@ Motion without a recording · Tab moves
 
 **Start** Filtered list.
 
-**Event** After an error, the user presses Enter in a list without matches.
+**Event** After a page fails, the user presses Enter in the empty results.
 
-**Response** The player retries the search immediately.
+**Response** The player retries the failed page.
 
-**Check** If some results are visible, Enter acts on the selected item.
+**Check** In the field, Enter retries and moves to the results. In the results, Enter plays the selected track if there is one.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L36) · [activate](commands.md#activate) · [open](commands.md#open)
 
-- Demo · [Enter retries a failed search when no matches appear](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-empty-retry.gif)
-- Demo · [The retry button requests missing results and Enter selects an original track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif)
+- Demo · [Enter retries a failed page when there are no matches yet.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-empty-retry.gif)
+- Demo · [Click Try again or press Enter in the field to retry. Enter in the results plays the selected track.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-partial-retry.gif)
 
 ### U56
 

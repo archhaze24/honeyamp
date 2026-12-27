@@ -597,7 +597,8 @@ fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window
     label_width(label, weight, text::BODY.size, window, cx) + 2.0 * TAB_PAD
 }
 
-pub(crate) fn label_width(label: &SharedString, weight: FontWeight, size: f32, window: &Window, cx: &App) -> f32 {
+/// Width of a single line in the current theme's font, in logical pixels.
+pub fn label_width(label: &SharedString, weight: FontWeight, size: f32, window: &Window, cx: &App) -> f32 {
     let family = Theme::global(cx).font_family();
     let font = gpui::Font { weight, ..gpui::font(family) };
     let run = gpui::TextRun {

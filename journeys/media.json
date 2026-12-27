@@ -1648,10 +1648,10 @@
     "size": [770, 568]
   },
   "svc-empty-retry.gif": {
-    "caption": "Enter retries a failed search when no matches appear",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "11093b6b63ff6d81478d8eed72fc718285224f765733ab0e3c5256d9f9df3928",
-    "size": [792, 430]
+    "caption": "Enter retries a failed page when there are no matches yet.",
+    "revision": "830f3640c50bc27f74a40e4fe25ea1903d3ffde1",
+    "sha256": "97113136b5c62a024b77d38e04b9f903ec2df2ec4d25d2ad40d359bad32d3b75",
+    "size": [792, 480]
   },
   "svc-external-popup.gif": {
     "caption": "Esc closes search in a separate window",
@@ -1660,10 +1660,10 @@
     "size": [770, 530]
   },
   "svc-filter.gif": {
-    "caption": "New matches fade in as they load and Esc clears the filter",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "d96bc5b636dc60b912f0dc0b3c77a26a3266fdfb020064e7c677ffae0457db20",
-    "size": [792, 403]
+    "caption": "Matches fade in as the list loads. Down selects a track and Esc clears the filter.",
+    "revision": "830f3640c50bc27f74a40e4fe25ea1903d3ffde1",
+    "sha256": "99c3a549655da5f32e010fa418efecda7696b73b01d453410e43a19000601331",
+    "size": [792, 356]
   },
   "svc-form.gif": {
     "caption": "A click near the field's bottom starts text entry before focus moves to the next field and button",
@@ -1726,10 +1726,10 @@
     "size": [664, 332]
   },
   "svc-partial-retry.gif": {
-    "caption": "The retry button requests missing results and Enter selects an original track",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "9e7963f010d45ebdf4128510cb7e02d71a72d3eed3489c511333fb923d08a3e8",
-    "size": [667, 315]
+    "caption": "Click Try again or press Enter in the field to retry. Enter in the results plays the selected track.",
+    "revision": "830f3640c50bc27f74a40e4fe25ea1903d3ffde1",
+    "sha256": "4056b6963713ed469fe02a1b8ac01be73aeaf57ed064ee98aa40237441c37b1e",
+    "size": [736, 428]
   },
   "svc-play-album.gif": {
     "caption": "Pressing p starts an album in the grid",
@@ -1828,10 +1828,10 @@
     "size": [665, 330]
   },
   "svc-scope.gif": {
-    "caption": "The filter opens and its scope switches between the list and the catalog",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "3643988a718a19388a89235d5dc1535c049f9b23a99d90aef96712baa5c8c8e3",
-    "size": [650, 218]
+    "caption": "Tab switches between the list and the catalog.",
+    "revision": "830f3640c50bc27f74a40e4fe25ea1903d3ffde1",
+    "sha256": "ee977fade69adffba0ab691e4b201cc23f1c5c69b19133009280dba7dd791662",
+    "size": [488, 282]
   },
   "svc-sections.gif": {
     "caption": "The outline moves from the artist portrait to the list and back",

@@ -576,6 +576,7 @@ plugins-music-source-info = Плагин заменит вкладки библ�
 source-local = Локальная библиотека
 source-collection = Моя коллекция
 source-catalog = Каталог
+source-list = Список
 source-filter-list = Фильтр по списку
 source-search-all = Весь каталог
 source-category-query-too-long = Сократите запрос, чтобы искать в этой категории.

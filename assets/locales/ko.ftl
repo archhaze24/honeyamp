@@ -562,6 +562,7 @@ plugins-music-source-info = 보관함 탭을 교체하고 검색 요청을 이 �
 source-local = 로컬 보관함
 source-collection = 내 컬렉션
 source-catalog = 카탈로그
+source-list = 목록
 source-filter-list = 목록 필터링
 source-search-all = 전체 카탈로그
 source-category-query-too-long = 이 카테고리에서 검색하려면 검색어를 줄이세요.

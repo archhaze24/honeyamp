@@ -565,6 +565,7 @@ plugins-music-source-info = Ersetze die Tabs der Mediathek und sende Suchanfrage
 source-local = Lokale Mediathek
 source-collection = Deine Sammlung
 source-catalog = Katalog
+source-list = Liste
 source-filter-list = Liste filtern
 source-search-all = Gesamter Katalog
 source-category-query-too-long = Kürze die Suche für diese Kategorie.

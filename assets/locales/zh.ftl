@@ -562,6 +562,7 @@ plugins-music-source-info = 替换音乐库的标签页，并将搜索请求发�
 source-local = 本地音乐库
 source-collection = 我的收藏
 source-catalog = 曲库
+source-list = 列表
 source-filter-list = 筛选此列表
 source-search-all = 全部曲库
 source-category-query-too-long = 请缩短搜索词后再用此分类搜索。

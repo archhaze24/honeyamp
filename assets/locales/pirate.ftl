@@ -565,6 +565,7 @@ plugins-music-source-info = Let this plugin replace the hold’s tabs and handle
 source-local = Ship’s hold
 source-collection = Yer collection
 source-catalog = Catalog
+source-list = List
 source-filter-list = Sift this list
 source-search-all = Whole catalog
 source-category-query-too-long = Shorten yer search to use this category.

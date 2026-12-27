@@ -565,6 +565,7 @@ plugins-music-source-info = Replace library tabs and send searches to this plugi
 source-local = Local library
 source-collection = Your collection
 source-catalog = Catalog
+source-list = List
 source-filter-list = Filter this list
 source-search-all = Entire catalog
 source-category-query-too-long = Shorten your search to use this category.

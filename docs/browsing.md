@@ -250,24 +250,38 @@ track, use the links above the lyrics.
 ## The live filter
 
 In a music service, press `/`, Command+F on macOS or Ctrl+F on Windows and Linux.
-Type words from the title or subtitle in any order. Matches appear as honeyamp loads the list.
+Type words from the title or the line below it in any order. The service chooses what appears
+there, often the artist or album. Matches appear as honeyamp loads the list.
 For example, `bjork` finds Björk. If you type at least two letters, the filter also tries the same
-keys on the other keyboard layout, Russian or US English. If a page fails to load, you can still
-filter the results you have. Click **Try again** to retry that page.
-Use the arrow keys to select a match. Enter moves focus to the results and retries any failed page.
-Press Enter on a playable track to hear it in the original list. Esc clears the filter.
+keys on the other keyboard layout, Russian or US English.
+
+The number beside the match count shows how many tracks honeyamp has checked. When only
+the match count remains, the search is complete. **Try again** means results are incomplete.
+**No results** means the search finished without a match.
+
+Use Up and Down to select a match. Press Enter to move to the results, then Enter again to
+play the selected track. In an album, playlist or liked tracks, playback continues in the
+original order, including tracks the filter hid. Press `/` in the results to edit the same
+filter. Esc clears it and returns you to your place in the list.
+
+If the next page fails to load, you can still filter the tracks you have. Click **Try again**
+or press Enter in the field to retry the page and move to the results. Once there, Enter plays
+the selected track. If there are no matches yet, Enter retries the failed page.
 If a track or album fails to open, press F5 or click **Try again** in the notification.
-To [search the catalog](search.md) from a list, press Tab in the field and then Enter. On the Home tab, you
-always search the catalog. If your query is too long for a category, the current results stay in
-place. Shorten the query and search again.
+
+To [search the catalog](search.md), press Tab in the field or click **Entire catalog**.
+In a narrow window, the buttons read **List** and **Catalog**. Tab only switches where
+to search. Press Enter to submit or Tab again to return to the list with the same words.
+On the Home tab, you always search the catalog. If the player asks you to shorten your
+search when you switch categories, edit the words and try again. Your results stay in place.
 
 If the first page is too large to load and the service offers catalog search, press `/` on the
 error page. This opens **Entire catalog** directly. Type a track or album name and press Enter.
 
-Once the filter has loaded all your liked tracks, honeyamp can reuse their titles, artists and queue
-details for up to a day, even after a restart. The service supplies the current list and its order.
-If any tracks are missing from the cache, the filter loads more pages. The index stores no audio or
-cover links, so some rows may appear without artwork.
+Once the filter has loaded all your liked tracks, honeyamp can reuse their titles, artists
+and track lengths for up to a day, even after a restart. The service supplies the current list
+and its order. If any tracks are missing from the cache, the filter loads more pages. The cache for this filter
+stores no audio or cover links, so some rows may appear without artwork.
 
 ### Local library
 

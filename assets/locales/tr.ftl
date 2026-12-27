@@ -565,6 +565,7 @@ plugins-music-source-info = Kitaplık sekmelerini değiştirin ve arama istekler
 source-local = Yerel kitaplık
 source-collection = Koleksiyonun
 source-catalog = Katalog
+source-list = Liste
 source-filter-list = Listeyi filtrele
 source-search-all = Tüm katalog
 source-category-query-too-long = Bu kategoriyi kullanmak için aramanı kısalt.

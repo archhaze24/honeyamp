@@ -562,6 +562,7 @@ plugins-music-source-info = Ganti tab koleksi dan kirim pencarian ke plugin ini.
 source-local = Koleksi lokal
 source-collection = Koleksi Anda
 source-catalog = Katalog
+source-list = Daftar
 source-filter-list = Filter daftar ini
 source-search-all = Seluruh katalog
 source-category-query-too-long = Persingkat pencarian untuk memakai kategori ini.

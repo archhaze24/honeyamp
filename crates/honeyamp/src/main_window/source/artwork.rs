@@ -217,7 +217,8 @@ impl Artwork {
         let page = &loc.page;
         let scroll = &loc.native.scroll;
         let offset = -f32::from(scroll.offset().y);
-        let rows = grid.unwrap_or_else(|| nearby(offset, f32::from(scroll.bounds().size.height), page.items.len()));
+        let height = f32::from(scroll.bounds().size.height);
+        let rows = grid.unwrap_or_else(|| nearby(offset, height, page.items.len()));
         // Expanded playlists can change track artwork without moving the grid.
         let viewport = tracks.is_empty().then(|| (loc.native.revision, rows.clone()));
         let unchanged = viewport.is_some() && self.viewport == viewport;
@@ -242,6 +243,12 @@ impl Artwork {
             self.viewport = viewport;
             self.settled = false;
             self.reconcile(wanted.clone(), heading);
+            // The first filter frame paints more rows than we request before
+            // layout. Reuse decoded covers there without widening the fetch.
+            if !self.grid && height <= 0. && !self.recent.is_empty() {
+                let painted = super::visible_rows(page.items.len(), offset, height);
+                self.restore_available(page.items[painted].iter().filter_map(|row| row.artwork.as_ref()), heading);
+            }
         }
         let now = Instant::now();
         if self.retry_after.is_some_and(|until| now < until) {
@@ -358,9 +365,16 @@ impl Artwork {
         }
         self.retain(|url, side| urls.contains(url) && side >= decode_side(grid, heading, url));
         // Keep request priority even while downloads are throttled.
-        for url in wanted {
+        self.restore_available(wanted, heading);
+    }
+
+    fn restore_available<'a>(&mut self, urls: impl Iterator<Item = &'a ArtworkUrl>, heading: Option<&ArtworkUrl>) {
+        for url in urls {
+            if self.recent.is_empty() {
+                break;
+            }
             if !self.ready.contains_key(url) {
-                self.restore(url, decode_side(grid, heading, url));
+                self.restore(url, decode_side(self.grid, heading, url));
             }
         }
     }
@@ -584,6 +598,29 @@ mod tests {
         assert_eq!(nearby(5400., 560., 96), 82..96);
         assert_eq!(nearby(-5400., 560., 96), 0..14);
         assert_eq!(nearby(0., 0., 0), 0..0);
+    }
+
+    #[test]
+    fn first_filter_frame_keeps_decoded_rows_outside_the_initial_request_window() {
+        let mut art = Artwork::default();
+        let urls: Vec<ArtworkUrl> =
+            (0..12).map(|i| serde_json::from_str(&format!(r#""https://art.example.org/{i}""#)).unwrap()).collect();
+        let image = honeyamp_ui::images::render_image(4, 4, [20, 50, 180, 255].repeat(16)).unwrap();
+        for url in &urls[0..10] {
+            let picture = Picture { image: image.clone(), colors: None, fade: Tween::fixed(1.) };
+            art.ready.insert(url.clone(), (THUMBNAIL, Some(picture)));
+        }
+        let requested = nearby(0., 0., urls.len());
+        art.reconcile(urls[requested].iter(), None);
+        assert!(art.cover(&urls[3]).is_none());
+        let painted = super::super::visible_rows(urls.len(), 0., 0.);
+        art.restore_available(urls[painted].iter(), Some(&urls[9]));
+        for url in &urls[..9] {
+            assert!(Arc::ptr_eq(&art.cover(url).unwrap().image, &image));
+        }
+        // Keep the larger heading and all unseen URLs eligible for a real fetch.
+        assert!(urls[9..].iter().all(|url| !art.ready.contains_key(url)));
+        assert!(art.pending.is_empty());
     }
 
     #[test]
