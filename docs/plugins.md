@@ -596,9 +596,10 @@ Always check eligibility in `action.run`, since older players cannot filter acti
 When `context.selection.actions` is present, a successful `action.run` can return
 `{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu and heart.
 For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
+If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known value for a subject and rows with the same kind and ID. An explicit `false` means the item has no like.
 
-To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
-For localized tabs and results, declare version `1.1.0` or later in the 1.x series. The player supplies the interface language in
+Declare one `honeyamp.music-source` version under `provides`. Version `1.3.0` includes the earlier 1.x features, including localized tabs and item actions.
+Starting with `1.1.0`, the player supplies the interface language in
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
 
@@ -620,7 +621,10 @@ Version `1.3.0` enables navigation and the `collection_query` and `collection_tr
 - With `params.release_separator: true`, return `"release_separator":":"` to open an album on its artist's page. Use a single line of up to 16 characters with at least one nonspace character. The player joins the stream's `artist_id` and `album_id` with your separator and calls `detail` with the result. Include the album on the first page so the player can select it.
 - On `search` with `params.categories: true`, you can return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
 - On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the item you opened, with the same ID as the request. Only tracks can be playable subjects. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
-- With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service. This version also accepts `prefetch_albums: true` on browse and detail pages to load album track lists in advance. On a home page that starts with a single station and has no further pages, supply a translated `recent_title` to show tracks played during this session below the station.
+- With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service.
+- To load album track lists in advance, set `prefetch_albums: true` on a browse or detail page.
+- The player handles `gh` (Recently played) for all streaming sources. Playback must start before a track appears. The list keeps up to 100 distinct tracks locally. It survives source switches, restarts and token refreshes. [Signing out or signing in](#plugin-data) through honeyamp starts a new list, even for the same account.
+- Only pages that start with a [radio station](#radio-queues) can also show up to five recent tracks under it. Return a translated `recent_title` at the top level of the first `browse` reply. No role or flag is required. Omit `next_cursor`. Put the station alone in the first section at index 0. If there is a second section, start it at index 1.
 - With `params.action_labels: true`, supply localized labels for declared item actions in the page, for example `"action_labels":{"like":"Me gusta"}`.
 - On `browse`, `detail` or `search` with `params.likes: true`, you can ask the service for the user's favorites to fill in missing `liked` values. The player sends this hint after a successful sign-in or authenticated request. Check account access on every request.
 - On `browse` or `detail` with `params.liked_collection: true`, return `"liked_collection":true` for a page of favorites. Its tiles show hearts only on hover or keyboard focus. Keep each item's `liked` and `actions` fields.

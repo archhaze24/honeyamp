@@ -133,7 +133,7 @@
         "artist-pictures"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2421",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2422",
       "see": [
         "settings"
       ]
@@ -424,7 +424,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1961",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1962",
       "clips": [
         "grid-guest.gif"
       ]

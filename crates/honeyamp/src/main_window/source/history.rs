@@ -5,7 +5,10 @@ use honeyamp_plugins::{
     Registry,
     source::{Heading, ItemState},
 };
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{
+    OnceLock,
+    mpsc::{self, Receiver, Sender},
+};
 
 pub(super) const ALL: &str = "\0recent";
 const LIMIT: usize = 100;
@@ -115,7 +118,10 @@ impl Browser {
 
 impl History {
     fn send(&mut self, job: Job) -> Option<()> {
-        if self.worker.is_none() {
+        // A track can start while the window is closed. Queue the next window's
+        // read behind that write, just like a source switch in the same window.
+        static WORKER: OnceLock<Sender<Job>> = OnceLock::new();
+        if self.worker.is_none() && WORKER.get().is_none() {
             let (tx, rx) = mpsc::channel();
             std::thread::Builder::new()
                 .name("music-history".into())
@@ -125,9 +131,9 @@ impl History {
                     }
                 })
                 .ok()?;
-            self.worker = Some(tx);
+            let _ = WORKER.set(tx);
         }
-        self.worker.as_ref()?.send(job).ok()
+        self.worker.as_ref().or_else(|| WORKER.get())?.send(job).ok()
     }
 
     pub fn clear(&mut self) {
@@ -156,18 +162,21 @@ impl History {
         self.items = items;
     }
 
-    /// Return whether the selected source's recent tracks changed.
-    pub fn play(&mut self, remote: &Remote, entry: EntryId, selected: bool) -> bool {
-        let Some(session) = remote.session else { return false };
-        let same = self.last.as_ref().is_some_and(|((id, digest), epoch, old, track)| {
+    pub fn heard(&self, remote: &Remote, entry: EntryId) -> bool {
+        self.last.as_ref().is_some_and(|((id, digest), epoch, old, track)| {
             *old == entry
-                && *epoch == session
+                && Some(*epoch) == remote.session
                 && id == &remote.provider
                 && *digest == remote.digest
                 && track == &remote.id
-        });
+        })
+    }
+
+    /// Return whether the selected source's recent tracks changed.
+    pub fn play(&mut self, remote: &Remote, entry: EntryId, selected: bool) -> bool {
+        let Some(session) = remote.session else { return false };
         // Radio artwork can arrive after playback has already started.
-        if same
+        if self.heard(remote, entry)
             && (!selected
                 || remote.artwork.is_none()
                 || !self.items.first().is_some_and(|row| row.id == remote.id && row.artwork.is_none()))
@@ -295,6 +304,29 @@ mod tests {
         process(&db, rx.try_recv().unwrap(), 8).unwrap();
         history.restore(snapshot.try_recv().unwrap(), Some(8));
         assert!(history.items.is_empty());
+    }
+
+    #[test]
+    fn only_a_heard_occurrence_can_add_late_radio_artwork() {
+        let (tx, rx) = mpsc::channel();
+        let mut history = History { worker: Some(tx), ..Default::default() };
+        let entry = EntryId(9);
+        let mut first = remote(1, 7);
+        first.artwork = None;
+        assert!(!history.heard(&first, entry));
+        assert!(history.play(&first, entry, true));
+        assert!(history.heard(&remote(1, 7), entry));
+        assert!(!history.heard(&remote(1, 8), entry));
+        assert!(!history.heard(&remote(1, 7), EntryId(10)));
+        assert!(!history.heard(&remote(2, 7), entry));
+        let mut different_build = remote(1, 7);
+        different_build.digest = [2; 32];
+        assert!(!history.heard(&different_build, entry));
+        assert!(history.play(&remote(1, 7), entry, true));
+        assert!(!history.play(&remote(1, 7), entry, true));
+        assert_eq!(history.items.len(), 1);
+        assert!(history.items[0].artwork.is_some());
+        assert_eq!(rx.try_iter().count(), 2);
     }
 
     #[test]

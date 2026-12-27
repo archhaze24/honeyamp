@@ -1187,6 +1187,7 @@ mod tests {
         player.spectrum_tap().read(&mut samples);
         assert!(samples.iter().any(|s| s.abs() > 0.01), "the spectrum tap received no tone");
         let mut heard = false;
+        let mut started = false;
         let mut measured = false;
         let mut bitrate = false;
         wait(&updates, |update| {
@@ -1195,7 +1196,17 @@ mod tests {
                 if wave.peak() > 0.01 && wave.path.as_os_str().is_empty()
                     && wave.rms.len() == 1024 && wave.rms.iter().all(|v| v.is_finite()));
             bitrate |= matches!(update, Update::State(state) if state.now_playing.as_ref().is_some_and(|now| now.format.ends_with("192 kbps")));
-            heard && measured && bitrate
+            if let Update::Event(PlayerEvent::Stream(event)) = update
+                && event.kind == crate::player::StreamPhase::Started
+            {
+                assert!(!started);
+                assert_eq!(event.item.id, item.id);
+                assert_eq!(event.item.session, Some(session));
+                assert_eq!(event.item.digest, digest);
+                assert!(event.played_ms > 0);
+                started = true;
+            }
+            heard && measured && bitrate && started
         });
         player.command(Command::Pause).unwrap();
         wait(&updates, |u| matches!(u, Update::State(state) if state.playback == State::Paused));

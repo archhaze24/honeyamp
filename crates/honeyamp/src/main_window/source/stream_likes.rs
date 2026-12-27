@@ -2,7 +2,10 @@
 //! to choose a track for a provider action.
 use super::{Item, Kind, MainWindow, PlayerRequest, Remote, api, player};
 use gpui::Context;
-use honeyamp_core::player::PlayerState;
+use honeyamp_core::{
+    player::{PlayerState, StreamEvent, StreamPhase},
+    queue::EntryId,
+};
 use honeyamp_plugins::source::ItemState;
 
 pub(super) fn subject(remote: &Remote) -> Item {
@@ -71,6 +74,20 @@ fn history_changes_keep_the_cursor_in_the_original_section() {
     assert_eq!(history_cursor(3, 6, 6), 3);
 }
 
+// Playing state is optimistic while the provider resolves a URL. Only the
+// first advance of audio output confirms that the listener heard the track.
+pub(crate) fn stream_started(event: &StreamEvent, cx: &mut gpui::App) {
+    if event.kind != StreamPhase::Started || !api::current_stream(&event.item, cx) {
+        return;
+    }
+    if let Some(window) = crate::app::main_window(cx)
+        && window.update(cx, |main, _, cx| main.remember_stream(&event.item, event.entry, cx)).is_ok()
+    {
+        return;
+    }
+    super::history::History::default().play(&event.item, event.entry, false);
+}
+
 impl MainWindow {
     pub(super) fn refresh_recent(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         self.source.refresh_history();
@@ -118,38 +135,39 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn remember_stream(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
-        if state.playback == honeyamp_core::player::Playback::Playing
-            && let Some(now) = &state.now_playing
-            && let Some(remote) = now.remote.as_deref()
-            && api::current_stream(remote, cx)
+    fn remember_stream(&mut self, remote: &Remote, entry: EntryId, cx: &mut Context<Self>) {
+        let selected = self
+            .source
+            .selected
+            .as_ref()
+            .is_some_and(|(id, digest)| id == &remote.provider && *digest == remote.digest);
+        if self.source.listened.play(remote, entry, selected)
+            && self.source.current.as_ref().is_some_and(|loc| loc.page.recent_title.is_some())
         {
-            let selected = self
-                .source
-                .selected
-                .as_ref()
-                .is_some_and(|(id, digest)| id == &remote.provider && *digest == remote.digest);
-            if self.source.listened.play(remote, now.entry, selected)
-                && self.source.current.as_ref().is_some_and(|loc| loc.page.recent_title.is_some())
-            {
-                let handle = self.window_handle;
-                let owner = cx.weak_entity();
-                cx.defer(move |cx| {
-                    let _ = handle.update(cx, |_, window, cx| {
-                        let _ = owner.update(cx, |main, cx| {
-                            if !main.source.busy {
-                                main.refresh_recent(window, cx);
-                                main.center.update(cx, |_, cx| cx.notify());
-                            }
-                        });
+            let handle = self.window_handle;
+            let owner = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = owner.update(cx, |main, cx| {
+                        if !main.source.busy {
+                            main.refresh_recent(window, cx);
+                            main.center.update(cx, |_, cx| cx.notify());
+                        }
                     });
                 });
-            }
+            });
         }
     }
 
     pub(crate) fn set_stream_likes(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
-        self.remember_stream(state, cx);
+        if let Some(now) = &state.now_playing
+            && let Some(remote) = now.remote.as_deref()
+            && remote.artwork.is_some()
+            && self.source.listened.heard(remote, now.entry)
+            && api::current_stream(remote, cx)
+        {
+            self.remember_stream(remote, now.entry, cx);
+        }
         let (playing, likes) = if let Some(action) = api::stream_like_actions(cx) {
             let button = |remote: &Remote| action(remote).map(|_| remote.liked.unwrap_or(false));
             let playing = state.now_playing.as_ref().and_then(|now| now.remote.as_deref()).and_then(button);

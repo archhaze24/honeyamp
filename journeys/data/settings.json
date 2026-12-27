@@ -425,11 +425,11 @@
       "box": [-1280, 2160, 452, 358],
       "color": "2",
       "title": "Reset folders",
-      "trigger": "The user presses `r` on the folders setting and confirms.",
+      "trigger": "On Music folders, press r, then Right and Enter.",
       "state": "Library section.",
       "response": "The player saves an empty list and updates the library. Music stays on disk.",
-      "check": "Esc before confirmation keeps the folder list.",
-      "keys": "r → Enter",
+      "check": "Cancel starts selected. Enter or Esc keeps the folder list.",
+      "keys": "r → Right → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990",
       "clips": [
@@ -1042,11 +1042,11 @@
       "box": [-1280, 8100, 452, 358],
       "color": "2",
       "title": "Remove a link",
-      "trigger": "The user clicks remove beside a link and confirms.",
+      "trigger": "Activate Remove beside the link. Press Right, then Enter to confirm.",
       "state": "Links section.",
       "response": "The name and template disappear together.",
-      "check": "Esc before confirmation keeps the link.",
-      "keys": "Enter → Enter",
+      "check": "Cancel starts selected. Enter or Esc keeps the link.",
+      "keys": "Enter → Right → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837",
       "clips": [
@@ -1125,11 +1125,11 @@
       "box": [0, 8640, 452, 358],
       "color": "2",
       "title": "Reset preferences",
-      "trigger": "Select Reset preferences and confirm.",
+      "trigger": "Press Enter on Reset preferences. Press Right, then Enter to confirm.",
       "state": "Modified.",
       "response": "Player settings such as the cache limit return to their defaults. Network access, folders, launch at login, shortcuts and links stay as they were.",
-      "check": "Esc cancels the reset. After confirming, check that plugin settings, permissions, accounts and provider choices have not changed.",
-      "keys": "Enter → Enter",
+      "check": "Enter alone cancels. Confirming keeps plugin settings, permissions, accounts and provider choices.",
+      "keys": "Enter → Right → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L211",
       "clips": [
@@ -2025,7 +2025,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "2",
-      "label": "Enter ×2"
+      "label": "Remove"
     },
     {
       "id": "e-settings-more-S64",
@@ -2070,7 +2070,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "2",
-      "label": "Enter ×2"
+      "label": "Reset"
     },
     {
       "id": "e-S67-S69",

@@ -385,15 +385,15 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Reset folders**
 
-`r → Enter`
+`r → Right → Enter`
 
 **Start** Library section.
 
-**Event** The user presses `r` on the folders setting and confirms.
+**Event** On Music folders, press r, then Right and Enter.
 
 **Response** The player saves an empty list and updates the library. Music stays on disk.
 
-**Check** Esc before confirmation keeps the folder list.
+**Check** Cancel starts selected. Enter or Esc keeps the folder list.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990)
 
@@ -1061,15 +1061,15 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Remove a link**
 
-`Enter → Enter`
+`Enter → Right → Enter`
 
 **Start** Links section.
 
-**Event** The user clicks remove beside a link and confirms.
+**Event** Activate Remove beside the link. Press Right, then Enter to confirm.
 
 **Response** The name and template disappear together.
 
-**Check** Esc before confirmation keeps the link.
+**Check** Cancel starts selected. Enter or Esc keeps the link.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837)
 
@@ -1148,15 +1148,15 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Reset preferences**
 
-`Enter → Enter`
+`Enter → Right → Enter`
 
 **Start** Modified.
 
-**Event** Select Reset preferences and confirm.
+**Event** Press Enter on Reset preferences. Press Right, then Enter to confirm.
 
 **Response** Player settings such as the cache limit return to their defaults. Network access, folders, launch at login, shortcuts and links stay as they were.
 
-**Check** Esc cancels the reset. After confirming, check that plugin settings, permissions, accounts and provider choices have not changed.
+**Check** Enter alone cancels. Confirming keeps plugin settings, permissions, accounts and provider choices.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L211) · [Plugins](plugins.md)
 

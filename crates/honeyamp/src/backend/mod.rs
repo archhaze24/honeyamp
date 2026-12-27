@@ -1187,8 +1187,6 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
             if albums.is_some() || changed {
                 window.set_stream_likes(&state, cx);
-            } else if playback_changed {
-                window.remember_stream(&state, cx);
             }
             if let Some((albums, playing)) = albums {
                 window.set_queue(albums, playing, remaining, cx);
@@ -1359,7 +1357,10 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
             }
             return;
         }
-        PlayerEvent::Stream(event) => return crate::api::stream_event(event, cx),
+        PlayerEvent::Stream(event) => {
+            crate::main_window::source::stream_started(&event, cx);
+            return crate::api::stream_event(event, cx);
+        }
         PlayerEvent::PlayCounted { .. } => return,
     };
     log::info(&message);

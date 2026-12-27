@@ -341,9 +341,10 @@
     {
       "id": "Y24",
       "title": "View listening history",
-      "keys": "gh",
+      "keys": "gh · gb",
       "commands": [
-        "view"
+        "view",
+        "back"
       ]
     },
     {
@@ -365,7 +366,7 @@
     {
       "id": "Y35",
       "title": "View a track",
-      "keys": "l · Right click",
+      "keys": "l",
       "commands": [
         "move",
         "open"

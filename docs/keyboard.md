@@ -110,6 +110,7 @@ With Ctrl as the app modifier, use `gp` for the playing playlist or album. Ctrl+
 
 In Yandex Music, use `go` for Home, `gf` for Liked tracks, `ga` for Albums, `gr` for Artists,
 `gs` for My playlists, `gu` for Public playlists and `gh` for Recently played.
+A track appears in Recently played once playback starts. If the service refuses to play it, the list stays as it was.
 Press `g` to see which destinations are available. In a track list, press `l` to open a track page.
 Press Shift+A in a section marked **Show All** to see the full list.
 

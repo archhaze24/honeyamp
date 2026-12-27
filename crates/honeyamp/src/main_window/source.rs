@@ -37,6 +37,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
+pub(crate) use stream_likes::stream_started;
 
 pub(super) enum Retry {
     Page(u64),

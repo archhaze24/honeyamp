@@ -514,6 +514,9 @@ impl Location {
 
     pub(super) fn append(&mut self, mut page: Page) {
         let offset = self.page.items.len();
+        if let Some(subject) = self.page.subject.as_deref_mut() {
+            likes::reconcile_subject(subject, &mut page.items, &[]);
+        }
         if let Some(group) = &mut self.native.playlists {
             page.sections.clear();
             if !group.reading_liked && self.page.next_cursor.is_none() {
@@ -574,6 +577,10 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let s = &mut self.source;
+        if let Some(subject) = page.subject.as_deref_mut() {
+            let previous = s.current.as_ref().map_or(&[][..], |loc| &loc.page.items[..]);
+            likes::reconcile_subject(subject, &mut page.items, previous);
+        }
         if let Some(loc) = &mut s.current {
             if loc.next().as_ref() == Some(&req) {
                 let first = loc.page.items.len();
@@ -604,13 +611,6 @@ impl MainWindow {
                     self.resolve_source_row(index, cmd, choice, cx);
                 }
                 return;
-            }
-            if let Some(subject) = page.subject.as_deref_mut()
-                && let Some(item) =
-                    loc.page.items.iter().find(|i| i.kind == subject.kind && i.id == subject.id && i.liked.is_some())
-            {
-                subject.liked = item.liked;
-                subject.actions.clone_from(&item.actions);
             }
             if let Request::Detail { id, .. } = &req
                 && let Some(grid) = &loc.native.grid

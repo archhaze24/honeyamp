@@ -153,7 +153,7 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 |---|---|---|---|
 | `font_family` | text, not empty | `"Inter"` | The font of the interface. |
 | `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
-| `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
+| `reduce_motion` | boolean | `false` | Skip movement between positions. Short fades remain. Long text stops scrolling and is clipped to fit. |
 | `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
 | `trackpad_sidebar_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Open and close the side panels with two fingers on the trackpad. |
 | `trackpad_view_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Swipe with two fingers over the library grid to switch views. |
@@ -175,7 +175,6 @@ In borderless mode, the window controls sit below the area where macOS reveals i
 with a notch, the toolbar sits below it so the tabs can use the full space up to the filter.
 
 Two-finger swipes are on by default on macOS and Windows with a precision touchpad.
-If an older Windows config sets a gesture to `false`, set it to `true` to enable it.
 On Linux with Wayland, enable each gesture you want under `[appearance]`. For example,
 set `trackpad_view_swipes = true` to switch views. X11 does not support these swipes.
 On Windows and Wayland, left and right refer to the direction the content moves. On macOS they refer to your fingers.
