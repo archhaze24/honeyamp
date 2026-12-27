@@ -355,9 +355,6 @@ pub enum ShellSide {
 /// The widest a side panel gets while it takes the place of the content.
 const TAKEOVER_WIDTH: f32 = 760.0;
 
-/// How far a side panel travels while it fades in or out, in logical pixels: enough
-/// to show where it comes from, too little to sweep across the window.
-const PANEL_SLIDE: f32 = 14.0;
 /// How long an opening panel waits for its room to open before it fades in.
 const PANEL_FADE_DELAY: f32 = 0.04;
 const SWIPE_VELOCITY_SAMPLE: f32 = 1.0 / 120.0;
@@ -382,6 +379,15 @@ impl SidebarRooms {
             left: (left * (sizes::LEFT_PANEL + sizes::GAP) * scale).round(),
             right: (right * (sizes::RIGHT_PANEL + sizes::GAP) * scale).round(),
         }
+    }
+
+    // A window can shrink by both panels in one frame. Their closing
+    // animations must not take space the grid no longer has to spare.
+    fn fit(&self, width: f32, scale: f32) -> Self {
+        let inner = ((width - 2.0 * sizes::GAP) * scale).round();
+        let spare = (inner - (CENTER_MIN * scale).round()).max(0.0);
+        let left = self.left.min(spare);
+        Self { left, right: self.right.min(spare - left) }
     }
 
     fn total(&self) -> f32 {
@@ -476,8 +482,7 @@ struct Side {
     /// The room the panel takes, from 0 (none) to 1 (all of it). The content beside
     /// the panel eases over as it changes.
     room: Tween,
-    /// The panel's own opacity, from 0 (hidden) to 1 (shown). The panel stays at the
-    /// window's edge and only fades and moves a few pixels, while its room opens.
+    /// Opacity rises slightly after the room opens. A drag keeps the panel opaque.
     shown: Tween,
 }
 
@@ -495,6 +500,15 @@ impl Side {
     /// Whether the room or the fade is still changing.
     fn moving(&self, now: Time) -> bool {
         !self.room.done(now) || !self.shown.done(now)
+    }
+
+    // If the window gets wider again before this close ends, continue from
+    // what was on screen. Clipped space must not reappear for a frame.
+    fn trim_close(&mut self, fraction: f32, now: Time, clock: &Clock) {
+        if self.room.target() == 0.0 && self.room.value(now) > fraction {
+            let motion = Motion { seconds: self.room.end().since(now), ..Motion::SIDEBAR };
+            self.room = clock.tween_at(now, fraction, 0.0, motion);
+        }
     }
 
     /// Changes what the user wants or what fits. Returns whether the wish changed.
@@ -1228,10 +1242,17 @@ impl Render for Shell {
         }
         // The centre and letter index follow the live edges. Panel targets
         // keep the original column count until the gesture commits.
-        let rooms = SidebarRooms::new(left, right, scale);
-        let target_rooms = SidebarRooms::new(self.left.target(), self.right.target(), scale);
+        let proposed = SidebarRooms::new(left, right, scale);
+        let rooms = proposed.fit(width, scale);
+        let target_rooms = SidebarRooms::new(self.left.target(), self.right.target(), scale).fit(width, scale);
         let left_width = rooms.left / scale;
         let right_width = rooms.right / scale;
+        if !left_swipe && rooms.left < proposed.left {
+            self.left.trim_close(left_width / (sizes::LEFT_PANEL + sizes::GAP), now, Clock::global(cx));
+        }
+        if !right_swipe && rooms.right < proposed.right {
+            self.right.trim_close(right_width / (sizes::RIGHT_PANEL + sizes::GAP), now, Clock::global(cx));
+        }
         // During automatic expansion the grid is fading away. Let it keep
         // the columns that fit at the sidebar threshold instead of wrapping
         // into the wider layout hidden behind the lyrics.
@@ -1241,7 +1262,6 @@ impl Render for Shell {
         } else {
             self.width_hint.set(rooms.pending_center_width(&target_rooms));
         }
-        let slide = if reduce_motion { 0.0 } else { PANEL_SLIDE };
 
         if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
             self.overlay = None;
@@ -1327,8 +1347,6 @@ impl Render for Shell {
                 .child(view.clone().cached(StyleRefinement::default().size_full()))
                 .children(panel_overlay(side))
         };
-        // The glow around the lit panel, drawn outside the room that clips the panel:
-        // clipped there, it ended in a hard edge a gap away from the panel.
         let glow = |width: f32, side: ShellSide| {
             (focused == Some(side))
                 .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.24, ..palette.accent_soft }, 18.0, 0.0)))
@@ -1338,7 +1356,9 @@ impl Render for Shell {
                 ShellSide::Left => (&self.slots.left, sizes::LEFT_PANEL, left_width),
                 ShellSide::Right => (&self.slots.right, sizes::RIGHT_PANEL, right_width),
             };
-            let offset = px(snap(if swiping { -panel_width * (1.0 - exposure) } else { slide * (1.0 - shown) }));
+            // The card follows the grid edge at its full width. Only the
+            // window edge clips it, so the cover, outline and glow travel together.
+            let offset = px(snap(room_width - sizes::GAP - panel_width));
             let position = |panel: Div| match side {
                 ShellSide::Left => panel.left(offset),
                 ShellSide::Right => panel.right(offset),
@@ -1354,12 +1374,9 @@ impl Render for Shell {
                         .map(|glow| position(glow).opacity(if swiping { exposure } else { opacity })),
                 )
                 .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .overflow_hidden()
-                        .child(position(card(view, panel_width, side)).opacity(opacity))
-                        .when(swiping, |clip| clip.child(div().absolute().inset_0().occlude())),
+                    position(card(view, panel_width, side))
+                        .opacity(opacity)
+                        .when(swiping || opacity == 0.0, |panel| panel.child(div().absolute().inset_0().occlude())),
                 )
         };
         let panel_in_place = |side: ShellSide| {
@@ -1436,11 +1453,11 @@ impl Render for Shell {
             .min_h_0()
             .flex()
             .px(px(sizes::GAP))
-            .when(left > 0.0 || left_swipe, |body| {
+            .when(left_width > 0.0 || left_swipe, |body| {
                 body.child(panel_room(ShellSide::Left, left, left_swipe, self.left.shown.value(now)))
             })
             .child(middle)
-            .when(right > 0.0 || right_swipe, |body| {
+            .when(right_width > 0.0 || right_swipe, |body| {
                 body.child(panel_room(ShellSide::Right, right, right_swipe, self.right.shown.value(now)))
             });
 
@@ -1642,6 +1659,61 @@ mod tests {
         assert_eq!(panels_that_fit(1000.0, false), (true, true));
         assert_eq!(panels_that_fit(780.0, false), (true, true));
         assert_eq!(panels_that_fit(740.0, false), (true, false));
+    }
+
+    #[test]
+    fn collapsing_panels_leave_room_for_the_grid_on_every_frame() {
+        let clock = Clock::new();
+        let start = Time(0.0);
+        let closing = clock.tween_at(start, 1.0, 0.0, Motion::SIDEBAR);
+        for scale in [1.0_f32, 1.25, 1.5, 2.0, 2.5] {
+            for width in [420.0, 444.0, 560.0, 739.5, 740.0, 756.0, 991.0, 1051.5, 1052.0, 1120.0] {
+                let (left, right) = panels_that_fit(width, true);
+                let target = SidebarRooms::new(f32::from(left), f32::from(right), scale).fit(width, scale);
+                let inner = ((width - 2.0 * sizes::GAP) * scale).round();
+                let reserve = inner.min((CENTER_MIN * scale).round());
+                for frame in 0..=45 {
+                    let v = closing.value(start.after(frame as f32 / 180.0));
+                    let current = SidebarRooms::new(if left { 1.0 } else { v }, if right { 1.0 } else { v }, scale)
+                        .fit(width, scale);
+                    let center = inner - current.total();
+                    assert!(center >= reserve, "width {width}, scale {scale}, frame {frame}");
+                    assert!(current.left >= target.left && current.right >= target.right);
+                    assert_eq!(center + current.pending_center_width(&target), inner - target.total());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn widening_again_does_not_restore_clipped_space_during_a_close() {
+        let clock = Clock::new();
+        let start = Time(0.0);
+        let mut side = Side::new(false);
+        side.room = clock.tween_at(start, 1.0, 0.0, Motion::SIDEBAR);
+        let end = side.room.end();
+        let now = start.after(0.04);
+        side.trim_close(0.32, now, &clock);
+        assert_eq!(side.room.value(now), 0.32);
+        assert_eq!(side.room.end().since(now), end.since(now));
+        let later = now.after(0.08);
+        let width = side.room.value(later);
+        assert!(width > 0.0 && width < 0.32);
+        side.trim_close(0.5, later, &clock);
+        assert_eq!(side.room.value(later), width);
+        side.trim_close(0.0, later, &clock);
+        assert_eq!(side.room.value(later.after(0.01)), 0.0);
+    }
+
+    #[test]
+    fn a_single_visible_sidebar_can_take_the_remaining_space() {
+        for scale in [1.0, 1.25, 1.5, 2.0, 2.5] {
+            let both = SidebarRooms::new(1.0, 1.0, scale).fit(740.0, scale);
+            assert_eq!(both.left, 296.0 * scale);
+            assert_eq!(both.right, 0.0);
+            let queue = SidebarRooms::new(0.0, 1.0, scale).fit(756.0, scale);
+            assert_eq!(queue.right, 312.0 * scale);
+        }
     }
 
     #[test]

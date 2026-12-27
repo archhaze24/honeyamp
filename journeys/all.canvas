@@ -3291,7 +3291,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open full-screen lyrics\n\n`f`\n\nThe user presses f or clicks the cover in the player bar.\n\n**Response** Lyrics fill the window. Back, f or Esc closes them. Esc leaves track links first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2197) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Open full-screen lyrics\n\n`f`\n\nThe user presses f or clicks the cover in the player bar.\n\n**Response** Lyrics fill the window. Click Back or press f or Esc to close them. Esc leaves track links first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2197) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T22",
@@ -3301,7 +3301,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Narrow the window\n\nSelect a lyric with j. Narrow the window until the panel no longer fits beside the grid.\n\n**Response** Lyrics fill the window. Widen it again to return to the same line in the panel.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-expand.gif) · [[lyrics#T22|T22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859) · [[window.canvas|Window and focus]] · [[routes#Route 09|↗09]]"
+      "text": "### Narrow the window\n\nPress gl to select the current line, then j for the next one. Narrow the window until the panel no longer fits.\n\n**Response** Lyrics fill the window. Widen it again to return to the same line in the panel.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-expand.gif) · [[lyrics#T22|T22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859) · [[window.canvas|Window and focus]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "lyrics-full",
@@ -3762,7 +3762,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Toggle a side panel\n\n`,h · ,l`\n\nThe user presses comma then h for the left panel or comma then l for the queue.\n\n**Response** The panel slides and the covers move between rows. Covers stay visible until they leave the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-panel.gif) · [[window#W03|W03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2874) · [[library.canvas|Library]] · [[routes#Route 09|↗09]]"
+      "text": "### Toggle a side panel\n\n`,h · ,l`\n\nPress comma then h for the left panel, or comma then l for the queue. The title bar has a button for each panel.\n\n**Response** The whole panel slides to the window edge. Covers move between rows and stay visible until they leave the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-panel.gif) · [[window#W03|W03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2874) · [[library.canvas|Library]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "W04",
@@ -3772,7 +3772,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Panels in narrow windows\n\n`Esc`\n\nThe user opens the queue or lyrics in a narrow window.\n\n**Response** The panel takes the keyboard. Esc clears marks or leaves track links first, then closes the panel.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-narrow.gif) · [[window#W04|W04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L808) · [[queue.canvas|Queue]] · [[lyrics.canvas|Lyrics and Now Playing]] · [[routes#Route 09|↗09]]"
+      "text": "### Panels in narrow windows\n\n`Esc`\n\nPress comma then l to open the queue or comma then h to open lyrics.\n\n**Response** The panel covers the grid. Esc returns to the grid. If you marked queue items or selected a link, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-narrow.gif) · [[window#W04|W04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L808) · [[queue.canvas|Queue]] · [[lyrics.canvas|Lyrics and Now Playing]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "W05",
@@ -3861,7 +3861,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Window size and position\n\nThe user drags the title bar or window edge or double clicks the title bar.\n\n**Response** The system moves or resizes the window and the grid reflows. The desktop determines whether a double click maximizes the window.\n\n[[window#W13|W13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11)"
+      "text": "### Window size and position\n\nDrag the title bar or a window edge. Try a double click on the title bar.\n\n**Response** The window moves or resizes and the grid reflows. The desktop controls what a double click does.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-resize-empty.gif) · [[window#W13|W13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L386)"
     },
     {
       "id": "W14",

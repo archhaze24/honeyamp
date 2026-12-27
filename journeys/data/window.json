@@ -76,10 +76,10 @@
       "box": [-1280, 540, 452, 358],
       "color": "5",
       "title": "Toggle a side panel",
-      "trigger": "The user presses comma then h for the left panel or comma then l for the queue.",
+      "trigger": "Press comma then h for the left panel, or comma then l for the queue. The title bar has a button for each panel.",
       "state": "The grid has focus with both panels beside it.",
-      "response": "The panel slides and the covers move between rows. Covers stay visible until they leave the grid.",
-      "check": "Toggle the panel again as it moves. The covers reverse from their current positions. The next arrow key moves the grid selection.",
+      "response": "The whole panel slides to the window edge. Covers move between rows and stay visible until they leave the grid.",
+      "check": "Toggle the panel again before it closes. The covers reverse from their current positions. The next arrow key moves the grid selection.",
       "keys": ",h · ,l",
       "commands": [
         "toggle-panel"
@@ -99,10 +99,10 @@
       "box": [-1280, 1080, 452, 358],
       "color": "6",
       "title": "Panels in narrow windows",
-      "trigger": "The user opens the queue or lyrics in a narrow window.",
-      "state": "Narrow window.",
-      "response": "The panel takes the keyboard. Esc clears marks or leaves track links first, then closes the panel.",
-      "check": "If the queue returns, Enter starts the first marked track, or the highlighted track when none are marked. Search and library tab changes restore the grid.",
+      "trigger": "Press comma then l to open the queue or comma then h to open lyrics.",
+      "state": "A track is loaded in a narrow window.",
+      "response": "The panel covers the grid. Esc returns to the grid. If you marked queue items or selected a link, press Esc twice.",
+      "check": "From the grid, press f, then comma and l to open the queue behind lyrics. Esc reveals the queue. Pick a track with ↑ or ↓ and press Enter to play it.",
       "keys": "Esc",
       "commands": [
         "close",
@@ -128,9 +128,9 @@
       "color": "4",
       "title": "Switch layouts",
       "trigger": "The user narrows the window until the left panel no longer fits.",
-      "state": "Wide window with music and the left panel open.",
+      "state": "A track is loaded and the left panel is open. The grid has focus and no marks.",
       "response": "Lyrics fill the window. The playback buttons move to their new position or fade in place with reduced motion.",
-      "check": "Widening the window returns the keyboard to the previous pane. Changing direction keeps one Play button visible.",
+      "check": "Widen the window while the controls move. One Play button stays visible. Repeat from the queue. It keeps focus.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
       "see": [
         "lyrics"
@@ -266,11 +266,15 @@
       "id": "W13",
       "box": [640, 0, 452, 358],
       "title": "Window size and position",
-      "trigger": "The user drags the title bar or window edge or double clicks the title bar.",
-      "state": "Desktop.",
-      "response": "The system moves or resizes the window and the grid reflows. The desktop determines whether a double click maximizes the window.",
-      "check": "On Wayland the compositor controls placement. Windows offers snap layouts.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11"
+      "trigger": "Drag the title bar or a window edge. Try a double click on the title bar.",
+      "state": "Both side panels fit beside the grid. No track is loaded.",
+      "response": "The window moves or resizes and the grid reflows. The desktop controls what a double click does.",
+      "check": "Halve the width, then widen the window again. Albums stay visible as the panels close and reopen. An empty library keeps its Add music folder button.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L386",
+      "clips": [
+        "window-resize-empty.gif"
+      ]
     },
     {
       "id": "W14",

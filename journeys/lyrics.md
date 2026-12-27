@@ -366,9 +366,9 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Event** The user presses f or clicks the cover in the player bar.
 
-**Response** Lyrics fill the window. Back, f or Esc closes them. Esc leaves track links first.
+**Response** Lyrics fill the window. Click Back or press f or Esc to close them. Esc leaves track links first.
 
-**Check** If the queue covers the grid, closing lyrics returns focus to it. Enter starts the first marked track, or the highlighted track if none are marked.
+**Check** In a narrow window, press f while the queue covers the grid. Close lyrics to return to the queue. Press Enter to play the highlighted track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2197) · [close](commands.md#close) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Queue](queue.md) · [Window and focus](window.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
 
@@ -381,17 +381,17 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Narrow the window**
 
-**Start** A track is loaded and the left panel is open.
+**Start** A song has synced lyrics in the left panel.
 
-**Event** Select a lyric with j. Narrow the window until the panel no longer fits beside the grid.
+**Event** Press gl to select the current line, then j for the next one. Narrow the window until the panel no longer fits.
 
 **Response** Lyrics fill the window. Widen it again to return to the same line in the panel.
 
-**Check** Widen the window mid-transition. Enter should still play from the selected line. Esc in the narrow window clears the selection.
+**Check** Try widening the window mid-transition. Enter still seeks to the selected line. Esc in the narrow window closes lyrics and clears the selection.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859) · [Window and focus](window.md) · [Route 09](routes.md#route-09)
 
-- GIF · [The lyrics fill the narrow window and return to the left panel as the window widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-expand.gif)
+- GIF · [The lyrics fill the narrow window and return to the left panel as the window widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-expand.gif)
 
 ### T23
 

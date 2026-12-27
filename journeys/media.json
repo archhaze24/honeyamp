@@ -1978,8 +1978,8 @@
   },
   "window-expand.gif": {
     "caption": "The lyrics fill the narrow window and return to the left panel as the window widens",
-    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
-    "sha256": "0cc55525256014d145c8a2b73546de8377fa71a3e96904eea94a02d182c0e4eb",
+    "revision": "f1714ed4485d19f0b858bfbfd860fef1e0e82303",
+    "sha256": "11df028f1d27b92f2253e11949f904e9ed7faeb1ce6d13137784de857b8e037b",
     "size": [812, 720]
   },
   "window-focus.gif": {
@@ -2008,8 +2008,8 @@
   },
   "window-panel.gif": {
     "caption": "The left panel closes, opens and reverses direction during a quick toggle",
-    "revision": "1bfa92734a6ef184649c1a79e2691ad7a62a8dae",
-    "sha256": "1d88bf774aa5b4bd1f44a7193010aa1ae351fea54fab9cb27e656aaaed44ec02",
+    "revision": "f1714ed4485d19f0b858bfbfd860fef1e0e82303",
+    "sha256": "2380e92d41e6c6f5e749cdd75d710b483a002fb7f54e8df8bc435ca2de6c014e",
     "size": [1120, 720]
   },
   "window-prefix.gif": {
@@ -2018,10 +2018,16 @@
     "sha256": "befe3f60dccdb7a9cd3441f4fc3050a901ce39c9fd8e487f417c82ee771c9413",
     "size": [790, 246]
   },
+  "window-resize-empty.gif": {
+    "caption": "The empty library stays readable as the window shrinks and the panels slide back into view when it widens",
+    "revision": "f1714ed4485d19f0b858bfbfd860fef1e0e82303",
+    "sha256": "97b771f12407ae1c995d15bc7566e6a9ed45bb160baf8bab748f9f28acee9c35",
+    "size": [1120, 720]
+  },
   "window-right.gif": {
     "caption": "The queue closes, opens and reverses direction as the grid changes width",
-    "revision": "1bfa92734a6ef184649c1a79e2691ad7a62a8dae",
-    "sha256": "6f7aac30191d0e5c64a74e6bb425f519472a9e57ba8a524ad3ad93ee2f816fd5",
+    "revision": "f1714ed4485d19f0b858bfbfd860fef1e0e82303",
+    "sha256": "f012871b0f19e8300ba9b10e4fce10fa782d3b3d4c4899d927f3f0f95773cc34",
     "size": [1120, 720]
   },
   "window-swipe.gif": {

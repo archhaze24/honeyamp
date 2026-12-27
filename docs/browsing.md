@@ -310,6 +310,7 @@ The keyboard is in one area at a time: the grid, the queue or the left panel. Th
 | Tab, Shift+Tab | The next or previous area |
 | Esc | Return to the grid. If you marked queue items with `v`, clear the marks first. |
 | `gq` | The queue, at the playing track |
+| `gp` | The playing playlist or album |
 | `gl` | The lyrics, at the line sung now |
 | `zz` | Scroll back to the cursor |
 
@@ -319,10 +320,13 @@ Esc closes the panel. If you marked tracks or selected a track link, press Esc t
 Switching views, following a library link, filtering or jumping to the playing album also brings the grid back.
 
 If you opened full-screen lyrics with `f`, you can open the queue underneath with `,l`.
-Press `f` again to reveal the queue. Choose a track with ↑ or ↓ and press Enter to play it.
+Press `f` again or Esc to reveal the queue. Choose a track with ↑ or ↓ and press Enter to play it.
 
-With a track loaded, narrowing the window can turn the left panel into full-screen lyrics.
-Widen the window to put the panel back beside the grid and return the keyboard to the previous pane.
+With a track loaded and the left panel open, narrow the window until the panel no longer fits.
+Lyrics fill the window unless you're typing, controlling the queue or have items marked in the grid.
+To keep the grid visible, close the left panel first with comma then `h`.
+Widen the window to return to the same area and keep your selected lyric line.
+Press Esc instead to close lyrics and clear that selection.
 
 Right-click a synced lyric line to seek to it, adjust lyric timing or switch full-screen lyrics.
 

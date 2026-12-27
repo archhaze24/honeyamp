@@ -50,16 +50,16 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** The grid has focus with both panels beside it.
 
-**Event** The user presses comma then h for the left panel or comma then l for the queue.
+**Event** Press comma then h for the left panel, or comma then l for the queue. The title bar has a button for each panel.
 
-**Response** The panel slides and the covers move between rows. Covers stay visible until they leave the grid.
+**Response** The whole panel slides to the window edge. Covers move between rows and stay visible until they leave the grid.
 
-**Check** Toggle the panel again as it moves. The covers reverse from their current positions. The next arrow key moves the grid selection.
+**Check** Toggle the panel again before it closes. The covers reverse from their current positions. The next arrow key moves the grid selection.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2874) · [toggle-panel](commands.md#toggle-panel) · [Library](library.md) · [Route 09](routes.md#route-09)
 
-- GIF · [The left panel closes, opens and reverses direction during a quick toggle](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-panel.gif)
-- GIF · [The queue closes, opens and reverses direction as the grid changes width](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-right.gif)
+- GIF · [The left panel closes, opens and reverses direction during a quick toggle](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-panel.gif)
+- GIF · [The queue closes, opens and reverses direction as the grid changes width](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-right.gif)
 
 ### W04
 
@@ -67,13 +67,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 `Esc`
 
-**Start** Narrow window.
+**Start** A track is loaded in a narrow window.
 
-**Event** The user opens the queue or lyrics in a narrow window.
+**Event** Press comma then l to open the queue or comma then h to open lyrics.
 
-**Response** The panel takes the keyboard. Esc clears marks or leaves track links first, then closes the panel.
+**Response** The panel covers the grid. Esc returns to the grid. If you marked queue items or selected a link, press Esc twice.
 
-**Check** If the queue returns, Enter starts the first marked track, or the highlighted track when none are marked. Search and library tab changes restore the grid.
+**Check** From the grid, press f, then comma and l to open the queue behind lyrics. Esc reveals the queue. Pick a track with ↑ or ↓ and press Enter to play it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L808) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
@@ -87,20 +87,20 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Switch layouts**
 
-**Start** Wide window with music and the left panel open.
+**Start** A track is loaded and the left panel is open. The grid has focus and no marks.
 
 **Event** The user narrows the window until the left panel no longer fits.
 
 **Response** Lyrics fill the window. The playback buttons move to their new position or fade in place with reduced motion.
 
-**Check** Widening the window returns the keyboard to the previous pane. Changing direction keeps one Play button visible.
+**Check** Widen the window while the controls move. One Play button stays visible. Repeat from the queue. It keeps focus.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
 - GIF · [Player buttons hide and return smoothly as the window resizes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif)
 - GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
 - GIF · [The layout resizes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize-reduced.gif)
-- GIF · [The lyrics fill the narrow window and return to the left panel as the window widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-expand.gif)
+- GIF · [The lyrics fill the narrow window and return to the left panel as the window widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-expand.gif)
 
 ### W06
 
@@ -230,15 +230,17 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Window size and position**
 
-**Start** Desktop.
+**Start** Both side panels fit beside the grid. No track is loaded.
 
-**Event** The user drags the title bar or window edge or double clicks the title bar.
+**Event** Drag the title bar or a window edge. Try a double click on the title bar.
 
-**Response** The system moves or resizes the window and the grid reflows. The desktop determines whether a double click maximizes the window.
+**Response** The window moves or resizes and the grid reflows. The desktop controls what a double click does.
 
-**Check** On Wayland the compositor controls placement. Windows offers snap layouts.
+**Check** Halve the width, then widen the window again. Albums stay visible as the panels close and reopen. An empty library keeps its Add music folder button.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L386)
+
+- GIF · [The empty library stays readable as the window shrinks and the panels slide back into view when it widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-resize-empty.gif)
 
 ### W14
 
