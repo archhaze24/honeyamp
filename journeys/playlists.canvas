@@ -374,7 +374,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2699)"
+      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2729)"
     },
     {
       "id": "L30",
@@ -384,7 +384,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Filter playlists\n\n`/`\n\nThe user types / and part of a name or track detail.\n\n**Response** Nearby tiles shift in 145 ms. With no matches, the panel closes.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-filter.gif) · [[playlists#L30|L30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L249)"
+      "text": "### Filter playlists\n\n`/`\n\nThe user presses / and types part of a playlist name, track title or artist name.\n\n**Response** Nearby tiles slide together as the others fade out. If the open playlist no longer matches, its tracks fade out too.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/focus-playlist-filter.gif) · [[playlists#L30|L30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L249)"
     },
     {
       "id": "L31",
@@ -394,7 +394,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear the playlist filter\n\n`Esc`\n\nThe user presses Esc in the filter field.\n\n**Response** Tiles return. A panel closed by an empty result stays closed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-filter.gif) · [[playlists#L31|L31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/keymap.rs#L116)"
+      "text": "### Clear the playlist filter\n\n`Esc`\n\nThe user presses Esc while typing or in the playlist grid.\n\n**Response** Tiles slide or fade back in. Playlists that closed during filtering stay closed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/focus-playlist-filter.gif) · [[playlists#L31|L31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/keymap.rs#L116)"
     },
     {
       "id": "L32",
@@ -494,7 +494,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nThe user undoes a move or removal with Cmd+Z or Ctrl+Z.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L264) · [[routes#Route 05|↗05]]"
+      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nThe user undoes a move or removal with Cmd+Z or Ctrl+Z.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L265) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "playlists-edit",

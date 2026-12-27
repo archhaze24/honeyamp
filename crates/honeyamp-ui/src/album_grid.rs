@@ -328,7 +328,9 @@ enum Title {
 
 /// Where a panel is drawn in a frame.
 #[derive(Clone, Copy)]
-struct PanelPlace {
+struct PanelPlace<'a> {
+    panel: &'a Panel,
+    tile: &'a GridAlbum,
     /// The panel's index among the model's panels.
     slot: usize,
     /// Its top edge from the top of the viewport.
@@ -1984,6 +1986,41 @@ impl AlbumGrid {
             }
             crossing.sort_unstable_by(|a, b| a.1.left.total_cmp(&b.1.left));
         }
+        // Departing cells are paint only. Selection and hit testing already
+        // belong to the new results, even on the first frame of the fade.
+        for (slot, (album, place, opacity)) in self.model.leaving_tiles(now).enumerate() {
+            if opacity <= 0.0 || !place.visible_in(layout) {
+                continue;
+            }
+            let side = place.side;
+            let (art, _) = self.tile_art(album, side, now, palette.white(0.07), cover_shadow());
+            let tile = div()
+                .id(("leaving-tile", slot))
+                .absolute()
+                .left(px(snap_x(place.left)))
+                .top(px(snap_y(place.top)))
+                .w(px(side))
+                .h(px(side + layout.metrics.caption))
+                .opacity(opacity)
+                .child(art)
+                .children(self.tile_caption(album, side, Title::Plain, 0.0, 1.0, &frame));
+            content.push(tile.into_any_element());
+        }
+        if let Some((last, opacity)) = self.model.leaving_panel(now) {
+            let place = PanelPlace {
+                panel: &last.panel,
+                tile: &last.tile,
+                slot: self.model.panels.len(),
+                top: snap_y(last.top),
+                scroll_fraction: 0.0,
+                left: snap_x(self.model.metrics.pad_x),
+                shown: last.shown,
+                focus: None,
+            };
+            let (panel, _, _) = self.render_panel(place, layout, &frame, window, cx);
+            content
+                .push(div().id("leaving-panel").absolute().inset_0().opacity(opacity).child(panel).into_any_element());
+        }
         for (album, place, mut opacity) in tiles() {
             if album == selected {
                 selected_place = Some(place);
@@ -2126,6 +2163,8 @@ impl AlbumGrid {
             }
             let focus = focus.filter(|_| !panel.closing);
             let place = PanelPlace {
+                panel,
+                tile: &model.albums[panel.album],
                 slot: slot.panel,
                 top: snap_y(top),
                 // Start at the final pixel and add the remaining travel. Otherwise
@@ -2138,7 +2177,7 @@ impl AlbumGrid {
             if focus == Some(GridFocus::Tracks) {
                 scroll_fraction = place.scroll_fraction;
             }
-            let (element, settling, overlay) = self.render_panel(place, panel, layout, &frame, window, cx);
+            let (element, settling, overlay) = self.render_panel(place, layout, &frame, window, cx);
             animating |= settling;
             if overlay.is_some() {
                 panel_notes = overlay;
@@ -2248,7 +2287,7 @@ impl AlbumGrid {
     ) -> (AnyElement, bool) {
         let background = placeholder(album.colors.primary);
         let radius = px(if self.portraits { side / 2.0 } else { radius::COVER });
-        let own = self.model.covers.get(&album.key);
+        let own = self.model.tile_cover(&album.key);
         let collage = self.model.visible_collage(album, now);
         let outgoing = self.model.outgoing.get(&album.key);
         let single = match collage {
@@ -2257,7 +2296,7 @@ impl AlbumGrid {
             _ => None,
         };
         if let Some(key) = single {
-            match self.model.covers.get(&key) {
+            match self.model.tile_cover(&key) {
                 Some(loaded) if loaded.opacity(now) >= 1.0 => {
                     // Keep the background under transparent pixels and the rounded edges.
                     let cover = img(loaded.image.clone())
@@ -2296,7 +2335,7 @@ impl AlbumGrid {
         } else {
             let keys = if collage.is_empty() { std::slice::from_ref(&album.key) } else { collage };
             collage_cells(keys, side, radius, background, |key| {
-                let loaded = self.model.covers.get(key)?;
+                let loaded = self.model.tile_cover(key)?;
                 let opacity = loaded.opacity(now);
                 fading |= opacity < 1.0;
                 Some((loaded.image.clone(), opacity))
@@ -2441,59 +2480,71 @@ impl AlbumGrid {
         let Some((title, alpha)) = caption else {
             return (cell.into_any_element(), fading);
         };
+        (cell.children(self.tile_caption(album, side, title, hover, alpha, frame)).into_any_element(), fading)
+    }
+
+    fn tile_caption(
+        &self,
+        album: &GridAlbum,
+        side: f32,
+        title: Title,
+        hover: f32,
+        alpha: f32,
+        frame: &Frame,
+    ) -> [AnyElement; 2] {
+        let key = album.key;
+        let palette = &frame.palette;
         let title_color = self.model.title_color(key, palette.text, frame.now);
-        let cell = cell
-            .child(
-                div()
-                    .id(("cell-title", key.0))
-                    .opacity(alpha)
-                    .mt(px(9.0))
-                    .w(px(side))
-                    .h(px(text::BODY.line))
-                    .text_size(px(text::BODY.size))
-                    .line_height(px(text::BODY.line))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(title_color)
-                    .map(|line| match title {
-                        Title::Marquee { cursor } => {
-                            line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), cursor))
-                        }
-                        Title::Plain => line.truncate().child(crate::format::label(album.title.clone())),
-                    }),
-            )
-            .child(
-                div()
-                    .w(px(side))
-                    .h(px(text::SMALL.line))
-                    .opacity(alpha)
-                    .text_size(px(text::SMALL.size))
-                    .line_height(px(text::SMALL.line))
-                    .text_color(mix(palette.text_3, palette.text, hover * 0.48))
-                    .map(|line| match title {
-                        Title::Marquee { cursor } => {
-                            line.child(marquee::marquee_from_rest("cell-artist", album.artist.clone(), cursor))
-                        }
-                        Title::Plain if !album.collage.is_empty() => line.truncate().child(
-                            crate::fades::LiveLabel::row("group-caption", crate::format::label(album.artist.clone())),
-                        ),
-                        Title::Plain => line.truncate().child(crate::format::label(album.artist.clone())),
-                    }),
-            );
-        (cell.into_any_element(), fading)
+        [
+            div()
+                .id(("cell-title", key.0))
+                .opacity(alpha)
+                .mt(px(9.0))
+                .w(px(side))
+                .h(px(text::BODY.line))
+                .text_size(px(text::BODY.size))
+                .line_height(px(text::BODY.line))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(title_color)
+                .map(|line| match title {
+                    Title::Marquee { cursor } => {
+                        line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), cursor))
+                    }
+                    Title::Plain => line.truncate().child(crate::format::label(album.title.clone())),
+                })
+                .into_any_element(),
+            div()
+                .w(px(side))
+                .h(px(text::SMALL.line))
+                .opacity(alpha)
+                .text_size(px(text::SMALL.size))
+                .line_height(px(text::SMALL.line))
+                .text_color(mix(palette.text_3, palette.text, hover * 0.48))
+                .map(|line| match title {
+                    Title::Marquee { cursor } => {
+                        line.child(marquee::marquee_from_rest("cell-artist", album.artist.clone(), cursor))
+                    }
+                    Title::Plain if !album.collage.is_empty() => line.truncate().child(crate::fades::LiveLabel::row(
+                        "group-caption",
+                        crate::format::label(album.artist.clone()),
+                    )),
+                    Title::Plain => line.truncate().child(crate::format::label(album.artist.clone())),
+                })
+                .into_any_element(),
+        ]
     }
 
     /// The panel of a tile. The flag says whether its content is still appearing.
     fn render_panel(
         &self,
-        place: PanelPlace,
-        panel: &Panel,
+        place: PanelPlace<'_>,
         layout: &GridLayout,
         frame: &Frame,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool, Option<TagNotes>) {
         let mut overlay = None;
-        let PanelPlace { top, shown, .. } = place;
+        let PanelPlace { top, shown, panel, .. } = place;
         let palette = &frame.palette;
         let colors = PanelColors::of(panel.tint.at(frame.now));
         let width = layout.width - 2.0 * self.model.metrics.pad_x;
@@ -2593,7 +2644,7 @@ impl AlbumGrid {
             .as_ref()
             .filter(|(owner, _)| *owner == key)
             .map(|(_, image)| image.clone())
-            .or_else(|| self.model.covers.get(&key).map(|cover| cover.image.clone()));
+            .or_else(|| self.model.panel_cover(&key).map(|cover| cover.image.clone()));
         let mut cover = div()
             .size(px(side))
             .rounded(px(radius::COVER))
@@ -2616,7 +2667,7 @@ impl AlbumGrid {
         body: &AlbumBody,
         geometry: &PanelGeometry,
         at: AlbumFrame,
-        place: PanelPlace,
+        place: PanelPlace<'_>,
         reduce: bool,
         frame: &Frame,
         children: &mut Vec<AnyElement>,
@@ -2639,7 +2690,7 @@ impl AlbumGrid {
         let id_base = place.slot * 100_000;
         // Panel slots shift as preceding panels finish closing. The same album
         // can also appear in two groups during a transition.
-        let panel = &self.model.panels[place.slot];
+        let panel = place.panel;
         let panel_key = panel.key;
         let meta_id: SharedString = format!("meta-{}-{}", panel_key.0, key.0).into();
         let track_id: SharedString = format!("track-{}-{}", panel_key.0, key.0).into();
@@ -2648,7 +2699,7 @@ impl AlbumGrid {
         if geometry.cover > 0.0
             && let Some(opacity) = appear(0.0)
         {
-            let tile = &self.model.albums[panel.album];
+            let tile = place.tile;
             let side = geometry.cover;
             let cover = if geometry.playlist {
                 let (art, fading) = self.tile_art(tile, side, frame.now, white(0.07), cover_shadow());
@@ -2674,7 +2725,7 @@ impl AlbumGrid {
         }
 
         let text_left = at.left + geometry.text_left();
-        let title = self.album_title(key, place.slot);
+        let title = self.album_title(key, place);
         let empty_playlist = geometry.playlist && body.details.tracks.is_empty();
         let mut actions = div().flex().flex_none().gap(px(6.0));
         if !empty_playlist && self.album_play {
@@ -3048,7 +3099,7 @@ impl AlbumGrid {
                         };
                         let info = source.map(|source| {
                             let mut cover = div().flex_none().size(px(36.)).rounded(px(5.)).bg(white(0.08));
-                            if let Some(art) = source.cover.and_then(|key| self.model.covers.get(&key)) {
+                            if let Some(art) = source.cover.and_then(|key| self.model.panel_cover(&key)) {
                                 let opacity = art.opacity(frame.now);
                                 settling |= opacity < 1.;
                                 cover = cover.child(
@@ -3059,11 +3110,7 @@ impl AlbumGrid {
                                         .opacity(opacity),
                                 );
                             } else {
-                                cover = crate::fades::missing_art(
-                                    cover,
-                                    36.,
-                                    self.model.albums[panel.album].colors.primary,
-                                );
+                                cover = crate::fades::missing_art(cover, 36., place.tile.colors.primary);
                             }
                             (source, cover, column_width)
                         });
@@ -3237,14 +3284,13 @@ impl AlbumGrid {
 
     /// The title of an album shown in a panel: its tile's, or its title in the row of
     /// the open group.
-    fn album_title(&self, key: AlbumKey, slot: usize) -> SharedString {
-        if let Some(index) = self.model.index_of(key) {
-            return self.model.albums[index].title.clone();
+    fn album_title(&self, key: AlbumKey, place: PanelPlace<'_>) -> SharedString {
+        if key == place.tile.key {
+            return place.tile.title.clone();
         }
-        self.model
-            .panels
-            .get(slot)
-            .and_then(Panel::group)
+        place
+            .panel
+            .group()
             .and_then(|group| group.details.albums.iter().find(|album| album.key == key))
             .map(|album| album.title.clone())
             .unwrap_or_default()
@@ -3258,7 +3304,7 @@ impl AlbumGrid {
         panel: &Panel,
         group: &GroupBody,
         width: f32,
-        place: PanelPlace,
+        place: PanelPlace<'_>,
         reduce: bool,
         frame: &Frame,
         overlay: &mut Option<TagNotes>,
@@ -3269,7 +3315,7 @@ impl AlbumGrid {
         let white = |alpha: f32| palette.white(alpha);
         let now = frame.now;
         let geometry = group.painted_geometry(width, now);
-        let tile = &self.model.albums[panel.album];
+        let tile = place.tile;
         let age = now.since(panel.shown_at);
         let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
         let mut settling = !reduce && age < LINES_DELAY + LINE_FADE * 2.0;
@@ -3329,7 +3375,7 @@ impl AlbumGrid {
                 .rounded(px(radius::COVER))
                 .bg(placeholder(album.colors.primary))
                 .shadow(theme::drop_shadow(8.0, 22.0, -10.0, 0.6));
-            if let Some(loaded) = self.model.covers.get(&key) {
+            if let Some(loaded) = self.model.panel_cover(&key) {
                 let opacity = loaded.opacity(now);
                 settling |= opacity < 1.0;
                 cover = cover.child(

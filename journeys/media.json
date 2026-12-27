@@ -547,15 +547,15 @@
   },
   "focus-playlist-empty.gif": {
     "caption": "Clearing a filter with no matches restores the playlist tiles",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "1fb7ffd683036782a37a0a42f79d5673c9000abfbee98b10ff38d759cd761d17",
-    "size": [655, 326]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "bb4874e5ff061df418227e273fc7441e34b8fa9bc2096678684d58cc30ed0309",
+    "size": [706, 592]
   },
   "focus-playlist-filter.gif": {
     "caption": "The open playlist stays visible as the filter changes",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "9792371b66fd6668e87137c146df046ab3fb57e9f457535bdaeb5cb9558c8976",
-    "size": [655, 326]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "c8c220361f44f6bfae5f590f1be895cb451a2905c8a0beaeef200fd7ef97fc3c",
+    "size": [706, 592]
   },
   "focus-playlist-menu.gif": {
     "caption": "M opens the first row's menu. A right-click targets the unmarked third row for removal, then Undo restores it",
@@ -637,9 +637,9 @@
   },
   "grid-clear.gif": {
     "caption": "Backspace restores the covers and alphabet index",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "204698a7bc9dc24d1a7edef12cf983720b669767c5aacf3a5f4b4085c14011db",
-    "size": [510, 534]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "5be89fd0e7d7ecd59c3d6d3faa1021fc54f26ad2f5393e009b8584dc73b39e1d",
+    "size": [706, 592]
   },
   "grid-double-step.gif": {
     "caption": "With the album open, press j twice on its cover to reach the second track. Press k three times to return via the first track and the album links.",
@@ -649,15 +649,15 @@
   },
   "grid-exclude.gif": {
     "caption": "The open album disappears when the filter excludes it",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "50e6ceda196d04cb751b546cc2206f3f4b9279740ea8008bda762fa6a9f53a4d",
-    "size": [460, 482]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "588e0a3f08e3fbe51f32aff4b71b66637b70c3841d7f4930d373bc048ca620de",
+    "size": [706, 592]
   },
   "grid-filter.gif": {
     "caption": "The cover outline pulses when Enter confirms the filter",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "63941dd94bf5e82c35fbaccef593f3eabe858d9ae1116e5f38a2592b3d2e23c7",
-    "size": [530, 554]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "af56652ae93708c1977f2f7b6cb144db51392661b1a322131f9d95bb089ccc8a",
+    "size": [706, 592]
   },
   "grid-group-repeat.gif": {
     "caption": "Hold j to move down the rows of albums by one artist",
@@ -709,9 +709,9 @@
   },
   "grid-match.gif": {
     "caption": "Arrow keys move between matches before the filter clears",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "7f1e53b7fe83080c1c4fed53b2670209d2eb07a169523cb7f604ced55a296856",
-    "size": [436, 456]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "99abb46c890cef64204e45bc0c83a623e82ec6ec4150e9acf4dd8035e830da15",
+    "size": [706, 592]
   },
   "grid-menu-resume.gif": {
     "caption": "The album menu keeps its height when reopened during the fade",
@@ -751,9 +751,9 @@
   },
   "grid-nohit.gif": {
     "caption": "The collection returns after a filter finds no matches",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "ed25917dc0749531c4b4198ae8eda8a0b4d11043177b9106ea6e86fc5945f95c",
-    "size": [495, 376]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "8cc3fa434eab69620b3030142edb7b5caabaf392827ed76c2325dabdd90b047d",
+    "size": [706, 592]
   },
   "grid-open.gif": {
     "caption": "The album panel expands and collapses",
@@ -805,9 +805,9 @@
   },
   "grid-result.gif": {
     "caption": "Enter opens the track list for a filtered album",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "3c018c591c8812cac341e8c32e699fd96cddbd46d73dee29606a0712b88e81bb",
-    "size": [480, 502]
+    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
+    "sha256": "f388287711b037e8598fc404087a91f767be3061d4dad7cc2169427c8f2704aa",
+    "size": [706, 592]
   },
   "grid-tabs.gif": {
     "caption": "The grid switches between albums, artists and years",

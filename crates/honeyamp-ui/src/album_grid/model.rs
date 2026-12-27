@@ -37,6 +37,7 @@ const WHEEL_LINE: f32 = 44.0;
 /// group near the screen, and of the tiles of the row at the top.
 type Ranges = (Range<usize>, Range<usize>, Range<usize>, Range<usize>);
 
+#[derive(Clone)]
 pub(super) struct Cover {
     pub image: Arc<RenderImage>,
     /// When the cover began fading in, if it arrived after its tile.
@@ -626,7 +627,38 @@ impl Place {
     }
 }
 
-/// What a frame needs from the model once it has been brought up to date.
+/// During a filter change only cells in the old viewport can fade out.
+/// Their images are independent of the live grid's cover requests.
+#[derive(Default)]
+struct TileSnapshot {
+    panel: Option<Box<FadingPanel>>,
+    cells: Vec<OldTile>,
+    covers: HashMap<AlbumKey, Cover>,
+}
+
+pub(super) struct FadingPanel {
+    pub panel: Panel,
+    pub tile: GridAlbum,
+    pub top: f32,
+    pub shown: f32,
+    art: HashMap<AlbumKey, Cover>,
+    opacity: f32,
+}
+
+struct OldTile {
+    album: GridAlbum,
+    place: Place,
+    opacity: f32,
+    shift: f32,
+}
+
+impl OldTile {
+    fn sample(&self, progress: f32) -> (Place, f32) {
+        let left = self.place.left + self.shift * progress;
+        (Place { left, ..self.place }, self.opacity * (1.0 - progress))
+    }
+}
+
 /// The pulse of the ring after a jump: waiting for the view to come to rest, then
 /// running from a moment on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -698,6 +730,7 @@ pub(super) struct Model {
     pub reflow: Tween,
     reflow_from: BTreeMap<usize, (Place, f32)>,
     pub(super) filtering_tiles: bool,
+    departing: TileSnapshot,
     /// Bounds of the old columns in the window, before the panel settled.
     reflow_width: f32,
     reflow_left: f32,
@@ -782,6 +815,7 @@ impl Model {
             reflow: Tween::fixed(1.0),
             reflow_from: BTreeMap::new(),
             filtering_tiles: false,
+            departing: TileSnapshot::default(),
             reflow_width: 0.0,
             reflow_left: 0.0,
             viewport: (0.0, 0.0),
@@ -969,6 +1003,7 @@ impl Model {
             return;
         }
         // The saved positions are indexed by the old order.
+        self.departing = TileSnapshot::default();
         self.reflow_from.clear();
         self.reflow = Tween::fixed(1.0);
         let target = target.filter(|key| self.index_of(*key).is_none());
@@ -1075,6 +1110,7 @@ impl Model {
             return;
         }
         let left = std::mem::replace(&mut self.view, view);
+        self.departing = TileSnapshot::default();
         self.reflow_from.clear();
         self.reflow = Tween::fixed(1.0);
         // An empty grid has nothing to remember, and must not wipe what was.
@@ -1103,26 +1139,8 @@ impl Model {
         clock: &Clock,
         now: Time,
     ) {
-        let filtering = (filtered || self.filter_generation.is_some())
-            && self.same_view(view)
-            && !self.albums.is_empty()
-            && !albums.is_empty();
-        let origins = if filtering { self.filter_origins(&albums, clock, now) } else { Vec::new() };
-        self.set_filtered_view_albums(view, albums, generation, filtered, now);
-        self.move_tiles(origins, true, clock, now);
-    }
-
-    /// The same view with a live filter applied or cleared. Hold the covers it was
-    /// already displaying so they can be painted in the first frame after clearing.
-    pub fn set_filtered_view_albums(
-        &mut self,
-        view: &str,
-        albums: Vec<GridAlbum>,
-        generation: u64,
-        filtered: bool,
-        now: Time,
-    ) {
         let same_view = self.same_view(view);
+        let filtering = (filtered || self.filter_generation.is_some()) && same_view;
         // With no matches there is no cursor to carry over. Leave the unfiltered
         // view's place for enter_view, whether we clear here or switch views first.
         if self.albums.is_empty()
@@ -1139,12 +1157,16 @@ impl Model {
             self.before_filter = Some(self.remember(now));
             self.trim_remembered();
         }
+        let before = self.tile_snapshot(&albums, filtering, clock, now);
         self.filter_generation = filtered.then_some(generation);
         self.set_view_albums(view, albums, now);
         // Backspace can bring an album back before the filter is empty.
         if let Some(saved) = self.before_filter.take() {
             self.restore_covers(&saved.covers);
             self.before_filter = filtered.then_some(saved);
+        }
+        if let Some(before) = before {
+            self.move_tiles(before, true, clock, now);
         }
     }
 
@@ -1335,6 +1357,10 @@ impl Model {
             }
         }
         let keep = |key| change(key) == CoverChange::Keep;
+        self.departing.covers.retain(|key, _| keep(*key));
+        if let Some(last) = &mut self.departing.panel {
+            last.art.retain(|key, _| keep(*key));
+        }
         for saved in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
             saved.on_screen = saved.covers.iter().take(saved.on_screen).filter(|(key, _)| keep(*key)).count();
             saved.covers.retain(|(key, _)| keep(*key));
@@ -1346,6 +1372,10 @@ impl Model {
     /// Lets go of the images the views that are not shown remember, for artist pictures
     /// that have been switched off: those views would bring them back.
     pub fn forget_remembered_covers(&mut self) {
+        self.departing.covers.clear();
+        if let Some(last) = &mut self.departing.panel {
+            last.art.clear();
+        }
         for remembered in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
             remembered.covers.clear();
             remembered.on_screen = 0;
@@ -2698,6 +2728,7 @@ impl Model {
     /// closing turns back from wherever it is. Panels of other rows close meanwhile.
     fn open_content(&mut self, key: AlbumKey, content: Content, clock: &Clock, now: Time) -> bool {
         let Some(album) = self.index_of(key) else { return false };
+        self.departing.panel = None;
         // Adjacent panels can have identical visible ranges but different covers.
         self.ranges = None;
         // The keyboard stays inside only when the same tile opens again.
@@ -2895,82 +2926,196 @@ impl Model {
     ) {
         let inserted = target.is_some_and(|key| self.index_of(key).is_none());
         // The last tile creates a playlist. Don't animate from it on first load.
-        let origins = if inserted {
-            self.tile_origins(now)
-        } else if self.albums.len() > 1 {
-            self.filter_origins(&albums, clock, now)
-        } else {
-            Vec::new()
-        };
+        let before = self.tile_snapshot(&albums, inserted || self.albums.len() > 1 || self.filtering_tiles, clock, now);
         self.replace_albums(albums, target, now);
-        self.move_tiles(origins, !inserted, clock, now);
-    }
-
-    fn filter_origins(&self, albums: &[GridAlbum], clock: &Clock, now: Time) -> Vec<(AlbumKey, Place)> {
-        // Ranking can change even when the number of results stays the same.
-        if clock.reduce_motion() || self.same_order(albums) { Vec::new() } else { self.tile_origins(now) }
-    }
-
-    fn tile_origins(&self, now: Time) -> Vec<(AlbumKey, Place)> {
-        self.visible_places(now).into_iter().map(|(i, place)| (self.albums[i].key, place)).collect()
-    }
-
-    fn move_tiles(&mut self, origins: Vec<(AlbumKey, Place)>, filtering: bool, clock: &Clock, now: Time) {
-        if origins.is_empty() || clock.reduce_motion() {
-            return;
+        if let Some(before) = before {
+            self.move_tiles(before, !inserted, clock, now);
         }
+    }
+
+    fn tile_snapshot(&mut self, albums: &[GridAlbum], animate: bool, clock: &Clock, now: Time) -> Option<TileSnapshot> {
+        if !animate || clock.reduce_motion() || self.same_order(albums) {
+            return None;
+        }
+        let layout = self.layout(now)?;
+        let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+        let mut before = TileSnapshot::default();
+        for (i, place, opacity) in self.tile_places(&layout, layout.visible_rows(scroll), scroll, now) {
+            if place.visible_in(&layout) {
+                before.cells.push(OldTile { album: self.albums[i].clone(), place, opacity, shift: 0.0 });
+            }
+        }
+        // Backspace can bring back a tile that is still fading out. Use its
+        // actual position and alpha. Keep at most one viewport of older cells.
+        let progress = self.reflow.value(now);
+        if progress < 1.0 {
+            let limit = layout.cols * ((layout.height / layout.cell_height()).ceil() as usize + 1);
+            for tile in self.departing.cells.iter().take(limit) {
+                let (place, opacity) = tile.sample(progress);
+                if opacity <= 0.0 || !place.visible_in(&layout) {
+                    continue;
+                }
+                before.cells.push(OldTile { album: tile.album.clone(), place, opacity, shift: 0.0 });
+            }
+        }
+        before.panel = self.take_filter_panel(albums, &layout, scroll, now);
+        let tiles = before.cells.iter().map(|cell| &cell.album).chain(before.panel.iter().map(|last| &last.tile));
+        for tile in tiles {
+            for key in std::iter::once(&tile.key).chain(&tile.collage) {
+                if let Some(cover) = self.tile_cover(key) {
+                    before.covers.entry(*key).or_insert_with(|| cover.clone());
+                }
+            }
+        }
+        Some(before)
+    }
+
+    // Keep an excluded panel out of the new layout. It can still paint its
+    // last visible area while the new results take focus and accept clicks.
+    fn take_filter_panel(
+        &mut self,
+        albums: &[GridAlbum],
+        layout: &GridLayout,
+        scroll: f32,
+        now: Time,
+    ) -> Option<Box<FadingPanel>> {
+        let index =
+            self.panels.iter().position(|panel| !panel.closing && !albums.iter().any(|tile| tile.key == panel.key));
+        let Some(index) = index else {
+            let mut last = self.departing.panel.take()?;
+            last.opacity *= 1.0 - self.reflow.value(now);
+            return (last.opacity > 0.0).then_some(last);
+        };
+        let mut panel = self.panels.remove(index);
+        self.events.push(GridEvent::Closed(panel.key));
+        self.focus = GridFocus::Tiles;
+        let slot = layout.panels.iter().find(|slot| slot.panel == index)?;
+        let top = layout.panel_top(slot.row, false) - scroll;
+        let shown = (slot.height_now - self.metrics.row_gap).max(0.0);
+        if shown < 1.0 || top >= layout.height || top + shown <= 0.0 {
+            return None;
+        }
+        let tile = self.albums[panel.album].clone();
+        if let Some(body) = panel.album_body_mut() {
+            body.notes_open = false;
+        }
+        // Group and playlist thumbnails can be missing from the tile's collage.
+        let strip = panel.group().and_then(|group| group.details.albums.get(self.ranges.as_ref()?.2.clone()));
+        let keys =
+            strip.unwrap_or_default().iter().map(|album| album.key).chain(self.requested_track_art.iter().copied());
+        let mut art: HashMap<_, _> =
+            keys.filter_map(|key| self.covers.get(&key).map(|cover| (key, cover.clone()))).collect();
+        if let Some((key, image)) = &self.large_cover
+            && panel.album_body().is_some_and(|body| body.key == *key)
+        {
+            art.insert(*key, Cover { image: image.clone(), since: None, reloading: false });
+        }
+        panel.closing = true;
+        Some(Box::new(FadingPanel { panel, tile, top, shown, art, opacity: 1.0 }))
+    }
+
+    pub(super) fn panel_cover(&self, key: &AlbumKey) -> Option<&Cover> {
+        self.departing.panel.as_ref().and_then(|last| last.art.get(key)).or_else(|| self.tile_cover(key))
+    }
+
+    pub(super) fn leaving_panel(&self, now: Time) -> Option<(&FadingPanel, f32)> {
+        let last = self.departing.panel.as_deref()?;
+        let opacity = last.opacity * (1.0 - self.reflow.value(now));
+        (opacity > 0.0).then_some((last, opacity))
+    }
+
+    fn move_tiles(&mut self, mut before: TileSnapshot, filtering: bool, clock: &Clock, now: Time) {
         self.filtering_tiles = filtering;
         self.reflow_width = self.viewport.0;
         self.reflow_left = self.viewport_left;
         let motion = if filtering { Motion { seconds: 0.145, ..Motion::REFLOW } } else { Motion::REFLOW };
         self.reflow = clock.tween_at(now, 0.0, 1.0, motion);
-        for (key, place) in origins {
-            if let Some(i) = self.index_of(key) {
-                self.reflow_from.insert(i, (place, 1.0));
+        if !filtering {
+            for tile in before.cells {
+                if let Some(i) = self.index_of(tile.album.key) {
+                    self.reflow_from.insert(i, (tile.place, tile.opacity));
+                }
             }
-        }
-        if filtering {
-            self.separate_filter_tiles(now);
+        } else {
+            self.separate_filter_tiles(&mut before, now);
+            // A quick reversal can restore art that first loaded mid-filter.
+            // Keep the live and departing cover sets disjoint.
+            before.covers.retain(|key, cover| {
+                if self.wants_cover(*key) {
+                    self.covers.entry(*key).or_insert_with(|| cover.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            if !before.cells.is_empty() || before.panel.is_some() {
+                self.departing = before;
+            }
         }
     }
 
-    // A new match can already occupy the old position of a moving cover.
-    // Keep each row in order, leaving room for captions even on a reversal.
-    fn separate_filter_tiles(&mut self, now: Time) {
+    pub(super) fn tile_cover(&self, key: &AlbumKey) -> Option<&Cover> {
+        self.covers.get(key).or_else(|| self.departing.covers.get(key))
+    }
+
+    pub(super) fn leaving_tiles(&self, now: Time) -> impl Iterator<Item = (&GridAlbum, Place, f32)> {
+        let progress = self.reflow.value(now);
+        self.departing.cells.iter().map(move |tile| {
+            let (place, opacity) = tile.sample(progress);
+            (&tile.album, place, opacity)
+        })
+    }
+
+    // Only slide neighbours that can move together. A change of rank can
+    // otherwise teleport a cover over another title or into a different row.
+    fn separate_filter_tiles(&mut self, before: &mut TileSnapshot, now: Time) {
         let Some(layout) = self.layout(now) else { return };
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
         let margin = self.metrics.row_gap / 3.0;
+        let left = |i| layout.column_left(i % layout.cols);
+        let mut origins = BTreeMap::<usize, (usize, f32)>::new();
+        for (n, tile) in before.cells.iter().enumerate() {
+            let Some(i) = self.index_of(tile.album.key) else { continue };
+            let top = layout.row_top(layout.row_of(i), false) - scroll;
+            let dx = tile.place.left - left(i);
+            if (tile.place.top - top).abs() <= margin
+                && dx.abs() <= layout.cover * 1.5
+                && origins.get(&i).is_none_or(|(_, distance)| dx.abs() < distance.abs())
+            {
+                origins.insert(i, (n, dx));
+            }
+        }
         for row in layout.visible_rows(scroll) {
             let top = layout.row_top(row, false) - scroll;
             let cells = layout.albums_in(row..row + 1);
-            let left = |i| layout.column_left(i % layout.cols);
-            // When a row slides together, bring new matches in from the edge
-            // with it. This also keeps a reversal at the current position.
-            let mut shift: Option<f32> = None;
-            for i in cells.clone() {
-                let Some((from, _)) = self.reflow_from.get_mut(&i) else { continue };
-                let dx = from.left - left(i);
-                if dx.hypot(from.top - top) > layout.cover * 1.5 {
-                    self.reflow_from.remove(&i);
-                    continue;
+            let mut offsets = origins.range(cells.clone()).map(|(_, (_, dx))| *dx);
+            let Some(first) = offsets.next() else { continue };
+            let shift = if offsets.all(|dx| (first - dx).abs() < 0.5) { first } else { 0.0 };
+            if shift.abs() >= 0.5 {
+                for tile in &mut before.cells {
+                    if (tile.place.top - top).abs() <= margin {
+                        tile.shift = -shift;
+                    }
                 }
-                from.top = from.top.clamp(top - margin, top + margin);
-                shift = Some(match shift {
-                    None => dx,
-                    Some(previous) if (previous - dx).abs() < 0.5 => previous,
-                    _ => 0.0,
-                });
             }
-            // Covers travelling in opposite directions must not cross.
-            let gap = self.metrics.column_gap / 3.0;
             for i in cells {
-                if let Some(dx) = shift.filter(|dx| dx.abs() >= 0.5) {
-                    self.reflow_from.entry(i).or_insert((Place { left: left(i) + dx, top, side: layout.cover }, 1.0));
-                } else if let Some((from, _)) = self.reflow_from.get_mut(&i) {
-                    from.left = from.left.clamp(left(i) - gap, left(i) + gap);
+                let mut from = Place { left: left(i) + shift, top, side: layout.cover };
+                let mut opacity = 0.0;
+                if let Some(&(n, dx)) = origins.get(&i) {
+                    let tile = &mut before.cells[n];
+                    let gap = self.metrics.column_gap / 3.0;
+                    if (dx - shift).abs() <= gap {
+                        from = tile.place;
+                        opacity = std::mem::take(&mut tile.opacity);
+                    } else {
+                        // Crossfade in place, moving only within the gap.
+                        from.left += dx.clamp(-gap, gap);
+                    }
                 }
+                self.reflow_from.insert(i, (from, opacity));
             }
         }
+        before.cells.retain(|tile| tile.opacity > 0.0);
     }
 
     /// Keep drawing tiles on their way out until they actually leave the viewport.
@@ -2997,6 +3142,7 @@ impl Model {
         })
     }
 
+    #[cfg(test)]
     fn visible_places(&self, now: Time) -> Vec<(usize, Place)> {
         let Some(layout) = self.layout(now) else { return Vec::new() };
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
@@ -3013,6 +3159,7 @@ impl Model {
             .filter(|(_, place, _)| place.visible_in(&layout))
             .map(|(index, place, opacity)| (index, (place, opacity)))
             .collect();
+        self.departing = TileSnapshot::default();
         self.filtering_tiles = false;
         self.reflow_width = self.viewport.0;
         self.reflow_left = self.viewport_left;
@@ -3061,7 +3208,7 @@ impl Model {
                 return (from.towards(target, progress), alpha);
             }
         }
-        (target, if self.filtering_tiles { 0.8 + 0.2 * progress } else { progress })
+        (target, progress)
     }
 
     /// The covers worth loading for the tiles in `tiles`: their own (a group's own is
@@ -3074,7 +3221,7 @@ impl Model {
     }
 
     pub fn visible_collage<'a>(&self, album: &'a GridAlbum, now: Time) -> &'a [AlbumKey] {
-        if self.covers.get(&album.key).is_some_and(|cover| cover.opacity(now) >= 1.0) { &[] } else { &album.collage }
+        if self.tile_cover(&album.key).is_some_and(|cover| cover.opacity(now) >= 1.0) { &[] } else { &album.collage }
     }
 
     pub fn top_tiles(&self, now: Time) -> Range<usize> {
@@ -3349,7 +3496,13 @@ impl Model {
         if let Some(rest) = rest {
             self.scroll = ScrollMotion::Spring(Spring::rest(rest));
         }
-        if self.reflow.done(now) && !self.reflow_from.is_empty() {
+        if clock.reduce_motion() && !self.reflow.done(now) {
+            self.reflow = Tween::fixed(1.0);
+        }
+        if self.reflow.done(now)
+            && (!self.reflow_from.is_empty() || !self.departing.cells.is_empty() || self.departing.panel.is_some())
+        {
+            self.departing = TileSnapshot::default();
             self.reflow_from.clear();
             if !self.filtering_tiles {
                 // Retry cover eviction now that only the destination rows can be visible.
@@ -5675,6 +5828,112 @@ mod tests {
     }
 
     #[test]
+    fn excluding_an_open_panel_fades_it_once_even_if_the_filter_changes_again() {
+        let (mut model, clock) = albums_view();
+        let key = AlbumKey(0);
+        model.open(key, details(12), &clock, Time(0.5));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.take_events();
+        let start = Time(2.0);
+        model.update_tiles("Albums", albums(1..10), 1, true, &clock, start);
+        assert!(model.open_panel().is_none());
+        assert_eq!(model.selected_key(), Some(AlbumKey(1)));
+        let (last, alpha) = model.leaving_panel(start).unwrap();
+        assert_eq!(last.tile.key, key);
+        assert!(last.panel.closing && last.shown > 0.0);
+        assert_eq!(alpha, 1.0);
+        let at = Time(2.04);
+        let partial = model.leaving_panel(at).unwrap().1;
+        assert!(partial > 0.0 && partial < 1.0);
+        model.update_tiles("Albums", Vec::new(), 1, true, &clock, at);
+        assert_eq!(model.leaving_panel(at).unwrap().1, partial);
+        assert_eq!(model.take_events().iter().filter(|e| matches!(e, GridEvent::Closed(k) if *k == key)).count(), 1);
+        model.prepare(Time(2.5), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.departing.panel.is_none());
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, Time(2.6));
+        assert!(model.open_panel().is_none());
+    }
+
+    #[test]
+    fn fading_group_paints_its_visible_strip_without_keeping_the_album_open() {
+        let (mut model, clock) = albums_view();
+        let key = AlbumKey(1000);
+        model.open_group(AlbumKey(0), group(1000..1100), &clock, Time(0.1));
+        let frame = model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.report_range(&frame, Time(1.0));
+        assert!(model.set_cover(key, image(), None));
+        assert!(model.set_cover(AlbumKey(1099), image(), None));
+        model.update_tiles("Albums", Vec::new(), 1, true, &clock, Time(1.1));
+        assert!(model.open_panel().is_none());
+        assert!(!model.wants_cover(key));
+        assert!(model.panel_cover(&key).is_some());
+        assert!(model.panel_cover(&AlbumKey(1099)).is_none());
+        model.retain_covers(|_| CoverChange::Remove);
+        assert!(model.panel_cover(&key).is_none());
+    }
+
+    #[test]
+    fn filter_removals_keep_the_visible_art_until_the_last_frame() {
+        let (mut model, clock) = albums_view();
+        let start = Time(1.0);
+        let old = model.visible_places(start);
+        let art = image();
+        model.set_cover(AlbumKey(1), art.clone(), None);
+        model.set_cover(AlbumKey(45), image(), None);
+        model.update_tiles("Albums", Vec::new(), 1, true, &clock, start);
+        assert!(model.selected_key().is_none());
+        assert!(!model.wants_cover(AlbumKey(1)));
+        assert!(Arc::ptr_eq(&model.tile_cover(&AlbumKey(1)).unwrap().image, &art));
+        assert!(model.tile_cover(&AlbumKey(45)).is_none());
+        let mut previous = 1.0;
+        for frame in 0..=18 {
+            let at = Time(1.0 + frame as f64 / 120.0);
+            let (_, place, opacity) = model.leaving_tiles(at).find(|(album, _, _)| album.key == AlbumKey(1)).unwrap();
+            assert_eq!(place, old[1].1);
+            assert!(opacity <= previous && previous - opacity < 0.18);
+            previous = opacity;
+        }
+        assert_eq!(previous, 0.0);
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.departing.cells.is_empty());
+        assert!(model.departing.covers.is_empty());
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, Time(2.0));
+        assert_eq!(model.reflow_place(1, old[1].1, Time(2.0)).1, 0.0);
+        assert_eq!(model.reflow_place(1, old[1].1, Time(2.16)).1, 1.0);
+    }
+
+    #[test]
+    fn quick_backspace_recovers_the_departing_tile_without_a_brightness_jump() {
+        let (mut model, clock) = albums_view();
+        let start = Time(1.0);
+        let first = model.visible_places(start)[0].1;
+        model.update_tiles("Albums", albums(1..50), 1, true, &clock, start);
+        let at = Time(1.04);
+        let (_, outgoing, opacity) = model.leaving_tiles(at).find(|(a, _, _)| a.key == AlbumKey(0)).unwrap();
+        assert!(outgoing.left < first.left && opacity > 0.0 && opacity < 1.0);
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, at);
+        assert_eq!(model.reflow_place(0, first, at), (outgoing, opacity));
+        assert!(model.leaving_tiles(at).all(|(album, _, _)| album.key != AlbumKey(0)));
+        assert_eq!(model.reflow_place(0, first, Time(1.3)), (first, 1.0));
+    }
+
+    #[test]
+    fn departing_tiles_never_survive_a_tab_change_or_reduced_motion() {
+        let (mut model, mut clock) = albums_view();
+        let now = Time(1.0);
+        model.update_tiles("Albums", albums([0]), 1, true, &clock, now);
+        assert!(!model.departing.cells.is_empty());
+        model.update_tiles("Artists", groups(), 1, false, &clock, now);
+        assert!(model.departing.cells.is_empty());
+        model.update_tiles("Artists", Vec::new(), 1, true, &clock, now);
+        assert!(!model.departing.cells.is_empty());
+        clock.set_reduce_motion(true);
+        model.prepare(Time(1.02), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.departing.cells.is_empty());
+        assert!(model.reflow.done(Time(1.02)));
+    }
+
+    #[test]
     fn filtering_moves_nearby_covers_from_their_current_positions() {
         let (mut model, clock) = albums_view();
         let start = Time(1.0);
@@ -5693,6 +5952,31 @@ mod tests {
         let returning = model.reflow_place(0, first, now).0;
         assert!(returning.left + returning.side < current);
         assert_eq!(model.reflow_place(1, second, Time(2.0)).0.left, second.left);
+    }
+
+    #[test]
+    fn ranking_an_album_into_a_different_row_keeps_both_old_slots_until_the_fade() {
+        let (mut model, clock) = albums_view();
+        let now = Time(1.0);
+        let old = model.visible_places(now);
+        // The second match used to start the next row.
+        model.update_tiles("Albums", albums([1, 5, 2, 6]), 1, true, &clock, now);
+        let layout = model.layout(now).unwrap();
+        let mut visible: Vec<_> = model
+            .tile_places(&layout, layout.visible_rows(0.0), 0.0, now)
+            .map(|(i, p, a)| (model.albums[i].key, p, a))
+            .collect();
+        visible.extend(model.leaving_tiles(now).map(|(album, p, a)| (album.key, p, a)));
+        let destination = old[1].1;
+        for (i, place) in old {
+            if place.visible_in(&layout) {
+                assert!(visible.contains(&(AlbumKey(i as u64), place, 1.0)), "slot {i} jumped");
+            }
+        }
+        let at = Time(1.04);
+        let arrival = model.reflow_place(1, destination, at);
+        assert!(arrival.1 > 0.0 && arrival.1 < 1.0);
+        assert!(model.leaving_tiles(at).any(|(album, _, alpha)| album.key == AlbumKey(5) && alpha > 0.0));
     }
 
     #[test]
@@ -5733,7 +6017,8 @@ mod tests {
         model.update_tiles("Albums", albums(4..20), 1, true, &clock, now);
         let (place, opacity) = model.reflow_place(0, first, now);
         assert_eq!(place.left, first.left);
-        assert!((0.75..1.0).contains(&opacity));
+        assert_eq!(opacity, 0.0);
+        assert!(model.reflow_place(0, first, Time(1.05)).1 > opacity);
         model.update_tiles("Artists", groups(), 1, false, &clock, now);
         assert!(model.reflow.done(now));
         assert!(model.reflow_from.is_empty());
@@ -5766,18 +6051,18 @@ mod tests {
         model.select(39, &clock, Time(1.0));
         model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
         let scroll = model.scroll.target();
-        model.set_filtered_view_albums("Albums", albums(5..9), 1, true, Time(3.0));
+        model.update_tiles("Albums", albums(5..9), 1, true, &clock, Time(3.0));
         model.jump_to_first(Time(3.0));
-        model.set_filtered_view_albums("Albums", Vec::new(), 1, true, Time(4.0));
+        model.update_tiles("Albums", Vec::new(), 1, true, &clock, Time(4.0));
         model.prepare(Time(4.5), WIDTH + 20.0, HEIGHT, 0.0, &clock);
-        model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(5.0));
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, Time(5.0));
         model.prepare(Time(5.1), WIDTH, HEIGHT, 0.0, &clock);
         assert_eq!(model.selected_key(), Some(AlbumKey(39)));
         assert_eq!(model.scroll.target(), scroll);
 
-        model.set_filtered_view_albums("Albums", albums(5..9), 1, true, Time(6.0));
+        model.update_tiles("Albums", albums(5..9), 1, true, &clock, Time(6.0));
         model.jump_to_first(Time(6.0));
-        model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(7.0));
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, Time(7.0));
         assert_eq!(model.selected_key(), Some(AlbumKey(5)), "keep the match when there is one");
     }
 
@@ -5791,10 +6076,10 @@ mod tests {
         assert!(scroll > 0.0);
         assert!(model.set_cover(AlbumKey(1039), image(), Some(Time(2.0))));
         model.set_view_albums("albums", albums(0..50), Time(3.0));
-        model.set_filtered_view_albums("albums", Vec::new(), 1, true, Time(4.0));
-        model.set_filtered_view_albums("artists", Vec::new(), 1, true, Time(5.0));
+        model.update_tiles("albums", Vec::new(), 1, true, &clock, Time(4.0));
+        model.update_tiles("artists", Vec::new(), 1, true, &clock, Time(5.0));
 
-        model.set_filtered_view_albums("artists", groups(), 1, false, Time(6.0));
+        model.update_tiles("artists", groups(), 1, false, &clock, Time(6.0));
         assert_eq!(model.selected_key(), Some(AlbumKey(1039)));
         assert_eq!(model.scroll.target(), scroll);
         assert_eq!(model.covers.get(&AlbumKey(1039)).expect("restored cover").since, None);
@@ -5807,9 +6092,9 @@ mod tests {
         model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
         let scroll = model.scroll.target();
         model.set_cover(AlbumKey(39), image(), None);
-        model.set_filtered_view_albums("albums", Vec::new(), 1, true, Time(3.0));
+        model.update_tiles("albums", Vec::new(), 1, true, &clock, Time(3.0));
         model.forget_remembered_covers();
-        model.set_filtered_view_albums("albums", albums(0..50), 1, false, Time(4.0));
+        model.update_tiles("albums", albums(0..50), 1, false, &clock, Time(4.0));
         assert_eq!(model.selected_key(), Some(AlbumKey(39)));
         assert_eq!(model.scroll.target(), scroll);
         assert!(model.covers.is_empty());
@@ -5881,14 +6166,14 @@ mod tests {
 
     #[test]
     fn cover_usage_counts_distinct_buffers_across_views_and_filters() {
-        let (mut model, _) = albums_view();
+        let (mut model, clock) = albums_view();
         let shared = image();
         assert!(model.set_cover(AlbumKey(0), shared.clone(), None));
         assert!(model.set_cover(AlbumKey(1), shared, None));
         assert!(model.set_cover(AlbumKey(2), image(), None));
         model.set_view_albums("second", albums(0..2), Time(1.0));
         assert!(model.set_cover(AlbumKey(1), image(), None));
-        model.set_filtered_view_albums("second", albums(0..1), 1, true, Time(2.0));
+        model.update_tiles("second", albums(0..1), 1, true, &clock, Time(2.0));
         assert!(model.set_large_cover(AlbumKey(0), image()));
         assert_eq!(model.cover_usage(), GridCoverUsage { active_bytes: 8, remembered_bytes: 12, shared_bytes: 4 });
 
@@ -5907,7 +6192,7 @@ mod tests {
         model.prepare(Time(0.5), WIDTH, HEIGHT, 0.0, &clock);
         model.set_view_albums("second", albums(0..2), Time(1.0));
         model.set_cover(AlbumKey(0), image(), None);
-        model.set_filtered_view_albums("second", albums(0..1), 1, true, Time(2.0));
+        model.update_tiles("second", albums(0..1), 1, true, &clock, Time(2.0));
         model.set_large_cover(AlbumKey(0), image());
         model.prepare(Time(2.1), WIDTH, HEIGHT, 0.0, &clock);
         model.retain_covers(|key| if key == AlbumKey(0) { CoverChange::Remove } else { CoverChange::Keep });
@@ -5915,7 +6200,7 @@ mod tests {
         assert!(model.large_cover.is_none());
         assert!(!model.covers.contains_key(&AlbumKey(0)));
         assert_eq!(model.cover_usage().remembered_bytes, image_bytes(&kept));
-        model.set_filtered_view_albums("second", albums(0..2), 1, false, Time(3.0));
+        model.update_tiles("second", albums(0..2), 1, false, &clock, Time(3.0));
         assert!(!model.covers.contains_key(&AlbumKey(0)));
     }
 
@@ -5992,20 +6277,20 @@ mod tests {
 
     #[test]
     fn clearing_a_filter_restores_nearby_covers_without_restarting_their_fade() {
-        let (mut model, _) = albums_view();
+        let (mut model, clock) = albums_view();
         let nearby = AlbumKey(3);
         let far = AlbumKey(40);
         let cover = image();
         model.set_cover(nearby, cover.clone(), Some(Time(1.0)));
         model.set_cover(far, image(), Some(Time(1.0)));
 
-        model.set_filtered_view_albums("Albums", albums(10..13), 1, true, Time(2.0));
+        model.update_tiles("Albums", albums(10..13), 1, true, &clock, Time(2.0));
         assert!(!model.covers.contains_key(&nearby));
-        model.set_filtered_view_albums("Albums", albums(3..13), 1, true, Time(2.5));
+        model.update_tiles("Albums", albums(3..13), 1, true, &clock, Time(2.5));
         assert!(Arc::ptr_eq(&model.covers[&nearby].image, &cover));
         assert_eq!(model.covers[&nearby].opacity(Time(2.5)), 1.0);
-        model.set_filtered_view_albums("Albums", Vec::new(), 1, true, Time(3.0));
-        model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(4.0));
+        model.update_tiles("Albums", Vec::new(), 1, true, &clock, Time(3.0));
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, Time(4.0));
 
         assert!(Arc::ptr_eq(&model.covers[&nearby].image, &cover));
         assert_eq!(model.covers[&nearby].opacity(Time(4.0)), 1.0);
@@ -6014,11 +6299,11 @@ mod tests {
 
     #[test]
     fn an_arrangement_change_discards_the_filter_cover_snapshot() {
-        let (mut model, _) = albums_view();
+        let (mut model, clock) = albums_view();
         let key = AlbumKey(3);
         model.set_cover(key, image(), None);
-        model.set_filtered_view_albums("Albums", albums(10..13), 1, true, Time(1.0));
-        model.set_filtered_view_albums("Albums", albums(0..50), 2, false, Time(2.0));
+        model.update_tiles("Albums", albums(10..13), 1, true, &clock, Time(1.0));
+        model.update_tiles("Albums", albums(0..50), 2, false, &clock, Time(2.0));
         assert!(!model.covers.contains_key(&key));
     }
 

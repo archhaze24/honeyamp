@@ -59,7 +59,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter`   [B23 · Apply the filter](library.md#b23)
 - `:filter-order view`   [B24 · Order matches](library.md#b24)
 - `Enter`   [B25 · Inspect a match](library.md#b25)
-- `× · :filter-clear`   [B26 · Clear the filter](library.md#b26)
+- `Esc · × · :filter-clear`   [B26 · Clear the filter](library.md#b26)
 
 ## Search and commands
 
