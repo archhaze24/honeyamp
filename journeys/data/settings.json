@@ -272,7 +272,7 @@
       "check": "The comma shortcut also closes nested dialogs. Esc closes one level at a time.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1325",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1332",
       "see": [
         "window"
       ],

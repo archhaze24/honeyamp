@@ -34,9 +34,14 @@ you can [keep the built-in provider](#build-the-bundled-providers).
 ### Sign in with a plugin form
 
 Some plugins ask for sign-in details in honeyamp. Check the author and the site shown
-next to each field. Follow the plugin's sign-in guide. A warning tells you if the plugin
-can also read these values. Cancel if you don't trust it with your session.
+next to each field. For instructions, follow the author link on the [plugin page](#open-a-plugin)
+or look for the project's address under **Permissions and details**. If neither is listed, ask
+the publisher before entering anything. A warning tells you if the plugin can read these values.
+Cancel if you don't trust it with your session.
 Press Enter to move between fields, then choose **Sign in**. Esc cancels the form.
+If the plugin database is unavailable, wait a moment and choose **Sign in** again without retyping.
+For a locked credential store, [check your desktop settings](#credential-store-errors).
+If a command opened Settings, signing in closes it. Use `:source` to switch to the service.
 Use **Sign out** on the plugin page to remove the saved session. For OAuth, disable
 or uninstall the plugin to remove the saved Client ID and secret too.
 
@@ -815,8 +820,8 @@ the ID in the plugin cache. Queries are rejected.
 ### Account sign-in
 
 For a form in honeyamp, follow [Sign in with a plugin form](#sign-in-with-a-plugin-form).
-Plugin authors can [declare the sign-in fields](plugin-web-requests.md#declare-access).
-For OAuth, choose a [browser](#configuring-a-plugin-for-browser-sign-in) or [device](#configuring-a-plugin-for-device-sign-in) flow.
+Plugin authors can [declare the sign-in fields](plugin-web-requests.md#declare-access) or configure OAuth
+for [browser](#configuring-a-plugin-for-browser-sign-in) or [device](#configuring-a-plugin-for-device-sign-in) sign-in.
 
 If the plugin asks for a Client ID, register an app on the music service's developer site.
 Check the [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#check-a-yandex-music-account)
@@ -825,14 +830,18 @@ guide first. The services restrict which apps can use their music APIs.
 Choose **Sign in** on the [plugin page](#open-a-plugin) or press `:` in the player and choose the plugin's sign-in action.
 If prompted, compare the token URL with the one in the service's developer documentation.
 If it matches, enter the Client ID and any required secret and choose **Apply**.
-To change these later, open **OAuth client** in the plugin's settings.
+To change these later, open **OAuth client** in the plugin's settings. Saving signs you out.
 Device sign-in requires no callback URL. Press Enter to copy the code and Enter again
 to open the browser. Paste the code there. Press Esc in honeyamp to cancel.
 
-If honeyamp cannot read or save your sign-in, check the credential store for your desktop account.
-On Linux, unlock your keyring in the desktop's password manager. It must support Secret Service.
-On macOS, check the login keychain in Keychain Access. On Windows, open Credential Manager.
-Return to the plugin page and choose **Try again** or **Sign in**.
+If the plugin database is unavailable, wait a moment and choose **Apply** again. The form keeps what you typed.
+
+#### Credential store errors
+
+On Linux, unlock your keyring in a password manager that supports the Secret Service interface.
+On macOS, unlock the login keychain in Keychain Access. On Windows, check that you are using the same Windows account.
+Return to the plugin page and choose **Try again** or **Sign in**. If the error persists,
+[report it](../CONTRIBUTING.md#start-with-an-issue) without including any sign-in details.
 
 #### Configuring a plugin for browser sign-in
 

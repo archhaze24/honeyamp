@@ -227,7 +227,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1325) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
+      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1332) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "S14",

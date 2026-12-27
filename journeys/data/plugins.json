@@ -371,7 +371,7 @@
       "check": "On Installed, press End in the list and Enter to open the picker. Cancel leaves the list unchanged.",
       "keys": "End then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L782"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L775"
     },
     {
       "id": "P21",
@@ -383,7 +383,7 @@
       "check": "A different source, the installed version or an older version causes an error. Moving to another row discards a late result. For a file opened on the Installed tab, Back selects the new package after installation.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L782",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L775",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -398,7 +398,7 @@
       "check": "An open menu, dialog or busy player blocks drops. One file can wait during setup.",
       "keys": "Drag and drop",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L734",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L727",
       "clips": [
         "interrupt-drop.gif"
       ]
@@ -415,7 +415,7 @@
       "clips": [
         "settings-startup.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L751"
     },
     {
       "id": "P24",
@@ -650,7 +650,7 @@
         "settings-update.gif",
         "settings-service-update.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L665"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L658"
     },
     {
       "id": "P39",
@@ -865,7 +865,7 @@
       "trigger": "Choose Apply.",
       "state": "Registration confirmation.",
       "response": "The player saves the app credentials. If Sign in opened the form, login continues. Replacing the credentials ends the previous session.",
-      "check": "Saving through OAuth client leaves login idle and clears any previous account cache. An error keeps the form open. Disabled or changed packages receive no credentials.",
+      "check": "Saving through OAuth client clears the cache without starting login. Retry a database error without retyping. Disabled or changed plugins get no credentials.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837"
@@ -897,7 +897,7 @@
       "trigger": "Choose Sign out on the plugin page or run its logout command.",
       "state": "A plugin has a saved account.",
       "response": "The player clears session values, tokens and account cache. OAuth keeps the app registration for the next sign-in.",
-      "check": "Check that Sign in returns when online. Sign out during a search or station. Previous results disappear. Tracks stay in the queue, but the station stops adding songs.",
+      "check": "Sign out during a search or station. Old results disappear. Tracks stay in the queue, but the station stops adding songs. A database error should not say you cancelled.",
       "keys": "Enter",
       "commands": [
         "plugin"
@@ -1074,7 +1074,7 @@
       "trigger": "Confirm Sign in.",
       "state": "All required fields filled.",
       "response": "The player saves the session in the system credential store. On the service's plugin page, Open service takes focus.",
-      "check": "Sign out appears on the page. Restart to check the saved session. A command that opened Settings closes it after saving. If storage is locked, unlock it and retry.",
+      "check": "Sign out stays visible after restart. A command that opened Settings closes it on success. On database failure, retry in place. Unlock a locked credential store.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L105",

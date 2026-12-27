@@ -305,7 +305,7 @@ fn open_license(license: Option<&str>) -> bool {
 pub(super) fn registry() -> Result<Registry, String> {
     let dir = paths::data_dir().ok_or("no user profile")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
+    Registry::open(&dir.join("plugins.sqlite")).map_err(|_| tr("plugins-database-unavailable").into())
 }
 
 fn read_package(path: PathBuf) -> Result<(Package, Option<AccountUpdate>), String> {
@@ -560,20 +560,13 @@ impl MainWindow {
                     }
                     SettingEdit::Session { id, digest, values } => {
                         if let Some(values) = values {
-                            honeyamp_core::net::account::Binding::new(&registry, &id, digest)?.save_web(values)?;
+                            account::Binding::new(&registry, &id, digest)?.save_web(values)?;
                         } else {
-                            honeyamp_core::net::account::sign_out(&mut registry, &id, digest)?;
+                            account::sign_out(&mut registry, &id, digest)?;
                         }
                     }
                     SettingEdit::Client { id, digest, client } => {
-                        let installed = registry.get(&id).map_err(|e| e.to_string())?;
-                        if !installed.enabled
-                            || installed.digest != digest
-                            || !installed.manifest.account.is_some_and(|a| a.client_id.is_none())
-                        {
-                            return Err("Account unavailable.".into());
-                        }
-                        honeyamp_core::net::account::Binding::new(&registry, &id, digest)?.configure(client)?;
+                        account::Binding::new(&registry, &id, digest)?.configure(client)?;
                     }
                 }
             }

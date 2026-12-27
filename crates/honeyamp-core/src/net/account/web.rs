@@ -1,7 +1,9 @@
 //! User-supplied sign-in fields and tokens issued during a web session.
 //! One credential per grant keeps replacement and removal atomic in the system store.
 
-use super::{Binding, Credential, DENIED, Result, SIGN_IN, keychain, limits, lock, plugin_http, remember_session};
+use super::{
+    Binding, Credential, DENIED, Result, SIGN_IN, access_error, keychain, lock, plugin_http, remember_session,
+};
 use honeyamp_plugins::{
     broker::{WebAccess, WebOperation},
     manifest::SessionField,
@@ -95,7 +97,7 @@ fn read(key: &str) -> Result<Option<Session>> {
 impl Binding<'_> {
     /// Called only from the player's sign-in form after the user confirms.
     pub fn save_web(&self, values: BTreeMap<String, String>) -> Result<()> {
-        let installed = self.registry.get(self.id).map_err(|_| DENIED)?;
+        let installed = self.registry.get(self.id).map_err(access_error)?;
         if !installed.enabled || installed.digest != self.digest {
             return Err(DENIED.into());
         }
@@ -111,7 +113,6 @@ impl Binding<'_> {
             }
             Ok(())
         })?;
-        limits::changed(&self.key);
         remember_session(&self.key, true);
         Ok(())
     }

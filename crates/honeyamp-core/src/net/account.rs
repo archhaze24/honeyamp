@@ -51,6 +51,13 @@ fn remember_session(key: &str, active: bool) {
 const DENIED: &str = "Account access cancelled.";
 const INVALID: &str = "The service returned an invalid token response.";
 
+fn access_error(error: honeyamp_plugins::registry::Error) -> &'static str {
+    match error {
+        honeyamp_plugins::registry::Error::Database(_) => honeyamp_i18n::tr("plugins-database-unavailable"),
+        _ => DENIED,
+    }
+}
+
 pub fn install(keychain: impl Fn(String, Credential) -> Result<Option<Vec<u8>>> + Send + Sync + 'static) {
     let _ = KEYCHAIN.set(Box::new(keychain));
 }
@@ -168,7 +175,7 @@ pub struct Binding<'a> {
 
 impl<'a> Binding<'a> {
     pub fn new(registry: &'a honeyamp_plugins::Registry, id: &'a str, digest: [u8; 32]) -> Result<Self> {
-        let key = registry.account_key(id, digest).map_err(|_| DENIED)?;
+        let key = registry.account_key(id, digest).map_err(access_error)?;
         Ok(Self { registry, id, digest, key })
     }
 
@@ -177,7 +184,15 @@ impl<'a> Binding<'a> {
     }
 
     fn replace(&self, save: impl FnOnce() -> Result<()>) -> Result<()> {
-        self.registry.replace_session(self.id, self.digest, &self.key, save).map_err(|_| DENIED)?
+        self.registry
+            .replace_session(self.id, self.digest, &self.key, || {
+                save()?;
+                // The credential store has changed even if the final database update fails.
+                limits::changed(&self.key);
+                remember_session(&self.key, false);
+                Ok(())
+            })
+            .map_err(access_error)?
     }
 
     /// A resident that observed a session switch must not restart while the
@@ -187,15 +202,16 @@ impl<'a> Binding<'a> {
     }
 
     pub fn configure(&self, client: Client) -> Result<()> {
-        if self.registry.get(self.id).map_err(|_| DENIED)?.manifest.account.is_none() {
+        let installed = self.registry.get(self.id).map_err(access_error)?;
+        if !installed.enabled
+            || installed.digest != self.digest
+            || !installed.manifest.account.is_some_and(|a| a.client_id.is_none())
+        {
             return Err(DENIED.into());
         }
         let lock = lock(&self.key);
         let _guard = lock.lock().map_err(|_| DENIED)?;
-        self.replace(|| store(&self.key, &Personal { client, tokens: None::<Tokens> }, &|| self.current()))?;
-        limits::changed(&self.key);
-        remember_session(&self.key, false);
-        Ok(())
+        self.replace(|| store(&self.key, &Personal { client, tokens: None::<Tokens> }, &|| self.current()))
     }
 }
 
@@ -341,7 +357,7 @@ pub fn login(
     show_code: impl FnOnce(String, String) -> Result<()>,
     allowed: impl Fn() -> bool,
 ) -> Result<()> {
-    let installed = binding.registry.get(binding.id).map_err(|_| DENIED)?;
+    let installed = binding.registry.get(binding.id).map_err(access_error)?;
     if !installed.enabled || installed.digest != binding.digest || installed.manifest.account.as_ref() != Some(account)
     {
         return Err(DENIED.into());
@@ -382,17 +398,16 @@ pub fn login(
         }
     };
     binding.replace(|| save_session(key, account.client_id.is_none(), &client, &tokens, &allowed))?;
-    limits::changed(key);
     remember_session(key, true);
     Ok(())
 }
 
 /// Copy the registration without the session before retiring the old grant.
 pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8; 32]) -> Result<()> {
-    let old = registry.account_key(id, digest).map_err(|_| DENIED)?;
+    let old = registry.account_key(id, digest).map_err(access_error)?;
     let old_lock = lock(&old);
     let _guard = old_lock.lock().map_err(|_| DENIED)?;
-    let web = registry.get(id).map_err(|_| DENIED)?.manifest.session_fields().is_some();
+    let web = registry.get(id).map_err(access_error)?.manifest.session_fields().is_some();
     let bytes = if web { None } else { keychain(&old, Credential::Read)? };
     let personal = bytes
         .as_deref()
@@ -417,14 +432,14 @@ pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8
         saved.is_ok()
     });
     saved?;
-    if rotated.is_err() {
+    if let Err(error) = rotated {
         if let Some(key) = prepared {
             keychain(&key, Credential::Delete)?;
         }
-        return Err(DENIED.into());
+        return Err(access_error(error).into());
     }
     remove_credentials(&old)?;
-    registry.account_removed(&old).map_err(|e| e.to_string())?;
+    registry.account_removed(&old).map_err(access_error)?;
     Ok(())
 }
 
@@ -716,6 +731,81 @@ mod tests {
         assert!(SavedStatus::decode(Some(invalid), true, 10).is_err());
     }
 
+    fn install_music(registry: &mut honeyamp_plugins::Registry) -> (Account, honeyamp_plugins::Package) {
+        let account: Account = serde_json::from_value(json!({
+            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
+            "scope":"","api_host":"music.example.org"
+        }))
+        .unwrap();
+        let manifest = honeyamp_plugins::Manifest::parse(
+            &serde_json::to_vec(&json!({
+                "id":"music","api":1,"name":"Music","version":"1.0.0","runtime":"wasm",
+                "permissions":[{"network":"auth.example.org"},{"network":"music.example.org"}],
+                "account":account,
+                "actions":{
+                    "login":{"label":"Sign in","description":"Connect account","mode":"login"},
+                    "logout":{"label":"Sign out","description":"Disconnect account","mode":"logout"}
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let pkg = honeyamp_plugins::Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap();
+        registry.install(&pkg, "local").unwrap();
+        registry.approve("music", pkg.digest()).unwrap();
+        (account, pkg)
+    }
+
+    #[test]
+    fn registration_distinguishes_database_failures_from_revocation() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("plugins.sqlite");
+        let mut registry = honeyamp_plugins::Registry::open(&db).unwrap();
+        let (_, pkg) = install_music(&mut registry);
+        let binding = Binding::new(&registry, "music", pkg.digest()).unwrap();
+        let key = &binding.key;
+        let prior = revision(key);
+        remember_session(key, true);
+        limits::remember(key, prior, "/me", &json!({"status":200,"text":"old account"}), false);
+
+        let other = rusqlite::Connection::open(&db).unwrap();
+        let unavailable = honeyamp_i18n::tr("plugins-database-unavailable");
+        other
+            .execute_batch(
+                "CREATE TRIGGER before_save BEFORE INSERT ON media_epochs
+                 BEGIN SELECT RAISE(ABORT, 'internal database detail'); END;",
+            )
+            .unwrap();
+        assert_eq!(binding.replace(|| unreachable!()).unwrap_err(), unavailable);
+        assert!(has_session(key) && limits::lookup(key, "/me").is_some());
+
+        other
+            .execute_batch(
+                "DROP TRIGGER before_save;
+                 CREATE TRIGGER after_save BEFORE UPDATE OF changing ON media_epochs
+                 BEGIN SELECT RAISE(ABORT, 'internal database detail'); END;",
+            )
+            .unwrap();
+        let mut written = false;
+        let result = binding.replace(|| {
+            written = true;
+            Ok(())
+        });
+        assert!(written);
+        assert_eq!(result.unwrap_err(), unavailable);
+        assert!(!has_session(key));
+        limits::remember(key, prior, "/me", &json!({"status":200,"text":"late reply"}), false);
+        assert!(limits::lookup(key, "/me").is_none());
+        assert!(registry.cache_epoch("music", pkg.digest()).is_err());
+
+        other.execute_batch("DROP TRIGGER after_save").unwrap();
+        binding.replace(|| Ok(())).unwrap();
+        assert!(registry.cache_epoch("music", pkg.digest()).is_ok());
+        let mut other = honeyamp_plugins::Registry::open(&db).unwrap();
+        other.revoke("music").unwrap();
+        assert_eq!(binding.replace(|| unreachable!()).unwrap_err(), DENIED);
+    }
+
     #[test]
     fn personal_sign_in_keeps_the_secret_out_of_the_browser_and_replaces_the_grant() {
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -741,28 +831,8 @@ mod tests {
             }
             Ok(None)
         });
-        let account: Account = serde_json::from_value(json!({
-            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
-            "scope":"","api_host":"music.example.org"
-        }))
-        .unwrap();
         let mut registry = honeyamp_plugins::Registry::open(":memory:".as_ref()).unwrap();
-        let manifest = honeyamp_plugins::Manifest::parse(
-            &serde_json::to_vec(&json!({
-                "id":"music","api":1,"name":"Music","version":"1.0.0","runtime":"wasm",
-                "permissions":[{"network":"auth.example.org"},{"network":"music.example.org"}],
-                "account":account,
-                "actions":{
-                    "login":{"label":"Sign in","description":"Connect account","mode":"login"},
-                    "logout":{"label":"Sign out","description":"Disconnect account","mode":"logout"}
-                }
-            }))
-            .unwrap(),
-        )
-        .unwrap();
-        let pkg = honeyamp_plugins::Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap();
-        registry.install(&pkg, "local").unwrap();
-        registry.approve("music", pkg.digest()).unwrap();
+        let (account, pkg) = install_music(&mut registry);
         let binding = Binding::new(&registry, "music", pkg.digest()).unwrap();
         let key = binding.key.clone();
         let epoch = || registry.cache_epoch("music", pkg.digest()).unwrap();

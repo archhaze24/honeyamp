@@ -238,7 +238,7 @@ pub(super) fn review(input: Value, cx: &mut App) -> Answer {
 
 pub(super) fn open_registry() -> Result<Registry, String> {
     let dir = honeyamp_core::paths::data_dir().ok_or("No user profile.")?;
-    Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
+    Registry::open(&dir.join("plugins.sqlite")).map_err(|_| honeyamp_i18n::tr("plugins-database-unavailable").into())
 }
 
 /// Browsing a source must never mutate playback or the user's library, even

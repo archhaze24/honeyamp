@@ -80,7 +80,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). After canceling, choose **Review package** to reopen a download that Settings still has in memory.
 - If a plugin targets a different system or processor, honeyamp shows the build you need. Look for that label in the plugin author's downloads, for example `Windows x64`.
 - If honeyamp can't use a plugin for a task such as finding lyrics, you can see why before installing it and on its page afterward.
-- Each [plugin page](docs/plugins.md#open-a-plugin) brings together its settings, permissions and account. After sign-in, press Enter on **Open service** to switch without interrupting playback. Press Esc to return to the plugin in the list or search results. You can also disable, uninstall or restore the previous version from this page.
+- Each [plugin page](docs/plugins.md#open-a-plugin) brings together its settings, permissions and account. If the plugin database is busy, you can retry without retyping your details. After sign-in, press Enter on **Open service** to switch without interrupting playback. Press Esc to return to the plugin in the list or search results. You can also disable, uninstall or restore the previous version from this page.
 
 ### Changed
 

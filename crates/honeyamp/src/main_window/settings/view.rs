@@ -1304,7 +1304,14 @@ impl View<'_> {
                     Prompt::Plugin(review) => self.install_choice(review, dialog).map(|row| row.opacity(progress)),
                     _ => None,
                 })
-                .when_some(state.error.as_ref().filter(|_| !missing_link).cloned(), |dialog, error| {
+                .when_some(state.error.as_ref().filter(|_| !missing_link).cloned(), |dialog, mut error| {
+                    if error == tr("plugins-database-unavailable")
+                        && matches!(confirm, "settings-apply" | "plugins-login")
+                    {
+                        let retry = honeyamp_i18n::format("plugins-form-retry", &[("action", tr(confirm).into())]);
+                        error.push('\n');
+                        error.push_str(&retry);
+                    }
                     dialog.child(
                         small()
                             .id("settings-dialog-error")
