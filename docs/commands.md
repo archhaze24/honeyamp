@@ -40,8 +40,9 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 
 ## Find an album with :dig
 
-With your local library selected, type `:dig` in the main window or an empty search popup.
-The palette suggests up to three albums and skips the album already playing. Use Up or Down to choose one.
+If you're browsing a service, type `:source`, choose **Local library** and press Enter.
+Type `:dig` in the main window or an empty search popup. You'll see up to three suggestions,
+excluding the album already playing. Use Up or Down to choose one.
 Press Enter to play it or Esc to cancel. After starting an album, press `u` in the main window to restore
 the previous queue and playback position.
 
@@ -55,11 +56,13 @@ the previous queue and playback position.
 | `:dig 90s` or `:dig 1990s` | Albums released from 1990 through 1999 |
 | `:dig 40 90s post-rock` | Matches for post-rock from the 1990s, up to 40 minutes long |
 
-Put the minutes first. Four digits always mean a release year. Use `album:1997` to search titles instead.
+You can put the time limit, date and search terms in any order. For example, `:dig 90s post-rock 40`
+gives the same results as `:dig 40 90s post-rock`. Use one positive whole number for minutes.
+Four digits always mean a release year. To search an album title for a number, use `album:70` or `album:1997`.
 Short decades run from `30s` for the 1930s through `20s` for the 2020s. Use all four digits for other
 decades, such as `1920s`. You can also use [field filters](search.md#field-filters) like `genre:post-rock` to search by genre alone.
 
-Closer matches come first. Among equal matches, honeyamp suggests unplayed albums first,
+Exact matches rank above partial ones. Among equal matches, honeyamp suggests unplayed albums first,
 then those you heard longest ago. A play of any track counts for its album.
 With a time limit, the longest album that fits breaks a tie. Without one, honeyamp shuffles
 tied albums once a day at midnight UTC.

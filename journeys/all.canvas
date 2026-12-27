@@ -1490,7 +1490,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Pick a local album\n\n`:dig → Enter`\n\nType :dig, then keep typing 40 90s post-rock.\n\n**Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif) · [[search#F22|F22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L197) · [[playback.canvas|Playback and audio]]"
+      "text": "### Pick a local album\n\n`:dig → Enter`\n\nType :dig, a space and 40 90s post-rock.\n\n**Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif) · [[search#F22|F22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L212) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "search-again",

@@ -383,12 +383,12 @@ Search results, the command palette and the desktop popup.
 
 **Start** Local library selected.
 
-**Event** Type :dig, then keep typing 40 90s post-rock.
+**Event** Type :dig, a space and 40 90s post-rock.
 
 **Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.
 
-**Check** Try a year alone. Esc cancels a pending search. Without a time limit, tied picks keep their order for the day.
+**Check** Try :dig 90s post-rock 40 for the same picks. Esc cancels a search. Without a time limit, ties keep their order for the day.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L197) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L212) · [Playback and audio](playback.md)
 
 - GIF · [Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)

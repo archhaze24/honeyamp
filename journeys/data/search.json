@@ -439,13 +439,13 @@
       "box": [0, 2160, 452, 358],
       "color": "4",
       "title": "Pick a local album",
-      "trigger": "Type :dig, then keep typing 40 90s post-rock.",
+      "trigger": "Type :dig, a space and 40 90s post-rock.",
       "state": "Local library selected.",
       "response": "Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.",
-      "check": "Try a year alone. Esc cancels a pending search. Without a time limit, tied picks keep their order for the day.",
+      "check": "Try :dig 90s post-rock 40 for the same picks. Esc cancels a search. Without a time limit, ties keep their order for the day.",
       "keys": ":dig → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L197",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L212",
       "see": [
         "playback"
       ],

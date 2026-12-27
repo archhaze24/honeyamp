@@ -56,24 +56,39 @@ enum ResultState {
     Finished(Option<Vec<(AlbumKey, Item)>>),
 }
 
-fn is_year(word: &str) -> bool {
-    word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn parse(text: &str) -> Option<(Option<u64>, &str)> {
-    let text = text.trim();
-    let (name, args) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
-    if name != "dig" {
+fn parse(text: &str) -> Option<(Option<u64>, String)> {
+    let mut args = text.trim().splitn(2, char::is_whitespace);
+    if args.next()? != "dig" {
         return None;
     }
-    let args = args.trim_start();
-    let (first, filter) = args.split_once(char::is_whitespace).unwrap_or((args, ""));
-    let number = first.strip_prefix(['+', '-']).unwrap_or(first);
-    if number.is_empty() || is_year(first) || !number.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
-        return Some((None, args));
+    // Leave quoted field values intact, including a number at the end of an unfinished quote.
+    let mut quoted = false;
+    let mut escaped = false;
+    let words = args.next().unwrap_or_default().split(|ch: char| {
+        if ch == '"' && !escaped {
+            quoted = !quoted;
+        }
+        escaped = quoted && ch == '\\' && !escaped;
+        !quoted && ch.is_whitespace()
+    });
+    let mut limit = None;
+    let mut filter = String::new();
+    for word in words.filter(|word| !word.is_empty()) {
+        let year = word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit());
+        let number = word.strip_prefix(['+', '-']).unwrap_or(word);
+        if !year && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+            let minutes = word.parse::<u32>().ok().filter(|&n| n > 0)?;
+            if limit.replace(u64::from(minutes) * 60_000).is_some() {
+                return None;
+            }
+        } else {
+            if !filter.is_empty() {
+                filter.push(' ');
+            }
+            filter.push_str(word);
+        }
     }
-    let minutes = first.parse::<u32>().ok().filter(|&n| n > 0)?;
-    Some((Some(u64::from(minutes) * 60_000), filter.trim_start()))
+    Some((limit, filter))
 }
 
 fn reason(last: Option<SystemTime>, now: SystemTime) -> String {
@@ -103,7 +118,7 @@ fn load(
     let library = snapshot.catalog.library();
     let current = snapshot.state.now_playing.as_ref().map(|track| track.album);
     let now = SystemTime::now();
-    let query = AlbumQuery { text: filter, limit_ms: limit, current, history: &history, now };
+    let query = AlbumQuery { text: &filter, limit_ms: limit, current, history: &history, now };
     let candidates = search.suggest_with_cancel(&snapshot.catalog, query, cancel)?;
     let mut rows = Vec::new();
     for honeyamp_core::player::AlbumSuggestion { id, last, detail } in candidates {
@@ -265,18 +280,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_leading_number_other_than_a_year_limits_the_duration() {
+    fn minutes_dates_and_filters_can_appear_in_any_order() {
+        for args in [
+            "70 90s post-rock",
+            "90s 70 post-rock",
+            "90s post-rock 70",
+            "70 post-rock 90s",
+            "post-rock 70 90s",
+            "post-rock 90s 70",
+        ] {
+            let (limit, filter) = parse(&format!("dig {args}")).unwrap();
+            assert_eq!(limit, Some(4_200_000), "{args}");
+            let query = honeyamp_search::Query::parse_releases(&filter);
+            assert_eq!(query.text(), "post-rock", "{args}");
+            assert_eq!(query.filters(), honeyamp_search::Query::parse("year:1990s").filters(), "{args}");
+        }
+    }
+
+    #[test]
+    fn only_a_bare_number_other_than_a_year_limits_the_duration() {
         for text in ["dig", " dig  "] {
-            assert_eq!(parse(text), Some((None, "")));
+            assert_eq!(parse(text), Some((None, "".into())));
             assert_eq!(Dig::new(text, None).unwrap().status, Status::New);
         }
-        assert_eq!(parse("dig 70"), Some((Some(4_200_000), "")));
-        assert_eq!(parse("dig 40 post-rock"), Some((Some(2_400_000), "post-rock")));
-        assert_eq!(parse("dig 40 90s post-rock"), Some((Some(2_400_000), "90s post-rock")));
-        assert_eq!(parse("dig post-rock"), Some((None, "post-rock")));
-        assert_eq!(parse("dig 1997"), Some((None, "1997")));
-        assert_eq!(parse("dig 40 genre:shoegaze year:1990s"), Some((Some(2_400_000), "genre:shoegaze year:1990s")));
-        for text in ["dig 0", "dig -1", "dig 4.5", "dig 4294967296", "dig40"] {
+        assert_eq!(parse("dig 70"), Some((Some(4_200_000), "".into())));
+        assert_eq!(parse("dig 40 post-rock"), Some((Some(2_400_000), "post-rock".into())));
+        assert_eq!(parse("dig 40 90s post-rock"), Some((Some(2_400_000), "90s post-rock".into())));
+        assert_eq!(parse("dig post-rock"), Some((None, "post-rock".into())));
+        assert_eq!(parse("dig 1997"), Some((None, "1997".into())));
+        assert_eq!(
+            parse("dig 40 genre:shoegaze year:1990s"),
+            Some((Some(2_400_000), "genre:shoegaze year:1990s".into()))
+        );
+        for text in [
+            "dig 0",
+            "dig -1",
+            "dig 4.5",
+            "dig 4294967296",
+            "dig40",
+            "dig rock 0",
+            "dig 90s -1",
+            "dig rock 3.5",
+            "dig 70 rock 60",
+        ] {
             assert_eq!(parse(text), None);
         }
         assert!(Dig::new("digital", None).is_none());
@@ -302,7 +348,7 @@ mod tests {
         engine.set_snapshot(names, engine.lyrics());
         let albums = |line| {
             let (_, filter) = parse(line).unwrap();
-            let query = Query::parse_releases(filter);
+            let query = Query::parse_releases(&filter);
             let hits = engine.match_names(&query, &Cancel::new()).unwrap();
             assert!(hits.tracks.is_empty(), "{line}");
             hits.albums
@@ -316,6 +362,21 @@ mod tests {
         assert_eq!(albums("dig post-rock 1997"), [2]);
         assert_eq!(albums(r#"dig 90s genre:"post hardcore""#), [3]);
         assert_eq!(albums("dig 00s album:1997"), [4]);
+    }
+
+    #[test]
+    fn limits_leave_numbers_in_names_and_quoted_filters_alone() {
+        for filter in [
+            "album:70",
+            "artist:54 1997",
+            "U2 90s 4-17",
+            r#"album:"Summer 70 Mix" artist:"Top 90 Hits""#,
+            r#"artist:"A \"Club 70 Mix\"""#,
+        ] {
+            assert_eq!(parse(&format!("dig {filter} 50")), Some((Some(3_000_000), filter.into())));
+        }
+        let unfinished = r#"album:"Side 70"#;
+        assert_eq!(parse(&format!("dig {unfinished}")), Some((None, unfinished.into())));
     }
 
     #[test]
