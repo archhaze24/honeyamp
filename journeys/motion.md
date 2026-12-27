@@ -71,7 +71,8 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [A rescan clears the warning after the tags are fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [B15 · Inspect tag issues](library.md#b15) · [D06 · Tag warnings](files.md#d06)
 - [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif) · [B07 · Resize covers](library.md#b07)
 - [The zz and p shortcuts bring the selected cover back into view](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [B06 · Reveal the cursor](library.md#b06)
-- [Playing the next album replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-replace.gif) · [B11 · Play an album](library.md#b11)
+- [Press Shift+Enter on one album, then on another to replace the queue.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [B11 · Play an album](library.md#b11)
+- [Start two albums in quick succession. Only the last one stays in the queue.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-replace-fast.gif) · [B11 · Play an album](library.md#b11)
 - [The album changes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums-reduced.gif) · [B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09)
 - [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif) · [B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09)
 - [Press gv in Years and choose Albums with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-list.gif) · [B01 · Switch tabs](library.md#b01) · [W25 · Choose from all tabs](window.md#w25)
@@ -145,7 +146,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Tracks join the queue at the end and after the current song](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [Q01 · Append to the queue](queue.md#q01) · [Q02 · Insert after the current track](queue.md#q02)
 - [Drag the Blue album below Copper and undo the move](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f507b322c22b46098dc6ddcbd75a706c42f40b50/clips/queue-blocks.gif) · [Q13 · Drag a queue item](queue.md#q13)
 - [Press Esc during a drag, then cancel a second drag by releasing outside the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f507b322c22b46098dc6ddcbd75a706c42f40b50/clips/queue-cancel.gif) · [Q13 · Drag a queue item](queue.md#q13)
-- [The queue clears and u restores it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif) · [Q17 · Clear the queue](queue.md#q17) · [Q18 · Undo a queue change](queue.md#q18)
+- [With playback paused, press comma then c to clear the queue. Press u to restore it.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-clear.gif) · [Q17 · Clear the queue](queue.md#q17) · [Q18 · Undo a queue change](queue.md#q18)
 - [Hold j. Once the queue starts scrolling, the outline stays near the bottom.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-disc-scroll.gif) · [Q04 · Focus the queue](queue.md#q04)
 - [Move one track at a time with j and k. The cursor skips the disc heading.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-disc-step.gif) · [Q04 · Focus the queue](queue.md#q04)
 - [Drag Song 02 below Song 06, then press u to put it back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f507b322c22b46098dc6ddcbd75a706c42f40b50/clips/queue-drag.gif) · [Q13 · Drag a queue item](queue.md#q13)
@@ -162,6 +163,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Before the fix, queue rows overlap during Undo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range.gif) · [Q18 · Undo a queue change](queue.md#q18)
 - No clip · Hold j or k to move through a long album. Once the list starts scrolling, the outline stays near the edge. It skips disc headings in both directions. · [Q04 · Focus the queue](queue.md#q04)
 - No clip · Press V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it. · [Q10 · Mark a queue range](queue.md#q10)
+- No clip · Press `u` just as a different album starts. If the previous queue is still visible, it fades back in without disappearing. · [Q18 · Undo a queue change](queue.md#q18)
 
 ## Playback and audio
 

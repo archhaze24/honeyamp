@@ -16,6 +16,7 @@ use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::now_playing::WebLink;
 use honeyamp_ui::player_bar::{PlayerBar, PlayerTrack, TransportAvailability};
 use honeyamp_ui::queue::QueueAlbum;
+use honeyamp_ui::shell::ShellSide;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
 
@@ -461,8 +462,11 @@ impl MainWindow {
         let remaining = remaining.into();
         let next = up_next(&albums, playing);
         self.screen.update(cx, |screen, cx| screen.set_up_next(next, cx));
+        let shell = self.shell.read(cx);
+        let visible =
+            self.visible && !self.screen_shown && (shell.right_visible() || shell.takeover() == Some(ShellSide::Right));
         self.queue.update(cx, |queue, cx| {
-            queue.set_queue(albums, playing, cx);
+            queue.set_queue(albums, playing, visible, cx);
             queue.set_remaining(remaining, cx);
         });
     }

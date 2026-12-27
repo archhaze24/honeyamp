@@ -618,36 +618,8 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::queue::tests::album;
     use gpui::Modifiers;
-
-    fn album(ids: &[u64]) -> QueueAlbum {
-        QueueAlbum {
-            playlist: false,
-            collection: None,
-            missing_cover: false,
-            id: ids[0],
-            title: "Repeated album".into(),
-            artist: SharedString::default(),
-            detail: SharedString::default(),
-            colors: CoverColors::single(crate::tint::Rgb::new(1, 2, 3)),
-            cover: None,
-            tracks: ids
-                .iter()
-                .enumerate()
-                .map(|(i, &id)| QueueTrack {
-                    explicit: false,
-                    disc: 1,
-                    artist: None,
-                    id,
-                    upcoming: Some(i),
-                    number: SharedString::default(),
-                    title: "Repeated song".into(),
-                    duration: SharedString::default(),
-                })
-                .collect(),
-            whole: true,
-        }
-    }
 
     #[test]
     fn labels_follow_each_disc_change_in_manual_order() {

@@ -67,7 +67,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1074",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1076",
       "clips": [
         "queue-append.gif"
       ]
@@ -107,7 +107,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1021",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1055",
       "clips": [
         "queue-fold.gif",
         "queue-disc-step.gif",
@@ -129,7 +129,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1196",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1230",
       "see": [
         "library"
       ]
@@ -149,7 +149,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1215",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1249",
       "clips": [
         "queue-fold.gif"
       ]
@@ -168,7 +168,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1196",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1230",
       "see": [
         "playback"
       ],
@@ -191,7 +191,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1556",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1594",
       "see": [
         "library"
       ]
@@ -246,7 +246,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1685",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1687",
       "see": [
         "playback"
       ]
@@ -341,7 +341,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1181",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1215",
       "clips": [
         "interrupt-reveal.gif"
       ]
@@ -351,10 +351,10 @@
       "box": [640, 1620, 452, 358],
       "color": "2",
       "title": "Clear the queue",
-      "trigger": "The user chooses Clear in the background menu or types ,c.",
+      "trigger": "Press comma then `c`, or right-click empty space in the queue and choose Clear.",
       "state": "Queue with tracks.",
-      "response": "The empty queue view replaces the blocks.",
-      "check": "Select a track in a music service and press a to append it. Press ,c there before it loads. The queue stays empty. Press u before another edit or exit to restore the previous queue.",
+      "response": "Playback stops. The list fades out and the empty queue message fades in.",
+      "check": "In a music service, press `a` on a track. Clear the queue before it loads. The queue stays empty. Press `u` before the next edit or exit to restore it.",
       "keys": ",c",
       "commands": [
         "queue-clear"
@@ -370,10 +370,10 @@
       "box": [2560, 2160, 452, 358],
       "color": "4",
       "title": "Undo a queue change",
-      "trigger": "The user undoes the last change outside a text field.",
+      "trigger": "Outside text fields, press `u` to undo the last change.",
       "state": "Queue edit or track selection.",
       "response": "Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.",
-      "check": "Append a song while a restored stream is paused. Dropping the song onto itself should do nothing. Seek and press u. The song disappears and the new position stays.",
+      "check": "Add a song while a restored stream is paused. Drag the song onto itself. Seek and press `u`. The song disappears and the new position stays.",
       "keys": "u · ⌘/Ctrl+Z",
       "commands": [
         "undo"
@@ -385,7 +385,8 @@
         "queue-clear.gif",
         "queue-marks.gif",
         "queue-single.gif"
-      ]
+      ],
+      "motion": "Press `u` just as a different album starts. If the previous queue is still visible, it fades back in without disappearing."
     },
     {
       "id": "Q19",

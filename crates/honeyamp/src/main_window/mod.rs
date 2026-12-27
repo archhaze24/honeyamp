@@ -390,6 +390,8 @@ impl MainWindow {
             if this.visible {
                 this.set_position(this.position, cx);
                 honeyamp_ui::spectrum::wake(cx);
+            } else {
+                this.queue.update(cx, |queue, _| queue.finish_replacement());
             }
         })
         .detach();

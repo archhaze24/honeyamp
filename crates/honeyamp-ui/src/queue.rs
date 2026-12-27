@@ -19,6 +19,7 @@ mod cover_window;
 pub use cover_window::{QueueCover, QueueCoverProvider};
 mod reflow;
 mod reorder;
+mod replacement;
 mod visual;
 pub use reorder::QueueMove;
 
@@ -629,6 +630,8 @@ pub struct QueueView {
     moving: Option<reflow::Moved>,
     last_move: Option<reflow::Moved>,
     cursor_ring: Option<CursorRing>,
+    replacement: Tween,
+    outgoing: Option<Box<QueueView>>,
     albums: Vec<QueueAlbum>,
     /// Block ids survive reordering. Resolve the cursor and playing marker without
     /// scanning the queue on every animation frame.
@@ -708,6 +711,10 @@ impl QueueView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         // Music starting or stopping moves the marker of the playing track.
         crate::spectrum::observe(cx);
+        Self::empty(cx.focus_handle())
+    }
+
+    fn empty(focus: FocusHandle) -> Self {
         Self {
             visual: visual::Visual::default(),
             reorder: reorder::Reorder::default(),
@@ -715,6 +722,8 @@ impl QueueView {
             moving: None,
             last_move: None,
             cursor_ring: None,
+            replacement: Tween::fixed(1.0),
+            outgoing: None,
             albums: Vec::new(),
             positions: HashMap::new(),
             cover_provider: None,
@@ -744,7 +753,7 @@ impl QueueView {
             scroll: Spring::rest(0.0),
             viewport: 0.0,
             menu_anchor: Point::default(),
-            focus: cx.focus_handle(),
+            focus,
             keyboard_focus: false,
             cursor: None,
             highlight: Spring::rest(0.0),
@@ -845,11 +854,15 @@ impl QueueView {
     /// disappears, prefer the next surviving occurrence in the old queue.
     /// Apply the playing position with the new blocks. Laying them out with
     /// the previous entry first would briefly fold the playing album.
-    pub fn set_queue(&mut self, albums: Vec<QueueAlbum>, playing: Option<(u64, usize)>, cx: &mut Context<Self>) {
-        let changed = self.albums.len() != albums.len()
-            || !self.albums.iter().zip(&albums).all(|(a, b)| {
-                a.id == b.id && a.whole == b.whole && a.tracks.iter().map(|t| t.id).eq(b.tracks.iter().map(|t| t.id))
-            });
+    /// A hidden panel discards the old list immediately.
+    pub fn set_queue(
+        &mut self,
+        albums: Vec<QueueAlbum>,
+        playing: Option<(u64, usize)>,
+        visible: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let changed = !replacement::same_order(&self.albums, &albums);
         let playing_changed = self.playing != playing;
         let entry_changed = self.playing.map(|p| p.0) != playing.map(|p| p.0);
         let anchor = if playing_changed && !changed && self.keyboard_focus && self.cursor.is_some() {
@@ -863,15 +876,26 @@ impl QueueView {
         if changed || !self.playlist_covers.is_empty() || !self.portraits.is_empty() {
             self.cover_window = None;
         }
+        if !visible {
+            self.finish_replacement();
+        }
+        let replaced = changed && self.replaced_by(&albums);
+        let mut resumed = false;
+        let mut place = None;
         if changed {
+            if replaced {
+                place = self.cursor_stop().map(|(block, stop)| self.geometry.flat(block, stop));
+                resumed = self.begin_replacement(&albums, playing, visible, Clock::global(cx));
+            } else {
+                self.capture(cx);
+                self.visual.relocate(&self.albums, &albums);
+            }
             self.playlist_rows.clear();
             self.playlist_covers.clear();
             self.portraits.clear();
-            self.capture(cx);
             self.match_blocks(&albums);
             self.cancel_drag(cx);
             self.reorder.begin_frame(self.reorder.scroll);
-            self.visual.relocate(&self.albums, &albums);
         } else if entry_changed && self.reflow.is_none() {
             self.capture(cx);
         }
@@ -882,7 +906,6 @@ impl QueueView {
                 ImageStore::track(cx, cover);
             }
         }
-        let mut place = None;
         if changed && let Some(block) = self.cursor.and_then(|(entry, _)| self.position_of(entry)) {
             place = self.geometry.relocate_cursor(&mut self.cursor, block, &self.albums, &albums);
         }
@@ -897,7 +920,7 @@ impl QueueView {
         }
         if changed || playing_changed {
             self.highlight_glides =
-                playing_changed && self.playing.is_some() && playing.is_some() && self.reflow.is_none();
+                !replaced && playing_changed && self.playing.is_some() && playing.is_some() && self.reflow.is_none();
         }
         self.playing = playing;
         self.albums = albums;
@@ -907,12 +930,23 @@ impl QueueView {
         {
             self.set_cursor(album, stop);
         }
-        self.reorder.reveal |= changed;
+        if replaced && !resumed {
+            let focus = self.cursor_stop().filter(|_| self.keyboard_focus).or_else(|| self.playing_stop());
+            if let Some((block, stop)) = focus
+                && let Some(y) = self.geometry.scroll_to_reveal(block, stop, self.scroll.target(), self.viewport)
+            {
+                self.scroll.snap(y);
+            }
+        }
+        if changed {
+            self.reorder.reveal = !resumed;
+        }
         if playing_changed {
             self.schedule_fold(cx);
             if anchor.is_some() {
                 self.restore_anchor(anchor);
-            } else if !(self.keyboard_focus && self.cursor.is_some())
+            } else if !resumed
+                && !(self.keyboard_focus && self.cursor.is_some())
                 && let Some((album, stop)) = self.playing_stop()
             {
                 self.reveal(album, stop, cx);
@@ -1486,7 +1520,11 @@ impl QueueView {
             slot.set(None);
         }
         let overlay = self.marker.as_ref().filter(|_| {
-            self.reflow.is_none() && lifted.is_none() && !self.reorder.dimmed() && self.empty_shown.value(now) == 0.0
+            self.reflow.is_none()
+                && lifted.is_none()
+                && !self.reorder.dimmed()
+                && self.empty_shown.value(now) == 0.0
+                && self.replacement.done(now)
         });
         let marker = || {
             if let Some(slot) = overlay {
@@ -2006,19 +2044,30 @@ impl Render for QueueView {
         let palette = frame.palette;
         let entity: Entity<Self> = cx.entity();
         let clock = Clock::global(cx);
-        if let Some(label) = &self.visual.label {
-            self.heading.set(label.clone(), clock);
-        } else if self.showing_marks {
-            self.heading.set(self.remaining.clone(), clock);
-        } else if !self.heading.is_animating(frame.now) {
-            self.heading.snap(self.remaining.clone());
+        let phase = self.replacement_frame(clock, frame.now);
+        let leaving = phase < 0.0;
+        if !self.replacement.done(frame.now) {
+            crate::debug::animate(window, cx, "queue replacement");
         }
-        self.showing_marks = self.visual_active();
+        if !leaving {
+            if let Some(label) = &self.visual.label {
+                self.heading.set(label.clone(), clock);
+            } else if self.showing_marks {
+                self.heading.set(self.remaining.clone(), clock);
+            } else if !self.heading.is_animating(frame.now) {
+                self.heading.snap(self.remaining.clone());
+            }
+            self.showing_marks = self.visual_active();
+        }
         if self.heading.is_animating(frame.now) || (!self.showing_marks && self.mode.is_animating(frame.now)) {
             crate::debug::animate(window, cx, "queue heading");
         }
-        let empty = self.is_empty();
-        if self.empty_shown.target() != f32::from(empty) {
+        let shown = self.outgoing.as_deref().unwrap_or(self);
+        let empty = shown.is_empty();
+        let has_time = !shown.remaining.is_empty();
+        if clock.reduce_motion() || !self.replacement.done(frame.now) {
+            self.empty_shown = Tween::fixed(f32::from(empty));
+        } else if self.empty_shown.target() != f32::from(empty) {
             self.empty_shown =
                 clock.tween_at(frame.now, self.empty_shown.value(frame.now), f32::from(empty), Motion::FADE);
         }
@@ -2027,7 +2076,7 @@ impl Render for QueueView {
             self.browse_shown =
                 clock.tween_at(frame.now, self.browse_shown.value(frame.now), f32::from(browse), Motion::FADE);
         }
-        let amount = self.empty_shown.value(frame.now);
+        let amount = self.empty_shown.value(frame.now) * phase.abs();
         let button = self.browse_shown.value(frame.now);
         if !self.empty_shown.done(frame.now) || !self.browse_shown.done(frame.now) {
             crate::debug::animate(window, cx, "empty queue");
@@ -2068,6 +2117,7 @@ impl Render for QueueView {
                             .line_height(px(18.0))
                             .text_color(palette.text_3)
                             .font_features(tabular())
+                            .opacity(phase.abs())
                             .flex()
                             .items_center()
                             .when(!self.showing_marks, |row| {
@@ -2078,7 +2128,7 @@ impl Render for QueueView {
                                                 .flex()
                                                 .opacity(label.opacity)
                                                 .child(*label.value)
-                                                .when(!self.remaining.is_empty(), |mode| mode.child(" · "))
+                                                .when(has_time, |mode| mode.child(" · "))
                                         },
                                     ),
                                 )
@@ -2093,13 +2143,20 @@ impl Render for QueueView {
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
-                    .on_scroll(cx.listener(Self::on_scroll))
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::press_queue))
-                    .on_mouse_move(cx.listener(Self::drag_queue))
-                    .on_mouse_up(MouseButton::Left, cx.listener(Self::release_queue))
-                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_queue))
-                    .child(div().size_full().opacity(1.0 - amount * 0.3).child(sized(move |bounds, window, cx| {
-                        entity.update(cx, |this, cx| this.build(bounds, window, cx))
+                    .when(!leaving, |list| {
+                        list.on_scroll(cx.listener(Self::on_scroll))
+                            .on_mouse_down(MouseButton::Left, cx.listener(Self::press_queue))
+                            .on_mouse_move(cx.listener(Self::drag_queue))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_queue))
+                            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_queue))
+                    })
+                    .child(div().size_full().opacity(phase.abs()).child(sized(move |bounds, window, cx| {
+                        entity.update(cx, |this, cx| {
+                            if leaving && let Some(old) = &mut this.outgoing {
+                                return old.build(bounds, window, cx);
+                            }
+                            this.build(bounds, window, cx)
+                        })
                     })))
                     .when(empty, |list| {
                         list.child(
@@ -2134,7 +2191,8 @@ impl Render for QueueView {
                                     )
                                 })),
                         )
-                    }),
+                    })
+                    .when(leaving, |list| list.child(div().absolute().inset_0().occlude())),
             );
         div().track_focus(&self.focus).size_full().child(panel)
     }
@@ -2143,6 +2201,35 @@ impl Render for QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    pub(super) fn album(ids: &[u64]) -> QueueAlbum {
+        QueueAlbum {
+            playlist: false,
+            collection: None,
+            missing_cover: false,
+            id: ids[0],
+            title: "Repeated album".into(),
+            artist: SharedString::default(),
+            detail: SharedString::default(),
+            colors: CoverColors::single(crate::tint::Rgb::new(1, 2, 3)),
+            cover: None,
+            tracks: ids
+                .iter()
+                .enumerate()
+                .map(|(i, &id)| QueueTrack {
+                    explicit: false,
+                    disc: 1,
+                    artist: None,
+                    id,
+                    upcoming: Some(i),
+                    number: SharedString::default(),
+                    title: "Repeated song".into(),
+                    duration: SharedString::default(),
+                })
+                .collect(),
+            whole: true,
+        }
+    }
 
     #[test]
     fn active_collection_matches_the_accent_but_keeps_its_own_shade() {

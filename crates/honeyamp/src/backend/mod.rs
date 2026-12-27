@@ -1185,14 +1185,15 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         if crate::api::external::snapshot(cx).is_none() {
             window.set_transport(media::transport(&state), cx);
             window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
-            if albums.is_some() || changed {
-                window.set_stream_likes(&state, cx);
-            }
+            let refresh_likes = albums.is_some() || changed;
             if let Some((albums, playing)) = albums {
                 window.set_queue(albums, playing, remaining, cx);
                 window.set_playlist_blocks(&state.queue, cx);
             } else {
                 window.set_queue_remaining(remaining, cx);
+            }
+            if refresh_likes {
+                window.set_stream_likes(&state, cx);
             }
             window.set_lyrics_fetching(state.lyrics_fetching, cx);
             if changed {

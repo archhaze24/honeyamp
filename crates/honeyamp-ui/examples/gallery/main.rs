@@ -943,7 +943,7 @@ impl Gallery {
         let playing = self.queued.first().map(|album| (queue_id(0, *album), self.playing_track));
         let remaining = self.remaining();
         self.queue.update(cx, |queue, cx| {
-            queue.set_queue(albums, playing, cx);
+            queue.set_queue(albums, playing, true, cx);
             queue.set_remaining(remaining, cx);
         });
     }

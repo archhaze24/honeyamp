@@ -846,10 +846,10 @@
     "size": [892, 676]
   },
   "interrupt-replace.gif": {
-    "caption": "Playing the next album replaces the queue",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "4b779289e12ec52484b69e93152733f83f4eb80aac50b65ddd28fa2870abd7cc",
-    "size": [817, 490]
+    "caption": "Press Shift+Enter on one album, then on another to replace the queue.",
+    "revision": "ae4cc9800723944032dd9091bd4f53338be37464",
+    "sha256": "0fbc76942ddd26aa9cb0b0bfaf9838fb2efb84c89d3775ecb60e24c6b34cb386",
+    "size": [852, 512]
   },
   "interrupt-reveal.gif": {
     "caption": "The first x reveals the row, the second removes it and u restores it",
@@ -990,10 +990,10 @@
     "size": [304, 352]
   },
   "queue-clear.gif": {
-    "caption": "The queue clears and u restores it",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "b3a7b225300c3ec2d30e2c9332f17e51ca43996187df7618f190fd302571c6a7",
-    "size": [310, 572]
+    "caption": "With playback paused, press comma then c to clear the queue. Press u to restore it.",
+    "revision": "ae4cc9800723944032dd9091bd4f53338be37464",
+    "sha256": "2468cbefe1ecc0da181cee988a96da7a8cea382d207ce39f9fbaaae292f1fd4a",
+    "size": [320, 506]
   },
   "queue-disc-scroll.gif": {
     "caption": "Hold j. Once the queue starts scrolling, the outline stays near the bottom.",
@@ -1054,6 +1054,12 @@
     "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
     "sha256": "b6f7fe3ebee54006804c40e7fb9b120335356d573e9cc09eda22c5f3d72bae23",
     "size": [304, 578]
+  },
+  "queue-replace-fast.gif": {
+    "caption": "Start two albums in quick succession. Only the last one stays in the queue.",
+    "revision": "ae4cc9800723944032dd9091bd4f53338be37464",
+    "sha256": "9e4f2dc09bb5a6c733a54413080b059d44b5c743a657ee82c275fe7674d6f5f2",
+    "size": [852, 512]
   },
   "queue-single.gif": {
     "caption": "Undo restores a single song to the queue",

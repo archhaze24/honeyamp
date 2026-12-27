@@ -169,7 +169,6 @@ impl MainWindow {
             Some((album.id, selection.header.clone()?))
         });
         self.queue.update(cx, |queue, cx| {
-            queue.refresh_device_covers(header, cx);
             queue.clear_visual(cx);
             queue.set_reorder(false, cx);
         });
@@ -180,6 +179,7 @@ impl MainWindow {
             .map(|time| time.remaining(Duration::from_millis(state.position_ms)))
             .unwrap_or_default();
         self.set_queue(albums, playing, remaining, cx);
+        self.queue.update(cx, |queue, cx| queue.refresh_device_covers(header, cx));
     }
 
     pub(super) fn external_queue_unavailable(command: &Command, cx: &App) -> bool {
