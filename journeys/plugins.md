@@ -475,7 +475,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 - GIF · [The red warning explains file and network access. Install becomes available after ten seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-external.gif)
 - GIF · [Installing Yandex Music leaves Sign in selected on its page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-service-install.gif)
-- GIF · [Echo installs disabled and Technical details expands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)
+- GIF · [Install the sample plugin Echo without enabling it, then expand Technical details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)
 
 ### P28
 
@@ -513,27 +513,28 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 - GIF · [The author shortcut appears on the selected Last.fm plugin and fades with the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/64ffe4c40197e9b671f1ca1df69160e19ae0053c/clips/settings-author.gif)
 - GIF · [The Installed list opens the Yandex Music page and the focus moves to Open service](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-service-select.gif)
-- GIF · [Echo installs disabled and Technical details expands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)
-- GIF · [The outline follows the expanding details and moves to the author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-technical.gif)
+- GIF · [Install the sample plugin Echo without enabling it, then expand Technical details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)
+- GIF · [Open Technical details. Press Shift+Tab for the author link, then Tab and Space to collapse the details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-technical.gif)
 
 ### P30
 
 **Inspect permissions**
 
-`p · Enter · Shift+Tab then Enter`
+`p · Shift+Tab · Enter or Space · Esc`
 
-**Start** A plugin installed from a catalog or file.
+**Start** Installed from a catalog or file.
 
-**Event** Choose Permissions and details or press `p` outside a file or folder picker field.
+**Event** In Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.
 
-**Response** The row summarizes access. The dialog shows the plugin type and unavailable functions. Close has focus. Expand Technical details for the ID, license and links. Disable on the plugin page revokes access.
+**Response** The dialog lists requested permissions by category. Press Shift+Tab to move from Close to Technical details. The outline stays visible while scrolling.
 
-**Check** Press Shift+Tab, then Enter or Space. The arrow turns 90 degrees. Press Esc during the 220 ms expansion. The text fades in place. Focus returns to the original row and access stays unchanged.
+**Check** Press Enter or Space for the ID, license and links. Esc returns to the same row without changing access. Even mid-expansion, the text fades in place.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L453)
 
-- GIF · [Echo installs disabled and Technical details expands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)
-- GIF · [The outline follows the expanding details and moves to the author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-technical.gif)
+- GIF · [Install the sample plugin Echo without enabling it, then expand Technical details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)
+- GIF · [Open Technical details. Press Shift+Tab for the author link, then Tab and Space to collapse the details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-technical.gif)
+- GIF · [Press Shift+Tab to move from Close to Technical details, then Tab to go back.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-permission-focus.gif)
 
 ### P31
 

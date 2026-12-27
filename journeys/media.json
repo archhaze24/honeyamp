@@ -1354,9 +1354,9 @@
     "size": [671, 342]
   },
   "settings-install.gif": {
-    "caption": "Echo installs disabled and Technical details expands",
-    "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
-    "sha256": "08a26f1e60baedde8fc46387773f609d5d805d56a209682ad8b98d35858af511",
+    "caption": "Install the sample plugin Echo without enabling it, then expand Technical details.",
+    "revision": "de5ae9535cb3e900b0f6c65a7140b12c65ea5538",
+    "sha256": "12d9c50801004e5d1fa50075a6016ef865c303c09e9e8181b6f540dfa8a74f6f",
     "size": [892, 676]
   },
   "settings-intro-added.gif": {
@@ -1497,6 +1497,12 @@
     "sha256": "965dccce9e571553a0f2a3db4ca4b7344b20425fc270bcb6c10552e8a9a0c00a",
     "size": [894, 508]
   },
+  "settings-permission-focus.gif": {
+    "caption": "Press Shift+Tab to move from Close to Technical details, then Tab to go back.",
+    "revision": "de5ae9535cb3e900b0f6c65a7140b12c65ea5538",
+    "sha256": "772dd5557679b7a7c6aacd8f5ab3698eef5b3c4c6259718e6968ff8bb3524dfc",
+    "size": [892, 676]
+  },
   "settings-permission.gif": {
     "caption": "The player asks about LRCLIB and Artist Pictures without granting access",
     "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
@@ -1636,9 +1642,9 @@
     "size": [892, 676]
   },
   "settings-technical.gif": {
-    "caption": "The outline follows the expanding details and moves to the author",
-    "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
-    "sha256": "d224332c117e73eb6dec743858c75fc2c2b27d2c62c6db7fa62f3c9b142d35b8",
+    "caption": "Open Technical details. Press Shift+Tab for the author link, then Tab and Space to collapse the details.",
+    "revision": "de5ae9535cb3e900b0f6c65a7140b12c65ea5538",
+    "sha256": "1c734f182cf471d199f950c8fb3bef4aa14270adbde0cc0ad51d5e6c989ef360",
     "size": [892, 676]
   },
   "settings-tip.gif": {

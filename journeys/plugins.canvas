@@ -384,7 +384,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Inspect permissions\n\n`p · Enter · Shift+Tab then Enter`\n\nChoose Permissions and details or press `p` outside a file or folder picker field.\n\n**Response** The row summarizes access. The dialog shows the plugin type and unavailable functions. Close has focus. Expand Technical details for the ID, license and links. Disable on the plugin page revokes access.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif) · [[plugins#P30|P30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L453)"
+      "text": "### Inspect permissions\n\n`p · Shift+Tab · Enter or Space · Esc`\n\nIn Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.\n\n**Response** The dialog lists requested permissions by category. Press Shift+Tab to move from Close to Technical details. The outline stays visible while scrolling.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif) · [[plugins#P30|P30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L453)"
     },
     {
       "id": "P31",
@@ -848,7 +848,7 @@
       "width": 520,
       "height": 270,
       "color": "6",
-      "text": "### Motion · P27\n\nThe user installs the plugin without granting permissions and expands the technical details.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)"
+      "text": "### Motion · P27\n\nThe user installs the plugin without granting permissions and expands the technical details.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)"
     },
     {
       "id": "plugins-preview",
@@ -857,7 +857,7 @@
       "y": -735,
       "width": 600,
       "height": 314,
-      "text": "![Echo installs disabled and Technical details expands|277](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)"
+      "text": "![Install the sample plugin Echo without enabling it, then expand Technical details.|277](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)"
     },
     {
       "id": "plugins-clip-settings-startup",

@@ -520,16 +520,17 @@
       "id": "P30",
       "box": [-640, 3780, 452, 358],
       "title": "Inspect permissions",
-      "trigger": "Choose Permissions and details or press `p` outside a file or folder picker field.",
-      "state": "A plugin installed from a catalog or file.",
-      "response": "The row summarizes access. The dialog shows the plugin type and unavailable functions. Close has focus. Expand Technical details for the ID, license and links. Disable on the plugin page revokes access.",
-      "check": "Press Shift+Tab, then Enter or Space. The arrow turns 90 degrees. Press Esc during the 220 ms expansion. The text fades in place. Focus returns to the original row and access stays unchanged.",
-      "keys": "p · Enter · Shift+Tab then Enter",
+      "trigger": "In Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.",
+      "state": "Installed from a catalog or file.",
+      "response": "The dialog lists requested permissions by category. Press Shift+Tab to move from Close to Technical details. The outline stays visible while scrolling.",
+      "check": "Press Enter or Space for the ID, license and links. Esc returns to the same row without changing access. Even mid-expansion, the text fades in place.",
+      "keys": "p · Shift+Tab · Enter or Space · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L453",
       "clips": [
         "settings-install.gif",
-        "settings-technical.gif"
+        "settings-technical.gif",
+        "settings-permission-focus.gif"
       ]
     },
     {

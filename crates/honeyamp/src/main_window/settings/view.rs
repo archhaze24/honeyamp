@@ -234,7 +234,7 @@ impl View<'_> {
                 .rounded(px(5.0))
                 .px(px(4.0))
                 .gap(px(3.0))
-                .when(focused, |el| el.child(self.effects.marker()))
+                .when(focused, |el| el.child(self.effects.marker_in_pane(px(8.), true)))
                 .child(label.text_color(self.palette.accent_soft))
                 .child(icon(Icon::Link, 12., self.palette.accent_soft));
             line = line.child(link);
@@ -297,7 +297,7 @@ impl View<'_> {
             .border_1()
             .border_color(white(0.09))
             .when(focused, |button| {
-                button.child(self.button_marker(matches!(event, Event::Activate(_) | Event::Dialog(_))))
+                button.child(self.button_marker(!primary && matches!(event, Event::Activate(_) | Event::Dialog(_))))
             })
     }
 
@@ -1430,7 +1430,7 @@ impl MainWindow {
         let ring = (layer == 0 && state.focus == Focus::Row).then_some(&state.motion);
         scrolling |= state.scroll.advance(clock, now, ring);
         scrolling |= state.menu.as_ref().is_some_and(|m| m.scroll.advance(clock, now, None));
-        scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now, None));
+        scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now, Some(&state.motion)));
         let sidebar = state.sidebar.record_offset();
         let body = state.scroll.record_offset();
         let menu = state.menu.as_ref().map_or(px(0.), |m| m.scroll.record_offset());

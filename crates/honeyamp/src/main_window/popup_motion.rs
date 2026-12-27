@@ -44,6 +44,7 @@ struct State {
     opacity: f32,
     target: Option<Bounds<Pixels>>,
     scroll_clip: Option<Bounds<Pixels>>,
+    entering_pane: bool,
     radius: Pixels,
     ring: Option<[Spring; 4]>,
     values: HashMap<String, Change>,
@@ -80,6 +81,26 @@ impl State {
         value
     }
 
+    fn mark(&mut self, bounds: Bounds<Pixels>, clip: Bounds<Pixels>, radius: Pixels, scrolling: bool) {
+        // A keyboard scroll can start before the next row is visible.
+        let revealing = scrolling && (self.following.is_some() || self.frozen && self.entering_pane);
+        if !bounds.intersects(&clip) && !revealing {
+            return;
+        }
+        // A ring leaving a fixed button starts outside the scroll mask.
+        // Keep it visible until it has crossed the edge of the pane.
+        self.entering_pane = scrolling && self.ring.is_some() && (self.entering_pane || self.scroll_clip.is_none());
+        let mut target = if scrolling { bounds } else { bounds.intersect(&clip) };
+        if self.entering_pane && revealing {
+            // Aim at the visible edge while the pane reveals the new row.
+            let last = (clip.bottom() - bounds.size.height).max(clip.top());
+            target.origin.y = bounds.top().clamp(clip.top(), last);
+        }
+        self.target = Some(target);
+        self.scroll_clip = scrolling.then_some(clip);
+        self.radius = radius;
+    }
+
     fn bounds(&mut self) -> Option<Bounds<Pixels>> {
         let stiffness = self.following.take().unwrap_or(Spring::RING);
         let Some(target) = self.target else {
@@ -102,6 +123,12 @@ impl State {
             self.moving |= spring.settle(self.now);
         }
         let [left, top, right, bottom] = springs.map(|spring| px(spring.value(self.now)));
+        if self.entering_pane
+            && let Some(pane) = self.scroll_clip
+        {
+            let inside = top >= pane.top() && bottom <= pane.bottom();
+            self.entering_pane = !inside && (top != target.top() || bottom != target.bottom());
+        }
         Some(Bounds::new(point(left, top), size((right - left).max(px(1.0)), (bottom - top).max(px(1.0)))))
     }
 }
@@ -126,6 +153,8 @@ impl PopupMotion {
             now: state.now,
             values: state.values.clone(),
             ring: state.ring,
+            scroll_clip: state.scroll_clip,
+            entering_pane: state.entering_pane,
             frozen: true,
             ..State::default()
         })))
@@ -160,7 +189,10 @@ impl PopupMotion {
 
     /// Carry the ring with the pane without losing its velocity between rows.
     pub(super) fn scroll_by(&self, delta: Pixels) {
-        if let Some([_, top, _, bottom]) = &mut self.0.borrow_mut().ring {
+        let mut state = self.0.borrow_mut();
+        if !state.entering_pane
+            && let Some([_, top, _, bottom]) = &mut state.ring
+        {
             top.shift(delta.into());
             bottom.shift(delta.into());
         }
@@ -218,15 +250,7 @@ impl PopupMotion {
         let state = self.0.clone();
         canvas(
             move |bounds, window, _| {
-                let clip = window.content_mask().bounds;
-                // The next row may still be outside the pane on the first frame
-                // of a keyboard scroll. Clip the moving ring only when painting.
-                let mut state = state.borrow_mut();
-                if bounds.intersects(&clip) || scrolling && state.following.is_some() {
-                    state.target = Some(if scrolling { bounds } else { bounds.intersect(&clip) });
-                    state.scroll_clip = scrolling.then_some(clip);
-                    state.radius = radius;
-                }
+                state.borrow_mut().mark(bounds, window.content_mask().bounds, radius, scrolling);
             },
             |_, _, _, _| {},
         )
@@ -253,7 +277,7 @@ impl PopupMotion {
                         BorderStyle::Solid,
                     );
                     // Keep the full width while moving between panes.
-                    let mask = state.scroll_clip.map(|pane| {
+                    let mask = state.scroll_clip.filter(|_| !state.entering_pane).map(|pane| {
                         let mut clip = window.content_mask();
                         clip.bounds.origin.y = pane.top();
                         clip.bounds.size.height = pane.size.height;
@@ -276,6 +300,68 @@ impl PopupMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rect(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
+    }
+
+    #[test]
+    fn entering_a_scroll_pane_keeps_the_whole_ring_until_it_clears_the_footer() {
+        let mut state = State::default();
+        let card = rect(0., 0., 700., 400.);
+        let pane = rect(20., 20., 660., 300.);
+        let close = rect(610., 331., 65., 39.);
+        let details = rect(17., 280., 146., 39.);
+        state.mark(close, card, px(11.), false);
+        assert_eq!(state.bounds(), Some(close));
+        state.mark(details, pane, px(11.), true);
+        assert_eq!(state.bounds(), Some(close));
+        assert!(state.entering_pane);
+        state.now = Time(0.06);
+        let mid = state.bounds().unwrap();
+        assert!(mid.left() > details.left() && mid.left() < close.left());
+        assert!(mid.bottom() > pane.bottom() && state.entering_pane);
+        state.mark(close, card, px(11.), false);
+        assert_eq!(state.bounds(), Some(mid));
+        assert!(!state.entering_pane);
+        state.now = Time(0.09);
+        let back = state.bounds();
+        state.mark(details, pane, px(11.), true);
+        assert_eq!(state.bounds(), back);
+        state.now = Time(1.);
+        assert_eq!(state.bounds(), Some(details));
+        assert!(!state.entering_pane);
+        assert_eq!(state.scroll_clip, Some(pane));
+    }
+
+    #[test]
+    fn revealing_hidden_details_preserves_the_footer_origin_and_dismissal_in_flight() {
+        let motion = PopupMotion::default();
+        let mut state = motion.0.borrow_mut();
+        let card = rect(0., 0., 700., 400.);
+        let pane = rect(20., 20., 660., 300.);
+        let close = rect(610., 331., 65., 39.);
+        let hidden = rect(17., 396., 146., 39.);
+        state.mark(close, card, px(11.), false);
+        state.bounds();
+        state.following = Some(45.);
+        state.mark(hidden, pane, px(11.), true);
+        assert_eq!(state.bounds(), Some(close));
+        assert_eq!(state.target.unwrap().bottom(), pane.bottom());
+        state.now = Time(0.03);
+        let mid = state.bounds();
+        drop(state);
+        motion.scroll_by(px(-40.));
+        assert_eq!(motion.0.borrow_mut().bounds(), mid);
+        let snapshot = motion.snapshot();
+        let mut frozen = snapshot.0.borrow_mut();
+        frozen.mark(hidden, pane, px(11.), true);
+        assert_eq!(frozen.bounds(), mid);
+        let mut state = motion.0.borrow_mut();
+        state.target = None;
+        state.mark(hidden, pane, px(11.), true);
+        assert_eq!(state.bounds(), None, "manually scrolling a row away must still hide its ring");
+    }
 
     #[test]
     fn closing_between_buttons_keeps_the_ring_at_its_last_position() {

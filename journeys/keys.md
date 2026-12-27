@@ -338,7 +338,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `→ then Enter`   [P27 · Install a package](plugins.md#p27)
 - `Esc · Enter on Cancel`   [P28 · Cancel installation](plugins.md#p28)
 - `Enter · → · l`   [P29 · Open a plugin page](plugins.md#p29)
-- `p · Enter · Shift+Tab then Enter`   [P30 · Inspect permissions](plugins.md#p30)
+- `p · Shift+Tab · Enter or Space · Esc`   [P30 · Inspect permissions](plugins.md#p30)
 - `Enter`   [P31 · Review permissions before enabling](plugins.md#p31)
 - `→ then Enter`   [P32 · Enable a plugin](plugins.md#p32)
 - `Enter`   [P33 · Review dependent plugins](plugins.md#p33)
