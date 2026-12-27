@@ -124,16 +124,19 @@ impl Catalog {
             .all(|(root, folder)| self.root_available(root) || !path.starts_with(folder))
     }
 
-    /// The copy of the track that a queued track plays: the one at its file when the
-    /// library still has that file, otherwise the chosen copy of the track.
+    /// Keep a queued file while its drive is available. If the file moved,
+    /// look for the track even in copies missing from the album grid.
     pub fn queued(&self, track: &queue::Track) -> Option<(TrackId, &Track)> {
         if track.remote.is_some() {
             return None;
         }
         let key: TrackKey = track.key.parse().ok()?;
-        let chosen = self.track(key);
-        let at_file = self.other_copies.get(&key).and_then(|_| self.track_at_file(key, &track.path));
-        let id = at_file.or(chosen)?;
+        let at_file = self
+            .other_copies
+            .get(&key)
+            .filter(|_| self.is_reachable(&track.path))
+            .and_then(|_| self.track_at_file(key, &track.path));
+        let id = at_file.or_else(|| self.playlist_track(key))?;
         Some((id, self.library.track(id)?))
     }
 
@@ -378,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn playlist_can_play_a_track_missing_from_the_preferred_album() {
+    fn playlists_and_queues_find_a_track_missing_from_the_preferred_album() {
         let mut library = two_copies();
         let other = library.albums[1].first_track as usize;
         let key = TrackKey::from_names("Artist", "Album", 1, Some(7), "Bonus");
@@ -391,6 +394,8 @@ mod tests {
         let queued = catalog.queue_track(id).unwrap();
         assert!(queued.path.starts_with("/opus"));
         assert_eq!(catalog.queued(&queued).unwrap().0, id);
+        let moved = queue::Track { path: "/before/Bonus.opus".into(), ..queued.clone() };
+        assert_eq!(catalog.queued(&moved).map(|(id, _)| id), Some(id));
         let away = Catalog::with_available_roots(library.clone(), Arc::from([true, false]));
         assert!(!away.is_reachable(&queued.path));
         let back = Catalog::with_available_roots(library, Arc::from([false, true]));
@@ -410,6 +415,8 @@ mod tests {
         let track = library.tracks[0].key;
         let (place, selected) = away.track_in_album(track).unwrap();
         assert_eq!((place, selected.album), (0, AlbumId(1)));
+        let queued = catalog.queue_track(TrackId(0)).unwrap();
+        assert_eq!(away.queued(&queued).unwrap().1.album, AlbumId(1));
         assert_eq!(catalog.track_in_album(track).unwrap().1.album, AlbumId(0));
         assert!(!away.same_availability(&catalog));
         assert!(!away.is_reachable(Path::new("/music/x/01.flac")));

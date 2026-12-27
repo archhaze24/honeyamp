@@ -4100,33 +4100,15 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
     }
 }
 
-/// Brings a queued track up to date with the catalog; `false` when it is gone. A track
-/// whose file is still in the library, in a root that can be reached, keeps that copy
-/// (the FLAC copy of a drive plugged in meanwhile is for the tracks played from now on);
-/// any other moves to the chosen copy of the track.
+/// Update the path and album together. A missing track drops out of the queue.
 fn remap(catalog: &Catalog, track: &mut Track) -> bool {
     if track.remote.is_some() {
         return true;
     }
-    if catalog.is_reachable(&track.path)
-        && let Some((id, found)) = catalog.queued(track)
-        && catalog.library().track_path(id).is_some_and(|path| path == track.path)
-    {
-        if let Some(album) = catalog.library().album(found.album) {
-            track.album_key = album.key.to_string();
-        }
-        return true;
-    }
-    match catalog.track_by_text(&track.key) {
-        Some((id, found)) => {
-            if let Some(path) = catalog.library().track_path(id) {
-                track.path = path;
-            }
-            if let Some(album) = catalog.library().album(found.album) {
-                track.album_key = album.key.to_string();
-            }
-            true
-        }
-        None => false,
-    }
+    let Some((id, found)) = catalog.queued(track) else { return false };
+    let Some(path) = catalog.library().track_path(id) else { return false };
+    let Some(album) = catalog.library().album(found.album) else { return false };
+    track.path = path;
+    track.album_key = album.key.to_string();
+    true
 }

@@ -539,7 +539,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Duplicate releases\n\n`Shift+P · :reload-config · Shift+I`\n\nAdd the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.\n\n**Response** The tile shows the FLAC copy. Different MusicBrainz release IDs give separate tiles.\n\n[[files#D04|D04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [[settings.canvas|Settings]]"
+      "text": "### Duplicate releases\n\n`Shift+P · :reload-config · Shift+I`\n\nAdd the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.\n\n**Response** The tile shows FLAC. Rename the Opus bonus file without changing its tags and rescan. The saved playlist still plays it, even after you clear the queue.\n\n[[files#D04|D04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [[settings.canvas|Settings]]"
     },
     {
       "id": "D05",

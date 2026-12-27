@@ -68,6 +68,8 @@ If only the Opus copy has a bonus track, put its folder first and reload the set
 Select the track and [press Shift+P to add it to a playlist](browsing.md#playlists).
 You can then put the FLAC folder first again and reload. The bonus track disappears from the album tile
 but still plays from the playlist while the Opus folder is available.
+If you rename the file, keep its tags and [rescan the library](#scanning).
+You can play the track from the saved playlist even if you cleared the queue before renaming it.
 
 Tracks already in the queue keep using their current files while they remain available.
 To try the new priority, start a song from the album tile. Press Shift+I to show the format in the player bar.

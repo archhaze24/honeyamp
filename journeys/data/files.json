@@ -83,8 +83,8 @@
       "title": "Duplicate releases",
       "trigger": "Add the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.",
       "state": "A FLAC drive and an Opus drive share one album tile. The Opus copy is visible.",
-      "response": "The tile shows the FLAC copy. Different MusicBrainz release IDs give separate tiles.",
-      "check": "Start a song from the tile. Check for FLAC with Shift+I. Unplug that drive. Does Opus continue from the same position? Play the bonus track from the playlist.",
+      "response": "The tile shows FLAC. Rename the Opus bonus file without changing its tags and rescan. The saved playlist still plays it, even after you clear the queue.",
+      "check": "Start a song from the tile. Check for FLAC with Shift+I. Unplug that drive. Does Opus continue from the same position? Does renaming the bonus file during playback keep it in the queue?",
       "keys": "Shift+P · :reload-config · Shift+I",
       "commands": [
         "add-to-playlist",
