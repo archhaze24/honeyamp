@@ -1291,11 +1291,16 @@ mod tests {
         // must read past 5.46 s before the new grant reaches the player.
         assert!(player.sync_playback(TIMEOUT));
         let resumed = resumed + Duration::from_millis(800);
+        let mut barrier = rusqlite::Connection::open(&path).unwrap();
         registry
             .replace_session("music", digest, &key, || {
+                // A pull frees ring slots before it publishes the new cursor.
+                // Let the reader see the revoked session only after both steps.
+                let hold = barrier.transaction_with_behavior(rusqlite::TransactionBehavior::Exclusive).unwrap();
                 let mut samples = vec![0.; 38_400 * 2];
                 let pulled = output.0.lock().unwrap().as_mut().unwrap().pull(&mut samples);
                 assert_eq!(pulled.frames, 38_400);
+                hold.commit().unwrap();
                 wait(&updates, |u| {
                     matches!(u, Update::State(state) if state.playback == State::Paused && state.position == resumed)
                 });

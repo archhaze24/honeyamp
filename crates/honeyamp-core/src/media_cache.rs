@@ -6,7 +6,7 @@ pub use source::SourceCache;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicU64, Ordering},
 };
 use std::time::Duration;
@@ -39,6 +39,40 @@ pub struct MediaCache {
 pub(crate) struct Store {
     path: Arc<PathBuf>,
     limit: Arc<AtomicU64>,
+    // Keep a single connection warm so each LRU touch need not close and
+    // checkpoint the WAL. Never hold this lock while SQLite is busy.
+    idle: Arc<Mutex<Option<Connection>>>,
+}
+
+struct Lease<'a> {
+    db: Option<Connection>,
+    idle: Option<&'a Mutex<Option<Connection>>>,
+}
+
+impl std::ops::Deref for Lease<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.db.as_ref().unwrap()
+    }
+}
+
+impl std::ops::DerefMut for Lease<'_> {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.db.as_mut().unwrap()
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        if let Some(idle) = self.idle
+            && self.is_autocommit()
+            && let Ok(mut slot) = idle.lock()
+            && slot.is_none()
+        {
+            *slot = self.db.take();
+        }
+    }
 }
 
 impl MediaCache {
@@ -98,31 +132,57 @@ impl Store {
     }
 
     fn new(root: &Path, file: &str, limit: u64) -> Self {
-        Self { path: Arc::new(root.join("media").join(file)), limit: Arc::new(AtomicU64::new(limit)) }
+        Self {
+            path: Arc::new(root.join("media").join(file)),
+            limit: Arc::new(AtomicU64::new(limit)),
+            idle: Arc::default(),
+        }
     }
 
-    fn open(&self) -> io::Result<Connection> {
+    fn reuse(&self, patience: Duration) -> io::Result<Option<Lease<'_>>> {
+        let Some(db) = self.idle.lock().ok().and_then(|mut slot| slot.take()) else {
+            return Ok(None);
+        };
+        // A best-effort LRU touch sets the timeout to zero.
+        db.busy_timeout(patience).map_err(io::Error::other)?;
+        Ok(Some(Lease { db: Some(db), idle: Some(&self.idle) }))
+    }
+
+    fn open(&self) -> io::Result<Lease<'_>> {
+        if let Some(db) = self.reuse(PLAYBACK_WAIT)? {
+            return Ok(db);
+        }
         let mut dir = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
         dir.recursive(true).create(self.path.parent().unwrap())?;
         let db = Connection::open(&*self.path).map_err(io::Error::other)?;
         db.busy_timeout(PLAYBACK_WAIT).map_err(io::Error::other)?;
+        db.execute_batch("PRAGMA auto_vacuum=FULL;").map_err(io::Error::other)?;
+        let mode: String = db.pragma_query_value(None, "journal_mode", |r| r.get(0)).map_err(io::Error::other)?;
+        if mode != "wal" {
+            db.pragma_update(None, "journal_mode", "WAL").map_err(io::Error::other)?;
+        }
+        db.pragma_update(None, "synchronous", "NORMAL").map_err(io::Error::other)?;
         db.execute_batch(
-            "PRAGMA auto_vacuum=FULL;
+            "BEGIN;
              CREATE TABLE IF NOT EXISTS entries (
                  id BLOB PRIMARY KEY, used INTEGER NOT NULL, size INTEGER NOT NULL,
                  checksum BLOB NOT NULL, data BLOB NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS lru ON entries(used, size);",
+             CREATE INDEX IF NOT EXISTS lru ON entries(used, size);
+             COMMIT;",
         )
         .map_err(io::Error::other)?;
-        Ok(db)
+        Ok(Lease { db: Some(db), idle: Some(&self.idle) })
     }
 
     // Reads never initialize the schema. Playback has a shorter deadline
     // than Settings and the background trim.
-    fn existing_cache(&self, patience: Duration) -> io::Result<Option<Connection>> {
+    fn existing_cache(&self, patience: Duration) -> io::Result<Option<Lease<'_>>> {
+        if let Some(db) = self.reuse(patience)? {
+            return Ok(Some(db));
+        }
         if !self.path.try_exists()? {
             return Ok(None);
         }
@@ -134,7 +194,17 @@ impl Store {
                 row.get(0)
             })
             .map_err(io::Error::other)?;
-        Ok(initialized.then_some(db))
+        if !initialized {
+            return Ok(None);
+        }
+        // A cache from an earlier release switches journals on its next
+        // write. Reading it should still work under a reserved writer.
+        let mode: String = db.pragma_query_value(None, "journal_mode", |r| r.get(0)).map_err(io::Error::other)?;
+        let idle = (mode == "wal").then_some(&*self.idle);
+        if idle.is_some() {
+            db.pragma_update(None, "synchronous", "NORMAL").map_err(io::Error::other)?;
+        }
+        Ok(Some(Lease { db: Some(db), idle }))
     }
 
     fn size(&self) -> io::Result<u64> {
@@ -145,6 +215,7 @@ impl Store {
     fn clear(&self) -> io::Result<()> {
         if let Some(db) = self.existing_cache(WORKER_WAIT)? {
             db.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
+            let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         }
         Ok(())
     }
@@ -234,7 +305,9 @@ impl Store {
         let limit = self.limit.load(Ordering::Relaxed);
         if limit == 0 {
             tx.execute("DELETE FROM entries", [])?;
-            return tx.commit();
+            tx.commit()?;
+            let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+            return Ok(());
         }
         if let Some((id, data)) = entry {
             tx.execute(
@@ -296,18 +369,82 @@ mod tests {
     }
 
     #[test]
-    fn usage_waits_for_a_slow_cache_commit() {
+    fn playback_can_read_the_last_commit_while_a_download_holds_the_writer() {
+        let root = tempfile::tempdir().unwrap();
+        let audio = Store::new(root.path(), "ranges.sqlite", 6);
+        assert!(audio.put(&[1; 32], b"abc"));
+        let db = audio.open().unwrap();
+        db.execute_batch("BEGIN EXCLUSIVE; DELETE FROM entries;").unwrap();
+        assert_eq!(audio.get(&[1; 32], 3).as_deref(), Some(&b"abc"[..]));
+        assert_eq!(audio.size().unwrap(), 3);
+        db.execute_batch("COMMIT").unwrap();
+        assert_eq!(audio.size().unwrap(), 0);
+    }
+
+    #[test]
+    fn reusing_a_connection_resets_the_deadline_and_drops_unfinished_work() {
+        let root = tempfile::tempdir().unwrap();
+        let audio = Store::new(root.path(), "ranges.sqlite", 6);
+        assert!(audio.put(&[1; 32], b"abc"));
+        assert_eq!(audio.get(&[1; 32], 3).as_deref(), Some(&b"abc"[..]));
+        let wait = |db: &Connection| {
+            let ms: u32 = db.pragma_query_value(None, "busy_timeout", |row| row.get(0)).unwrap();
+            Duration::from_millis(ms.into())
+        };
+        assert_eq!(wait(&audio.open().unwrap()), PLAYBACK_WAIT);
+        let db = audio.existing_cache(WORKER_WAIT).unwrap().unwrap();
+        assert_eq!(wait(&db), WORKER_WAIT);
+        db.execute_batch("BEGIN IMMEDIATE; DELETE FROM entries;").unwrap();
+        drop(db);
+        assert_eq!(audio.size().unwrap(), 3);
+        assert!(audio.put(&[2; 32], b"xyz"));
+    }
+
+    #[test]
+    fn clearing_and_disabling_the_cache_release_the_journal() {
         let root = tempfile::tempdir().unwrap();
         let cache = MediaCache::new(root.path(), 1);
-        assert!(cache.audio.put(&[1; 32], b"abc"));
-        let db = cache.audio.open().unwrap();
+        let journal = cache.audio.path.with_extension("sqlite-wal");
+        let bytes = || journal.metadata().map_or(0, |info| info.len());
+        for disable in [false, true] {
+            assert!(cache.audio.put(&[1; 32], &[3; 128 * 1024]));
+            assert!(bytes() > 0);
+            if disable {
+                cache.audio.limit.store(0, Ordering::Relaxed);
+                cache.audio.trim(false).unwrap();
+            } else {
+                cache.clear(CacheKind::Audio).unwrap();
+            }
+            assert_eq!(bytes(), 0);
+            assert_eq!(Store::new(root.path(), "audio-v1.sqlite", GIB).size().unwrap(), 0);
+        }
+    }
+
+    #[test]
+    fn usage_waits_for_a_slow_commit_in_an_older_cache() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        std::fs::create_dir_all(cache.audio.path.parent().unwrap()).unwrap();
+        let db = Connection::open(&*cache.audio.path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE entries (id BLOB PRIMARY KEY, used INTEGER, size INTEGER, checksum BLOB, data BLOB);
+             CREATE INDEX lru ON entries(used, size);",
+        )
+        .unwrap();
+        db.execute("INSERT INTO entries VALUES (?1,1,3,?2,?3)", params![[1u8; 32], key(&[b"abc"]), b"abc"]).unwrap();
         db.execute_batch("BEGIN EXCLUSIVE; DELETE FROM entries;").unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
-        let reader = std::thread::spawn(move || tx.send(cache.usage()).unwrap());
+        let worker = cache.clone();
+        let reader = std::thread::spawn(move || tx.send(worker.usage()).unwrap());
         assert!(matches!(rx.recv_timeout(Duration::from_millis(400)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)));
         db.execute_batch("ROLLBACK").unwrap();
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap().audio_bytes, 3);
         reader.join().unwrap();
+        drop(db);
+        assert_eq!(cache.audio.get(&[1; 32], 3).as_deref(), Some(&b"abc"[..]));
+        assert!(cache.audio.put(&[2; 32], b"xyz"));
+        assert_eq!(cache.usage().unwrap().audio_bytes, 6);
+        assert_eq!(cache.audio.get(&[1; 32], 3).as_deref(), Some(&b"abc"[..]));
     }
 
     #[test]
