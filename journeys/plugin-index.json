@@ -346,9 +346,13 @@
     {
       "id": "Y23",
       "title": "Browse personal playlists",
-      "keys": "gs",
+      "keys": "gs · F5",
       "commands": [
         "view"
+      ],
+      "clips": [
+        "svc-playlist-groups.gif",
+        "svc-liked-playlists.gif"
       ]
     },
     {

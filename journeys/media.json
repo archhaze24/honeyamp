@@ -1827,6 +1827,12 @@
     "sha256": "a26024fdb02e11ee7e61b2407e69cae516e6043a5a4fd00120943136aad624a8",
     "size": [263, 112]
   },
+  "svc-liked-playlists.gif": {
+    "caption": "My playlists waits for liked playlists when you have none of your own",
+    "revision": "1369e60b08889c683a682c487255686d208037d0",
+    "sha256": "4f865b0bf004cfa591b2b1573d7ad24359e2115427068a6c9f76d0ab56ccb9c3",
+    "size": [1280, 800]
+  },
   "svc-menu.gif": {
     "caption": "The track menu opens and the highlight moves before Esc closes it",
     "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
@@ -1886,6 +1892,12 @@
     "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
     "sha256": "d7915df2550316abcc8ae1ff45e6d1766dbf1b739e91d1c978b286fb65223939",
     "size": [1240, 496]
+  },
+  "svc-playlist-groups.gif": {
+    "caption": "Liked playlists appear below your own without moving the selected cover",
+    "revision": "1369e60b08889c683a682c487255686d208037d0",
+    "sha256": "f457753e57cb36d1aead3235460228e2a870ffb1c5a2fa4f5461d5e3aa466a90",
+    "size": [1280, 800]
   },
   "svc-playlist-picker.gif": {
     "caption": "P opens the playlist picker for a track and Esc cancels the addition",

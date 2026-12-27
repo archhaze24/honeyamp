@@ -12,6 +12,15 @@ impl<K> Default for Loading<K> {
     }
 }
 
+impl Loading<()> {
+    /// An empty page shows progress without a delay. Keep the same phase
+    /// and opacity when its contents arrive and the ring starts fading.
+    pub fn show_now(&mut self) {
+        self.0.clear();
+        self.0.push(((), Time(0.), Tween::fixed(1.)));
+    }
+}
+
 impl<K: Eq> Loading<K> {
     /// Follow the requested occurrence even when the selection moves away.
     pub fn set(&mut self, target: Option<K>, clock: &Clock, now: Time) {
@@ -97,6 +106,20 @@ impl Indicator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_page_progress_fades_from_full_strength_even_for_a_fast_page() {
+        let clock = Clock::new();
+        let mut loading = Loading::default();
+        loading.set(Some(()), &clock, Time(2.));
+        loading.show_now();
+        loading.set(None, &clock, Time(2.03));
+        let (_, start, fade) = loading.0[0];
+        assert_eq!(start, Time(0.));
+        assert_eq!(fade.value(Time(2.03)), 1.);
+        assert!(fade.value(Time(2.09)) > 0. && fade.value(Time(2.09)) < 1.);
+        assert_eq!(fade.value(Time(2.3)), 0.);
+    }
 
     #[test]
     fn short_requests_stay_hidden_and_interrupted_fades_reverse_in_place() {

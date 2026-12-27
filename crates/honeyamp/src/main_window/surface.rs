@@ -171,7 +171,7 @@ impl MainWindow {
         if self.now_playing.read(cx).no_lyrics() {
             self.show_lyrics_note(true, cx);
         }
-        self.filter.update(cx, |input, cx| input.set_placeholder(honeyamp_i18n::tr("app-filter"), cx));
+        self.filter.update(cx, |input, cx| input.set_placeholder(self.source.filter_hint(), cx));
         if let Some(search) = &self.search {
             search.update(cx, |popup, cx| popup.refresh_language(cx));
         }

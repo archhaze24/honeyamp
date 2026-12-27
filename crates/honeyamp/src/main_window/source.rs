@@ -416,6 +416,31 @@ impl Browser {
         tab
     }
 
+    pub(super) fn filter_hint(&self) -> &'static str {
+        if !self.active {
+            tr("app-filter")
+        } else if self.searchable_list() && !self.catalog_search {
+            tr("source-filter-list")
+        } else {
+            tr("source-search-all")
+        }
+    }
+
+    fn needs_first_page(&self) -> bool {
+        self.preview.is_none() && self.current.as_ref().is_none_or(Location::waiting_for_playlists)
+    }
+
+    fn resume_first_page(&self) -> bool {
+        if self.failure != PageFailure::Retry || !self.needs_first_page() {
+            return false;
+        }
+        let Some((request, None)) = self.retry.as_ref() else { return false };
+        match &self.current {
+            None => matches!(request, Request::Describe | Request::Browse { cursor: None, .. }),
+            Some(loc) => loc.next().as_ref() == Some(request),
+        }
+    }
+
     fn waiting_for_destination(&self) -> bool {
         self.busy && (self.opening_destination || (self.position.is_some() && !self.reloading))
     }
@@ -913,10 +938,8 @@ impl MainWindow {
     pub(super) fn resume_source_read(&mut self, cx: &mut Context<Self>) {
         if self.source.active
             && !self.source.busy
-            && self.source.failure == PageFailure::Retry
-            && self.source.current.is_none()
+            && self.source.resume_first_page()
             && self.source.selected == api::selected_source(cx)
-            && matches!(self.source.retry, Some((Request::Describe | Request::Browse { cursor: None, .. }, None)))
         {
             self.retry_source(cx);
         }
@@ -1975,7 +1998,7 @@ impl MainWindow {
             return true;
         }
         if matches!(cmd, Command::Open | Command::Activate)
-            && self.source.current.is_none()
+            && self.source.needs_first_page()
             && self.source.retry.is_some()
         {
             self.retry_source(cx);
@@ -2136,7 +2159,14 @@ fn glyph(item: &Item, color: Rgba) -> Svg {
 
 pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let source = &owner.read(cx).source;
-    if source.waiting_for_destination() || (source.busy && source.current.is_none() && source.preview.is_none()) {
+    let playlists = source.current.is_some() && source.retry.is_none() && source.needs_first_page();
+    if source.waiting_for_destination() || (source.busy && source.needs_first_page()) || playlists {
+        owner.update(cx, |main, cx| {
+            if playlists && !main.source.busy {
+                main.prepare_source(cx);
+            }
+            main.source.page_loading.show_now();
+        });
         let frame = Frame::begin(window, cx);
         return div()
             .size_full()
@@ -2192,18 +2222,12 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             loc.advance_scroll(frame.now, window, cx);
         }
         main.prepare_source(cx);
-        let hint = if main.source.searchable_list() && !main.source.catalog_search {
-            "source-filter-list"
-        } else {
-            "source-search-all"
-        };
-        main.filter.update(cx, |input, cx| input.set_placeholder(tr(hint), cx));
         let mut root = div().size_full().flex().flex_col().text_color(p.text);
         if main.source.searchable_list() {
             root = root.children(filter::scope_bar(&owner, main, &frame, window, cx));
         }
         let s = &mut main.source;
-        if s.current.is_none() && s.preview.is_none() && s.retry.is_some() {
+        if s.needs_first_page() && s.retry.is_some() {
             let fade = window.use_keyed_state("source-retry", cx, |_, cx| {
                 Clock::global(cx).tween_at(frame.now, 0.65, 1.0, Motion::FADE)
             });
@@ -2742,6 +2766,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         loc.native.sections.iter().find(|(r, _)| r.start == section.start).map(|(_, g)| g.clone());
                     if grid.is_none() {
                         block = block.children((section.start..end).map(&mut row_at));
+                    }
+                    if let Some((_, fade)) = appended.filter(|(first, _)| section.start >= *first) {
+                        block = block.opacity(fade.value(frame.now));
                     }
                     blocks.push((block.id(("source-block", i)).on_scroll(wheel.clone()), grid));
                 }

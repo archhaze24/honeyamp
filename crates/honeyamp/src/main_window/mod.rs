@@ -471,6 +471,8 @@ impl MainWindow {
 
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
         cx.observe(&center, |this, _, cx| {
+            // The title can paint before the center, with no second frame under reduced motion.
+            this.filter.update(cx, |field, cx| field.set_placeholder(this.source.filter_hint(), cx));
             let available = if this.source.active {
                 this.source.can_go_back()
             } else {

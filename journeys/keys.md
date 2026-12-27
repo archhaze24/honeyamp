@@ -454,7 +454,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `gr · Enter · Shift+Enter · p`   [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20)
 - `gf`   [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21)
 - `/ · ↑ ↓ · Enter · Tab · Esc`   [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)
-- `gs`   [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23)
+- `gs · F5`   [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23)
 - `gh · gb`   [Y24 · View listening history](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y24)
 - `gu`   [Y25 · Browse public playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y25)
 - `⌥+Space / Ctrl+Alt+Space`   [Y27 · Search from the desktop](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y27)

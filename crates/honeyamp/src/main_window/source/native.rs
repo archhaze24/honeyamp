@@ -241,6 +241,7 @@ impl View {
 
 /// The two playlist grids share one scroll view but have independent page cursors.
 struct Playlists {
+    owned: String,
     liked: honeyamp_plugins::source::Tab,
     reading_liked: bool,
 }
@@ -262,7 +263,6 @@ impl Location {
     }
 
     fn group_playlists(&mut self, descriptor: &Descriptor) {
-        use honeyamp_plugins::source::Section;
         let page = &mut self.page;
         let Some(owned_id) = descriptor.roles.get("playlists") else { return };
         let owned = matches!(&self.request, Request::Browse {tab,..} if tab == owned_id)
@@ -279,15 +279,28 @@ impl Location {
         else {
             return;
         };
-        self.native.playlists = Some(Playlists { liked: page.links.remove(index), reading_liked: false });
-        if !page.items.is_empty() {
-            page.sections.push(Section {
-                title: tab.title.clone(),
-                start: 0,
+        self.native.playlists =
+            Some(Playlists { owned: tab.title.clone(), liked: page.links.remove(index), reading_liked: false });
+        self.start_playlist_section(0);
+    }
+
+    // A group can start with one or more empty pages. Wait until it has a tile.
+    fn start_playlist_section(&mut self, start: usize) {
+        let Some(group) = &self.native.playlists else { return };
+        if start < self.page.items.len()
+            && self.page.sections.last().is_none_or(|last| last.liked_collection != group.reading_liked)
+        {
+            self.page.sections.push(honeyamp_plugins::source::Section {
+                title: if group.reading_liked { group.liked.title.clone() } else { group.owned.clone() },
+                start,
                 layout: Layout::Grid,
-                liked_collection: false,
+                liked_collection: group.reading_liked,
             });
         }
+    }
+
+    pub(super) fn waiting_for_playlists(&self) -> bool {
+        self.page.items.is_empty() && self.grouped_playlists() && self.next().is_some()
     }
 
     pub(super) fn grouped_playlists(&self) -> bool {
@@ -516,6 +529,18 @@ impl Location {
         self.sync_likes(cx);
     }
 
+    fn reveal_playlist_group(&mut self, first: usize, clock: &Clock) {
+        if !self.grouped_playlists() || self.waiting_for_playlists() {
+            return;
+        }
+        let fade = || clock.tween(0., 1., Motion { seconds: 0.20, ..Motion::REFLOW });
+        if first == 0 {
+            self.native.reveal = Some(fade());
+        } else if self.page.sections.last().is_some_and(|s| s.start == first) {
+            self.native.appended = Some((first, fade()));
+        }
+    }
+
     pub(super) fn fade_appended_rows(&mut self, first: usize, clock: &Clock) {
         if self.page.sections.is_empty() && self.page.layout == Layout::Rows && first < self.page.items.len() {
             self.native.appended = Some((first, clock.tween(0., 1., Motion::FADE)));
@@ -532,14 +557,6 @@ impl Location {
             if !group.reading_liked && self.page.next_cursor.is_none() {
                 group.reading_liked = true;
                 self.native.seen.clear();
-                if !page.items.is_empty() {
-                    self.page.sections.push(honeyamp_plugins::source::Section {
-                        title: group.liked.title.clone(),
-                        start: offset,
-                        layout: Layout::Grid,
-                        liked_collection: true,
-                    });
-                }
             }
         }
         if let Some(cursor) = self.page.next_cursor.take() {
@@ -560,6 +577,7 @@ impl Location {
         }
         self.page.action_labels.extend(page.action_labels);
         self.page.items.extend(page.items);
+        self.start_playlist_section(offset);
     }
 }
 
@@ -597,6 +615,7 @@ impl MainWindow {
                 let first = loc.page.items.len();
                 loc.append(page);
                 loc.fade_appended_rows(first, Clock::global(cx));
+                loc.reveal_playlist_group(first, Clock::global(cx));
                 loc.sync_grids(&self.grid, window, cx);
                 if let Some((index, Command::Activate)) = loc.native.after_load.take()
                     && let Some(range) = loc.track_list(index)
@@ -680,10 +699,9 @@ impl MainWindow {
             Some(subject_context(subject, Some(&link.title)))
         });
         // A refresh or a restored tab is already visible. Only animate a new destination once.
-        let reveal = (!s.reloading
-            && !matches!(req, Request::Browse { .. })
-            && s.current.as_ref().is_none_or(|old| old.request != req))
-        .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
+        let entering = !s.reloading && s.current.as_ref().is_none_or(|old| old.request != req);
+        let reveal = (entering && !matches!(req, Request::Browse { .. }))
+            .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
         let recent = if recent_count > 0 {
             let old = s.current.as_ref().filter(|loc| loc.request == req);
             let previous = old.map_or(&[][..], Location::recent_tracks);
@@ -700,6 +718,9 @@ impl MainWindow {
         let mut loc = Location { request: req, page, cursor: 0, native };
         if let Some(descriptor) = &s.descriptor {
             loc.group_playlists(descriptor);
+        }
+        if entering {
+            loc.reveal_playlist_group(0, Clock::global(cx));
         }
         loc.sync_grids(&self.grid, window, cx);
         if let Some(index) = loc.subject_row() {
@@ -1574,6 +1595,49 @@ mod tests {
     }
 
     #[test]
+    fn playlist_groups_wait_for_visible_items_or_the_last_empty_page() {
+        let mut b = super::super::tests::browser();
+        let descriptor = b.descriptor.as_mut().unwrap();
+        descriptor.roles.insert("playlists".into(), "mine".into());
+        descriptor.saved_playlists_link = Some("bookmarks".into());
+        descriptor.tabs.push(honeyamp_plugins::source::Tab { id: "mine".into(), title: "Mine".into() });
+        let page = |id: Option<&str>, cursor: Option<&str>| {
+            let items = id.map(|id| json!({"kind":"playlist","id":id,"title":"Mix","open":true}));
+            serde_json::from_value(json!({
+                "items":items.into_iter().collect::<Vec<_>>(), "layout":"grid", "next_cursor":cursor,
+                "links":[{"id":"bookmarks","title":"Saved"}]
+            }))
+            .unwrap()
+        };
+        let request = Request::Browse { tab: "mine".into(), cursor: None };
+        let mut loc = Location { request, page: page(None, Some("2")), cursor: 0, native: View::default() };
+        loc.group_playlists(descriptor);
+        assert!(loc.waiting_for_playlists());
+        loc.append(page(None, None));
+        assert!(loc.waiting_for_playlists());
+        loc.append(page(None, Some("2")));
+        assert!(loc.waiting_for_playlists());
+        let next = loc.next().unwrap();
+        b.current = Some(loc);
+        b.retry = Some((next.clone(), None));
+        assert!(b.needs_first_page() && b.resume_first_page());
+        b.retry = Some((next, Some(super::Command::PlayAlbum)));
+        assert!(!b.resume_first_page());
+        b.retry = None;
+        let mut loc = b.current.take().unwrap();
+        loc.append(page(Some("saved"), None));
+        assert!(!loc.waiting_for_playlists());
+        assert_eq!(loc.page.sections.len(), 1);
+        assert_eq!(loc.page.sections[0].title, "Saved");
+        assert!(loc.page.sections[0].liked_collection);
+        let mut empty = Location { request: loc.request, page: page(None, None), cursor: 0, native: View::default() };
+        empty.group_playlists(b.descriptor.as_ref().unwrap());
+        assert!(empty.waiting_for_playlists());
+        empty.append(page(None, None));
+        assert!(!empty.waiting_for_playlists() && empty.page.sections.is_empty());
+    }
+
+    #[test]
     fn owned_and_liked_playlists_share_a_grid_page_but_not_pagination_tokens() {
         let mut descriptor = super::super::tests::browser().descriptor.unwrap();
         descriptor.roles.insert("playlists".into(), "mine".into());
@@ -1590,11 +1654,20 @@ mod tests {
         let request = Request::Browse { tab: "mine".into(), cursor: None };
         let mut loc = Location { request, page: page("one", Some("2")), cursor: 0, native: View::default() };
         loc.group_playlists(&descriptor);
+        let clock = super::Clock::new();
+        loc.reveal_playlist_group(0, &clock);
+        assert!(loc.native.reveal.is_some());
         assert!(loc.page.links.is_empty());
         assert!(matches!(loc.next(), Some(Request::Browse { cursor: Some(_), .. })));
         loc.append(page("two", None));
+        loc.reveal_playlist_group(1, &clock);
+        assert!(loc.native.appended.is_none());
         assert!(matches!(loc.next(), Some(Request::Detail { cursor: None, .. })));
+        loc.native.reveal = None;
         loc.append(page("three", Some("2")));
+        loc.reveal_playlist_group(2, &clock);
+        assert!(loc.native.reveal.is_none());
+        assert_eq!(loc.native.appended.unwrap().0, 2);
         assert!(matches!(loc.next(), Some(Request::Detail { cursor: Some(_), .. })));
         loc.append(page("four", None));
         assert_eq!(loc.next(), None);
