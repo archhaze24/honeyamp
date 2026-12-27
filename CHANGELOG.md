@@ -16,6 +16,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Added
 
 - Run [`:crash-logs`](docs/commands.md#crash-reports) to find local crash reports. Honeyamp keeps up to ten and sends none automatically.
+- Music plugins can [check whether a track supports seeking](docs/plugin-web-requests.md#check-whether-audio-supports-seeking) before playback. The check distinguishes HTTP errors from servers that ignore byte ranges.
 - [Sandboxed plugins](docs/plugin-web-requests.md) can send POST requests and use a sign-in form for services without OAuth. Review the sites a plugin can contact and check whether it can read your sign-in details before enabling it.
 - Press `w` to go back 10 seconds or `e` to go forward 10 seconds. Type `3w` or `3e` for 30 seconds. Shift+Left and Shift+Right still work.
 - Press `,i` or run `:force-instrumental` to hide lyrics and skip LRCLIB for the playing track. Press it again to restore the previous lyrics source.
@@ -69,7 +70,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
 - When you skip quickly, honeyamp avoids opening intermediate streams. If a service asks you to wait before starting a track, honeyamp [retries once](docs/playback.md#playing-and-the-queue) and keeps your place in the queue.
 - The [filter](docs/browsing.md#the-live-filter) can reuse saved track details after a restart. The search popup in a music service now finds saved names even if you omit accents or type in the wrong keyboard layout (Russian or US English).
-- If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
+- If a seekable stream returns HTTP 403 or 410 during playback, the player can request a fresh link and retry the failed part once.
 - [Build plugins in Rust](docs/plugins.md) as sandboxed WebAssembly modules or external programs. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
 - External plugins can open [interactive panels](docs/plugins.md#interactive-panels) with sound and keyboard controls. Press Esc to close the panel and stop the task.

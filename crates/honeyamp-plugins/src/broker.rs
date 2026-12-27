@@ -195,6 +195,17 @@ fn account_prompts_distinguish_store_errors_from_a_missing_session() {
 }
 
 #[test]
+fn audio_probe_codes_are_scoped_to_the_probe_and_exact_http_errors() {
+    for code in ["audio_http_400", "audio_http_403", "audio_http_599", "audio_network"] {
+        assert_eq!(web::probe_error(code).0, code);
+        assert_eq!(operation_error(code)["code"], "host_error");
+    }
+    for invalid in ["audio_http_399", "audio_http_600", "audio_http_0403", "audio_http_403?private", "audio_http_4xx"] {
+        assert_eq!(web::probe_error(invalid), ("host_error", "Could not check audio seeking."));
+    }
+}
+
+#[test]
 fn setting_a_playlist_cover_requires_write_access() {
     assert_eq!(permission("playlists.set_cover", &json!({})), Ok(Permission::PlaylistWrite));
 }
@@ -325,6 +336,7 @@ impl<'a> Session<'a> {
             }
             // Only operation errors may reach a continuation. Authorization, routing
             // and execution limits always terminate the call.
+            let probe = interface.is_none() && method == "http.probe_audio";
             let result = if let Some(interface) = interface {
                 public_route(&interface)?;
                 let Guest::Installed { registry, routes, package, .. } = guest else {
@@ -409,6 +421,13 @@ impl<'a> Session<'a> {
             };
             let params = match result {
                 Ok(value) => json!({"state":state,"result":value}),
+                Err(message) if probe => {
+                    let (code, message) = web::probe_error(&message);
+                    if !on_error {
+                        return Err(message.into());
+                    }
+                    json!({"state":state,"error":{"code":code,"message":message}})
+                }
                 Err(message) if on_error => json!({"state":state,"error":operation_error(&message)}),
                 Err(message) => return Err(message),
             };

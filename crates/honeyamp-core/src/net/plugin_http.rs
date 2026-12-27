@@ -75,6 +75,25 @@ pub fn domain(url: &str) -> Result<String, String> {
     target(url).map(|(_, host)| host)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum AudioProbe {
+    Seekable,
+    RangeIgnored,
+    NoStrongEtag,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum ProbeError {
+    Denied,
+    Http(u16),
+    InvalidRange,
+    RedirectDenied,
+    InvalidRedirect,
+    Timeout,
+    Network,
+    Other,
+}
+
 /// Check a single approved audio resource. The probe never forwards account
 /// headers, including to a permitted redirect destination.
 pub(super) fn probe_audio(
@@ -83,15 +102,14 @@ pub(super) fn probe_audio(
     end: std::time::Instant,
     allowed: impl Fn() -> bool,
     server: Option<&PrivateServer>,
-) -> std::io::Result<bool> {
+) -> Result<AudioProbe, ProbeError> {
     use honeyamp_plugins::{Permission, source::PLAYBACK};
-    let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-    let host = domain(url).map_err(|_| denied())?;
+    let host = domain(url).map_err(|_| ProbeError::Denied)?;
     if !manifest.provides.get(PLAYBACK).is_some_and(|v| v.major == 1 && v.pre.is_empty())
         || !manifest.permissions.contains(&Permission::Network(host.clone()))
         || server.is_some_and(|p| p.plugin() != manifest.id)
     {
-        return Err(denied());
+        return Err(ProbeError::Denied);
     }
     let targets = super::stream::Targets::from_manifest(&host, manifest, server.cloned());
     super::stream::probe_seekable(url, &targets, end, allowed)

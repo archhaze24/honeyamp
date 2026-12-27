@@ -1,7 +1,11 @@
 //! Check the same byte ranges used by the decoder without opening a track or filling its cache.
 
-use super::{CHUNK, RANGE_TIMEOUT, Targets, check_status, follow, plugin_http, range_size, sequential, strong_etag};
-use std::io::{self, ErrorKind, Read};
+use super::{
+    CHUNK, RANGE_TIMEOUT, RedirectError, Targets, check_status, follow_checked, plugin_http, range_size, sequential,
+    strong_etag,
+};
+use plugin_http::{AudioProbe, ProbeError};
+use std::io::{ErrorKind, Read};
 use std::time::{Duration, Instant};
 use ureq::{
     Body,
@@ -14,7 +18,7 @@ pub(in crate::net) fn probe_seekable(
     targets: &Targets,
     deadline: Instant,
     allowed: impl Fn() -> bool,
-) -> io::Result<bool> {
+) -> Result<AudioProbe, ProbeError> {
     let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
     probe(url, targets, deadline, allowed, |target, remaining| {
         agent
@@ -25,8 +29,20 @@ pub(in crate::net) fn probe_seekable(
             .header("Accept-Encoding", "identity")
             .header("Range", "bytes=0-0")
             .call()
-            .map_err(|_| io::Error::other(honeyamp_i18n::tr("plugins-stream-network").to_string()))
     })
+}
+
+fn transport_error(error: ureq::Error) -> ProbeError {
+    match error {
+        ureq::Error::Timeout(_) => ProbeError::Timeout,
+        ureq::Error::Io(error) if error.kind() == ErrorKind::TimedOut => ProbeError::Timeout,
+        ureq::Error::Io(_)
+        | ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed
+        | ureq::Error::Tls(_)
+        | ureq::Error::Rustls(_) => ProbeError::Network,
+        _ => ProbeError::Other,
+    }
 }
 
 fn probe(
@@ -34,36 +50,53 @@ fn probe(
     targets: &Targets,
     deadline: Instant,
     allowed: impl Fn() -> bool,
-    mut send: impl FnMut(&Uri, Duration) -> io::Result<Response<Body>>,
-) -> io::Result<bool> {
-    let (origin, _) = plugin_http::target(url).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
+    mut send: impl FnMut(&Uri, Duration) -> Result<Response<Body>, ureq::Error>,
+) -> Result<AudioProbe, ProbeError> {
+    let (origin, _) = plugin_http::target(url).map_err(|_| ProbeError::Denied)?;
     let end = deadline.min(Instant::now() + RANGE_TIMEOUT);
-    let remaining = || -> io::Result<Duration> {
+    let remaining = || {
         if !allowed() {
-            return Err(ErrorKind::PermissionDenied.into());
+            return Err(ProbeError::Denied);
         }
         let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() { Err(ErrorKind::TimedOut.into()) } else { Ok(left) }
+        if left.is_zero() { Err(ProbeError::Timeout) } else { Ok(left) }
     };
-    let response = follow(&origin, targets, |target| send(target, remaining()?))?;
+    let response = follow_checked(
+        &origin,
+        targets,
+        |target| send(target, remaining()?).map_err(transport_error),
+        |error| match error {
+            RedirectError::Denied => ProbeError::RedirectDenied,
+            RedirectError::Invalid => ProbeError::InvalidRedirect,
+        },
+    );
     remaining()?;
-    check_status(&response, crate::net::playback::rate_limited)?;
+    let response = response?;
+    check_status(&response, crate::net::playback::rate_limited)
+        .map_err(|_| ProbeError::Http(response.status().as_u16()))?;
     if response.status() == 200 {
         // The server ignored Range. Validate the framing and drop the full body unread.
-        sequential::content_length(response.headers())?;
+        sequential::content_length(response.headers()).map_err(|_| ProbeError::InvalidRange)?;
         remaining()?;
-        return Ok(false);
+        return Ok(AudioProbe::RangeIgnored);
     }
-    let (total, _) = range_size(&response, 0, 0)?;
-    let seekable = total <= CHUNK || strong_etag(response.headers())?.is_some();
+    let (total, _) = range_size(&response, 0, 0).map_err(|_| ProbeError::InvalidRange)?;
+    let seekable = total <= CHUNK || strong_etag(response.headers()).map_err(|_| ProbeError::InvalidRange)?.is_some();
     // A second byte is enough to detect an oversized response.
-    let body = response.into_body().into_reader().take(2);
-    let data = plugin_http::read_body(body, 1, || remaining().is_ok());
+    let mut body = response.into_body().into_reader().take(2);
+    let mut read = || {
+        let count = body.read(&mut [0; 2]);
+        remaining()?;
+        count.map_err(|error| match error.kind() {
+            ErrorKind::UnexpectedEof => ProbeError::InvalidRange,
+            _ => transport_error(error.into()),
+        })
+    };
     remaining()?;
-    if data.map_err(io::Error::other)?.len() != 1 {
-        return Err(ErrorKind::UnexpectedEof.into());
+    if read()? != 1 || read()? != 0 {
+        return Err(ProbeError::InvalidRange);
     }
-    Ok(seekable)
+    Ok(if seekable { AudioProbe::Seekable } else { AudioProbe::NoStrongEtag })
 }
 
 #[cfg(test)]
@@ -74,15 +107,14 @@ mod tests {
     const URL: &str = "https://music.example.org/song";
 
     fn partial(range: &str, data: &'static [u8]) -> Response<Body> {
-        Response::builder()
-            .status(206)
-            .header("content-range", range)
-            .header("content-length", "1")
-            .body(Body::builder().data(data))
-            .unwrap()
+        partial_body(range, Body::builder().data(data))
     }
 
-    fn classify(response: Response<Body>) -> io::Result<bool> {
+    fn partial_body(range: &str, body: Body) -> Response<Body> {
+        Response::builder().status(206).header("content-range", range).header("content-length", "1").body(body).unwrap()
+    }
+
+    fn classify(response: Response<Body>) -> Result<AudioProbe, ProbeError> {
         let mut reply = Some(response);
         probe(URL, &Targets::default(), Instant::now() + RANGE_TIMEOUT, || true, |_, _| Ok(reply.take().unwrap()))
     }
@@ -92,39 +124,39 @@ mod tests {
         let end = Instant::now() + RANGE_TIMEOUT;
         for url in ["http://music.example.org", "https://user@music.example.org", "https://127.0.0.1"] {
             let result = crate::net::stream::probe_seekable(url, &Targets::default(), end, || panic!());
-            assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidInput);
+            assert_eq!(result, Err(ProbeError::Denied));
         }
     }
 
     #[test]
     fn only_a_track_spanning_multiple_chunks_needs_a_strong_tag() {
-        for (total, tag, seekable) in [
-            (1, None, true),
-            (CHUNK, None, true),
-            (CHUNK + 1, None, false),
-            (CHUNK + 1, Some("W/\"weak\""), false),
-            (CHUNK + 1, Some("\"version-1\""), true),
+        for (total, tag, outcome) in [
+            (1, None, AudioProbe::Seekable),
+            (CHUNK, None, AudioProbe::Seekable),
+            (CHUNK + 1, None, AudioProbe::NoStrongEtag),
+            (CHUNK + 1, Some("W/\"weak\""), AudioProbe::NoStrongEtag),
+            (CHUNK + 1, Some("\"version-1\""), AudioProbe::Seekable),
         ] {
             let mut response = partial(&format!("bytes 0-0/{total}"), b"a");
             if let Some(tag) = tag {
                 response.headers_mut().insert("etag", tag.parse().unwrap());
             }
-            assert_eq!(classify(response).unwrap(), seekable);
+            assert_eq!(classify(response), Ok(outcome));
         }
     }
 
     #[test]
     fn a_full_response_is_sequential_only_if_well_framed() {
         let full = Response::builder().header("content-length", "3").body(Body::builder().data(b"abc")).unwrap();
-        assert!(!classify(full).unwrap());
+        assert_eq!(classify(full), Ok(AudioProbe::RangeIgnored));
         let chunked = Response::builder().header("transfer-encoding", "chunked").body(Body::builder().data(b"abc"));
-        assert!(!classify(chunked.unwrap()).unwrap());
+        assert_eq!(classify(chunked.unwrap()), Ok(AudioProbe::RangeIgnored));
         for builder in [
             Response::builder().header("content-length", "0"),
             Response::builder().header("content-encoding", "gzip"),
             Response::builder().header("content-range", "bytes 0-0/2"),
         ] {
-            assert!(classify(builder.body(Body::builder().data(b"a")).unwrap()).is_err());
+            assert_eq!(classify(builder.body(Body::builder().data(b"a")).unwrap()), Err(ProbeError::InvalidRange));
         }
     }
 
@@ -146,7 +178,7 @@ mod tests {
             partial("bytes 0-0/2", b""),
             partial("bytes 0-0/2", b"ab"),
         ] {
-            assert!(classify(response).is_err());
+            assert_eq!(classify(response), Err(ProbeError::InvalidRange));
         }
     }
 
@@ -154,18 +186,61 @@ mod tests {
     fn network_and_http_errors_cannot_select_sequential_playback() {
         for status in [401, 403, 416, 503] {
             let reply = Response::builder().status(status).body(Body::builder().data(b"private details")).unwrap();
-            let error = classify(reply).unwrap_err().to_string();
-            assert!(error.contains(&status.to_string()));
-            assert!(!error.contains("private details"));
+            assert_eq!(classify(reply), Err(ProbeError::Http(status)));
         }
-        let failure = probe(
+        for (error, expected) in [
+            (ureq::Error::Io(ErrorKind::ConnectionReset.into()), ProbeError::Network),
+            (ureq::Error::Io(ErrorKind::PermissionDenied.into()), ProbeError::Network),
+            (ureq::Error::Timeout(ureq::Timeout::Global), ProbeError::Timeout),
+            (ureq::Error::Io(ErrorKind::TimedOut.into()), ProbeError::Timeout),
+            (ureq::Error::BadUri("private details".into()), ProbeError::Other),
+        ] {
+            let mut error = Some(error);
+            let end = Instant::now() + RANGE_TIMEOUT;
+            let result = probe(URL, &Targets::default(), end, || true, |_, _| Err(error.take().unwrap()));
+            assert_eq!(result, Err(expected));
+        }
+    }
+
+    #[test]
+    fn redirect_failures_never_include_the_destination() {
+        for (location, cause) in [
+            ("https://denied.example.org/song?query=private", ProbeError::RedirectDenied),
+            ("http://denied.example.org/song?query=private", ProbeError::InvalidRedirect),
+        ] {
+            let reply = Response::builder()
+                .status(302)
+                .header("location", location)
+                .body(Body::builder().data(b"private details"))
+                .unwrap();
+            assert_eq!(classify(reply), Err(cause));
+        }
+    }
+
+    #[test]
+    fn a_body_timeout_cannot_override_revocation_or_select_sequential_playback() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct Stalled(Arc<AtomicBool>);
+        impl Read for Stalled {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                self.0.store(false, Ordering::Relaxed);
+                Err(ErrorKind::TimedOut.into())
+            }
+        }
+
+        let granted = Arc::new(AtomicBool::new(true));
+        let reply = || partial_body("bytes 0-0/900000", Body::builder().reader(Stalled(granted.clone())));
+        let result = probe(
             URL,
             &Targets::default(),
             Instant::now() + RANGE_TIMEOUT,
-            || true,
-            |_, _| Err(ErrorKind::ConnectionReset.into()),
+            || granted.load(Ordering::Relaxed),
+            |_, _| Ok(reply()),
         );
-        assert_eq!(failure.unwrap_err().kind(), ErrorKind::ConnectionReset);
+        assert_eq!(result, Err(ProbeError::Denied));
+        assert_eq!(classify(reply()), Err(ProbeError::Timeout));
     }
 
     #[test]
@@ -173,9 +248,9 @@ mod tests {
         let targets = Targets::new("music.example.org", vec!["cdn.example.org".into()], vec![], None);
         let end = Instant::now() + RANGE_TIMEOUT;
         let denied = probe(URL, &targets, end, || false, |_, _| panic!());
-        assert_eq!(denied.unwrap_err().kind(), ErrorKind::PermissionDenied);
+        assert_eq!(denied, Err(ProbeError::Denied));
         let late = probe(URL, &targets, Instant::now(), || true, |_, _| panic!());
-        assert_eq!(late.unwrap_err().kind(), ErrorKind::TimedOut);
+        assert_eq!(late, Err(ProbeError::Timeout));
         for revoke_on in [1, 2, 3] {
             let calls = Cell::new(0);
             let send = |target: &Uri, left: Duration| {
@@ -195,9 +270,9 @@ mod tests {
             let result = probe(URL, &targets, end, || calls.get() < revoke_on, send);
             assert_eq!(calls.get(), revoke_on.min(2));
             if revoke_on == 3 {
-                assert!(result.unwrap());
+                assert_eq!(result, Ok(AudioProbe::Seekable));
             } else {
-                assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
+                assert_eq!(result, Err(ProbeError::Denied));
             }
         }
     }

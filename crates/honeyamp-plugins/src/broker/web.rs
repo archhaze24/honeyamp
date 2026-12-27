@@ -54,6 +54,25 @@ struct Entry {
 const INVALID: &str = "invalid secret parameters";
 const DENIED: &str = "plugin permission denied";
 
+// Host errors are strings. Only these complete codes can cross the probe boundary.
+pub(super) fn probe_error(error: &str) -> (&str, &str) {
+    const FAILED: &str = "Could not check audio seeking.";
+    let http = error
+        .strip_prefix("audio_http_")
+        .is_some_and(|status| matches!(status.as_bytes(), [b'4' | b'5', b'0'..=b'9', b'0'..=b'9']));
+    match error {
+        "Network access denied." => ("network_disabled", error),
+        "Account access cancelled." | "Web requests are unavailable during prefetch." => ("host_error", error),
+        "audio_range_invalid"
+        | "audio_redirect_denied"
+        | "audio_redirect_invalid"
+        | "audio_timeout"
+        | "audio_network" => (error, FAILED),
+        _ if http => (error, FAILED),
+        _ => ("host_error", FAILED),
+    }
+}
+
 impl Session<'_> {
     pub(super) fn web_operation<'a>(
         &self,

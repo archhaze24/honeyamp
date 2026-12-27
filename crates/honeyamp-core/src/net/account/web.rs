@@ -8,6 +8,7 @@ use honeyamp_plugins::{
     broker::{WebAccess, WebOperation},
     manifest::SessionField,
 };
+use plugin_http::{AudioProbe, ProbeError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Instant};
@@ -144,6 +145,29 @@ fn with_session<T>(
     operation(key, session)
 }
 
+fn probe_reply(url: &str, result: std::result::Result<AudioProbe, ProbeError>) -> Result<Value> {
+    let outcome = result.map_err(|error| match error {
+        ProbeError::Http(status @ 400..=599) => format!("audio_http_{status}"),
+        ProbeError::InvalidRange => "audio_range_invalid".into(),
+        ProbeError::RedirectDenied => "audio_redirect_denied".into(),
+        ProbeError::InvalidRedirect => "audio_redirect_invalid".into(),
+        ProbeError::Timeout => "audio_timeout".into(),
+        ProbeError::Network => "audio_network".into(),
+        ProbeError::Denied | ProbeError::Http(_) | ProbeError::Other => "Could not check audio seeking.".into(),
+    })?;
+    let reason = match outcome {
+        AudioProbe::Seekable => None,
+        AudioProbe::RangeIgnored => Some("range_ignored"),
+        AudioProbe::NoStrongEtag => Some("no_strong_etag"),
+    };
+    // Echo only the requested URL so temporary links can stay out of resume state.
+    let mut reply = json!({"url":url,"seekable":reason.is_none()});
+    if let Some(reason) = reason {
+        reply["reason"] = json!(reason);
+    }
+    Ok(reply)
+}
+
 /// The broker checks every grant before entry and discards late results.
 /// Never hold the credential lock while performing a network request.
 pub fn call(
@@ -160,11 +184,7 @@ pub fn call(
     let server = server.filter(|s| s.plugin() == access.manifest.id);
     let result = match op {
         WebOperation::ProbeAudio { url } => {
-            let seekable = plugin_http::probe_audio(access.manifest, &url, end, allowed, server)
-                .map_err(|_| "Could not check audio seeking.")?;
-            // Echo only the requested URL, never a redirect destination. This
-            // keeps temporary playback links out of the guest's resume state.
-            Ok(json!({"url":url,"seekable":seekable}))
+            probe_reply(&url, plugin_http::probe_audio(access.manifest, &url, end, allowed, server))
         }
         WebOperation::Request { host, params } => {
             let fields = || {
@@ -205,4 +225,88 @@ pub fn call(
         }),
     };
     if allowed() { result } else { Err(DENIED.into()) }
+}
+
+#[test]
+fn audio_probe_resumes_wasm_with_only_the_requested_url_or_a_safe_failure() {
+    use honeyamp_plugins::{Host, Manifest, Package, Registry};
+
+    const URL: &str = "https://music.example.org/song?query=private";
+    const FAILED: &str = "Could not check audio seeking.";
+    struct Probe(Result<Value>);
+
+    impl Host for Probe {
+        fn web_request(&mut self, access: &WebAccess<'_>, op: WebOperation) -> Result<Value> {
+            assert!(access.current());
+            assert!(matches!(op, WebOperation::ProbeAudio { url } if url == URL));
+            self.0.clone()
+        }
+
+        fn call(&mut self, _: &str, _: Value) -> Result<Value> {
+            panic!("unexpected host method")
+        }
+    }
+
+    let manifest = json!({
+        "id":"music","api":1,"name":"Music","version":"1.0.0","runtime":"wasm",
+        "permissions":[{"network":"music.example.org"}],
+        "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"}
+    });
+    let manifest = Manifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+    // Echo params as the result on both "invoke" and "resume", which have equal lengths.
+    let prefix = r#"{"result":"#;
+    let wasm = wat::parse_str(format!(
+        r#"(module
+            (memory (export "memory") 1)
+            (data (i32.const 0) {prefix:?})
+            (func (export "honeyamp_alloc") (param i32) (result i32) i32.const {size})
+            (func (export "honeyamp_call") (param $ptr i32) (param $len i32) (result i64)
+                local.get $len i32.const {skip} i32.sub local.set $len
+                local.get $ptr local.get $ptr i32.const {skip} i32.add local.get $len memory.copy
+                local.get $ptr local.get $len i32.add i64.extend_i32_u))"#,
+        size = prefix.len(),
+        skip = r#"{"api":1,"method":"invoke","params":"#.len(),
+    ))
+    .unwrap();
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let package = Package::build(&manifest, &wasm).unwrap();
+    db.install_reviewed(&package, "local", None, true).unwrap();
+    let invoke = |url, on_error, reply| {
+        let effect = json!({"$call":{"method":"http.probe_audio","params":{"url":url},"state":7,"on_error":on_error}});
+        db.invoke("music", "invoke", effect, &mut Probe(reply))
+    };
+    for (outcome, result) in [
+        (AudioProbe::Seekable, json!({"url":URL,"seekable":true})),
+        (AudioProbe::RangeIgnored, json!({"url":URL,"seekable":false,"reason":"range_ignored"})),
+        (AudioProbe::NoStrongEtag, json!({"url":URL,"seekable":false,"reason":"no_strong_etag"})),
+    ] {
+        assert_eq!(invoke(URL, true, probe_reply(URL, Ok(outcome))).unwrap(), json!({"state":7,"result":result}));
+    }
+    for (failure, code) in [
+        (ProbeError::Http(403), "audio_http_403"),
+        (ProbeError::Http(429), "audio_http_429"),
+        (ProbeError::Http(503), "audio_http_503"),
+        (ProbeError::Http(900), "host_error"),
+        (ProbeError::InvalidRange, "audio_range_invalid"),
+        (ProbeError::RedirectDenied, "audio_redirect_denied"),
+        (ProbeError::InvalidRedirect, "audio_redirect_invalid"),
+        (ProbeError::Timeout, "audio_timeout"),
+        (ProbeError::Network, "audio_network"),
+        (ProbeError::Other, "host_error"),
+        (ProbeError::Denied, "host_error"),
+    ] {
+        let resume = invoke(URL, true, probe_reply(URL, Err(failure))).unwrap();
+        assert_eq!(resume, json!({"state":7,"error":{"code":code,"message":FAILED}}));
+    }
+    assert_eq!(invoke(URL, false, probe_reply(URL, Err(ProbeError::Http(403)))).unwrap_err(), FAILED);
+    for message in [URL, "audio_http_403?private", "audio_network private", "private account details"] {
+        let resume = invoke(URL, true, Err(message.into())).unwrap();
+        assert_eq!(resume, json!({"state":7,"error":{"code":"host_error","message":FAILED}}));
+        assert_eq!(invoke(URL, false, Err(message.into())).unwrap_err(), FAILED);
+    }
+    let denied = "Network access denied.";
+    let resume = invoke(URL, true, Err(denied.into())).unwrap();
+    assert_eq!(resume, json!({"state":7,"error":{"code":"network_disabled","message":denied}}));
+    let denied = invoke("https://denied.example.org/track", true, Ok(Value::Null));
+    assert_eq!(denied.unwrap_err(), "plugin permission denied");
 }

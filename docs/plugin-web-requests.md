@@ -187,6 +187,9 @@ Choose trusted hosts. The plugin can read anything a server sends back.
 
 ## Check whether audio supports seeking
 
+Version 0.4.0 has no probe. Until 0.5.0 ships, [build the player](getting-started.md#install)
+from the latest `main`. Early builds of the probe return `host_error` for every failure.
+
 A [music source](plugins.md#music-sources) with `honeyamp.playback` can check a URL before
 returning it to the player. Declare `network` for the audio host. Both the probe and the
 player fetch audio without cookies or authorization headers. If the service requires credentials,
@@ -197,13 +200,43 @@ authorization header, the player cannot stream that file.
 {"$call":{"method":"http.probe_audio","params":{"url":"https://audio.example.org/sample.mp3"},"state":{"step":"resolve"},"on_error":true}}
 ```
 
-The probe asks for the first byte. A complete response means the server ignored the range.
-A partial response needs a valid byte range and a strong ETag for files larger than 256 KiB.
-Copy `params.result.url` into `stream.url`. It is the original URL, so you can leave temporary
-links out of `state`. If `params.result.seekable` is false, a provider of `honeyamp.playback` 1.2.0
-can return `"sequential":true` in the stream. Treat a probe error as a failed check.
+The probe sends a GET with `Range: bytes=0-0` and `Accept-Encoding: identity`.
+On success, copy `params.result.url` into `stream.url` in your [`resolve` reply](plugins.md#stream-a-track).
+This is the URL you sent, so you can leave temporary links out of `state`. Check
+`params.result.seekable` to choose the playback mode.
 
-Keep the same mode in `metadata`, radio and `resolve`. Web Music uses its service's `seekable`
+- `true` means the server returned the requested byte. For files over 256 KiB, it also
+  returned a strong ETag, a quoted identifier without the `W/` prefix. It must stay
+  the same across requests for that file.
+- `false` means the server ignored the range (`params.result.reason` is `range_ignored`)
+  or a large file lacked a strong ETag (`no_strong_etag`). If the service supports a
+  full download, return `"sequential":true` in the stream to play from the beginning
+  without seeking. Early builds omit `reason`.
+
+A failed probe does not tell you whether another playback mode would work. With
+`"on_error":true`, check `params.error.code` in the next `resume` call.
+
+| Code | What to check |
+| --- | --- |
+| `audio_http_403` or another `audio_http_` code | The last three digits are the HTTP status, from 400 to 599. Check access for 403. For 429, wait before retrying. |
+| `audio_range_invalid` | Check the status, range, response length, encoding and ETag against the [audio requirements](plugins.md#stream-a-track). |
+| `audio_redirect_denied` | Check the destination against the plugin's approved hosts. |
+| `audio_redirect_invalid` | Check for a missing or invalid HTTPS destination, a loop or more than three redirects. |
+| `audio_timeout` or `audio_network` | The request timed out or the connection failed. |
+| `host_error` | The cause is unknown or the player predates these codes. |
+
+Diagnostics omit the URL, headers and response body. Keep temporary playback links out of logs.
+
+The probe checks the first byte only. For a later seek, the player can request a fresh
+URL once after HTTP 403 or 410. It does not send seek errors to the plugin. To test
+a later block on a file over 512 KiB, repeat the GET in an HTTP client with
+`Range: bytes=262144-524287` and `If-Match` set to the first response's quoted ETag.
+Expect HTTP 206, the same ETag and `Content-Range: bytes 262144-524287/` followed by
+the full size in bytes.
+
+Keep `stream.sequential` the same in `metadata`, radio `next` and `resolve` replies.
+The player rejects a track if the mode changes. Web Music uses its service's `seekable`
 flag in batch replies. If you only know the mode after probing each audio URL, declare
 `"honeyamp.playback":"1.0.0"` and handle `resolve` for each track. This skips batch metadata
 and still accepts `sequential`. Opening a large playlist takes more requests.
+For radio, choose the mode before returning each track in `next`.

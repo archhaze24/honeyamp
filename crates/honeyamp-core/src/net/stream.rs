@@ -284,24 +284,44 @@ fn range_request(
 fn follow(
     origin: &Uri,
     targets: &Targets,
-    mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
+    send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
 ) -> io::Result<Response<Body>> {
+    follow_checked(origin, targets, send, |error| match error {
+        RedirectError::Denied => ErrorKind::PermissionDenied.into(),
+        RedirectError::Invalid => invalid(),
+    })
+}
+
+enum RedirectError {
+    Denied,
+    Invalid,
+}
+
+// A transport error may itself be PermissionDenied or InvalidData. Classify
+// redirect failures at the hop that rejected them, separately from the GET.
+fn follow_checked<E>(
+    origin: &Uri,
+    targets: &Targets,
+    mut send: impl FnMut(&Uri) -> Result<Response<Body>, E>,
+    reject: impl Fn(RedirectError) -> E,
+) -> Result<Response<Body>, E> {
     let mut seen = vec![origin.clone()];
+    let malformed = || reject(RedirectError::Invalid);
     loop {
-        let response = send(seen.last().ok_or_else(invalid)?)?;
+        let response = send(seen.last().ok_or_else(malformed)?)?;
         if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             return Ok(response);
         }
-        let location = header(response.headers(), "location")?;
+        let location = header(response.headers(), "location").map_err(|_| malformed())?;
         if seen.len() > 3 || location.len() > 8192 {
-            return Err(invalid());
+            return Err(malformed());
         }
-        let (next, host) = plugin_http::target(location).map_err(|_| invalid())?;
+        let (next, host) = plugin_http::target(location).map_err(|_| malformed())?;
         if !targets.allows_redirect(&host) {
-            return Err(ErrorKind::PermissionDenied.into());
+            return Err(reject(RedirectError::Denied));
         }
         if seen.contains(&next) {
-            return Err(invalid());
+            return Err(malformed());
         }
         seen.push(next);
     }
