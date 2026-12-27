@@ -53,18 +53,26 @@ or `ALBUM` tag; those that name no album become the "non-album tracks" of their 
 
 ### The same album in two library folders
 
-Honeyamp shows one tile per album. Two copies count as the same album if they share a MusicBrainz release ID
-or, without IDs, the same album artist and title.
+Check the MusicBrainz release ID in each copy's [tags](#tags). FLAC and Opus files use `MUSICBRAINZ_ALBUMID`.
 
-The grid shows the copy in the first available folder. To prefer your FLAC files over the Opus copies,
+- Matching release IDs share one tile.
+- Different IDs, or an ID on just one copy, give you two tiles.
+- If neither copy has an ID, honeyamp matches the album artist and title. It ignores case and extra spaces,
+  but punctuation counts.
+
+For a shared tile, the grid shows the copy in the first available folder. To prefer your FLAC files over the Opus copies,
 type `:open-config` in the player and press Enter. Put the FLAC folder first in the [`roots`](configuration.md#library) list,
 save the file and run `:reload-config`.
-If a [playlist](browsing.md#playlists) needs a track missing from that copy, honeyamp also looks for it in
-the other folders. The track list on the album tile stays the same.
 
+If only the Opus copy has a bonus track, put its folder first and reload the settings.
+Select the track and [press Shift+P to add it to a playlist](browsing.md#playlists).
+You can then put the FLAC folder first again and reload. The bonus track disappears from the album tile
+but still plays from the playlist while the Opus folder is available.
+
+Tracks already in the queue keep using their current files while they remain available.
+To try the new priority, start a song from the album tile. Press Shift+I to show the format in the player bar.
 If you unplug the FLAC drive, playback continues at the same position in the Opus copy when available.
 Albums found only on the disconnected drive stay visible. They play again when you reconnect it.
-Tracks already in the queue keep using their current files as long as the files remain available.
 
 ## Tags
 

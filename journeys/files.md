@@ -58,15 +58,17 @@ Library scans, tags, archives, caches and listening history.
 
 **Duplicate releases**
 
-**Start** Two copies of a release.
+`Shift+P · :reload-config · Shift+I`
 
-**Event** The user puts the preferred folder first in `roots` and reloads settings.
+**Start** A FLAC drive and an Opus drive share one album tile. The Opus copy is visible.
 
-**Response** One tile remains in the grid. If the drive disconnects, playback continues from the same position in the other copy.
+**Event** Add the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.
 
-**Check** Disconnect the preferred drive during playback. Does the position hold? If only one copy has a bonus track, play it from a playlist with both drives connected.
+**Response** The tile shows the FLAC copy. Different MusicBrainz release IDs give separate tiles.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [reload-config](commands.md#reload-config) · [Settings](settings.md)
+**Check** Start a song from the tile. Check for FLAC with Shift+I. Unplug that drive. Does Opus continue from the same position? Play the bonus track from the playlist.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [add-to-playlist](commands.md#add-to-playlist) · [reload-config](commands.md#reload-config) · [toggle-format-info](commands.md#toggle-format-info) · [Settings](settings.md)
 
 ### D05
 

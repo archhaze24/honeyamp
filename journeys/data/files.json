@@ -81,12 +81,15 @@
       "box": [-1280, 540, 452, 358],
       "color": "4",
       "title": "Duplicate releases",
-      "trigger": "The user puts the preferred folder first in `roots` and reloads settings.",
-      "state": "Two copies of a release.",
-      "response": "One tile remains in the grid. If the drive disconnects, playback continues from the same position in the other copy.",
-      "check": "Disconnect the preferred drive during playback. Does the position hold? If only one copy has a bonus track, play it from a playlist with both drives connected.",
+      "trigger": "Add the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.",
+      "state": "A FLAC drive and an Opus drive share one album tile. The Opus copy is visible.",
+      "response": "The tile shows the FLAC copy. Different MusicBrainz release IDs give separate tiles.",
+      "check": "Start a song from the tile. Check for FLAC with Shift+I. Unplug that drive. Does Opus continue from the same position? Play the bonus track from the playlist.",
+      "keys": "Shift+P · :reload-config · Shift+I",
       "commands": [
-        "reload-config"
+        "add-to-playlist",
+        "reload-config",
+        "toggle-format-info"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders",
       "see": [

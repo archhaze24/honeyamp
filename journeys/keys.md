@@ -16,6 +16,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:library-add`   [D01 · Add a library folder](files.md#d01)
 - `:library-remove`   [D02 · Exclude a folder](files.md#d02)
 - `,R`   [D03 · Rescan the library](files.md#d03)
+- `Shift+P · :reload-config · Shift+I`   [D04 · Duplicate releases](files.md#d04)
 - `! · ,R`   [D06 · Tag warnings](files.md#d06)
 - `o`   [D07 · Show the containing folder](files.md#d07)
 - `⌘/Ctrl+C`   [D08 · Copy text](files.md#d08)

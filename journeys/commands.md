@@ -14,7 +14,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### add-to-playlist
 
-[L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a playlist](service.md#u23)
+[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a playlist](service.md#u23)
 
 ### artist-pictures
 
@@ -418,7 +418,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### toggle-format-info
 
-[R11 · Show track details](playback.md#r11)
+[D04 · Duplicate releases](files.md#d04) · [R11 · Show track details](playback.md#r11)
 
 ### toggle-fullscreen
 
