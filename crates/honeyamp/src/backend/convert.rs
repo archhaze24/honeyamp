@@ -750,6 +750,12 @@ pub(crate) fn peaks(waveform: &Waveform) -> Arc<[f32]> {
 /// `44.1 kHz 16 bit`.
 pub(crate) fn split_format(format: &str) -> (SharedString, SharedString) {
     let format = format.trim();
+    let ape = honeyamp_core::library::Codec::Ape.name();
+    if let Some(detail) = format.strip_prefix(ape)
+        && (detail.is_empty() || detail.starts_with(' '))
+    {
+        return (ape.into(), detail.trim().to_string().into());
+    }
     match format.split_once(' ') {
         Some((codec, detail)) => (codec.to_string().into(), detail.trim().to_string().into()),
         None => (format.to_string().into(), SharedString::default()),
@@ -1200,9 +1206,18 @@ mod tests {
 
     #[test]
     fn formats_split_into_codec_and_detail() {
-        let (codec, detail) = split_format("FLAC 44.1 kHz 16 bit 912 kbps");
-        assert_eq!((codec.as_ref(), detail.as_ref()), ("FLAC", "44.1 kHz 16 bit 912 kbps"));
-        assert_eq!(split_format("Opus").1.as_ref(), "");
+        for (format, expected) in [
+            ("FLAC 44.1 kHz 16 bit 912 kbps", ("FLAC", "44.1 kHz 16 bit 912 kbps")),
+            ("Monkey's Audio 96 kHz 24 bit", ("Monkey's Audio", "96 kHz 24 bit")),
+            ("Monkey's Audio", ("Monkey's Audio", "")),
+            ("FLAC · 24 bit · 96 kHz", ("FLAC", "· 24 bit · 96 kHz")),
+            ("Opus", ("Opus", "")),
+            ("", ("", "")),
+        ] {
+            let (codec, detail) = split_format(format);
+            assert_eq!((codec.as_ref(), detail.as_ref()), expected);
+            assert_eq!(format!("{codec} {detail}").trim(), format);
+        }
     }
 
     #[test]

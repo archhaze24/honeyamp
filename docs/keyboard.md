@@ -248,7 +248,7 @@ Once a link has focus, use `h` and `l` or Shift+Tab and Tab to move between link
 Press `j` and `k` to change rows. Enter opens a link.
 
 Esc leaves the links. Press Esc again to close full-screen lyrics, or press `f` to close them in one step.
-If this reveals the queue, Enter plays the highlighted track.
+If this reveals the queue, Enter starts the first marked track, or the highlighted track if none are marked.
 
 ## Context menus
 
@@ -281,21 +281,23 @@ text is selected. On a lyric line it copies the song’s audio file.
 For Opus, Ogg Vorbis, FLAC and MP3, honeyamp fills in missing artwork and lyrics in a temporary copy.
 It uses the [album cover and matching lyrics file](library.md#files), for example `cover.jpg` and
 `Song.lrc` beside `Song.flac`. It keeps existing artwork and lyrics and makes no network requests for the copy.
-To copy the original track directly, press ⌘⇧⌃C on macOS or Ctrl+Shift+Alt+C on Windows and Linux.
-When there’s something to add, the menu also offers **Copy original audio file**. If preparation fails, honeyamp tells you and uses the original.
+To copy the original track directly, press Command+Shift+Control+C on macOS or Ctrl+Shift+Alt+C on Windows and Linux.
+Paste it straight away. When there is something to add, the menu also offers **Copy original audio file**.
+If preparation fails, honeyamp tells you and uses the original.
 
 Select an album and use ⌘⇧C or Ctrl+Shift+C or **Copy album as ZIP** to prepare a ZIP with the original
-music, cover and lyrics from the library folder.
+music, cover and lyrics from the library folder. A queue header offers this action only for a complete album.
 In the Artists view or search, use the same shortcut on an artist, or right-click and choose **Copy artist as ZIP**.
 The ZIP includes full albums where the artist has an album credit, including collaborations. Guest appearances
 credited only on a track are excluded. Releases with missing files or on disconnected drives are skipped and reported.
-You can keep browsing while the ZIP is made. Choose **Cancel** or press Esc to stop.
+You can keep browsing while honeyamp prepares the copy. Press Esc to stop. For longer jobs, a **Cancel** button
+appears at the bottom of the window.
 ZIPs can fail when an album folder or track is a symbolic link. If yours are links, open the **⋯** menu and
 choose **Add music folder…**. Select the folder containing the originals and copy the album from there.
 
-After preparation on Linux, or if the clipboard changed during preparation, choose **Copy file** or **Copy ZIP** at the bottom
-of the window or repeat the shortcut on the same selection. Paste into a file manager or an app that accepts
-attachments. If the clipboard is unavailable, choose **Show file** or **Show ZIP** to open the containing folder.
+When honeyamp prepares a new file or ZIP on Linux, or if the clipboard changed during preparation,
+choose **Copy file** or **Copy ZIP** at the bottom of the window. You can also repeat the shortcut on the same selection.
+Paste into a file manager or an app that accepts attachments. A ZIP pastes as one file. If the clipboard is unavailable, choose **Show file** or **Show ZIP** to open the containing folder.
 At startup honeyamp removes temporary copies and ZIPs older than 24 hours.
 
 ## The filter field

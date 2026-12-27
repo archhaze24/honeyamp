@@ -44,6 +44,9 @@ pub const SPECTRUM_BARS: usize = crate::spectrum::BANDS;
 /// The spectrum's size in the bar.
 const SPECTRUM_WIDTH: f32 = 70.0;
 const SPECTRUM_HEIGHT: f32 = 34.0;
+/// Keep the seek bar still across track changes. The longest codec label,
+/// `MONKEY'S AUDIO · 24 BIT`, takes 130 px in the bundled font.
+const FORMAT_WIDTH: f32 = 136.0;
 /// The space between the items of the bar's right-hand group.
 const AUX_GAP: f32 = 14.0;
 
@@ -64,7 +67,7 @@ pub struct PlayerTrack {
     pub colors: CoverColors,
     /// The codec, such as `Opus`.
     pub codec: SharedString,
-    /// Sample rate and bitrate, such as `48 kHz · 156 kbps`.
+    /// Sample rate, optional bit depth and bitrate, such as `44.1 kHz 16 bit 912 kbps`.
     pub detail: SharedString,
     /// The duration in seconds.
     pub duration: f32,
@@ -409,17 +412,9 @@ impl PlayerBar {
         let clock = Clock::global(cx);
         match &self.track {
             Some(track) => {
-                // Keep the rate and bitrate together on the second line.
-                let detail = track.detail.strip_prefix("· ").unwrap_or(&track.detail);
-                let mut codec = track.codec.to_uppercase();
-                let detail = if let Some((depth, rates)) = detail.split_once(" bit · ") {
-                    codec.push_str(&format!(" · {depth} BIT"));
-                    rates
-                } else {
-                    detail
-                };
+                let (codec, detail) = format_labels(&track.codec, &track.detail);
                 self.codec.set(codec.into(), clock);
-                self.detail.set(detail.to_uppercase().into(), clock);
+                self.detail.set(detail.into(), clock);
                 ImageStore::track_option(cx, track.cover.as_ref());
                 fades::show_cover(&mut self.cover, CoverPicture::new(track.cover.clone(), track.colors.primary), clock);
             }
@@ -700,9 +695,10 @@ impl PlayerBar {
         spectrum.set(spectrum_on, clock);
         format.set(format_on, clock);
         let spectrum_room = span(width, 1110.0, 1180.0) * spectrum.room(now);
-        let format_room = span(width, 920.0, 1040.0) * format.room(now);
         let spectrum_alpha = spectrum_opacity(width, spectrum.opacity(now));
-        let format_alpha = span(width, 1010.0, 1040.0) * format.opacity(now);
+        let (format_width, format_alpha) = format_layout(width);
+        let format_room = format_width * format.room(now);
+        let format_alpha = format_alpha * format.opacity(now);
         if spectrum.is_animating(now) || format.is_animating(now) {
             crate::debug::animate(window, cx, "player bar extras");
         }
@@ -944,9 +940,9 @@ impl PlayerBar {
                 crate::debug::animate(window, cx, "player bar format");
             }
             aux = aux.child(
-                div().flex_none().w(px((118.0 + AUX_GAP) * format_room)).overflow_hidden().opacity(format_alpha).child(
+                div().flex_none().w(px(format_room)).overflow_hidden().opacity(format_alpha).child(
                     div()
-                        .w(px(118.0))
+                        .w(px(FORMAT_WIDTH))
                         .text_size(px(10.0))
                         .line_height(px(15.0))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -1073,6 +1069,34 @@ fn span(width: f32, start: f32, end: f32) -> f32 {
     ((width - start) / (end - start)).clamp(0.0, 1.0)
 }
 
+/// Local tracks put the depth after the sample rate. Streams put it first
+/// and separate fields with dots. Keep both rates together in the bar.
+fn format_labels(codec: &str, detail: &str) -> (String, String) {
+    let detail = detail.strip_prefix("· ").unwrap_or(detail);
+    let mut fields = detail.split_whitespace().filter(|&word| word != "·");
+    let mut name = codec.to_uppercase();
+    let mut rates = String::new();
+    while let Some(value) = fields.next() {
+        let (line, unit) = match fields.next() {
+            Some("bit") if value.parse::<u32>().is_ok() => (&mut name, " BIT"),
+            Some("kHz") => (&mut rates, " KHZ"),
+            Some("kbps") => (&mut rates, " KBPS"),
+            _ => return (codec.to_uppercase(), detail.to_uppercase()),
+        };
+        if !line.is_empty() {
+            line.push_str(" · ");
+        }
+        line.push_str(value);
+        line.push_str(unit);
+    }
+    (name, rates)
+}
+
+/// Finish making room before the text starts to fade in, even during a resize.
+fn format_layout(width: f32) -> (f32, f32) {
+    ((FORMAT_WIDTH + AUX_GAP) * span(width, 920.0, 1010.0), span(width, 1010.0, 1040.0))
+}
+
 fn spectrum_opacity(width: f32, reveal: f32) -> Option<f32> {
     let alpha = span(width, 1150.0, 1180.0) * reveal;
     (alpha > 0.0).then_some(alpha)
@@ -1171,6 +1195,38 @@ pub fn transport_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn format_labels_keep_depth_with_the_codec_for_files_and_streams() {
+        for (codec, detail, expected) in [
+            ("FLAC", "44.1 kHz 24 bit 441 kbps", ("FLAC · 24 BIT", "44.1 KHZ · 441 KBPS")),
+            ("FLAC", "· 24 bit · 44.1 kHz · 441 kbps", ("FLAC · 24 BIT", "44.1 KHZ · 441 KBPS")),
+            ("WAV", "352.8 kHz 24 bit 16934 kbps", ("WAV · 24 BIT", "352.8 KHZ · 16934 KBPS")),
+            ("Monkey's Audio", "96 kHz 24 bit", ("MONKEY'S AUDIO · 24 BIT", "96 KHZ")),
+            ("Opus", "48 kHz 156 kbps", ("OPUS", "48 KHZ · 156 KBPS")),
+            ("Opus", "· 48 kHz · 156 kbps", ("OPUS", "48 KHZ · 156 KBPS")),
+            ("WAV", "16 bit", ("WAV · 16 BIT", "")),
+            ("MP3", "192 kbps", ("MP3", "192 KBPS")),
+            ("FLAC", "24 bit · live", ("FLAC", "24 BIT · LIVE")),
+            ("Opus", "", ("OPUS", "")),
+            ("", "", ("", "")),
+        ] {
+            let (top, bottom) = format_labels(codec, detail);
+            assert_eq!((top.as_str(), bottom.as_str()), expected, "{codec} {detail}");
+        }
+    }
+
+    #[test]
+    fn format_stays_hidden_until_both_lines_fit() {
+        assert_eq!(format_layout(920.0), (0.0, 0.0));
+        assert_eq!(format_layout(1040.0), (FORMAT_WIDTH + AUX_GAP, 1.0));
+        for width in 920..1040 {
+            let (room, alpha) = format_layout(width as f32);
+            let (next, brighter) = format_layout(width as f32 + 1.0);
+            assert!(next >= room && brighter >= alpha);
+            assert!(alpha == 0.0 || room == FORMAT_WIDTH + AUX_GAP);
+        }
+    }
 
     #[test]
     fn muting_during_a_stationary_press_survives_motion_and_release() {

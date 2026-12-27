@@ -894,6 +894,7 @@ impl MainWindow {
             return;
         }
         self.screen_shown = wanted;
+        self.set_details(false, cx);
         self.title.update(cx, TitleView::close_more);
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
         // Opening the screen explicitly takes the keyboard. Widening a narrow
@@ -1908,6 +1909,9 @@ impl MainWindow {
     /// Shows a toast for `time`, in place of the one shown: it fades in (or stays, if
     /// one is up), and out when its time is up.
     fn show_toast(&mut self, text: ToastText, time: Duration, cx: &mut Context<Self>) {
+        if matches!(text, ToastText::Error(_)) {
+            self.set_details(false, cx);
+        }
         ToastSlot::show(self, |this| &mut this.toast, text, time, cx);
     }
 
@@ -3753,12 +3757,12 @@ impl MainWindow {
 
     fn toast_element(
         &mut self,
+        card_visible: bool,
         now: honeyamp_ui::motion::Time,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
-        let which_key_up = self.keys.panel.as_ref().is_some_and(|panel| !panel.closing);
-        let busy = which_key_up || self.command_open || self.cache_card.is_open() || self.history_card_open();
+        let busy = self.keys.panel.is_some() || self.command_open || card_visible;
         let room = if busy { 0.0 } else { 1.0 };
         if self.toast_room.target() != room {
             let clock = Clock::global(cx);
@@ -3851,7 +3855,22 @@ impl Render for MainWindow {
             } else {
                 crate::file_share::feedback(!self.screen_shown, window, cx)
             };
-        let toast = (share.is_none() || ready).then(|| self.toast_element(now, window, cx)).flatten();
+        let cache_card = self.cache_card_element(now, window, cx);
+        let history_card = self.history_card_element(now, window, cx);
+        let playing_details = self.playing_details_element(now, window, cx);
+        // Keep the slot occupied through the last frame of the outgoing card.
+        // A ready file can still be fading out an earlier error in this slot.
+        let card_visible = cache_card.is_some() || history_card.is_some() || playing_details.is_some();
+        let toast = match &share {
+            None => self.toast_element(card_visible, now, window, cx),
+            Some(crate::file_share::FeedbackElement::Controls(_)) if ready && self.share_room.done(now) => {
+                self.toast_element(card_visible, now, window, cx)
+            }
+            Some(_) => {
+                self.toast_room = Tween::fixed(0.0);
+                None
+            }
+        };
         let share = share.map(|share| {
             // Only persistent controls have reserved space. A short preparation
             // should not resize the library twice on an automatic copy.
@@ -3879,11 +3898,8 @@ impl Render for MainWindow {
                 },
             )
         });
-        let cache_card = self.cache_card_element(now, window, cx);
-        let history_card = self.history_card_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
-        let playing_details = self.playing_details_element(now, window, cx);
         let debug = self.debug_overlay(now, window, cx);
         let context_menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {

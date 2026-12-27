@@ -27,7 +27,8 @@ Start a song on the device and select the plugin's playback control action. For 
 Click × on the bar or use Stop (`,x` or `:stop`) to pause the device. When the local song reappears, press Space to resume it.
 Quitting honeyamp also requests a pause. If the service crashes or loses access, the device may keep playing.
 
-"Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that.
+By default, `[` restarts a track after the first three seconds. A restart counts as one step.
+For example, `3[` goes back three tracks at the start of a song and two tracks six seconds in.
 To change the threshold, press `:` in the main window to open the [command palette](commands.md), type `open-config`,
 and press Enter. In the [config file](configuration.md#playback), look for `previous_restarts_after_seconds` under
 `[playback]`.
@@ -152,11 +153,21 @@ The seek bar shows the track's waveform: its loudness from start to end as a row
 can see the quiet intro and the loud chorus. The waveform is computed in the background
 when a track starts and kept in the cache. `,w` switches it off and on. Dots show progress while the waveform loads or when you turn it off. When another player such as Spotify plays the audio, honeyamp shows a solid bar. Hover over the bar to preview the time, then click or drag to seek.
 
-The small spectrum in the player bar follows the music; `,v` (`toggle-spectrum`) switches it off and on. Each bar
-follows its band against the band's own loudness of the last few seconds, so quiet passages move as much as loud
-ones. The marker of the playing track, the equalizer in the search popup's footer and the menu bar (or tray) panel
-move with the same spectrum, and only while they are on screen; paused, they settle and stop drawing. `I` shows the
-format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
+Press `,v` to toggle the spectrum on the right. Each bar responds to changes in its frequency band
+over the last few seconds, so it moves even in quiet passages. The playing track marker, search popup
+and menu bar or tray panel use the same spectrum. They stop moving when you pause playback.
+
+### Track details in the player bar
+
+Click the cover to open full-screen lyrics. Press Esc to return, twice if a link has focus. Click the title to find the playing
+track in its album. If a service has no album link, honeyamp opens the track page instead.
+
+Press `,m` to read the full title, artist and album above the player bar. Press Esc to close the card.
+Opening or leaving full-screen lyrics also closes it.
+
+Press Shift+I to show the audio format in the player bar. The first line shows the codec and bit depth
+when available. The second shows the sample rate and bitrate. If the format or spectrum is hidden,
+widen the window. Press the same shortcut again to hide it.
 
 ## Frame rates and battery
 
@@ -189,8 +200,6 @@ power-saver profile is active.
 
 Use `:fps marquee vsync/2` or `:fps marquee vsync / 2` to draw every other refresh. Moving the window from a 120 Hz
 display to a 165 Hz display changes the rate from 60 to 82.5 frames a second.
-
-Press `,m` to read the full title, artist and album of the current track above the player bar. Press Esc to close it.
 
 A long title starts scrolling after you hover for a second or highlight its album or queue entry with the keyboard
 for three seconds. It glides back to the start when you move away. With
@@ -311,7 +320,7 @@ If the window cannot fit the left panel beside the album grid, opening that pane
 without lyrics shows its cover large in the middle, with the track, its links and
 buttons under it. Click **Back** in the top-right corner or press Esc to close full-screen lyrics.
 If a link has focus, press Esc twice. In a narrow window, the [queue](browsing.md#the-queue)
-can cover the grid. Enter then plays the highlighted track.
+can cover the grid. Enter then starts the first marked track, or the highlighted track if none are marked.
 
 New profiles start with Aurora. Existing profiles keep their current visual.
 Press `v` in full-screen lyrics to cycle through these visuals. The name appears briefly on screen.

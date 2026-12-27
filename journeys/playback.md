@@ -131,7 +131,8 @@ Transport controls, output devices, frame rates and session recovery.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L477) · [seek](commands.md#seek)
 
-- GIF · [A drag seeks along the waveform before a step back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif)
+- GIF · [Dragging the waveform seeks forward. Pressing w goes back ten seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif)
+- GIF · [Esc cancels a drag and restores the position at 0:24](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cancel.gif)
 - GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)
 - GIF · [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif)
 
@@ -151,7 +152,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2952) · [seek](commands.md#seek) · [Route 03](routes.md#route-03) · [Route 16](routes.md#route-16)
 
-- GIF · [A drag seeks along the waveform before a step back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif)
+- GIF · [Dragging the waveform seeks forward. Pressing w goes back ten seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif)
 
 ### R09
 
@@ -167,7 +168,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Dots grow into the waveform as peaks arrive. Only external playback uses a solid bar. Check the rounded edge after seeking.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L534) · [toggle-waveform](commands.md#toggle-waveform)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L529) · [toggle-waveform](commands.md#toggle-waveform)
 
 - GIF · [The waveform switches to dots and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif)
 
@@ -185,7 +186,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** The user widens the window if necessary. A second press restores the previous mode.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539) · [toggle-spectrum](commands.md#toggle-spectrum)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L534) · [toggle-spectrum](commands.md#toggle-spectrum)
 
 - GIF · [The spectrum hides, returns and stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif)
 
@@ -195,17 +196,17 @@ Transport controls, output devices, frame rates and session recovery.
 
 `I · ,m`
 
-**Start** Player bar.
+**Start** A playing or paused track.
 
-**Event** The user presses I or requests details with ,m.
+**Event** Press Shift+I for the format or ,m for the full title.
 
-**Response** I toggles the format display. A card above the bar shows the full title.
+**Response** A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.
 
-**Check** I hides the format. Esc closes the card.
+**Check** Press Shift+I again to hide the format. Esc or switching to full-screen lyrics closes the card. Other status messages should leave the names readable.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540) · [show-playing-details](commands.md#show-playing-details) · [toggle-format-info](commands.md#toggle-format-info)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32) · [show-playing-details](commands.md#show-playing-details) · [toggle-format-info](commands.md#toggle-format-info)
 
-- GIF · [A popover shows the file format and full title](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-info.gif)
+- GIF · [The format appears in the player bar. A separate card shows the title, artist and album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-info.gif)
 
 ### R12
 
@@ -217,13 +218,13 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user hovers over the cover and clicks it.
 
-**Response** The cover lights up and lyrics open in full screen.
+**Response** The pointer reveals a border and a hint. Clicking the cover opens full-screen lyrics.
 
 **Check** Esc returns. Track details appear if lyrics are missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L685) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L680) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
 
-- GIF · [The cover lights up and a lyrics tooltip appears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-cover.gif)
+- GIF · [The cover shows a hint. A click opens full-screen lyrics and Esc closes them](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cover.gif)
 
 ### R13
 
@@ -239,7 +240,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Press g then b to return, or g then P to find the original playlist row. Click the count beside the artist to see all names.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L590) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L585) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
+
+- GIF · [Clicking the playing title opens the album with the song selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-title.gif)
 
 ### R14
 
@@ -257,7 +260,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540) · [volume](commands.md#volume)
 
-- GIF · [The volume slider moves to a new level](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-slider.gif)
+- GIF · [The slider sets the volume. Unmuting restores that level](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif)
 - GIF · [The volume notification fades after an adjustment](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-toast.gif)
 - GIF · [The volume level changes and the speaker switches off and back on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif)
 
@@ -278,6 +281,7 @@ Transport controls, output devices, frame rates and session recovery.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540) · [mute](commands.md#mute)
 
 - GIF · [The volume level changes and the speaker switches off and back on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif)
+- GIF · [The slider sets the volume. Unmuting restores that level](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif)
 
 ### R16
 

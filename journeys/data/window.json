@@ -104,7 +104,7 @@
       "trigger": "The user opens the queue or lyrics in a narrow window.",
       "state": "Narrow window.",
       "response": "The panel takes the keyboard. Esc clears marks or leaves track links first, then closes the panel.",
-      "check": "If closing the lyrics reveals the queue, Enter plays the highlighted track. Search and library tab changes restore the grid.",
+      "check": "If the queue returns, Enter starts the first marked track, or the highlighted track when none are marked. Search and library tab changes restore the grid.",
       "keys": "Esc",
       "commands": [
         "close",
@@ -447,7 +447,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3022",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3026",
       "see": [
         "yandex"
       ],

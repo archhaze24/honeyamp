@@ -285,21 +285,33 @@ impl UpNext {
         Self { tracks: Vec::new(), rows: Vec::new(), offset: Tween::fixed(0.0), count: Tween::fixed(0.0) }
     }
 
-    /// Detect a one-track advance or return, including a full column that
-    /// gains another song at the bottom as the top song leaves.
+    /// Find the longest run that stays in the column after a skip in either
+    /// direction. Only a full column can have more songs beyond its last row.
     fn step(old: &[UpNextTrack], new: &[UpNextTrack]) -> i32 {
-        let follows = |a: &[UpNextTrack], b: &[UpNextTrack]| {
-            a.len() > 1
-                && (a.len() == b.len() + 1 || a.len() == UP_NEXT_ROWS && b.len() == UP_NEXT_ROWS)
-                && b.starts_with(&a[1..])
+        let follows = |a: &[UpNextTrack], b: &[UpNextTrack], n: usize| {
+            n < a.len() && (a.len() == UP_NEXT_ROWS || a.len() == b.len() + n) && b.starts_with(&a[n..])
         };
-        if follows(old, new) {
-            1
-        } else if follows(new, old) {
-            -1
-        } else {
-            0
+        for n in 1..UP_NEXT_ROWS {
+            if follows(old, new, n) {
+                return n as i32;
+            }
+            if follows(new, old, n) {
+                return -(n as i32);
+            }
         }
+        0
+    }
+
+    fn finish(&mut self) {
+        self.offset = Tween::fixed(0.0);
+        self.count = Tween::fixed(self.tracks.len() as f32);
+        self.rows.clear();
+        self.rows.extend(
+            self.tracks
+                .iter()
+                .enumerate()
+                .map(|(index, track)| NextRow { index: index as i32, track: Swap::new(Some(track.clone())) }),
+        );
     }
 
     fn set(&mut self, mut tracks: Vec<UpNextTrack>, now: Time, clock: &Clock) -> bool {
@@ -307,15 +319,21 @@ impl UpNext {
         if tracks == self.tracks {
             return false;
         }
+        if self.tracks.is_empty() || clock.reduce_motion() {
+            self.tracks = tracks;
+            self.finish();
+            return true;
+        }
         let count = tracks.len() as f32;
         if count > 0.0 && self.count.target() != count {
-            self.count = if self.tracks.is_empty() {
-                Tween::fixed(count)
-            } else {
-                clock.tween_at(now, self.count.value(now), count, Motion::SIDEBAR)
-            };
+            self.count = clock.tween_at(now, self.count.value(now), count, Motion::SIDEBAR);
         }
-        let step = Self::step(&self.tracks, &tracks);
+        let mut step = Self::step(&self.tracks, &tracks);
+        if step == 0 && !tracks.is_empty() && !self.tracks.iter().zip(&tracks).any(|(old, new)| old == new) {
+            // A jump beyond the visible songs replaces the whole list. Bring
+            // it in above the old rows on a return from the tail of the queue.
+            step = if tracks.len() > self.tracks.len() { -(tracks.len() as i32) } else { self.tracks.len() as i32 };
+        }
         if step != 0 {
             let from = (self.offset.value(now) + step as f32).clamp(-(UP_NEXT_ROWS as f32), UP_NEXT_ROWS as f32);
             self.offset = clock.tween_at(now, from, 0.0, Motion::SIDEBAR);
@@ -330,11 +348,14 @@ impl UpNext {
             let index = row.index as f32;
             index.max(index + offset) > -1.0 && index.min(index + offset) < UP_NEXT_ROWS as f32
         });
-        for i in 0..UP_NEXT_ROWS {
+        // A slide already carries the outgoing rows past the edge. Reserve
+        // individual label fades for edits that leave the list in place.
+        let slots = if step == 0 { UP_NEXT_ROWS } else { tracks.len() };
+        for i in 0..slots {
             let index = i as i32;
             let track = tracks.get(i).cloned();
             if let Some(row) = self.rows.iter_mut().find(|row| row.index == index) {
-                if step != 0 && row.track.current().is_none() {
+                if step != 0 {
                     row.track = Swap::new(track);
                 } else {
                     row.track.set(track, PartialEq::eq, clock);
@@ -1190,6 +1211,7 @@ impl LyricsScreen {
         let palette = &frame.palette;
         let offset = self.up_next.offset.value(frame.now);
         let visible = (0..UP_NEXT_ROWS).take_while(|i| space.fits(*i, 0.0)).count();
+        let rows = self.up_next.count.value(frame.now).min(visible as f32);
         let stride = NEXT_ROW + NEXT_GAP;
         let list = div()
             .opacity(opacity)
@@ -1213,7 +1235,7 @@ impl LyricsScreen {
             .child(div().relative().flex_none().h(px(stride * visible as f32)).overflow_hidden().children(
                 self.up_next.rows.iter_mut().filter_map(|row| {
                     let position = row.index as f32 + offset;
-                    let edge = (1.0 + position).min(visible as f32 - position).clamp(0.0, 1.0);
+                    let edge = (1.0 + position).min(rows - position).clamp(0.0, 1.0);
                     if edge == 0.0 {
                         return None;
                     }
@@ -1315,6 +1337,9 @@ impl Render for LyricsScreen {
         }
         if self.layout.is_none() || crate::power::still(cx) || clock.reduce_motion() {
             self.bars_reveal = Tween::fixed(self.bars_reveal.target());
+        }
+        if clock.reduce_motion() && self.up_next.is_animating(now) {
+            self.up_next.finish();
         }
         let bars_alpha = self.bars_reveal.value(now);
         if self.bars_reveal.done(now) && bars_alpha == 0.0 {
@@ -1690,28 +1715,68 @@ mod tests {
     fn upcoming_tracks_stay_visible_during_skip_and_reversal() {
         let clock = Clock::new();
         let start = Time(0.0);
-        for count in [2, 5, 8, 12] {
+        for (count, skip) in [(2, 1), (5, 1), (8, 1), (12, 1), (4, 3), (8, 3), (9, 3), (12, 3), (16, 7)] {
             let mut list = UpNext::new();
             list.set(upcoming(0, count), start, &clock);
-            assert!(list.set(upcoming(1, count - 1), start, &clock));
-            assert_eq!(list.offset.value(start), 1.0);
+            let shared = list.tracks[skip].clone();
+            assert!(list.set(upcoming(skip, count - skip), start, &clock));
+            assert_eq!(list.offset.value(start), skip as f32);
             let half = start.after(Motion::SIDEBAR.seconds * 0.5);
             let locate = |list: &UpNext, now| {
-                let row = list
-                    .rows
-                    .iter()
-                    .find(|row| row.track.current().as_ref().is_some_and(|song| song.title == "1"))
-                    .unwrap();
+                let row = list.rows.iter().find(|row| row.track.current().as_ref() == Some(&shared)).unwrap();
                 assert!(!row.track.is_animating(now));
                 row.index as f32 + list.offset.value(now)
             };
-            assert_eq!(locate(&list, start), 1.0);
-            assert_eq!(locate(&list, half), 0.5);
-            assert!(!list.set(upcoming(1, count - 1), half, &clock));
+            assert_eq!(locate(&list, start), skip as f32);
+            assert_eq!(locate(&list, half), skip as f32 * 0.5);
+            assert!(!list.set(upcoming(skip, count - skip), half, &clock));
             list.set(upcoming(0, count), half, &clock);
-            assert_eq!(locate(&list, half), 0.5);
-            assert_eq!(locate(&list, start.after(1.0)), 1.0);
+            assert_eq!(locate(&list, half), skip as f32 * 0.5);
+            assert_eq!(locate(&list, start.after(1.0)), skip as f32);
             assert_eq!(list.count.target(), count.min(UP_NEXT_ROWS) as f32);
+        }
+    }
+
+    #[test]
+    fn upcoming_tracks_never_blank_the_column_or_double_a_row_during_jumps() {
+        let mut clock = Clock::new();
+        let mut list = UpNext::new();
+        let mut now = Time(0.0);
+        list.set(upcoming(0, 8), now, &clock);
+        for (first, count, frames) in [(3, 6, 31), (0, 8, 7), (20, 8, 31), (32, 1, 31), (40, 6, 31)] {
+            list.set(upcoming(first, count), now, &clock);
+            for _ in 0..frames {
+                let offset = list.offset.value(now);
+                let mut slots = Vec::new();
+                for row in &mut list.rows {
+                    if (0.0..list.count.value(now)).contains(&(row.index as f32 + offset)) {
+                        assert!(!slots.contains(&row.index));
+                        slots.push(row.index);
+                        let shown = row.track.frame(now);
+                        assert_eq!(shown.len(), 1);
+                        assert!(shown[0].value.is_some());
+                        assert_eq!(shown[0].opacity, 1.0);
+                    }
+                }
+                assert!(!slots.is_empty());
+                now = now.after(0.01);
+            }
+        }
+
+        list.set(upcoming(43, 3), now, &clock);
+        now = now.after(0.07);
+        assert!(list.is_animating(now));
+        clock.set_reduce_motion(true);
+        list.set(upcoming(40, 6), now, &clock);
+        assert!(!list.is_animating(now));
+        assert_eq!(list.offset.value(now), 0.0);
+        assert_eq!(list.count.value(now), 6.0);
+        list.set(upcoming(60, 8), now, &clock);
+        assert!(!list.is_animating(now));
+        assert_eq!(list.rows.len(), 8);
+        for (i, row) in list.rows.iter().enumerate() {
+            assert_eq!(row.index, i as i32);
+            assert_eq!(row.track.current().as_ref(), list.tracks.get(i));
         }
     }
 

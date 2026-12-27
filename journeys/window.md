@@ -75,7 +75,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The panel takes the keyboard. Esc clears marks or leaves track links first, then closes the panel.
 
-**Check** If closing the lyrics reveals the queue, Enter plays the highlighted track. Search and library tab changes restore the grid.
+**Check** If the queue returns, Enter starts the first marked track, or the highlighted track when none are marked. Search and library tab changes restore the grid.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L808) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
@@ -402,7 +402,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3022) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3026) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)
 

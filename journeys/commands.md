@@ -310,7 +310,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### previous
 
-[R03 · Change tracks](playback.md#r03) · [T03 · Change tracks](lyrics.md#t03) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T31 · Swipe to change tracks](lyrics.md#t31) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02)
+[R03 · Change tracks](playback.md#r03) · [T03 · Change tracks](lyrics.md#t03) · [T23 · Skip a track with Up next visible](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T31 · Swipe to change tracks](lyrics.md#t31) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02)
 
 ### previous-album
 

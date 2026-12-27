@@ -113,6 +113,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- The player bar keeps the bit depth with the codec and leaves room for high sample rates. Press Shift+I to show the format, including in demo mode.
+- Quick file copies no longer flash a progress message. The library scan result waits until it can appear above the **Copy ZIP** button without covering an error.
 - The Linux Flatpak build can show its tray icon on supported desktops and ask the desktop to start honeyamp at login. The tray and Settings show the last confirmed choice.
 - Releasing a two-finger swipe on a Windows precision touchpad no longer crashes the player. You can also swipe between views in an empty library and on the Playlists tab.
 - Long artist lists keep names and "feat." together. Click the count beside the names to [choose any artist](docs/browsing.md#links).

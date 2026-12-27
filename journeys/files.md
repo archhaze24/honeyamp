@@ -140,15 +140,17 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C`
 
-**Start** Local file or a service with MP3 export.
+**Start** Local track or a music service that offers MP3 export.
 
 **Event** Copy a track from the library, catalog, search or queue.
 
-**Response** The player shows progress and adds missing art and lyrics when possible.
+**Response** Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.
 
-**Check** Local copies can fall back to the original. A failed download never publishes a partial file.
+**Check** Esc cancels preparation. If the local copy fails, look for a warning that honeyamp used the original. A failed download leaves no partial file on the clipboard.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421) · [copy-file](commands.md#copy-file)
+
+- GIF · [The pasted FLAC copy includes the missing cover and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-track.gif)
 
 ### D10
 
@@ -156,15 +158,17 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C`
 
-**Start** Track with missing tags.
+**Start** Any local track.
 
-**Event** The user chooses to copy the original track with incomplete tags.
+**Event** Use the original file shortcut. The menu also offers Copy original audio file when artwork or lyrics can be added.
 
-**Response** The player puts the original file on the clipboard without adding lyrics or artwork.
+**Response** Paste the original right away, including on Linux. No second press is needed.
 
-**Check** How does the file compare with a regular copy? The original keeps its exact contents.
+**Check** Paste it and compare with the source. If the original lacked artwork or lyrics, they are still missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-original](commands.md#copy-original)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L311) · [copy-original](commands.md#copy-original)
+
+- GIF · [The original FLAC keeps its tags when pasted](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-original.gif)
 
 ### D11
 
@@ -172,33 +176,33 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C, Esc to cancel`
 
-**Start** Album, local artist or service playlist.
+**Start** Local album, artist or playlist, or an album or playlist with MP3 export.
 
-**Event** Choose Copy as ZIP or press ⌘/Ctrl+Shift+C.
+**Event** Select the album, artist or playlist and use the copy shortcut.
 
-**Response** The archive contains local originals or tagged MP3s from the service.
+**Response** The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.
 
-**Check** Esc cancels preparation. What happens when a release is unavailable? How does the player handle symbolic links?
+**Check** Esc cancels preparation. If a symbolic link prevents a copy, try the folder with the originals.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421) · [copy-file](commands.md#copy-file)
 
-- GIF · [Copy ZIP and Show ZIP appear when the album archive is ready](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-copy.gif)
+- GIF · [The pasted ZIP contains two songs, a lyrics file and an album cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif)
 
 ### D12
 
 **Copy an attachment**
 
-**Start** File or ZIP ready.
+**Start** A prepared copy on Linux, or the clipboard changed during preparation.
 
-**Event** The user clicks the copy button at the bottom on Linux or after the clipboard changes.
+**Event** If you see Copy file or Copy ZIP, click it or repeat the shortcut on the same selection.
 
-**Response** The confirmation closes. The file or archive can now be pasted as an attachment.
+**Response** The buttons close. Paste the file or archive into an app that accepts attachments.
 
 **Check** If the clipboard is unavailable, the user reveals the file in its folder. At startup the player removes temporary copies older than a day.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L573) · [copy-file](commands.md#copy-file)
 
-- GIF · [Copy ZIP and Show ZIP appear when the album archive is ready](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-copy.gif)
+- GIF · [The pasted ZIP contains two songs, a lyrics file and an album cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif)
 
 ### D13
 
@@ -313,13 +317,13 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** The user opens `:history-sync` again.
 
-**Response** The card shows the status and latest error. Entries stay local while the drive is unavailable.
+**Response** The card shows the latest error. If the shared folder goes offline, new plays stay local until it returns.
 
-**Check** An external sync tool handles file delivery between computers.
+**Check** Reconnect the drive. The pending plays sync automatically. Press Esc. The status message should appear after the buttons disappear.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [history-sync](commands.md#history-sync)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/history_sync.rs#L134) · [history-sync](commands.md#history-sync)
 
-- GIF · [A retry follows an error opening the history folder](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-files-history.gif)
+- GIF · [The history folder comes back online. Sync resumes and the status card closes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/replay-files-history.gif)
 
 ### D20
 

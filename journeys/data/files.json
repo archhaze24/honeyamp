@@ -173,37 +173,45 @@
       "box": [1280, 0, 452, 358],
       "title": "Copy an audio file",
       "trigger": "Copy a track from the library, catalog, search or queue.",
-      "state": "Local file or a service with MP3 export.",
-      "response": "The player shows progress and adds missing art and lyrics when possible.",
-      "check": "Local copies can fall back to the original. A failed download never publishes a partial file.",
+      "state": "Local track or a music service that offers MP3 export.",
+      "response": "Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.",
+      "check": "Esc cancels preparation. If the local copy fails, look for a warning that honeyamp used the original. A failed download leaves no partial file on the clipboard.",
       "keys": "⌘/Ctrl+Shift+C",
       "commands": [
         "copy-file"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421",
+      "clips": [
+        "files-track.gif"
+      ]
     },
     {
       "id": "D10",
       "box": [1920, 0, 452, 358],
       "title": "Copy the original file",
-      "trigger": "The user chooses to copy the original track with incomplete tags.",
-      "state": "Track with missing tags.",
-      "response": "The player puts the original file on the clipboard without adding lyrics or artwork.",
-      "check": "How does the file compare with a regular copy? The original keeps its exact contents.",
+      "trigger": "Use the original file shortcut. The menu also offers Copy original audio file when artwork or lyrics can be added.",
+      "state": "Any local track.",
+      "response": "Paste the original right away, including on Linux. No second press is needed.",
+      "check": "Paste it and compare with the source. If the original lacked artwork or lyrics, they are still missing.",
       "keys": "⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C",
       "commands": [
         "copy-original"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L311",
+      "clips": [
+        "files-original.gif"
+      ]
     },
     {
       "id": "D11",
       "box": [1280, 540, 452, 358],
       "title": "Create a ZIP archive",
-      "trigger": "Choose Copy as ZIP or press ⌘/Ctrl+Shift+C.",
-      "state": "Album, local artist or service playlist.",
-      "response": "The archive contains local originals or tagged MP3s from the service.",
-      "check": "Esc cancels preparation. What happens when a release is unavailable? How does the player handle symbolic links?",
+      "trigger": "Select the album, artist or playlist and use the copy shortcut.",
+      "state": "Local album, artist or playlist, or an album or playlist with MP3 export.",
+      "response": "The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.",
+      "check": "Esc cancels preparation. If a symbolic link prevents a copy, try the folder with the originals.",
       "keys": "⌘/Ctrl+Shift+C, Esc to cancel",
       "commands": [
         "copy-file"
@@ -211,16 +219,17 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
       "clips": [
         "files-copy.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421"
     },
     {
       "id": "D12",
       "box": [1920, 540, 452, 358],
       "color": "4",
       "title": "Copy an attachment",
-      "trigger": "The user clicks the copy button at the bottom on Linux or after the clipboard changes.",
-      "state": "File or ZIP ready.",
-      "response": "The confirmation closes. The file or archive can now be pasted as an attachment.",
+      "trigger": "If you see Copy file or Copy ZIP, click it or repeat the shortcut on the same selection.",
+      "state": "A prepared copy on Linux, or the clipboard changed during preparation.",
+      "response": "The buttons close. Paste the file or archive into an app that accepts attachments.",
       "check": "If the clipboard is unavailable, the user reveals the file in its folder. At startup the player removes temporary copies older than a day.",
       "commands": [
         "copy-file"
@@ -228,7 +237,8 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
       "clips": [
         "files-copy.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L573"
     },
     {
       "id": "D22",
@@ -367,8 +377,8 @@
       "title": "Check sync status",
       "trigger": "The user opens `:history-sync` again.",
       "state": "History sync configured.",
-      "response": "The card shows the status and latest error. Entries stay local while the drive is unavailable.",
-      "check": "An external sync tool handles file delivery between computers.",
+      "response": "The card shows the latest error. If the shared folder goes offline, new plays stay local until it returns.",
+      "check": "Reconnect the drive. The pending plays sync automatically. Press Esc. The status message should appear after the buttons disappear.",
       "keys": ":history-sync",
       "commands": [
         "history-sync"
@@ -376,7 +386,8 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history",
       "clips": [
         "replay-files-history.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/history_sync.rs#L134"
     },
     {
       "id": "D20",
@@ -418,7 +429,7 @@
       "id": "files-motion",
       "box": [878, -713, 520, 270],
       "color": "6",
-      "text": "### Motion · D11\n\nThe archive and paste buttons become available.\n\n[Watch](media:files-copy.gif)"
+      "text": "### Motion · D11 and D12\n\nChoose Copy album as ZIP, wait for Copy ZIP, then paste the archive.\n\n[Watch](media:files-copy.gif)"
     },
     {
       "id": "files-preview",

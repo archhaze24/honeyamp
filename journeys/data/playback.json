@@ -181,6 +181,7 @@
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L477",
       "clips": [
         "bar-seek.gif",
+        "bar-cancel.gif",
         "replay-time-stable.gif",
         "window-tray-seek.gif"
       ]
@@ -217,7 +218,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L534",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L529",
       "clips": [
         "bar-wave.gif"
       ]
@@ -235,7 +236,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L534",
       "clips": [
         "bar-spectrum.gif"
       ]
@@ -244,17 +245,17 @@
       "id": "R11",
       "box": [2560, 1080, 452, 358],
       "title": "Show track details",
-      "trigger": "The user presses I or requests details with ,m.",
-      "state": "Player bar.",
-      "response": "I toggles the format display. A card above the bar shows the full title.",
-      "check": "I hides the format. Esc closes the card.",
+      "trigger": "Press Shift+I for the format or ,m for the full title.",
+      "state": "A playing or paused track.",
+      "response": "A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.",
+      "check": "Press Shift+I again to hide the format. Esc or switching to full-screen lyrics closes the card. Other status messages should leave the names readable.",
       "keys": "I · ,m",
       "commands": [
         "show-playing-details",
         "toggle-format-info"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32",
       "clips": [
         "bar-info.gif"
       ]
@@ -266,14 +267,14 @@
       "title": "Open lyrics from the cover",
       "trigger": "The user hovers over the cover and clicks it.",
       "state": "Cover in the bottom bar.",
-      "response": "The cover lights up and lyrics open in full screen.",
+      "response": "The pointer reveals a border and a hint. Clicking the cover opens full-screen lyrics.",
       "check": "Esc returns. Track details appear if lyrics are missing.",
       "keys": "f",
       "commands": [
         "toggle-lyrics-fullscreen"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L685",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L680",
       "see": [
         "lyrics"
       ],
@@ -295,11 +296,14 @@
         "goto-playing",
         "goto-playing-track"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L590",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L585",
       "see": [
         "library",
         "lyrics"
+      ],
+      "clips": [
+        "bar-title.gif"
       ]
     },
     {
@@ -345,7 +349,8 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
       "clips": [
-        "bar-volume.gif"
+        "bar-volume.gif",
+        "bar-slider.gif"
       ]
     },
     {

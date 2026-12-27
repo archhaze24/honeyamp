@@ -74,14 +74,15 @@ impl MainWindow {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let size = window.viewport_size();
+        let bottom = sizes::PLAYER_BAR + self.share_room.value(now);
         Some(
             div()
                 .id("full-playing-title")
                 .absolute()
                 .left(px(18.0))
-                .bottom(px(sizes::PLAYER_BAR + 14.0 - rise))
+                .bottom(px(bottom + 14.0 - rise))
                 .w((size.width - px(36.0)).min(px(480.0)).max(px(0.0)))
-                .max_h((size.height - px(sizes::PLAYER_BAR + 62.0)).max(px(0.0)))
+                .max_h((size.height - px(bottom + 62.0)).max(px(0.0)))
                 .overflow_y_scroll()
                 .track_scroll(&self.details.scroll)
                 .opacity(shown)

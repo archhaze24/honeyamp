@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 use std::{fs, io};
 
+use futures_util::future::{Either, select};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Global, Rgba, SharedString, Window, div, prelude::*, px,
 };
@@ -39,6 +40,7 @@ const TRACK_PREFIX: &str = "track-";
 const ALBUM_ARCHIVE_PREFIX: &str = "album-";
 const ARTIST_ARCHIVE_PREFIX: &str = "artist-";
 const ARCHIVE_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
+const SHOW_PROGRESS_AFTER: Duration = Duration::from_millis(120);
 const NOTICE_TIME: Duration = Duration::from_secs(3);
 
 enum SharedFile {
@@ -176,6 +178,20 @@ pub(crate) struct FileShare {
 
 impl Global for FileShare {}
 
+impl FileShare {
+    fn ready_row(&self) -> bool {
+        matches!(self.message, Some(Message::Ready { .. }))
+    }
+
+    fn show_progress(&mut self, id: u64) {
+        if self.id == id
+            && let Some(Feedback::Working { label, .. }) = &self.feedback
+        {
+            self.message = Some(Message::Working((*label).into()));
+        }
+    }
+}
+
 pub(crate) fn install(cx: &mut App) {
     cx.set_global(FileShare::default());
     cx.background_spawn(async {
@@ -238,6 +254,32 @@ fn replace(owner: AnyWindowHandle, feedback: Feedback, cx: &mut App) -> u64 {
     share.message = Some(feedback.message(share.item.as_ref()));
     share.feedback = Some(feedback);
     share.id
+}
+
+// Esc and a second copy act on the new job immediately. Keep the old row
+// disabled and its space reserved until there is something new to show.
+fn begin_copy(owner: AnyWindowHandle, label: &'static str, cx: &mut App) -> (u64, Arc<AtomicBool>) {
+    let share = cx.global_mut::<FileShare>();
+    let previous = if share.owner == Some(owner) && share.ready_row() { share.message.take() } else { None };
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
+    cx.global_mut::<FileShare>().message = previous;
+    (id, cancelled)
+}
+
+async fn await_copy<T>(id: u64, job: impl Future<Output = T>, cx: &mut gpui::AsyncApp) -> T {
+    let delay = cx.background_executor().timer(SHOW_PROGRESS_AFTER);
+    with_progress(job, delay, || cx.update(|cx| cx.global_mut::<FileShare>().show_progress(id))).await
+}
+
+async fn with_progress<T>(job: impl Future<Output = T>, delay: impl Future + Unpin, show: impl FnOnce()) -> T {
+    match select(std::pin::pin!(job), delay).await {
+        Either::Left((result, _)) => result,
+        Either::Right((_, job)) => {
+            show();
+            job.await
+        }
+    }
 }
 
 fn dismiss(id: u64, cx: &mut App) {
@@ -328,18 +370,17 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
         notice(owner, ToastText::Error(tr("card-missing").into()), cx);
         return;
     }
-    let cancelled = Arc::new(AtomicBool::new(false));
     let label = match file.kind {
         SharedFile::Audio | SharedFile::OriginalFallback => tr("card-copying"),
         SharedFile::AlbumZip => tr("card-copying-album"),
         SharedFile::PlaylistZip => tr("card-copying"),
         SharedFile::ArtistZip { .. } => tr("card-copying-artist"),
     };
-    let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
+    let (id, cancelled) = begin_copy(owner, label, cx);
     match clipboard::write_file(&file.path, window, cancelled) {
         Ok(done) => {
             cx.spawn(async move |cx| {
-                let result = done.recv().await.map_err(|error| error.to_string()).and_then(|result| result);
+                let result = await_copy(id, done.recv(), cx).await.map_err(|error| error.to_string()).and_then(|r| r);
                 let copied = result.is_ok();
                 if copied {
                     file.keep();
@@ -380,13 +421,12 @@ enum Preparation {
 fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
     #[cfg(not(target_os = "linux"))]
     let generation = clipboard::generation();
-    let cancelled = Arc::new(AtomicBool::new(false));
     let (label, error_message) = match &plan {
         Preparation::Track(_) => (tr("card-preparing"), tr("card-audio-missing")),
         Preparation::Archive(ShareArchive::Album(_)) => (tr("card-preparing-album"), tr("card-album-error")),
         Preparation::Archive(ShareArchive::Artist(_)) => (tr("card-preparing-artist"), tr("card-artist-error")),
     };
-    let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
+    let (id, cancelled) = begin_copy(owner, label, cx);
     let build = cx.background_spawn(async move {
         match plan {
             Preparation::Archive(plan) => create_archive(&plan, &cancelled),
@@ -415,7 +455,7 @@ fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
         }
     });
     cx.spawn(async move |cx| {
-        let result = build.await;
+        let result = await_copy(id, build, cx).await;
         cx.update(|cx| {
             if !is_working(id, cx) {
                 return;
@@ -560,7 +600,7 @@ fn is_feedback_owner(window: &Window, cx: &App) -> bool {
 
 /// Reserve space for persistent actions even while a modal hides the row.
 pub(crate) fn ready_in(window: &Window, cx: &App) -> bool {
-    is_feedback_owner(window, cx) && matches!(cx.global::<FileShare>().feedback, Some(Feedback::Ready { .. }))
+    is_feedback_owner(window, cx) && cx.global::<FileShare>().ready_row()
 }
 
 pub(crate) fn dismiss_pending(window: &Window, cx: &mut App) -> bool {
@@ -658,6 +698,7 @@ pub(crate) fn feedback(controls: bool, window: &mut Window, cx: &mut App) -> Opt
     let state = window.use_keyed_state("file-share-feedback", cx, |_, _| Presentation::new());
     let share = cx.global::<FileShare>();
     let id = share.id;
+    let held = share.ready_row() && matches!(share.feedback, Some(Feedback::Working { .. }));
     let next = share
         .message
         .as_ref()
@@ -670,7 +711,7 @@ pub(crate) fn feedback(controls: bool, window: &mut Window, cx: &mut App) -> Opt
         if !state.shown.done(now) {
             honeyamp_ui::debug::animate(window, cx, "file share");
         }
-        (state.message.clone(), state.shown.value(now), state.shown.target() > 0.0)
+        (state.message.clone(), state.shown.value(now), !held && state.shown.target() > 0.0)
     });
     let (name, label, actions) = match message? {
         Message::Notice(text) => {
@@ -784,6 +825,40 @@ mod tests {
             panic!()
         };
         assert!(name.contains("Artist.zip") && label.contains("Missing"));
+    }
+
+    #[test]
+    fn copy_finishing_by_the_deadline_skips_progress() {
+        use std::future::{pending, ready};
+        use std::task::{Context, Waker};
+
+        let mut cx = Context::from_waker(Waker::noop());
+        let quick = with_progress(ready(42), ready(()), || panic!("copy already finished"));
+        assert_eq!(std::pin::pin!(quick).poll(&mut cx), std::task::Poll::Ready(42));
+        let mut shown = false;
+        {
+            let slow = with_progress(pending::<()>(), ready(()), || shown = true);
+            assert!(std::pin::pin!(slow).poll(&mut cx).is_pending());
+        }
+        assert!(shown);
+    }
+
+    #[test]
+    fn progress_only_replaces_the_ready_row_for_the_current_copy() {
+        let mut share = FileShare {
+            id: 2,
+            feedback: Some(Feedback::Working { label: "Preparing", cancelled: Arc::default() }),
+            message: Some(Message::Ready { name: "Blue.zip".into(), label: "Ready".into(), zip: true }),
+            ..FileShare::default()
+        };
+        share.show_progress(1);
+        assert!(share.ready_row());
+        share.show_progress(2);
+        assert!(share.message == Some(Message::Working("Preparing".into())));
+        share.message = None;
+        share.feedback = None;
+        share.show_progress(2);
+        assert!(share.message.is_none());
     }
 
     #[test]

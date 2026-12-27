@@ -200,7 +200,7 @@
 
 ### [keyboard / the lyrics](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics)
 
-[T20 · Hover over the thumbnail](lyrics.md#t20) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [T23 · Skip a track with Up next visible](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T25 · Focus track links](lyrics.md#t25) · [T41 · Adjust lyrics timing](lyrics.md#t41) · [T42 · Reset a song offset](lyrics.md#t42)
+[T20 · Hover over the thumbnail](lyrics.md#t20) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T25 · Focus track links](lyrics.md#t25) · [T41 · Adjust lyrics timing](lyrics.md#t41) · [T42 · Reset a song offset](lyrics.md#t42)
 
 ### [keyboard / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue)
 
@@ -280,7 +280,7 @@
 
 ### [playback / playing and the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue)
 
-[Q19 · Restore the queue](queue.md#q19) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [R26 · Handle revoked access](playback.md#r26) · [R27 · Stop playback on another device](playback.md#r27)
+[Q19 · Restore the queue](queue.md#q19) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [R26 · Handle revoked access](playback.md#r26) · [R27 · Stop playback on another device](playback.md#r27) · [T23 · Skip a track with Up next visible](lyrics.md#t23)
 
 ### [playback / sync listening history](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)
 
@@ -288,7 +288,11 @@
 
 ### [playback / the seek bar and the spectrum](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum)
 
-[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R09 · Change the timeline](playback.md#r09) · [R10 · Toggle the spectrum](playback.md#r10) · [R11 · Show track details](playback.md#r11) · [R12 · Open lyrics from the cover](playback.md#r12) · [R13 · Follow the playing title](playback.md#r13)
+[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R09 · Change the timeline](playback.md#r09) · [R10 · Toggle the spectrum](playback.md#r10)
+
+### [playback / track details in the player bar](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar)
+
+[R11 · Show track details](playback.md#r11) · [R12 · Open lyrics from the cover](playback.md#r12) · [R13 · Follow the playing title](playback.md#r13)
 
 ### [plugins / account sign in](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)
 

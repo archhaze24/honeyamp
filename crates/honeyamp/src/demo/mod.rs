@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use gpui::{App, AppContext, SharedString, Task, WeakEntity};
 use honeyamp_core::command::Command;
+use honeyamp_core::player::UiSettings;
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, MetaPart, TrackMark};
 use honeyamp_ui::format;
@@ -58,6 +59,7 @@ struct State {
     playing: bool,
     volume: f32,
     muted: bool,
+    ui: UiSettings,
     /// The current browse view, an index into the config's views.
     view: usize,
     /// The pictures of the playing album, once painted.
@@ -98,6 +100,7 @@ impl State {
             playing: false,
             volume: 0.8,
             muted: false,
+            ui: UiSettings::default(),
             view: 0,
             art: None,
             window: None,
@@ -426,7 +429,13 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
 impl Player for DemoPlayer {
     fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
         let albums = self.state.borrow().tiles("");
-        window.update(cx, |window, cx| window.set_albums(albums, cx)).ok();
+        let ui = self.state.borrow().ui;
+        window
+            .update(cx, |window, cx| {
+                window.set_albums(albums, cx);
+                window.set_ui_settings(ui, cx);
+            })
+            .ok();
         self.state.borrow_mut().window = Some(window);
         show_track(&self.state, cx);
         show_queue(&self.state, cx);
@@ -448,6 +457,21 @@ impl Player for DemoPlayer {
                 }
             }
             Command::UiScale(percent) => honeyamp_ui::set_ui_scale(*percent, cx),
+            toggle @ (Command::ToggleFormatInfo | Command::ToggleWaveform | Command::ToggleSpectrum) => {
+                let (ui, window) = {
+                    let mut state = self.state.borrow_mut();
+                    let visible = match toggle {
+                        Command::ToggleFormatInfo => &mut state.ui.format_info,
+                        Command::ToggleWaveform => &mut state.ui.waveform,
+                        _ => &mut state.ui.spectrum,
+                    };
+                    *visible = !*visible;
+                    (state.ui, state.window.clone())
+                };
+                if let Some(window) = window {
+                    window.update(cx, |window, cx| window.set_ui_settings(ui, cx)).ok();
+                }
+            }
             Command::PlayPause | Command::Play | Command::Pause | Command::Stop => {
                 let wanted = match command.command() {
                     Command::PlayPause => !self.state.borrow().playing,
@@ -541,7 +565,7 @@ impl Player for DemoPlayer {
                     window.update(cx, |window, cx| window.show_view(&view, cx)).ok();
                 }
             }
-            // Mute, shuffle and lyric offsets change nothing that the demo shows.
+            // Shuffle and lyric offsets change nothing that the demo shows.
             _ => {}
         }
         Ok(())
