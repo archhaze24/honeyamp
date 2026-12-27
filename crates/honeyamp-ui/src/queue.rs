@@ -401,6 +401,17 @@ impl Geometry {
         }
     }
 
+    fn cursor_shape(&self, album: usize, stop: usize) -> [f32; 4] {
+        let y = self.stop_top(album, stop);
+        if stop != 0 {
+            [y, self.row_heights[album], 4.0, radius::ROW]
+        } else if self.folded[album] {
+            [y, FOLDED, 0.0, 14.0]
+        } else {
+            [y + BLOCK_TOP - 5.0, COVER + 10.0, 4.0, 10.0]
+        }
+    }
+
     /// Top of a track row in content coordinates.
     fn track_top(&self, album: usize, track: usize) -> f32 {
         self.tops[album] + self.row_offset(album, track)
@@ -581,6 +592,15 @@ struct CursorRing {
 impl CursorRing {
     fn new(shape: [f32; 4]) -> Self {
         Self { shape: shape.map(Spring::rest), shown: Tween::fixed(0.0) }
+    }
+
+    // The top on screen is the difference of these two springs. Start both
+    // at the key event, even when several repeats arrive before the next paint.
+    fn follow(&mut self, shape: [f32; 4], scroll: &mut Spring, goal: Option<f32>, clock: &Clock, now: Time) {
+        self.update(shape, true, clock, now);
+        if let Some(target) = goal.filter(|&y| y != scroll.target()) {
+            clock.spring_to_at(now, scroll, target, Spring::RING);
+        }
     }
 
     fn update(&mut self, shape: [f32; 4], visible: bool, clock: &Clock, now: Time) -> bool {
@@ -978,8 +998,23 @@ impl QueueView {
         if let Some(entry) = left {
             self.attend(entry, cx);
         }
-        self.reveal(album, stop, cx);
+        let goal = (self.viewport > 0.0)
+            .then(|| self.geometry.scroll_to_reveal(album, stop, self.scroll.target(), self.viewport))
+            .flatten();
+        self.follow_cursor(album, stop, goal, cx);
         cx.notify();
+    }
+
+    fn follow_cursor(&mut self, album: usize, stop: usize, goal: Option<f32>, cx: &App) {
+        let clock = Clock::global(cx);
+        let shape = self.geometry.cursor_shape(album, stop);
+        if let Some(ring) = &mut self.cursor_ring
+            && self.keyboard_focus
+        {
+            ring.follow(shape, &mut self.scroll, goal, clock, clock.now());
+        } else if let Some(target) = goal {
+            clock.spring_to(&mut self.scroll, target, Spring::SCROLL);
+        }
     }
 
     /// Scroll to the playing track or its folded header and put the cursor there.
@@ -988,11 +1023,10 @@ impl QueueView {
         let Some((album, stop)) = self.playing_stop() else { return };
         self.set_cursor(album, stop);
         // A jump: the playing track goes to the middle, not to an edge.
-        if self.viewport > 0.0
-            && let Some(goal) = self.geometry.scroll_for_jump(album, stop, self.scroll.target(), self.viewport)
-        {
-            Clock::global(cx).spring_to(&mut self.scroll, goal, Spring::SCROLL);
-        }
+        let goal = (self.viewport > 0.0)
+            .then(|| self.geometry.scroll_for_jump(album, stop, self.scroll.target(), self.viewport))
+            .flatten();
+        self.follow_cursor(album, stop, goal, cx);
         cx.notify();
     }
 
@@ -1890,10 +1924,8 @@ impl QueueView {
         self.visual.painted_cursor = None;
         let fading = self.cursor_ring.as_ref().is_some_and(|ring| ring.shown.value(now) > 0.0);
         if let Some((album, stop)) = cursor.or_else(|| fading.then(|| self.cursor_stop()).flatten()) {
-            let header = Geometry::track_of(stop).is_none();
-            let closed = header && self.geometry.folded[album];
-            let inset = if closed { 0.0 } else { 4.0 };
-            let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
+            let shape = self.geometry.cursor_shape(album, stop);
+            let y = shape[0];
             let frame = self.block_frame(album, now);
             let mut offset = frame.top - self.geometry.tops[album];
             let mut alpha = frame.alpha;
@@ -1902,15 +1934,6 @@ impl QueueView {
                 offset += top - self.geometry.row_offset(album, row);
                 alpha *= opacity;
             }
-            let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
-            let corner = if closed {
-                14.0
-            } else if header {
-                10.0
-            } else {
-                radius::ROW
-            };
-            let shape = [y, h, inset, corner];
             let ring = self.cursor_ring.get_or_insert_with(|| CursorRing::new(shape));
             // Reflow carries the cursor. A second spring would send it past
             // the selected item. Skip long jumps across the viewport too.
@@ -2206,6 +2229,39 @@ mod tests {
         clock.set_reduce_motion(true);
         ring.update(open, true, &clock, Time(2.0));
         assert_eq!(ring.shape.each_ref().map(|spring| spring.value(Time(2.0))), open);
+    }
+
+    #[test]
+    fn held_steps_keep_the_ring_at_the_scroll_margin_across_discs() {
+        let clock = Clock::new();
+        let geometry = Geometry::with_discs(
+            vec![Block { tracks: 72, folded: false }],
+            |_| ROW,
+            |_| (0..8).map(|disc| (disc * 9, disc * 10)).collect(),
+        );
+        let height = 223.0;
+        for (start, delta) in [(12, 1), (55, -1)] {
+            let shape = geometry.cursor_shape(0, start);
+            let edge = if delta == 1 { height - ROW * 3. } else { ROW * 2. };
+            let mut ring = CursorRing::new(shape);
+            let mut scroll = Spring::rest(shape[0] - edge);
+            let mut now = Time(0.);
+            let mut stop = start;
+            for step in 0..36 {
+                stop = stop.saturating_add_signed(delta);
+                let goal = geometry.scroll_to_reveal(0, stop, scroll.target(), height);
+                let shape = geometry.cursor_shape(0, stop);
+                ring.follow(shape, &mut scroll, goal, &clock, now);
+                // Repeats and repaints may have different cadences.
+                now = now.after([0.016, 0.008, 0.024][step % 3]);
+                if step % 2 == 0 {
+                    ring.update(shape, true, &clock, now);
+                    scroll.settle(now);
+                }
+                let top = ring.shape[0].value(now) - scroll.value(now);
+                assert!((top - edge).abs() < 0.01, "stop {stop}: {top} expected {edge}");
+            }
+        }
     }
 
     #[test]

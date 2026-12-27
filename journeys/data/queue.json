@@ -100,16 +100,20 @@
       "state": "Main window.",
       "response": "Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.",
       "check": "When the device adds songs after an album, earlier tracks keep their numbers. Esc clears marks first, then returns to the grid.",
-      "keys": "gq · Ctrl+L",
+      "keys": "gq · Ctrl+L · j k · ↑ ↓",
       "commands": [
         "focus",
-        "goto-queue"
+        "goto-queue",
+        "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L986",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1021",
       "clips": [
-        "queue-fold.gif"
-      ]
+        "queue-fold.gif",
+        "queue-disc-step.gif",
+        "queue-disc-scroll.gif"
+      ],
+      "motion": "Hold j or k to move through a long album. Once the list starts scrolling, the outline stays near the edge. It skips disc headings in both directions."
     },
     {
       "id": "Q05",
@@ -125,7 +129,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1196",
       "see": [
         "library"
       ]
@@ -145,7 +149,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1181",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1215",
       "clips": [
         "queue-fold.gif"
       ]
@@ -164,7 +168,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1196",
       "see": [
         "playback"
       ],
@@ -187,7 +191,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1522",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1556",
       "see": [
         "library"
       ]
@@ -213,18 +217,20 @@
       "box": [2560, 1110, 452, 358],
       "title": "Mark a queue range",
       "trigger": "The user extends the selection with arrows or clicks with Shift held.",
-      "state": "Range start.",
+      "state": "Press V on the first track or album header.",
       "response": "Marks span the rows or blocks through the current position.",
-      "check": "The V key finishes the range. Esc clears marks.",
-      "keys": "V → ↑ ↓ · Shift + click",
+      "check": "Press V again to keep the marks and move freely. Esc clears the marks.",
+      "keys": "V → j k or ↑ ↓ · Shift + click",
       "commands": [
         "visual-range"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L445",
       "clips": [
-        "queue-marks.gif"
-      ]
+        "queue-marks.gif",
+        "queue-range-scroll.gif"
+      ],
+      "motion": "Press V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it."
     },
     {
       "id": "Q11",
@@ -335,7 +341,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1147",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1181",
       "clips": [
         "interrupt-reveal.gif"
       ]

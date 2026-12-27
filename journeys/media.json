@@ -989,6 +989,18 @@
     "sha256": "b3a7b225300c3ec2d30e2c9332f17e51ca43996187df7618f190fd302571c6a7",
     "size": [310, 572]
   },
+  "queue-disc-scroll.gif": {
+    "caption": "Hold j. Once the queue starts scrolling, the outline stays near the bottom.",
+    "revision": "cef2ffe190fde5a31135926726dd882cf8fbb9fc",
+    "sha256": "580f55b763cf438faf05a000031c91403fba4b603d0d43d33348fd1532e9c96b",
+    "size": [320, 506]
+  },
+  "queue-disc-step.gif": {
+    "caption": "Move one track at a time with j and k. The cursor skips the disc heading.",
+    "revision": "cef2ffe190fde5a31135926726dd882cf8fbb9fc",
+    "sha256": "bdd559567042ec98b2bf382820ea5407d5062feee24e1883a9c491bae8a4a068",
+    "size": [320, 506]
+  },
   "queue-drag.gif": {
     "caption": "Drag Song 02 below Song 06, then press u to put it back",
     "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
@@ -1024,6 +1036,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "a48ad9dfd713c48480ab8e0f2abc5434e5c951bce53d514a2c1c233e8d10de19",
     "size": [310, 572]
+  },
+  "queue-range-scroll.gif": {
+    "caption": "Press V and hold j to mark tracks across discs. Press Esc to clear the marks.",
+    "revision": "cef2ffe190fde5a31135926726dd882cf8fbb9fc",
+    "sha256": "cace196be9a3384a474de9ccddb1db8d6636eba01edf997577764cb6f671e485",
+    "size": [320, 506]
   },
   "queue-reach.gif": {
     "caption": "Drag Song 02 to the end of the queue, press Delete and restore it with u",

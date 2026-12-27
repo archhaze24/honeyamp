@@ -378,6 +378,7 @@ Right-click a synced lyric line to seek to it, adjust lyric timing or switch ful
 ## The queue
 
 Press `gq` to open the queue at the playing track. Ctrl+L moves focus to the queue.
+Use ↓ or `j` to move down and ↑ or `k` to move up. The cursor skips disc headings.
 If the queue is empty, press Enter or click **Browse library** to return to the grid.
 
 Each time you play or queue a playlist, its tracks appear together under the playlist name. Editing the saved playlist leaves the queue unchanged.
@@ -405,8 +406,8 @@ With nothing marked, Enter on a track plays it and `dd`, `x` or Delete removes t
 Use the [same marking keys and mouse shortcuts](#selecting-several-albums-or-tracks) in the queue.
 Start on an album or playlist header to mark whole blocks, or on a track to mark tracks.
 You can mix whole albums and individual tracks.
-While **Range** is visible, ↑ and ↓ or `k` and `j` extend the range. Track ranges cross
-album boundaries and unfold albums as you enter them. With no cursor outline,
+Press `V` to start a range. Use ↑ and ↓ or `k` and `j` to extend it. Press `V` again to keep the marks
+and move freely. Track ranges cross album boundaries and unfold albums as you enter them. With no cursor outline,
 Shift-click the first header or track to set the starting point.
 
 Enter plays from the topmost marked track (the first song of a marked album), even with shuffle on. It keeps the queue.
