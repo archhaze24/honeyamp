@@ -89,6 +89,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics. The playback buttons move with the cover, and **Up next** keeps the next tracks in view as you skip.
 - The glow around Play/Pause and the About logo builds gradually when playback starts or the card opens. It brightens and expands when the music gets louder, then fades slowly. The time labels on either side of the waveform have translucent backgrounds tinted by the cover.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
+- Context menus use your chosen font. When you save a download, the menu makes room for long folder names and shortens the part they share.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items. Reopening a context menu in the same place during its fade keeps the lower rows in view.
 - When you filter local albums or playlists, covers slide into place without covering other titles or side panels. Press Enter and the full outline of the selected cover stays visible. Clearing the filter immediately highlights the right letter in the alphabet strip.
 - In a music service's list, new matches fade in as more results arrive.

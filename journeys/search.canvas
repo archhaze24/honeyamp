@@ -84,7 +84,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search from the desktop\n\n`⌥+Space / Ctrl+Alt+Space`\n\nThe user invokes global search.\n\n**Response** A separate window opens on the primary display. Esc closes it.\n\n[[search#F03|F03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [[window.canvas|Window and focus]]"
+      "text": "### Search from the desktop\n\n`⌥+Space / Ctrl+Alt+Space`\n\nUse the global shortcut or run honeyamp search-popup.\n\n**Response** A separate search window opens. Press Esc to close it.\n\n[[search#F03|F03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [[window.canvas|Window and focus]]"
     },
     {
       "id": "search-scope",

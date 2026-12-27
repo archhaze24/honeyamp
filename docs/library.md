@@ -160,15 +160,24 @@ on the way (as long as the album title, disc, number and title still match one t
 
 ## Yandex Music
 
+Open **Settings → Plugins → Installed** and choose **Yandex Music** under **Music source**.
+If it is missing, [install the plugin and sign in](plugins.md#music-sources).
+
 Select a track in the catalog, search results or queue. Press ⌘⇧C on Mac or Ctrl+Shift+C on Windows and Linux
 to copy an MP3. You can also right-click the track and choose **Copy to clipboard**.
 Right-click an album or playlist cover and choose **Copy album as ZIP** or **Copy playlist as ZIP**.
 If a **Copy** button appears, click it when the file is ready. Paste the file into a folder.
 
-If you skipped folder setup, switch to **Local library**, open **⋯ → Add music folder…**, then return to Yandex Music.
+To add a destination, switch to **Local library** and choose **⋯ → Add music folder…**.
+Repeat for each folder, then return to Yandex Music.
 Select a track, album or playlist and press ⌘⇧D on Mac or Ctrl+Shift+D on Windows and Linux.
-You can also right-click and choose **Save to local library**. If you have several music folders,
-the shortcut opens a menu. Use ↑ or ↓ to select the destination and press Enter. Honeyamp groups tracks by album artist and release, for example
+In the separate [search window](search.md#the-popup), select a result with the arrow keys and use the same shortcut. Enter starts playback.
+You can also right-click a result and choose **Save to local library**.
+If you have several music folders, either method opens a menu.
+If several folders have the same name, the menu shows enough of each path to tell them apart,
+such as `East/Library/Music` and `West/Library/Music`. Use ↑ or ↓ to select the destination and press Enter.
+
+Honeyamp groups tracks by album artist and release, for example
 `Yandex Music/Sky/2024 - Night/1-05. Rain.mp3`. The two numbers identify the disc and track.
 When available, the MP3 includes the track and album artists, title, album, year, genre, disc, track number and cover.
 Honeyamp never overwrites an existing track

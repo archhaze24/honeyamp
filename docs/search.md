@@ -26,7 +26,8 @@ catalog without retyping your query. The service's Home page always searches the
 
 In the main window, press comma then `f` to open the popup. Once the field has focus, those keys type `,f`.
 Run `:search-popup` to open it. Running the command in the empty search field closes it.
-The global shortcut and `honeyamp search-popup` open a separate window on the primary display.
+The global shortcut and `honeyamp search-popup` open a separate window. Honeyamp requests the primary
+display. On Wayland your desktop controls placement. For example, sway uses the display with keyboard focus.
 The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
 
 ## The popup

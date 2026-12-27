@@ -50,11 +50,11 @@ Search results, the command palette and the desktop popup.
 
 **Start** Desktop.
 
-**Event** The user invokes global search.
+**Event** Use the global shortcut or run honeyamp search-popup.
 
-**Response** A separate window opens on the primary display. Esc closes it.
+**Response** A separate search window opens. Press Esc to close it.
 
-**Check** Losing focus closes the window by default. On Wayland the compositor may assign the shortcut. Demo mode registers no global shortcuts.
+**Check** Try two displays. Honeyamp requests the primary display. On Wayland, the desktop chooses. Losing focus closes the window by default. The --demo option disables global shortcuts.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [search-popup](commands.md#search-popup) · [Window and focus](window.md)
 

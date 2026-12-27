@@ -9,9 +9,10 @@ use gpui::{
     AnyElement, App, ClickEvent, ClipboardItem, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba,
     ScrollHandle, SharedString, Window, deferred, div, prelude::*, px,
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    controls::palette,
+    controls::{label_width, palette},
     motion::{Clock, Easing, Motion, Time, Tween},
     theme::{self, radius, text},
     tint::Palette,
@@ -52,7 +53,14 @@ pub struct MenuItem(Entry);
 
 #[derive(Clone)]
 enum Entry {
-    Action { label: SharedString, hint: Option<SharedString>, enabled: bool, destructive: bool, select: Select },
+    Action {
+        label: SharedString,
+        hint: Option<SharedString>,
+        compact: Option<SharedString>,
+        enabled: bool,
+        destructive: bool,
+        select: Select,
+    },
     Separator,
 }
 
@@ -63,7 +71,32 @@ impl MenuItem {
         hint: Option<SharedString>,
         select: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        Self(Entry::Action { label: label.into(), hint, enabled: true, destructive: false, select: Rc::new(select) })
+        Self(Entry::Action {
+            label: label.into(),
+            hint,
+            compact: None,
+            enabled: true,
+            destructive: false,
+            select: Rc::new(select),
+        })
+    }
+
+    /// Fit a group of choices such as download folders. Compare them once
+    /// when the menu opens, so long common prefixes cost nothing during animation.
+    pub fn fit_labels(items: &mut [Self]) {
+        let labels: Vec<_> = items
+            .iter()
+            .filter_map(|item| match &item.0 {
+                Entry::Action { label, .. } => Some(crate::format::label(label.clone())),
+                Entry::Separator => None,
+            })
+            .collect();
+        for item in items {
+            if let Entry::Action { label, compact, .. } = &mut item.0 {
+                *label = crate::format::label(label.clone());
+                *compact = Some(distinguish(label, &labels).unwrap_or_else(|| label.clone()));
+            }
+        }
     }
 
     /// Draws an unavailable action in muted text.
@@ -104,7 +137,7 @@ impl MenuItem {
         closing: bool,
     ) -> AnyElement {
         let row = div();
-        let Entry::Action { label, hint, enabled, destructive, select } = self.0 else {
+        let Entry::Action { label, hint, enabled, destructive, select, .. } = self.0 else {
             return row
                 .py(SECTION_GAP)
                 .px(px(4.0))
@@ -204,6 +237,28 @@ fn step(items: &[MenuItem], selected: Option<usize>, forward: bool) -> Option<us
         .find(|&index| matches!(items[index].0, Entry::Action { enabled: true, .. }))
 }
 
+// Keep the start of the label and some context before the first difference.
+fn distinguish(label: &str, choices: &[SharedString]) -> Option<SharedString> {
+    let common = choices
+        .iter()
+        .filter(|other| other.as_ref() != label)
+        .map(|other| {
+            label.grapheme_indices(true).zip(other.grapheme_indices(true)).take_while(|((_, a), (_, b))| a == b).count()
+        })
+        .max()?;
+    if common < 20 {
+        return None;
+    }
+    let (left, _) = label.grapheme_indices(true).nth(9)?;
+    let (right, _) = label.grapheme_indices(true).nth(common - 10)?;
+    let head = &label[..left];
+    let tail = &label[right..];
+    // Prefer a whole word on each side of the ellipsis.
+    let head = head.rsplit_once(' ').map(|(part, _)| part).filter(|s| !s.is_empty()).unwrap_or(head);
+    let tail = tail.split_once(' ').filter(|(part, _)| part.chars().count() < 5).map_or(tail, |(_, rest)| rest);
+    Some(format!("{head}…{tail}").into())
+}
+
 /// A focus-free menu rendered over the window content.
 ///
 /// Keep one menu in the window view, render a clone as the last child of its
@@ -239,6 +294,24 @@ impl ContextMenu {
             navigation: Navigation::default(),
             closing: None,
         }
+    }
+
+    fn fit_choices(&mut self, mut width: Pixels, available: Pixels, window: &Window, cx: &App) -> Pixels {
+        let limit = available.min(px(488.0));
+        let measure = |label: &SharedString| {
+            px(label_width(label, FontWeight::NORMAL, text::BODY.size, window, cx) + 20.0) + INSET * 2.0
+        };
+        for item in &mut self.items {
+            if let Entry::Action { label, compact: Some(short), .. } = &mut item.0 {
+                let mut wanted = measure(label);
+                if wanted > limit && short != label {
+                    *label = short.clone();
+                    wanted = measure(label);
+                }
+                width = width.max(wanted);
+            }
+        }
+        width.min(limit)
     }
 
     /// Names the clicked target above the scrolling list of actions.
@@ -360,7 +433,7 @@ impl ContextMenu {
 }
 
 impl RenderOnce for ContextMenu {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -379,7 +452,7 @@ impl RenderOnce for ContextMenu {
             .items
             .iter()
             .any(|item| matches!(&item.0, Entry::Action { hint: Some(hint), .. } if hint.chars().count() > 12));
-        let width = (right - edge).min(if long_hint { px(320.0) } else { WIDTH });
+        let width = self.fit_choices(if long_hint { px(320.0) } else { WIDTH }, right - edge, window, cx);
         let x = self.position.x.clamp(edge, right);
         let y = self.position.y.clamp(edge, bottom);
         let opens_right = x + GAP + width <= right;
@@ -425,6 +498,7 @@ impl RenderOnce for ContextMenu {
             .flex_col()
             .gap(SECTION_GAP)
             .p(INSET)
+            .font_family(theme::Theme::global(cx).font_family())
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
             .when_some(self.title, |menu, (title, kind)| {
@@ -563,6 +637,21 @@ impl RenderOnce for ContextMenu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn similar_destinations_keep_their_distinct_part_and_whole_graphemes() {
+        let prefix = format!("木々のe\u{301}{}", "long folder ".repeat(9));
+        let labels = ["East", "West"].map(|name| SharedString::from(format!("{prefix}{name}/music")));
+        for (i, label) in labels.iter().enumerate() {
+            let short = distinguish(label, &labels).unwrap();
+            assert!(short.starts_with("木々のe\u{301}"));
+            assert!(short.contains('…'));
+            assert!(short.ends_with(if i == 0 { "East/music" } else { "West/music" }));
+            assert!(short.len() < label.len());
+        }
+        assert!(distinguish("Studio/music", &labels).is_none());
+        assert!(distinguish("Studio/music", &[]).is_none());
+    }
 
     #[test]
     fn reopening_a_menu_keeps_the_fade_and_reveal_but_replaces_the_actions() {

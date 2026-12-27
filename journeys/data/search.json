@@ -75,10 +75,10 @@
       "box": [640, 1080, 452, 358],
       "color": "6",
       "title": "Search from the desktop",
-      "trigger": "The user invokes global search.",
+      "trigger": "Use the global shortcut or run honeyamp search-popup.",
       "state": "Desktop.",
-      "response": "A separate window opens on the primary display. Esc closes it.",
-      "check": "Losing focus closes the window by default. On Wayland the compositor may assign the shortcut. Demo mode registers no global shortcuts.",
+      "response": "A separate search window opens. Press Esc to close it.",
+      "check": "Try two displays. Honeyamp requests the primary display. On Wayland, the desktop chooses. Losing focus closes the window by default. The --demo option disables global shortcuts.",
       "keys": "⌥+Space / Ctrl+Alt+Space",
       "commands": [
         "search-popup"

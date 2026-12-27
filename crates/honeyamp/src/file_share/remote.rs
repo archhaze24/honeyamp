@@ -86,6 +86,9 @@ pub(super) fn menu(
         };
         items.push(action(label, Some(root.clone())));
     }
+    if roots.len() > 1 {
+        MenuItem::fit_labels(&mut items[1..]);
+    }
     items
 }
 
