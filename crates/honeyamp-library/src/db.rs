@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, ErrorCode, Row, params};
+use rusqlite::{Connection, ErrorCode, Row, TransactionBehavior, params};
 
 use crate::assemble::{DirKey, FileRecord};
 use crate::ids::Mbid;
@@ -576,7 +576,9 @@ impl Db {
         delta: &Delta<'_>,
         covers: &HashMap<DirKey, Sidecar>,
     ) -> rusqlite::Result<()> {
-        let transaction = self.conn.transaction()?;
+        // Wait for other writers before sync_roots reads the old rows.
+        // Upgrading a read transaction can fail without waiting.
+        let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let root_ids = sync_roots(&transaction, roots)?;
         let root_id = |position: u32| root_ids.get(position as usize).copied();
         {
@@ -855,6 +857,29 @@ mod tests {
         assert_eq!(stored.roots, remaining);
         assert_eq!(stored.files, [bare_record(0, "opus.opus")]);
         assert_eq!(stored.covers.len(), 1);
+    }
+
+    #[test]
+    fn a_short_write_lock_does_not_drop_the_new_index() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("library.sqlite");
+        let (mut db, _) = Db::open(&path).unwrap();
+        let roots = vec![PathBuf::from("/music")];
+        let covers = HashMap::new();
+        db.apply(&roots, &Delta::default(), &covers).unwrap();
+
+        let locker = Connection::open(&path).unwrap();
+        locker.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let unlock = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            locker.execute_batch("ROLLBACK").unwrap();
+        });
+        let file = bare_record(0, "Renamed.opus");
+        let delta = Delta { upserts: vec![&file], deletes: Vec::new() };
+        let result = db.apply(&roots, &delta, &covers);
+        unlock.join().unwrap();
+        result.expect("wait for the other writer");
+        assert_eq!(db.load().unwrap().files, [file]);
     }
 
     #[test]
