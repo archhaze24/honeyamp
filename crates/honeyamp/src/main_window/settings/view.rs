@@ -4,6 +4,8 @@
 mod page;
 mod review;
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{
     Context, Div, Entity, FontWeight, MouseButton, Rgba, Stateful, Window, div, linear_color_stop, linear_gradient,
     prelude::*, px, rgb, svg,
@@ -70,6 +72,28 @@ fn column() -> Div {
 
 fn small() -> Div {
     div().text_size(px(12.0)).line_height(px(17.0)).text_color(rgb(DIM))
+}
+
+// Measure the full message, including wrapped translations. Retain the last
+// measurement while dismissing it so the surrounding controls stay in place.
+fn reveal(height: &Rc<Cell<gpui::Pixels>>, amount: f32, message: impl IntoElement, gap: f32) -> Div {
+    let height = height.clone();
+    column()
+        .flex_none()
+        .overflow_hidden()
+        .justify_center()
+        .opacity(amount)
+        .when(amount < 1., |area| area.h((height.get() + px(gap)) * amount))
+        .child(message)
+        .when(gap > 0., |area| area.child(div().h(px(gap)).flex_none()))
+        .on_children_prepainted(move |children, window, _| {
+            if let Some(bounds) = children.first()
+                && height.replace(bounds.size.height) != bounds.size.height
+                && amount < 1.
+            {
+                window.request_animation_frame();
+            }
+        })
 }
 
 fn bold() -> Div {
@@ -877,6 +901,7 @@ impl View<'_> {
         let offline = state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked());
         let changed =
             self.visible.iter().any(|item| !self.detail(*item) && state.rows.get(*item).is_some_and(Field::resettable));
+        let legend = self.effects.visibility(&format!("reset-legend:{}:{searching}", self.section), changed);
         let padding = px(if self.narrow { 12.0 } else { 17.0 });
         let mut page = column().absolute().left_0().w_full().top(px(offset)).h_full();
         let scrolling_title = if !searching && self.section == "plugins" {
@@ -923,18 +948,17 @@ impl View<'_> {
             .when(!searching && offline && (self.section == "plugins" || PLUGINS.contains(&self.section)), |list| {
                 list.child(small().mt(px(14.0)).child(tr("settings-offline")))
             })
-            .when(changed, |list| {
-                list.child(
-                    row()
-                        .mt(px(14.0))
-                        .gap(px(6.0))
-                        .flex_wrap()
-                        .child(modified_dot(self.palette, 1.0))
-                        .child(small().child(tr("settings-modified")))
-                        .child(small().child("·"))
-                        .child(reset_icon(self.palette))
-                        .child(small().child(tr("settings-reset"))),
-                )
+            .when(legend > 0., |list| {
+                let info = row()
+                    .flex_none()
+                    .gap(px(6.0))
+                    .flex_wrap()
+                    .child(modified_dot(self.palette, 1.0))
+                    .child(small().child(tr("settings-modified")))
+                    .child(small().child("·"))
+                    .child(reset_icon(self.palette))
+                    .child(small().child(tr("settings-reset")));
+                list.child(reveal(&state.legend_height, legend, info, 0.).mt(px(14.) * legend))
             });
         page.child(
             div()
@@ -1096,10 +1120,6 @@ impl View<'_> {
                 error.push('\n');
                 error.push_str(&retry);
             }
-            // Measure the full message, including wrapped translations, before
-            // revealing it. Keep the buttons outside the shrinking clip.
-            let height = feedback.height.clone();
-            let amount = feedback.amount;
             let gap = if self.viewport.1 < 350. { 7. } else { 12. };
             let message = small()
                 .id("settings-dialog-error")
@@ -1108,22 +1128,7 @@ impl View<'_> {
                 .overflow_y_scroll()
                 .text_color(self.palette.accent_soft)
                 .child(error);
-            let area = column()
-                .flex_none()
-                .overflow_hidden()
-                .opacity(amount)
-                .when(amount < 1., |area| area.h((height.get() + px(gap)) * amount))
-                .child(message)
-                .child(div().h(px(gap)).flex_none())
-                .on_children_prepainted(move |children, window, _| {
-                    if let Some(bounds) = children.first()
-                        && height.replace(bounds.size.height) != bounds.size.height
-                        && amount < 1.
-                    {
-                        window.request_animation_frame();
-                    }
-                });
-            actions = actions.child(area);
+            actions = actions.child(reveal(&feedback.height, feedback.amount, message, gap));
         }
         actions.child(buttons).opacity(progress)
     }
@@ -1131,7 +1136,7 @@ impl View<'_> {
     fn dialog(&self, dialog: &Dialog, progress: f32) -> Div {
         let state = self.state;
         let cancel = dialog.cancel();
-        let missing_link = dialog.feedback.missing_link;
+        let missing_link = dialog.missing_link;
         let mut content = column()
             .id("settings-dialog-body")
             .min_h_0()
@@ -1402,15 +1407,13 @@ impl MainWindow {
         motion.layer(if layer == 0 && state.focus == Focus::Edit { 3 } else { layer });
         let menu_opacity = motion.visibility("menu", layer == 1);
         let dialog_opacity = motion.visibility("dialog", layer == 2 || state.holding_review());
+        let error = state.error.as_ref().filter(|_| state.dialog.is_none());
+        state.feedback.update(error, motion.visibility("settings-error", error.is_some()));
         if let Some(dialog) = &mut state.dialog {
-            let feedback = &mut dialog.feedback;
-            feedback.missing_link =
+            dialog.missing_link =
                 matches!(dialog.prompt, Prompt::AddLink) && state.error.as_deref() == Some(tr("plugins-web-required"));
-            let error = state.error.as_ref().filter(|_| !feedback.missing_link);
-            feedback.amount = motion.visibility("dialog-error", error.is_some());
-            if error.is_some() || feedback.amount == 0. {
-                feedback.text = error.cloned();
-            }
+            let error = state.error.as_ref().filter(|_| !dialog.missing_link);
+            dialog.feedback.update(error, motion.visibility("dialog-error", error.is_some()));
         }
         // Keep only the presentation. Reopening immediately gives input to the new overlay.
         if menu_opacity < 0.001 || layer != 0 {
@@ -1643,16 +1646,15 @@ impl MainWindow {
             .opacity(fade.content)
             .child(header)
             .child(body)
-            .when_some(state.error.clone().filter(|_| state.dialog.is_none()), |card, error| {
-                card.child(
-                    small()
-                        .flex_none()
-                        .px(px(12.0))
-                        .py(px(6.0))
-                        .text_center()
-                        .text_color(view.palette.accent_soft)
-                        .child(error),
-                )
+            .when_some(state.feedback.text.clone(), |card, error| {
+                let message = small()
+                    .flex_none()
+                    .px(px(12.0))
+                    .py(px(6.0))
+                    .text_center()
+                    .text_color(view.palette.accent_soft)
+                    .child(error);
+                card.child(reveal(&state.feedback.height, state.feedback.amount, message, 0.))
             })
             .child(honeyamp_ui::search_popup::shortcut_footer(
                 if view.controller { &mapped } else { &shortcuts },

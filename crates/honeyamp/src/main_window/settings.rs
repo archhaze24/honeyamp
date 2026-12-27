@@ -250,15 +250,24 @@ enum Prompt {
 }
 
 #[derive(Default)]
-struct DialogFeedback {
-    missing_link: bool,
+struct Feedback {
     text: Option<String>,
     height: Rc<Cell<Pixels>>,
     amount: f32,
 }
 
+impl Feedback {
+    fn update(&mut self, message: Option<&String>, amount: f32) {
+        self.amount = amount;
+        if (message.is_some() || amount == 0.) && self.text.as_ref() != message {
+            self.text = message.cloned();
+        }
+    }
+}
+
 struct Dialog {
-    feedback: DialogFeedback,
+    feedback: Feedback,
+    missing_link: bool,
     technical: bool,
     technical_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     prompt: Prompt,
@@ -331,6 +340,8 @@ pub(super) struct Settings {
     history: Vec<page::Origin>,
     pub(super) original: Config,
     pub(super) error: Option<String>,
+    feedback: Feedback,
+    legend_height: Rc<Cell<Pixels>>,
     rows: Rows,
     working: Option<plugins::Job>,
     downloading: Option<catalog::Pending>,
@@ -493,6 +504,8 @@ impl Settings {
             input,
             link_url,
             error: None,
+            feedback: Feedback::default(),
+            legend_height: Rc::default(),
             index: 0,
             focus: Focus::Sidebar,
             after_edit: Focus::Row,
@@ -728,6 +741,7 @@ impl Settings {
     fn prompt(&mut self, prompt: Prompt, index: usize) {
         let mut dialog = Dialog {
             feedback: Default::default(),
+            missing_link: false,
             technical: false,
             technical_bounds: Rc::default(),
             prompt,
@@ -1544,6 +1558,22 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feedback_holds_the_last_error_through_a_reversal_and_clears_at_rest() {
+        let mut feedback = Feedback::default();
+        let error = String::from("Invalid number");
+        feedback.update(Some(&error), 0.);
+        assert_eq!(feedback.text.as_ref(), Some(&error));
+        feedback.update(Some(&error), 0.8);
+        feedback.update(None, 0.4);
+        assert_eq!(feedback.text.as_ref(), Some(&error));
+        let next = String::from("Invalid URL");
+        feedback.update(Some(&next), 0.4);
+        assert_eq!(feedback.text.as_ref(), Some(&next));
+        feedback.update(None, 0.);
+        assert_eq!(feedback.text, None);
+    }
 
     #[test]
     fn reopening_settings_keeps_the_visible_opacity_and_position() {

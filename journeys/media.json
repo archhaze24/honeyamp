@@ -1529,8 +1529,8 @@
   },
   "settings-number.gif": {
     "caption": "A number field shows an error, accepts a correction and resets",
-    "revision": "84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8",
-    "sha256": "1c4d9d594e013341eb6f2b95bf604e860b1e681dd329b5432a2870dec16d7ae4",
+    "revision": "e38b748dd50a6590bf50daa0fc7fc88a6d38bdab",
+    "sha256": "dbef2e9814932a3ce9b706724e8e794b7e7effc2a8b8cf12bfb0d6b6309bc921",
     "size": [674, 556]
   },
   "settings-open-service.gif": {
@@ -1715,8 +1715,8 @@
   },
   "settings-toggle-reset.gif": {
     "caption": "Turn on Pause at zero volume and reset it with r",
-    "revision": "84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8",
-    "sha256": "1090b67009241d0a8f0a0136a5a89a7c3b721781240eda1b8749419c82f221c7",
+    "revision": "e38b748dd50a6590bf50daa0fc7fc88a6d38bdab",
+    "sha256": "32cb9ab073167455c9d2b9c6c0e76a439a467ff4c7a0dca95cf5139928e47935",
     "size": [674, 260]
   },
   "settings-unlink.gif": {
