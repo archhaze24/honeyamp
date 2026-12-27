@@ -43,6 +43,7 @@ struct State {
     layer: u8,
     opacity: f32,
     target: Option<Bounds<Pixels>>,
+    field: Option<String>,
     scroll_clip: Option<Bounds<Pixels>>,
     entering_pane: bool,
     radius: Pixels,
@@ -81,7 +82,14 @@ impl State {
         value
     }
 
-    fn mark(&mut self, bounds: Bounds<Pixels>, clip: Bounds<Pixels>, radius: Pixels, scrolling: bool) {
+    fn mark(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        clip: Bounds<Pixels>,
+        radius: Pixels,
+        scrolling: bool,
+        field: Option<String>,
+    ) {
         // A keyboard scroll can start before the next row is visible.
         let revealing = scrolling && (self.following.is_some() || self.frozen && self.entering_pane);
         if !bounds.intersects(&clip) && !revealing {
@@ -96,6 +104,18 @@ impl State {
             let last = (clip.bottom() - bounds.size.height).max(clip.top());
             target.origin.y = bounds.top().clamp(clip.top(), last);
         }
+        // A setting animates its own height as the default value appears. Carry the
+        // bottom edge with it instead of running a second spring through the text.
+        if field.is_some()
+            && self.field == field
+            && !self.entering_pane
+            && !self.frozen
+            && let Some([_, top, _, bottom]) = &mut self.ring
+        {
+            let previous = bottom.target() - top.target();
+            bottom.shift(f32::from(target.size.height) - previous);
+        }
+        self.field = field;
         self.target = Some(target);
         self.scroll_clip = scrolling.then_some(clip);
         self.radius = radius;
@@ -247,10 +267,18 @@ impl PopupMotion {
     }
 
     pub(super) fn marker_in_pane(&self, radius: Pixels, scrolling: bool) -> Canvas<()> {
+        self.marker_for(radius, scrolling, None)
+    }
+
+    pub(super) fn field_marker(&self, radius: Pixels, key: &str) -> Canvas<()> {
+        self.marker_for(radius, true, Some(key.to_owned()))
+    }
+
+    fn marker_for(&self, radius: Pixels, scrolling: bool, field: Option<String>) -> Canvas<()> {
         let state = self.0.clone();
         canvas(
             move |bounds, window, _| {
-                state.borrow_mut().mark(bounds, window.content_mask().bounds, radius, scrolling);
+                state.borrow_mut().mark(bounds, window.content_mask().bounds, radius, scrolling, field);
             },
             |_, _, _, _| {},
         )
@@ -306,27 +334,50 @@ mod tests {
     }
 
     #[test]
+    fn settings_ring_resizes_with_its_row_and_still_glides_between_fields() {
+        let mut state = State::default();
+        let pane = rect(0., 0., 600., 300.);
+        let first = |height| rect(10., 20., 580., height);
+        for (frame, height) in [66., 69., 76., 84., 79., 66.].into_iter().enumerate() {
+            state.now = Time(frame as f64 / 60.);
+            state.mark(first(height), pane, px(8.), true, Some("volume".into()));
+            assert_eq!(state.bounds(), Some(first(height)));
+        }
+
+        let next = rect(10., 86., 580., 84.);
+        state.mark(next, pane, px(8.), true, Some("gain".into()));
+        assert_eq!(state.bounds(), Some(first(66.)));
+        state.now = Time(0.13);
+        let moving = state.bounds().unwrap();
+        assert!(moving.top() > first(66.).top() && moving.top() < next.top());
+        state.mark(rect(10., 86., 580., 78.), pane, px(8.), true, Some("gain".into()));
+        let resized = state.bounds().unwrap();
+        assert_eq!(resized.top(), moving.top());
+        assert_eq!(resized.bottom(), moving.bottom() - px(6.));
+    }
+
+    #[test]
     fn entering_a_scroll_pane_keeps_the_whole_ring_until_it_clears_the_footer() {
         let mut state = State::default();
         let card = rect(0., 0., 700., 400.);
         let pane = rect(20., 20., 660., 300.);
         let close = rect(610., 331., 65., 39.);
         let details = rect(17., 280., 146., 39.);
-        state.mark(close, card, px(11.), false);
+        state.mark(close, card, px(11.), false, None);
         assert_eq!(state.bounds(), Some(close));
-        state.mark(details, pane, px(11.), true);
+        state.mark(details, pane, px(11.), true, None);
         assert_eq!(state.bounds(), Some(close));
         assert!(state.entering_pane);
         state.now = Time(0.06);
         let mid = state.bounds().unwrap();
         assert!(mid.left() > details.left() && mid.left() < close.left());
         assert!(mid.bottom() > pane.bottom() && state.entering_pane);
-        state.mark(close, card, px(11.), false);
+        state.mark(close, card, px(11.), false, None);
         assert_eq!(state.bounds(), Some(mid));
         assert!(!state.entering_pane);
         state.now = Time(0.09);
         let back = state.bounds();
-        state.mark(details, pane, px(11.), true);
+        state.mark(details, pane, px(11.), true, None);
         assert_eq!(state.bounds(), back);
         state.now = Time(1.);
         assert_eq!(state.bounds(), Some(details));
@@ -342,10 +393,10 @@ mod tests {
         let pane = rect(20., 20., 660., 300.);
         let close = rect(610., 331., 65., 39.);
         let hidden = rect(17., 396., 146., 39.);
-        state.mark(close, card, px(11.), false);
+        state.mark(close, card, px(11.), false, None);
         state.bounds();
         state.following = Some(45.);
-        state.mark(hidden, pane, px(11.), true);
+        state.mark(hidden, pane, px(11.), true, None);
         assert_eq!(state.bounds(), Some(close));
         assert_eq!(state.target.unwrap().bottom(), pane.bottom());
         state.now = Time(0.03);
@@ -355,11 +406,11 @@ mod tests {
         assert_eq!(motion.0.borrow_mut().bounds(), mid);
         let snapshot = motion.snapshot();
         let mut frozen = snapshot.0.borrow_mut();
-        frozen.mark(hidden, pane, px(11.), true);
+        frozen.mark(hidden, pane, px(11.), true, None);
         assert_eq!(frozen.bounds(), mid);
         let mut state = motion.0.borrow_mut();
         state.target = None;
-        state.mark(hidden, pane, px(11.), true);
+        state.mark(hidden, pane, px(11.), true, None);
         assert_eq!(state.bounds(), None, "manually scrolling a row away must still hide its ring");
     }
 

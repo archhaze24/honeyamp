@@ -201,26 +201,26 @@ Navigation, edits, validation, resets and their effect on the player.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L773) · [Route 08](routes.md#route-08)
 
 - GIF · [Typing replaces the selected number](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-settings-selection-after.gif)
-- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)
+- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif)
 - GIF · [The shortcut fields expand and close without changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-shortcut.gif)
 
 ### S12
 
 **Save a value**
 
-`Enter · Tab`
+`Enter · Tab · r`
 
-**Start** Value editor.
+**Start** Use ↑ or ↓ to select a section. Press → and select a number or text setting.
 
-**Event** The user types a value and presses Tab.
+**Event** Press Enter to edit. Type a value and press Tab or Enter to save.
 
-**Response** The player saves and reloads settings. The field shrinks over 140 ms.
+**Response** Focus stays on the saved row. Its outline grows to fit the default value. Press `r` to restore it.
 
-**Check** Invalid input keeps the draft open. Editing brings it into view and clears the error.
+**Check** Try 99999 in Previous restarts after. The editor stays open. Enter 7 instead and press Tab. The editor shrinks over 140 ms.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1482) · [Route 08](routes.md#route-08)
 
-- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)
+- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif)
 
 ### S13
 
@@ -603,17 +603,19 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Pause at zero**
 
-`Enter`
+`Enter · Esc · - · + · Space · m · r`
 
-**Start** Playback section.
+**Start** Open Settings with `⌘,` on Mac or `Ctrl+,` on PC. Select Playback with ↑ or ↓ and press →.
 
-**Event** The user enables pause at zero and lowers the volume to zero.
+**Event** Turn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.
 
-**Response** The player pauses. Raising the volume leaves playback paused.
+**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.
 
-**Check** Muting does not pause playback. After raising the volume from zero, the user resumes playback manually.
+**Check** Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L106) · [Playback and audio](playback.md)
+
+- GIF · [Turn on Pause at zero volume and reset it with r](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-toggle-reset.gif)
 
 ### S36
 
@@ -631,7 +633,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Playback and audio](playback.md) · [Route 08](routes.md#route-08)
 
-- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)
+- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif)
 
 ### S37
 

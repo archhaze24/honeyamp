@@ -4276,7 +4276,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Save a value\n\n`Enter · Tab`\n\nThe user types a value and presses Tab.\n\n**Response** The player saves and reloads settings. The field shrinks over 140 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif) · [[settings#S12|S12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1482) · [[routes#Route 08|↗08]]"
+      "text": "### Save a value\n\n`Enter · Tab · r`\n\nPress Enter to edit. Type a value and press Tab or Enter to save.\n\n**Response** Focus stays on the saved row. Its outline grows to fit the default value. Press `r` to restore it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif) · [[settings#S12|S12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1482) · [[routes#Route 08|↗08]]"
     },
     {
       "id": "settings-retry",
@@ -4526,7 +4526,7 @@
       "y": 15644,
       "width": 452,
       "height": 358,
-      "text": "### Pause at zero\n\n`Enter`\n\nThe user enables pause at zero and lowers the volume to zero.\n\n**Response** The player pauses. Raising the volume leaves playback paused.\n\n[[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)"
+      "text": "### Pause at zero\n\n`Enter · Esc · - · + · Space · m · r`\n\nTurn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.\n\n**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-toggle-reset.gif) · [[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L106) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "S36",
@@ -4536,7 +4536,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Previous track threshold\n\n`Enter → Tab · [`\n\nPress `[` five seconds into the second track.\n\n**Response** The first track plays. After the threshold, Previous restarts the current track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif) · [[settings#S36|S36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [[playback.canvas|Playback and audio]] · [[routes#Route 08|↗08]]"
+      "text": "### Previous track threshold\n\n`Enter → Tab · [`\n\nPress `[` five seconds into the second track.\n\n**Response** The first track plays. After the threshold, Previous restarts the current track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif) · [[settings#S36|S36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [[playback.canvas|Playback and audio]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "S37",
@@ -4978,7 +4978,7 @@
       "y": 12944,
       "width": 452,
       "height": 358,
-      "text": "![A number field shows an error, accepts a correction and resets|338](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)"
+      "text": "![A number field shows an error, accepts a correction and resets|307](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8/clips/settings-number.gif)"
     },
     {
       "id": "settings-clip-settings-modified",

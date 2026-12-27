@@ -723,12 +723,12 @@ impl View<'_> {
         if modified > 0.0 {
             label = label.child(
                 small()
-                    // Fade the full line into the bottom padding. Plugin rows
-                    // have an author below it, so stay inside the growing gap.
+                    // Keep the text clear of the border until the growing gap and
+                    // the row padding fit a full line. Plugin rows have an author below.
                     .when(!plugin, |line| line.mb(px(-20.0 * (1.0 - modified))).h(px(17.0)))
                     .when(plugin, |line| line.mt(px(-3.0 * (1.0 - modified))).h(px(17.0 * modified)))
                     .truncate()
-                    .opacity(modified)
+                    .opacity(if plugin { modified } else { ((modified - 0.4) / 0.6).max(0.) })
                     .text_color(self.palette.accent_soft)
                     .text_size(px(11.0))
                     .child(format!("{} · {}", tr("settings-default"), field.display(&field.default))),
@@ -802,7 +802,7 @@ impl View<'_> {
             .rounded(px(9.0))
             .bg(white(0.025 * amount))
             .when(focused, |line| {
-                line.child(self.effects.marker_in_pane(px(if first || last { 12. } else { 8. }), true))
+                line.child(self.effects.field_marker(px(if first || last { 12. } else { 8. }), &field.key))
             })
             .when(first, |line| line.rounded_t(px(13.0)))
             .when(last, |line| line.rounded_b(px(13.0)))

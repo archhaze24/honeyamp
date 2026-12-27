@@ -1529,9 +1529,9 @@
   },
   "settings-number.gif": {
     "caption": "A number field shows an error, accepts a correction and resets",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "303e692b0311543e85ac6d6b4d60fb49d0407510b4ccc1c1831c24381a0b93f0",
-    "size": [680, 510]
+    "revision": "84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8",
+    "sha256": "1c4d9d594e013341eb6f2b95bf604e860b1e681dd329b5432a2870dec16d7ae4",
+    "size": [674, 556]
   },
   "settings-open-service.gif": {
     "caption": "Open service switches to Orbit while the local track keeps playing",
@@ -1712,6 +1712,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "5f75c0b713a9aa52818e460c679563c0c1b0e895bc7d132beff117c5034e2b63",
     "size": [338, 215]
+  },
+  "settings-toggle-reset.gif": {
+    "caption": "Turn on Pause at zero volume and reset it with r",
+    "revision": "84d0f9e22b2211a2658c94f9bd7b05a770a0dbf8",
+    "sha256": "1090b67009241d0a8f0a0136a5a89a7c3b721781240eda1b8749419c82f221c7",
+    "size": [674, 260]
   },
   "settings-unlink.gif": {
     "caption": "A sample link disappears after confirmation",

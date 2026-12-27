@@ -245,11 +245,11 @@
       "box": [1280, 1620, 452, 358],
       "color": "4",
       "title": "Save a value",
-      "trigger": "The user types a value and presses Tab.",
-      "state": "Value editor.",
-      "response": "The player saves and reloads settings. The field shrinks over 140 ms.",
-      "check": "Invalid input keeps the draft open. Editing brings it into view and clears the error.",
-      "keys": "Enter · Tab",
+      "trigger": "Press Enter to edit. Type a value and press Tab or Enter to save.",
+      "state": "Use ↑ or ↓ to select a section. Press → and select a number or text setting.",
+      "response": "Focus stays on the saved row. Its outline grows to fit the default value. Press `r` to restore it.",
+      "check": "Try 99999 in Previous restarts after. The editor stays open. Enter 7 instead and press Tab. The editor shrinks over 140 ms.",
+      "keys": "Enter · Tab · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1482",
       "clips": [
@@ -635,12 +635,19 @@
       "id": "S35",
       "box": [-1280, 4320, 452, 358],
       "title": "Pause at zero",
-      "trigger": "The user enables pause at zero and lowers the volume to zero.",
-      "state": "Playback section.",
-      "response": "The player pauses. Raising the volume leaves playback paused.",
-      "check": "Muting does not pause playback. After raising the volume from zero, the user resumes playback manually.",
-      "keys": "Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback"
+      "trigger": "Turn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.",
+      "state": "Open Settings with `⌘,` on Mac or `Ctrl+,` on PC. Select Playback with ↑ or ↓ and press →.",
+      "response": "Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.",
+      "check": "Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.",
+      "keys": "Enter · Esc · - · + · Space · m · r",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L106",
+      "clips": [
+        "settings-toggle-reset.gif"
+      ],
+      "see": [
+        "playback"
+      ]
     },
     {
       "id": "S36",
