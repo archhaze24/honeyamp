@@ -274,11 +274,10 @@ impl GridLayout {
         (self.height - self.metrics.bottom_inset).max(self.height / 2.0)
     }
 
-    /// Keep the grid padding around a keyboard selection when it fits.
-    /// Reserving a fraction of a row here centres the cursor in short windows.
+    /// Leave half a row beyond a keyboard selection when space permits.
     pub fn scrolloff(&self) -> f32 {
         let room = (self.clear_height() - self.cell_height()) / 2.0;
-        self.metrics.pad_top.min(room.max(0.0))
+        (self.metrics.pad_top + 0.5 * self.row_pitch()).min(room.max(0.0))
     }
 
     /// Where a jump to `row` puts the view (`gp`, a link, a search result shown in the
@@ -520,7 +519,7 @@ mod tests {
         assert_eq!(grid.scroll_to_reveal(0, 0.0), None);
         assert_eq!(grid.scroll_to_reveal(0, 300.0), Some(0.0));
         let goal = grid.scroll_to_reveal(5, 0.0).expect("row 5 is below the viewport");
-        let margin = grid.metrics.pad_top;
+        let margin = grid.metrics.pad_top + grid.row_pitch() / 2.0;
         assert!((goal + grid.height - (grid.row_top(5, true) + grid.cell_height() + margin)).abs() < 1e-3);
         let last = grid.scroll_to_reveal(9, 0.0).expect("the last row is below the viewport");
         assert!(last <= grid.max_scroll(true));
@@ -529,19 +528,21 @@ mod tests {
     }
 
     #[test]
-    fn a_keyboard_step_moves_the_grid_only_at_the_edge() {
+    fn keyboard_steps_leave_half_a_row_on_either_side_when_there_is_room() {
         let mut grid = layout(&[]);
         let pitch = grid.row_pitch();
-        let padding = grid.metrics.pad_top;
-        for rows in [2., 2.6, 3.2, 4.1] {
+        for rows in [1.3, 2., 2.6, 3.2, 4.1] {
             grid.height = rows * pitch + grid.metrics.bottom_inset;
-            let first = grid.row_top(2, true) - padding;
-            assert_eq!(grid.scroll_to_reveal(3, first), None);
-            let next = grid.scroll_to_reveal(7, first).unwrap();
-            let last = grid.row_top(7, true) + grid.cell_height() - next;
-            assert!((last + padding - grid.clear_height()).abs() < 0.01);
-            assert_eq!(grid.scroll_to_reveal(6, next), None);
-            assert_eq!(grid.scroll_to_reveal(2, next), Some(first));
+            let margin = (grid.metrics.pad_top + 0.5 * pitch).min((grid.clear_height() - grid.cell_height()) / 2.);
+            let below = grid.scroll_to_reveal(7, 0.).unwrap();
+            let above = grid.scroll_to_reveal(2, below).unwrap();
+            assert!((grid.row_top(2, true) - above - margin).abs() < 0.01);
+            let bottom = grid.row_top(7, true) + grid.cell_height() - below;
+            assert!((grid.clear_height() - bottom - margin).abs() < 0.01);
+            if rows > 3. {
+                assert_eq!(grid.scroll_to_reveal(6, below), None);
+                assert_eq!(grid.scroll_to_reveal(3, above), None);
+            }
         }
         grid.height = grid.cover * 0.9;
         let top = grid.scroll_to_reveal(2, 0.0).unwrap();

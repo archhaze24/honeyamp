@@ -793,8 +793,8 @@
   },
   "grid-repeat.gif": {
     "caption": "Hold j to scroll through albums, then hold k to go back.",
-    "revision": "228975694dc0457930b65c70a7efae74c4ec38ce",
-    "sha256": "5be49e62c9b6f175aac99825eb0f799106c299c53ffebd953bd72e717aa9814b",
+    "revision": "f9f72dae59581337ae56872646150941f53cbc7b",
+    "sha256": "d9e473f27eac5dfbee9c01227ff379e0a0adabc1195e538591b8d08991d5735a",
     "size": [838, 672]
   },
   "grid-result.gif": {

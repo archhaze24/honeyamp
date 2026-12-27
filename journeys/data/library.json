@@ -155,9 +155,9 @@
       "title": "Move the grid cursor",
       "trigger": "Use the arrow keys or h, j, k and l to move. Type 3j to move down three rows.",
       "state": "Library grid.",
-      "response": "The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.",
-      "check": "Hold j to scroll down a page. Hold k until the outline slips under the header. Release k. The full outline returns.",
-      "motion": "Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Try again and press k midflight. The outline reverses from its current position.",
+      "response": "The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows.",
+      "check": "Hold j to scroll down two pages, then hold k to go back up. The outline can dip under the header. Release k. The full outline returns.",
+      "motion": "Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Press j again, then k before it reaches the cover. The outline reverses in place.",
       "keys": "← ↓ ↑ → · h j k l",
       "commands": [
         "move"
@@ -202,7 +202,7 @@
       "check": "From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.",
       "keys": "Click a letter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1548",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1568",
       "clips": [
         "grid-index.gif",
         "grid-clear.gif",
@@ -241,7 +241,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3023",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3043",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -292,7 +292,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3758",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3777",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",

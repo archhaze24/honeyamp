@@ -44,15 +44,16 @@ honeyamp remembers the view and where you were in it for the next start.
 ## The grid and open albums
 
 Use the arrows or `h`, `j`, `k` and `l` to move left, down, up and right.
-The grid scrolls when the next cover or its caption would go past the edge.
 Hold `j` or `k` to scroll through rows. Type `5j` to move down five rows.
+As you scroll, the outline around the selected cover can slip past the edge. Release the key to see the full cover and its caption.
 Press `gg` or `G` for the first or last tile. Ctrl+D and Ctrl+U move half a page down or up.
 If the grid is sorted by album title, artist or genre, click a letter beside it to jump to that letter.
 
 If you see numbered marks, click × on the selection bar or press Esc until the marks disappear.
 Click an album or press Enter on its cover to open it below the row.
 Press Down to reach its tracks. Use Left and Right to switch columns.
-Up on the first track in a column reaches the artist, year and genre links under the title.
+Down past the last track in a column takes you to the next row of covers. Press Up to return to the bottom track.
+Up on the first track in a column reaches the artist, year and genre links under the title. Press Up again to return to the cover.
 If the genres do not fit, expand `+N` to see the rest.
 
 - Press Enter on a track to replace the queue and play the album from there.
