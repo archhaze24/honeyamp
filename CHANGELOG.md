@@ -70,6 +70,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
+- Native plugins can open [interactive panels](docs/plugins.md#interactive-panels) with sound and keyboard controls. Press Esc to close the panel and stop the task.
 - Plugins can [receive playback and queue changes](docs/plugins.md#playback-notifications) in the background with your permission.
 - When a [music source](docs/plugins.md#stream-a-track) offers local and streamed tracks, use `a` to queue either kind or `P` to add it to that source's playlists.
 - Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. Source albums and playlists open in the library grid. More results load as you scroll.

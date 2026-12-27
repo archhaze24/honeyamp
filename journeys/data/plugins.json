@@ -1023,11 +1023,13 @@
       "box": [-640, 7020, 452, 358],
       "color": "4",
       "title": "Use a plugin panel",
-      "trigger": "The user switches to a plugin panel and presses its control keys.",
-      "state": "Plugin task.",
-      "response": "The plugin supplies frames and sound. Esc closes the panel.",
-      "check": "Behavior on focus loss depends on the plugin.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels"
+      "trigger": "Run the command. Tap Space and resize the window.",
+      "state": "Install and enable Stripes from the guide.",
+      "response": "The white stripe moves one place. All four stripes stay visible. Esc or the close button stops the task.",
+      "check": "Hold a key, switch windows, release it and return. The key should be up.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L344",
+      "keys": ":plugin example.stripes show"
     },
     {
       "id": "P63",

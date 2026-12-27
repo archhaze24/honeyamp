@@ -364,6 +364,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Right click → Enter`   [P58 · Act on music](plugins.md#p58)
 - `Enter`   [P59 · Run a service action](plugins.md#p59)
 - `Enter`   [P60 · Start a background task](plugins.md#p60)
+- `:plugin example.stripes show`   [P62 · Use a plugin panel](plugins.md#p62)
 - `Enter`   [P63 · Open a web sign-in form](plugins.md#p63)
 - `Enter · Tab · Shift+Tab`   [P64 · Enter sign-in details](plugins.md#p64)
 - `Enter`   [P65 · Save a web session](plugins.md#p65)

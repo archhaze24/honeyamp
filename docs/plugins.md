@@ -387,17 +387,37 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
 
 ### Interactive panels
 
+Try [Stripes](../crates/honeyamp-plugin-sdk/examples/stripes.rs) in a native plugin. On Windows, append `.exe` to
+the executable path in the second command.
+
+```sh
+cargo build -p honeyamp-plugin-sdk --example stripes
+cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/stripes.json target/debug/examples/stripes stripes.hamp
+```
+
+[Install and enable](#install-echo) `stripes.hamp`. Run `:plugin example.stripes show`.
+Each press of Space moves the white stripe one place. Hold Space to check that it moves only once.
+
 For a native job, add `"panel"` alongside `"native_code"` in `permissions`.
 Return `{"panel":{"width":320,"height":200},"next_ms":16}` to open a panel.
-To send a new frame, include those dimensions in the reply and immediately before it call
-`honeyamp_plugin_sdk::panel_frame(&pixels, &audio)` once. Keep the size fixed.
+That reply alone opens an empty panel. To show an image immediately, call
+`honeyamp_plugin_sdk::panel_frame(&pixels, &audio)` once just before returning the reply.
+Do the same for each new frame and include the same dimensions every time.
 Return just `{"next_ms":100}` to keep the last frame during a pause.
 Each side can be 1 to 1024 pixels, with at most 524288 pixels in all.
+The player scales the whole frame to fit the window and preserves its proportions.
 Send RGB565 pixels in row order and up to 4410 interleaved stereo frames of signed 16-bit PCM
-at 44100 Hz. Both buffers use little endian byte order. Pass an empty audio slice for silence.
+at 44100 Hz. Pass both buffers as byte slices (`&[u8]`) in little endian order. Together they must fit in 1 MiB.
+Pass an empty audio slice for silence or for a frame that uses all 524288 pixels.
 
-Read `context.panel.keys` for the lowercase names of keys held on each tick, such as `left` or `enter`.
-Keep requesting ticks but pause the simulation when `context.panel.focused` is false. Escape closes the panel.
+After the panel opens, `context.panel.keys` lists the keys held on each tick, for example
+`["left","space"]`. A quick tap of Enter between ticks gives `["enter"]` on one tick and `[]` on the next.
+Compare consecutive lists to detect presses and releases. Two taps between ticks give `["enter"]`,
+`[]`, `["enter"]`, `[]` over four ticks. The player keeps up to four changes per key, dropping the oldest pair when full.
+
+`context.focused` reports whether the main window is active. `context.panel.focused` also requires the
+panel to have keyboard focus. Losing focus clears held keys. Keep requesting ticks but pause the
+simulation while the panel lacks focus. Esc and the close button stop the job.
 
 ### External playback
 

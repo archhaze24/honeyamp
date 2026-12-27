@@ -1,11 +1,12 @@
 //! An interactive job owns one focus scope and at most one unacknowledged frame.
 use crate::{app, player};
-use gpui::{
-    App, FocusHandle, Global, KeyDownEvent, KeyUpEvent, MouseButton, ObjectFit, RenderImage, div, img, prelude::*, px,
-};
+use gpui::{App, FocusHandle, Global, KeyDownEvent, KeyUpEvent, ObjectFit, RenderImage, div, img, prelude::*, px};
 use honeyamp_core::audio::PanelAudio;
 use honeyamp_plugins::native::ActionStop;
-use honeyamp_ui::images::{ImageStore, render_image};
+use honeyamp_ui::{
+    images::{ImageStore, render_image},
+    motion::{Clock, Motion, Tween},
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -64,13 +65,21 @@ struct Panel {
     stop: Arc<ActionStop>,
     input: Arc<Mutex<Input>>,
     image: Option<Arc<RenderImage>>,
+    shown: Tween,
 }
+
+impl Panel {
+    fn open(&self) -> bool {
+        self.shown.target() == 1.
+    }
+}
+
 #[derive(Default)]
 struct Slot(Option<Panel>);
 impl Global for Slot {}
 
 pub(crate) fn active(cx: &App) -> bool {
-    cx.try_global::<Slot>().is_some_and(|s| s.0.is_some())
+    cx.try_global::<Slot>().is_some_and(|s| s.0.as_ref().is_some_and(Panel::open))
 }
 
 pub(crate) struct Worker {
@@ -227,6 +236,7 @@ impl Update {
                     stop: self.stop,
                     input: self.input.clone(),
                     image: None,
+                    shown: Clock::global(cx).tween(0., 1., Motion::POPUP_SHOW),
                 });
             }
             let Some(panel) = cx.global::<Slot>().0.as_ref().filter(|s| s.id == self.id) else { return };
@@ -254,7 +264,7 @@ impl Update {
 }
 
 pub(crate) fn focus(active: bool, cx: &App) {
-    if let Some(panel) = cx.try_global::<Slot>().and_then(|s| s.0.as_ref())
+    if let Some(panel) = cx.try_global::<Slot>().and_then(|s| s.0.as_ref()).filter(|p| p.open())
         && let Ok(mut input) = panel.input.lock()
     {
         input.focused = active;
@@ -263,68 +273,129 @@ pub(crate) fn focus(active: bool, cx: &App) {
 }
 
 pub(crate) fn finish(id: u64, cx: &mut App) {
-    if cx.try_global::<Slot>().and_then(|s| s.0.as_ref()).is_some_and(|p| p.id == id) {
-        cx.global_mut::<Slot>().0 = None;
-        if let Some(main) = app::main_window(cx) {
-            let _ = main.update(cx, |view, w, cx| {
-                view.restore_focus(w, cx);
-                cx.notify();
-            });
-        }
+    if !active(cx) {
+        return;
+    }
+    let closing = cx.update_global::<Slot, _>(|slot, cx| {
+        let Some(panel) = slot.0.as_mut().filter(|p| p.id == id) else { return false };
+        // Release input before fading out. A new job can replace this frame immediately.
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        panel.shown = clock.tween_at(now, panel.shown.value(now), 0., Motion::POPUP_HIDE);
+        true
+    });
+    if closing && let Some(main) = app::main_window(cx) {
+        let _ = main.update(cx, |view, w, cx| {
+            view.restore_focus(w, cx);
+            cx.notify();
+        });
     }
 }
 
 const HEADER: f32 = 44.;
+const INSET: f32 = 10.;
+const BORDER: f32 = 1.;
 
-fn frame_size(width: f32, height: f32, (w, h): (u32, u32)) -> (f32, f32) {
-    let margin = honeyamp_ui::theme::size::TITLE_BAR.max(height * 0.1);
-    let max_height = (height - margin * 2. - HEADER - 2.).clamp(1., 640.);
-    let max_width = (width * 0.84).clamp(1., 960.);
-    let scale = (max_width / w as f32).min(max_height / h as f32);
-    (w as f32 * scale, h as f32 * scale)
+struct Layout {
+    width: f32,
+    frame_width: f32,
+    frame_height: f32,
 }
 
-pub(crate) fn overlay(window: &mut gpui::Window, cx: &App) -> Option<impl IntoElement + use<>> {
-    let panel = cx.try_global::<Slot>()?.0.as_ref()?;
-    let palette = honeyamp_ui::controls::palette(window, cx);
-    let viewport = window.viewport_size();
-    let (width, height) = frame_size(viewport.width.into(), viewport.height.into(), panel.size);
+fn layout(width: f32, height: f32, (w, h): (u32, u32)) -> Layout {
+    let margin = honeyamp_ui::theme::size::TITLE_BAR.max(height * 0.1);
+    let max_height = (height - margin * 2. - HEADER - INSET - BORDER * 2.).clamp(1., 640.);
+    let max_width = (width * 0.84 - 2. * (INSET + BORDER)).clamp(1., 960.);
+    let scale = (max_width / w as f32).min(max_height / h as f32);
+    let frame_width = w as f32 * scale;
+    let frame_height = h as f32 * scale;
+    // The title may need more room than a portrait frame. Never stretch the
+    // image to fill that extra space: GPUI would also grow its intrinsic height.
+    let width = (frame_width + 2. * (INSET + BORDER)).max(320.).min(width * 0.9);
+    Layout { width, frame_width, frame_height }
+}
+
+fn capture_input(panel: &Panel) -> gpui::Div {
     let input = panel.input.clone();
     let release = input.clone();
     let stop = panel.stop.clone();
-    let close = stop.clone();
+    div()
+        .occlude()
+        .track_focus(&panel.focus)
+        .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            cx.stop_propagation();
+            let key = event.keystroke.key.as_str();
+            if key == "escape" {
+                stop.cancel();
+            } else if !event.is_held
+                && let Ok(mut state) = input.lock()
+            {
+                state.key(key, true);
+            }
+        })
+        .on_key_up(move |event: &KeyUpEvent, _, cx| {
+            cx.stop_propagation();
+            if let Ok(mut state) = release.lock() {
+                state.key(&event.keystroke.key, false);
+            }
+        })
+}
+
+pub(crate) fn overlay(window: &mut gpui::Window, cx: &mut App) -> Option<impl IntoElement + use<>> {
+    let panel = cx.try_global::<Slot>()?.0.as_ref()?;
+    let clock = Clock::global(cx);
+    let now = clock.now();
+    let open = panel.open();
+    if !open && panel.shown.done(now) {
+        cx.global_mut::<Slot>().0 = None;
+        return None;
+    }
+    if !panel.shown.done(now) {
+        honeyamp_ui::debug::animate(window, cx, "plugin panel");
+    }
+    let shown = panel.shown.value(now);
+    let rise = if clock.reduce_motion() { 0. } else { (1. - shown) * 8. };
+    let palette = honeyamp_ui::controls::palette(window, cx);
+    let viewport = window.viewport_size();
+    let Layout { width, frame_width, frame_height } = layout(viewport.width.into(), viewport.height.into(), panel.size);
+    let image = panel.image.clone();
+    let name = panel.name.clone();
+    let surface = if open { capture_input(panel) } else { div() };
+    let close = if open {
+        let stop = panel.stop.clone();
+        honeyamp_ui::controls::button_surface(
+            ("plugin-panel-close", panel.id),
+            palette.white(0.),
+            palette.white(0.1),
+            window,
+            cx,
+        )
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            stop.cancel();
+        })
+    } else {
+        div().id("plugin-panel-closing")
+    };
     Some(
-        div()
+        surface
             .absolute()
             .inset_0()
-            .occlude()
+            .opacity(shown)
             .bg(palette.black(0.48))
             .flex()
             .items_center()
             .justify_center()
-            .track_focus(&panel.focus)
-            .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                cx.stop_propagation();
-                let key = event.keystroke.key.as_str();
-                if key == "escape" {
-                    stop.cancel();
-                } else if !event.is_held
-                    && let Ok(mut state) = input.lock()
-                {
-                    state.key(key, true);
-                }
-            })
-            .on_key_up(move |event: &KeyUpEvent, _, cx| {
-                cx.stop_propagation();
-                if let Ok(mut state) = release.lock() {
-                    state.key(&event.keystroke.key, false);
-                }
-            })
             .child(
                 div()
+                    .relative()
+                    .top(px(rise))
                     .flex()
                     .flex_col()
-                    .w(px((width + 2.).max(320.).min(f32::from(viewport.width) * 0.9)))
+                    .items_center()
+                    .flex_none()
+                    .w(px(width))
+                    .pb(px(INSET))
                     .rounded(px(14.))
                     .overflow_hidden()
                     .border_1()
@@ -335,30 +406,27 @@ pub(crate) fn overlay(window: &mut gpui::Window, cx: &App) -> Option<impl IntoEl
                     .child(
                         div()
                             .flex()
+                            .flex_none()
                             .items_center()
                             .h(px(HEADER))
+                            .w_full()
                             .px(px(12.))
                             .gap(px(10.))
-                            .child(div().flex_1().min_w_0().truncate().child(panel.name.clone()))
+                            .child(div().flex_1().min_w_0().truncate().child(name))
                             .child(
-                                div()
-                                    .cursor_pointer()
+                                close
+                                    .flex_none()
                                     .rounded(px(7.))
                                     .px(px(8.))
                                     .py(px(5.))
                                     .text_sm()
                                     .text_color(palette.white(0.8))
-                                    .hover(move |s| s.bg(palette.white(0.1)))
-                                    .child(honeyamp_i18n::tr("panel-close"))
-                                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        close.cancel();
-                                    }),
+                                    .child(honeyamp_i18n::tr("panel-close")),
                             ),
                     )
-                    .child(div().h(px(height)).bg(gpui::black()).children(
-                        panel.image.clone().map(|image| img(image).size_full().object_fit(ObjectFit::Contain)),
-                    )),
+                    .child(div().flex_none().w(px(frame_width)).h(px(frame_height)).children(image.map(|image| {
+                        img(image).flex_none().w(px(frame_width)).h(px(frame_height)).object_fit(ObjectFit::Contain)
+                    }))),
             ),
     )
 }
@@ -368,11 +436,14 @@ mod tests {
     use super::*;
     #[test]
     fn popup_fits_below_the_title_bar_and_preserves_frame_shape() {
-        for (width, height) in [(640., 400.), (1000., 615.), (1280., 800.), (2560., 1440.)] {
-            for size in [(320, 200), (240, 480), (1024, 256)] {
-                let (w, h) = frame_size(width, height, size);
-                assert!(w <= width * 0.9 && w <= 960.);
-                assert!(h + HEADER + 2. <= height - 2. * honeyamp_ui::theme::size::TITLE_BAR);
+        for (width, height) in
+            [(280., 260.), (320., 260.), (400., 320.), (640., 400.), (1000., 615.), (1280., 800.), (2560., 1440.)]
+        {
+            for size in [(320, 200), (240, 480), (1024, 256), (1, 1024), (1024, 1)] {
+                let Layout { width: dialog, frame_width: w, frame_height: h } = layout(width, height, size);
+                assert!(dialog <= width * 0.9 && w <= 960.);
+                assert!(w + 2. * (BORDER + INSET) <= dialog + 0.001);
+                assert!(h + HEADER + INSET + BORDER * 2. <= height - 2. * honeyamp_ui::theme::size::TITLE_BAR);
                 assert!((w / h - size.0 as f32 / size.1 as f32).abs() < 0.001);
             }
         }

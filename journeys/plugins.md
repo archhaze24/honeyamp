@@ -1062,15 +1062,17 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Use a plugin panel**
 
-**Start** Plugin task.
+`:plugin example.stripes show`
 
-**Event** The user switches to a plugin panel and presses its control keys.
+**Start** Install and enable Stripes from the guide.
 
-**Response** The plugin supplies frames and sound. Esc closes the panel.
+**Event** Run the command. Tap Space and resize the window.
 
-**Check** Behavior on focus loss depends on the plugin.
+**Response** The white stripe moves one place. All four stripes stay visible. Esc or the close button stops the task.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)
+**Check** Hold a key, switch windows, release it and return. The key should be up.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L344)
 
 ### P63
 

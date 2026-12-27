@@ -1,0 +1,16 @@
+{
+  "api": 1,
+  "id": "example.stripes",
+  "name": "Stripes",
+  "version": "1.0.0",
+  "runtime": "native",
+  "license": "GPL-3.0-or-later",
+  "permissions": ["native_code", "panel"],
+  "actions": {
+    "show": {
+      "label": "Show stripes",
+      "description": "Press Space to move the white stripe. Press Esc to close.",
+      "mode": "job"
+    }
+  }
+}
