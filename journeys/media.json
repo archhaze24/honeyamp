@@ -1605,6 +1605,12 @@
     "sha256": "242e1f2d64f7ede9c4af2624ffaded9923e90fb6c8880ea6d9d7a5c1d80f4066",
     "size": [383, 120]
   },
+  "svc-artist-key-menu.gif": {
+    "caption": "Shift+M opens the artist menu while the heart has focus",
+    "revision": "7e6636a240244a4cdfb8112d64e4e20d70eac479",
+    "sha256": "f187c8b47d84b0d0d38e77265e6372d21c61f2b6f2151df80cd1c56978113ed0",
+    "size": [1120, 720]
+  },
   "svc-artist-menu.gif": {
     "caption": "A right click opens the artist menu in the header and Esc closes it",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1637,8 +1643,8 @@
   },
   "svc-columns.gif": {
     "caption": "The selection moves between tracks in two columns",
-    "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
-    "sha256": "3654b58807f83c499505a3524b646681affcef677c6110e404fd2ae4ae47c61f",
+    "revision": "7e6636a240244a4cdfb8112d64e4e20d70eac479",
+    "sha256": "fede68e80bef30b9f699a94f63b631b524a3ec8ba6c41890b78aecb4d099bc16",
     "size": [820, 290]
   },
   "svc-copy-playlist.gif": {
@@ -1695,6 +1701,12 @@
     "sha256": "5c935b55d96578eff9d415e902b5a9034ffe294caebaea64ad6ec458a4867ba0",
     "size": [664, 445]
   },
+  "svc-key-menu.gif": {
+    "caption": "Shift+M and Shift+F10 open the menu next to two different tracks in Recently played",
+    "revision": "7e6636a240244a4cdfb8112d64e4e20d70eac479",
+    "sha256": "9d52e57e9ba254cf1ff659a320b5942511243b44c5875cf3c04a83aa36096858",
+    "size": [658, 506]
+  },
   "svc-like.gif": {
     "caption": "A click removes a like and L restores it",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1733,9 +1745,9 @@
   },
   "svc-page.gif": {
     "caption": "Page Down and Page Up scroll the track list",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f16f22baac1f0f45e2d42a0e1115755df696ac809e76a4a61de84a5e01b987fd",
-    "size": [664, 649]
+    "revision": "7e6636a240244a4cdfb8112d64e4e20d70eac479",
+    "sha256": "81f3d3f9dac173e653e2557e73fdad24d24ec141fce6f65828aa3f24d9803c76",
+    "size": [664, 652]
   },
   "svc-pagination.gif": {
     "caption": "End loads the next page at the bottom of the list",
@@ -1846,10 +1858,10 @@
     "size": [666, 304]
   },
   "svc-rows.gif": {
-    "caption": "The outline moves along the rows and reverses direction",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "c5f410be34ea24e2223d0b1386efc4bd18c51be1f610635afc23576d7d21a9fa",
-    "size": [665, 330]
+    "caption": "The outline crosses the covers moving down the list and back up",
+    "revision": "7e6636a240244a4cdfb8112d64e4e20d70eac479",
+    "sha256": "71dcd6fdccabc7cdce18f3db2d79c2528cfb8c6cd252b9d52d5a63cd37ca49e6",
+    "size": [664, 330]
   },
   "svc-scope.gif": {
     "caption": "Tab switches between the list and the catalog.",
@@ -1952,6 +1964,12 @@
     "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
     "sha256": "d77fe0702c5fbc97c1c7f19eee5e696a915b10a5955e31d4d6990e0891347778",
     "size": [820, 532]
+  },
+  "svc-track-scroll.gif": {
+    "caption": "The outline stays in place as tracks scroll past it, then moves up when the direction changes",
+    "revision": "7e6636a240244a4cdfb8112d64e4e20d70eac479",
+    "sha256": "d24e0da6df9f9dfffedd1a6e8f178237d0b91b2b68e051a51c92e108d9d5fdce",
+    "size": [664, 652]
   },
   "svc-track-view.gif": {
     "caption": "The listener switches a service list to columns without losing the selected track",

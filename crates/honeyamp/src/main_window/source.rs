@@ -26,11 +26,12 @@ use honeyamp_core::{
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, Reply, Request};
 use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMetrics, ScrollMotion, cursor};
+use honeyamp_ui::context_menu::MenuAnchor;
 use honeyamp_ui::{
     controls::{button_surface, focus_fade, hover_surface, rated_title},
     format::duration,
     icon::{Icon, icon},
-    motion::{Clock, Motion, Spring, Tween},
+    motion::{Clock, Motion, Spring, Time, Tween},
     theme::{Frame, text},
 };
 use std::collections::HashMap;
@@ -534,7 +535,7 @@ fn release_index(page: &Page, album: &str) -> Option<usize> {
 }
 
 impl Location {
-    fn advance_scroll(&self, window: &Window, cx: &App) {
+    fn advance_scroll(&self, now: Time, window: &Window, cx: &App) {
         // GPUI clamps the offset to the height of the opening panel on each layout.
         // Reapply it through the final layout, unless the user has taken over.
         if let Some(offset) = self.native.restore_offset.take() {
@@ -554,7 +555,7 @@ impl Location {
                 return;
             }
             self.native.reveal_after_layout.set(false);
-            self.reveal_selection(cx);
+            self.reveal_selection_at(now, cx);
         }
         let Some((motion, previous)) = self.native.glide.take() else {
             if self.native.reveal_after_layout.get() {
@@ -567,7 +568,6 @@ impl Location {
         if f32::from(scroll.offset().y - previous).abs() > 0.5 {
             return;
         }
-        let now = Clock::global(cx).now();
         let moving = motion.moving(now);
         let at = if moving { motion.value(now) } else { motion.target() };
         let y = px(-at.clamp(0., f32::from(scroll.max_offset().y).max(0.)));
@@ -617,6 +617,42 @@ impl Location {
             && self.page.items.first().is_some_and(|item| item.kind == Kind::Artist)
     }
 
+    fn row_height(&self, i: usize) -> f32 {
+        if self.featured_artist(i) {
+            ARTIST_HEIGHT
+        } else if (!self.page.sections.is_empty() || self.page.items.len() == 1)
+            && self.page.items.get(i).is_some_and(|item| item.kind == Kind::Station)
+        {
+            station::HEIGHT
+        } else {
+            artwork::ROW_HEIGHT
+        }
+    }
+
+    fn menu_anchor(&self, cx: &App) -> MenuAnchor {
+        let viewport = self.native.scroll.bounds();
+        if self.native.navigation.is_some() {
+            return self
+                .native
+                .header_mark
+                .get()
+                .map_or_else(|| viewport.origin.into(), |shape| MenuAnchor::row(shape.bounds.dilate(px(4.))));
+        }
+        if let Some(position) = self.native.grid.as_ref().and_then(|grid| grid.read(cx).menu_anchor()) {
+            return position.into();
+        }
+        // A key can arrive before the first frame of the move. Anchor to the
+        // destination, including a pending scroll, not the passing outline.
+        if let Some((_, bottom, _)) = self.selection_bounds(cx) {
+            let scroll = self.native.restore_offset.get().unwrap_or_else(|| self.native.scroll_spring().target());
+            let column = self.cursor % self.columns();
+            let height = self.row_height(self.cursor);
+            let row = row_bounds(viewport, column as f32, self.columns(), bottom - scroll - height, height);
+            return MenuAnchor::row(row.intersect(&viewport));
+        }
+        self.native.outline.get().map_or_else(|| viewport.origin.into(), |shape| MenuAnchor::row(shape.bounds))
+    }
+
     fn selection_bounds(&self, cx: &App) -> Option<(f32, f32, Option<f32>)> {
         let scroll = &self.native.scroll;
         let index = self.scroll_index();
@@ -630,27 +666,19 @@ impl Location {
                 (if show_header { top } else { top + SECTION_HEADER + start }, bottom, pitch)
             } else {
                 let end = self.page.sections.get(index + 1).map_or(self.page.items.len(), |s| s.start);
-                let row_height = |i| {
-                    if self.featured_artist(i) {
-                        ARTIST_HEIGHT
-                    } else if self.page.items[i].kind == Kind::Station {
-                        station::HEIGHT
-                    } else {
-                        artwork::ROW_HEIGHT
-                    }
-                };
                 let bottom = f32::from(bounds.bottom() - scroll.bounds().top())
-                    - (self.cursor + 1..end).map(row_height).sum::<f32>();
+                    - (self.cursor + 1..end).map(|i| self.row_height(i)).sum::<f32>();
                 let top = if self.cursor == section.start {
                     f32::from(bounds.top() - scroll.bounds().top())
                 } else {
-                    bottom - row_height(self.cursor)
+                    bottom - self.row_height(self.cursor)
                 };
-                (top, bottom, (self.cursor != section.start).then_some(row_height(self.cursor)))
+                (top, bottom, (self.cursor != section.start).then_some(self.row_height(self.cursor)))
             }
         } else {
             let top = self.row(self.cursor) as f32 * artwork::ROW_HEIGHT;
-            (top, top + artwork::ROW_HEIGHT, Some(artwork::ROW_HEIGHT))
+            let height = self.row_height(self.cursor);
+            (top, top + height, Some(height))
         })
     }
 
@@ -674,6 +702,10 @@ impl Location {
     }
 
     fn reveal_selection(&self, cx: &App) {
+        self.reveal_selection_at(Clock::global(cx).now(), cx);
+    }
+
+    fn reveal_selection_at(&self, now: Time, cx: &App) {
         self.native.restore_offset.set(None);
         let scroll = &self.native.scroll;
         if self.native.sections.iter().any(|(_, grid)| grid.read(cx).section_resizing(cx)) {
@@ -697,12 +729,29 @@ impl Location {
         } else {
             next
         };
-        let clock = Clock::global(cx);
-        if next != spring.target() {
-            clock.spring_to(&mut spring, next, stiffness);
-        }
-        let moving = next != offset || !spring.settled(clock.now());
+        self.follow_selection(Clock::global(cx), now, &mut spring, next, stiffness);
+        let moving = next != offset || !spring.settled(now);
         self.native.glide.set(moving.then_some((ScrollMotion::Spring(spring), scroll.offset().y)));
+    }
+
+    fn follow_selection(&self, clock: &Clock, now: Time, scroll: &mut Spring, next: f32, stiffness: f32) {
+        if next != scroll.target() {
+            clock.spring_to_at(now, scroll, next, stiffness);
+        }
+        // Retarget both at the key event. Waiting until paint would give the
+        // scroll a frame's head start on every repeat.
+        if self.native.grid.is_none() && self.native.navigation.is_none() {
+            self.native.row_ring.set(Some(self.row_spring(clock, now, stiffness)));
+        }
+    }
+
+    fn row_spring(&self, clock: &Clock, now: Time, stiffness: f32) -> Spring {
+        let target = self.row(self.cursor) as f32 * artwork::ROW_HEIGHT;
+        let mut ring = self.native.row_ring.get().unwrap_or_else(|| Spring::rest(target));
+        if ring.target() != target {
+            clock.spring_to_at(now, &mut ring, target, stiffness);
+        }
+        ring
     }
 
     fn track_context(&self, cx: &App) -> bool {
@@ -1729,7 +1778,14 @@ impl MainWindow {
         self.center.update(cx, |_, cx| cx.notify());
     }
 
-    fn source_menu(&mut self, index: usize, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn source_menu(
+        &mut self,
+        index: usize,
+        position: impl Into<MenuAnchor>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let position = position.into();
         use crate::dispatch::{Action, Origin};
         use honeyamp_ui::context_menu::ContextMenu;
         let Some(source) = self.source.selected.clone() else { return };
@@ -1891,7 +1947,7 @@ impl MainWindow {
             if !shortcuts::export_shortcut(source, item, *cmd == Command::Download, window, cx) {
                 // Keep the exact header or track target when choosing a library folder.
                 let items = shortcuts::export_menu(source, item, cx);
-                let position = self.source.current.as_ref().unwrap().native.scroll.bounds().center();
+                let position = self.source.current.as_ref().unwrap().menu_anchor(cx);
                 honeyamp_ui::context_menu::ContextMenu::new(position, items).present(&mut self.context_menu, cx);
                 cx.notify();
             }
@@ -1956,7 +2012,7 @@ impl MainWindow {
         match cmd {
             Command::ContextMenu => {
                 if let Some(loc) = &self.source.current {
-                    self.source_menu(loc.cursor, loc.native.scroll.bounds().center(), window, cx);
+                    self.source_menu(loc.cursor, loc.menu_anchor(cx), window, cx);
                 }
             }
             Command::Back | Command::Close => self.source_back(window, cx),
@@ -2115,13 +2171,25 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
 const ARTIST_HEIGHT: f32 = 128.;
 const SECTION_HEADER: f32 = 40.;
 
+fn row_outline(color: Rgba) -> cursor::Shape {
+    let mut shape = cursor::Shape::ring(Default::default(), 8., 1., color.a, 0.);
+    shape.border_color = color;
+    shape.fill_alpha = 0.08;
+    shape
+}
+
+fn row_bounds(viewport: Bounds<Pixels>, column: f32, columns: usize, top: f32, height: f32) -> Bounds<Pixels> {
+    let width = viewport.size.width / columns as f32;
+    Bounds::new(point(viewport.left() + width * column, viewport.top() + px(top)), size(width, px(height)))
+}
+
 fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let frame = Frame::begin(window, cx);
     let p = frame.palette;
     owner.update(cx, |main, cx| {
         main.source.arrange_tracks(main.shell.read(cx).center_width(), Clock::global(cx), frame.now);
         if let Some(loc) = main.source.preview.as_ref().or(main.source.current.as_ref()) {
-            loc.advance_scroll(window, cx);
+            loc.advance_scroll(frame.now, window, cx);
         }
         main.prepare_source(cx);
         let hint = if main.source.searchable_list() && !main.source.catalog_search {
@@ -2246,9 +2314,23 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             } else if plain {
                 FocusTarget::List
             } else {
-                FocusTarget::Row(loc.scroll_index(), loc.cursor)
+                FocusTarget::Rows { section: loc.scroll_index(), height: loc.row_height(loc.cursor) }
             };
             let previous = loc.native.focus_target.replace(Some(target));
+            if previous != Some(target) {
+                loc.native.row_ring.set(None);
+            }
+            let row_shift = if matches!(target, FocusTarget::List | FocusTarget::Rows { .. }) {
+                // Pointer selection can change rows without requesting a scroll.
+                let mut ring = loc.row_spring(Clock::global(cx), now, Spring::RING);
+                if ring.settle(now) {
+                    honeyamp_ui::debug::animate(window, cx, "source row");
+                }
+                loc.native.row_ring.set(Some(ring));
+                ring.value(now) - ring.target()
+            } else {
+                0.
+            };
             let offset = loc.native.scroll.offset().y;
             let prior_offset = loc.native.outline_offset.replace(offset);
             if let Some(motion) = previous.and_then(|old| old.motion(target)) {
@@ -2271,6 +2353,24 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let active = loc.native.grid.clone();
             let scroll = loc.native.scroll.clone();
             let list_height = (plain && active.is_none()).then(|| scroll.bounds().size.height);
+            let count = loc.page.items.len();
+            let columns = loc.columns();
+            let fraction = 1. / columns as f32;
+            let inset = if columns > 1 { 4. } else { 0. };
+            let cell =
+                (target == FocusTarget::List && count > 0 && !(count == 1 && loc.page.items[0].kind == Kind::Station))
+                    .then(|| {
+                        let top = loc.row(loc.cursor) as f32 * artwork::ROW_HEIGHT + row_shift;
+                        let column = if columns == 1 {
+                            0.
+                        } else {
+                            let key = loc.native.revision.wrapping_mul(3).wrapping_add(columns as u64);
+                            let selected = (loc.cursor % columns) as f32;
+                            super::playlists::glide(("source-ring-x", key).into(), selected * 1000., window, cx) / 1000.
+                        };
+                        (column, top)
+                    });
+            let row_style = row_outline(p.text_2);
             // The cursor crosses the list clip on its way to the header.
             let overlay = canvas(
                 |_, _, _| (),
@@ -2282,13 +2382,26 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     }
                     let end = if header {
                         mark.get().map(|shape| shape.at(shape.bounds.dilate(px(4.))))
+                    } else if let Some((column, top)) = cell {
+                        // Combine offsets before snapping to pixels. Rounding them
+                        // separately shakes a stationary outline by one pixel.
+                        let y = top + f32::from(scroll.offset().y);
+                        let mut bounds = row_bounds(scroll.bounds(), column, columns, y, artwork::ROW_HEIGHT);
+                        bounds.origin.x += px(inset);
+                        bounds.size.width -= px(inset * 2.);
+                        let scale = window.scale_factor();
+                        bounds.origin.y = (bounds.origin.y * scale).round() / scale;
+                        Some(row_style.at(bounds))
                     } else {
                         active.as_ref().and_then(|g| g.read(cx).cursor_shape()).or(row_mark.get())
                     };
-                    let Some(end) = end else {
+                    let Some(mut end) = end else {
                         outline.set(None);
                         return;
                     };
+                    if matches!(target, FocusTarget::Rows { .. }) {
+                        end.bounds.origin.y += px(row_shift);
+                    }
                     let shape = transition.map_or(end, |(mut from, start, motion)| {
                         if let Some(start) = start {
                             from.bounds.origin.y += offset - start;
@@ -2298,7 +2411,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     outline.set(Some(shape));
                     if header || transition.is_some_and(|(_, start, _)| start.is_none()) {
                         shape.paint(window);
-                    } else if !plain && (transition.is_some() || active.is_none()) {
+                    } else if active.is_none() || !plain && transition.is_some() {
                         let mut clip = window.content_mask();
                         clip.bounds.origin.y = scroll.bounds().top();
                         clip.bounds.size.height = scroll.bounds().size.height;
@@ -2318,10 +2431,6 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             }
             let body = div().relative().flex_1().min_h_0();
             let mut list = body.id("source-items").overflow_y_scroll().track_scroll(&loc.native.scroll);
-            let count = loc.page.items.len();
-            let columns = loc.columns();
-            let fraction = 1. / columns as f32;
-            let inset = if columns > 1 { 4. } else { 0. };
             let artwork = loc.page.items.iter().any(|item| item.artwork.is_some() || item.kind == Kind::Track);
             let ranked = loc.page.items.iter().any(|item| item.rank.is_some());
             if count == 0 {
@@ -2337,42 +2446,6 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     )
                     .child(overlay)
                     .into_any_element();
-            }
-            if loc.page.sections.is_empty()
-                && loc.native.navigation.is_none()
-                && !(count == 1 && loc.page.items[0].kind == Kind::Station)
-            {
-                let top = loc.row(loc.cursor) as f32 * artwork::ROW_HEIGHT;
-                // Start at the selected cell after a reflow, even near the end of a long list.
-                let key = loc.native.revision.wrapping_mul(3).wrapping_add(columns as u64);
-                let y = super::playlists::glide(("source-ring", key).into(), top, window, cx);
-                let x = if columns == 1 {
-                    0.
-                } else {
-                    let left = (loc.cursor % columns) as f32 * fraction;
-                    super::playlists::glide(("source-ring-x", key).into(), left * 1000., window, cx) / 1000.
-                };
-                let marker = div()
-                    .relative()
-                    .size_full()
-                    .child(cursor::marker(&destination, {
-                        let mut shape = cursor::Shape::ring(Default::default(), 8., 1., p.text_2.a, 0.);
-                        shape.fill_alpha = 0.08;
-                        shape
-                    }))
-                    .when(transition.is_none(), |row| {
-                        row.rounded_lg().bg(p.white(0.08)).border_1().border_color(p.text_2)
-                    });
-                list = list.child(
-                    div()
-                        .absolute()
-                        .top(px(y))
-                        .left(relative(x))
-                        .w(relative(fraction))
-                        .h(px(artwork::ROW_HEIGHT))
-                        .px(px(inset))
-                        .child(marker),
-                );
             }
             use honeyamp_core::keymap::Context::{Album, Grid};
             let context = if loc.track_context(cx) { Album } else { Grid };
@@ -2589,11 +2662,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 }
                 row.when(!loc.page.sections.is_empty(), |r| {
                     r.relative()
-                        .when(selected, |row| {
-                            let mut shape = cursor::Shape::ring(Default::default(), 8., 1., p.text_2.a, 0.);
-                            shape.fill_alpha = 0.08;
-                            row.child(cursor::marker(&destination, shape))
-                        })
+                        .when(selected, |row| row.child(cursor::marker(&destination, row_style)))
                         .bg(p.white(0.06 * hover))
                         .border_1()
                         .border_color(p.white(0.))
@@ -2713,6 +2782,19 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
 mod tests {
     use super::{Browser, Command, Descriptor, Location, Page, Request, artwork, tab_names, tr, visible_rows};
     use honeyamp_plugins::source::Tab;
+
+    #[test]
+    fn track_menu_follows_the_selected_cell_inside_the_scrolled_viewport() {
+        use gpui::{Bounds, point, px, size};
+        let view = Bounds::new(point(px(300.), px(42.)), size(px(1200.), px(610.)));
+        let cell = |i: usize, n, bottom: f32| {
+            super::row_bounds(view, i as f32, n, bottom - artwork::ROW_HEIGHT, artwork::ROW_HEIGHT).intersect(&view)
+        };
+        assert_eq!(cell(0, 1, 268.), Bounds::new(point(px(300.), px(262.)), size(px(1200.), px(48.))));
+        assert_eq!(cell(1, 2, 48.), Bounds::new(point(px(900.), px(42.)), size(px(600.), px(48.))));
+        assert_eq!(cell(2, 3, 622.), Bounds::new(point(px(1100.), px(616.)), size(px(400.), px(36.))));
+        assert_eq!(cell(1, 3, 12.).size.height, px(12.));
+    }
 
     #[test]
     fn large_pages_offer_manual_retry_without_requesting_another_sign_in() {
@@ -2871,6 +2953,35 @@ mod tests {
             },
             cursor,
             native: Default::default(),
+        }
+    }
+
+    #[test]
+    fn held_keys_keep_the_service_outline_still_while_the_rows_scroll() {
+        use super::{Clock, Spring, Time};
+        for (columns, interval) in [(1, 0.016), (2, 0.033), (3, 0.051)] {
+            let mut clock = Clock::new();
+            let mut loc = location(0);
+            loc.native.track_columns = columns;
+            let pitch = artwork::ROW_HEIGHT;
+            let mut scroll = Spring::rest(0.);
+            let (_, stiffness) = Spring::list_follow(pitch, 600.);
+            for (step, row) in (0..35).chain((0..34).rev()).enumerate() {
+                let t = step as f64 * interval;
+                loc.cursor = (row + 8) * columns + columns - 1;
+                loc.follow_selection(&clock, Time(t), &mut scroll, row as f32 * pitch, stiffness);
+                let ring = loc.native.row_ring.get().unwrap();
+                for dt in [0., 0.008, 0.013, 0.14, 0.55] {
+                    let now = Time(t + dt);
+                    let y = ring.value(now) - scroll.value(now);
+                    assert!((y - 8. * pitch).abs() < 0.01, "step {step}, y {y}");
+                }
+            }
+            clock.set_reduce_motion(true);
+            loc.cursor = columns * 30;
+            loc.follow_selection(&clock, Time(4.), &mut scroll, 22. * pitch, stiffness);
+            assert_eq!(loc.native.row_ring.get().unwrap().value(Time(4.)), 30. * pitch);
+            assert_eq!(scroll.value(Time(4.)), 22. * pitch);
         }
     }
 

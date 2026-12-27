@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, ClickEvent, ClipboardItem, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba,
+    AnyElement, App, Bounds, ClickEvent, ClipboardItem, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba,
     ScrollHandle, SharedString, Window, deferred, div, prelude::*, px,
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -33,14 +33,37 @@ pub(crate) fn revealed_size(width: Pixels, height: Pixels, extent: f32) -> (Pixe
     (width - px(12.0).min(width) * (1.0 - extent), height * (0.32 + 0.68 * extent))
 }
 
+/// A pointer, or the two edges a keyboard menu can open from.
+#[derive(Clone, Copy, PartialEq)]
+pub struct MenuAnchor {
+    x: Pixels,
+    top: Pixels,
+    bottom: Pixels,
+}
+
+impl From<Point<Pixels>> for MenuAnchor {
+    fn from(point: Point<Pixels>) -> Self {
+        Self { x: point.x, top: point.y, bottom: point.y }
+    }
+}
+
+impl MenuAnchor {
+    /// Keep a focused row visible whether the menu opens above or below it.
+    pub fn row(bounds: Bounds<Pixels>) -> Self {
+        Self { x: bounds.left() + bounds.size.width / 3., top: bounds.top(), bottom: bounds.bottom() }
+    }
+}
+
 /// Prefer the clicked corner. If neither side fits, slide along the
 /// pointer's side before making any actions scroll out of sight.
-fn vertical_placement(y: Pixels, edge: Pixels, bottom: Pixels, wanted: Pixels) -> (bool, Pixels, Pixels) {
-    let below = bottom - y - GAP;
-    let above = y - edge - GAP;
+fn vertical_placement(anchor: MenuAnchor, edge: Pixels, bottom: Pixels, wanted: Pixels) -> (bool, Pixels, Pixels) {
+    let low = anchor.bottom.clamp(edge, bottom);
+    let high = anchor.top.clamp(edge, bottom);
+    let below = bottom - low - GAP;
+    let above = high - edge - GAP;
     let down = below >= wanted || below >= above;
     let height = wanted.min(bottom - edge);
-    let top = if down { (y + GAP).min(bottom - height) } else { (y - GAP - height).max(edge) };
+    let top = if down { (low + GAP).min(bottom - height) } else { (high - GAP - height).max(edge) };
     (down, top, height)
 }
 
@@ -265,7 +288,7 @@ fn distinguish(label: &str, choices: &[SharedString]) -> Option<SharedString> {
 /// full-size root, and clear the stored menu on Escape.
 #[derive(Clone, IntoElement)]
 pub struct ContextMenu {
-    position: Point<Pixels>,
+    position: MenuAnchor,
     title: Option<(SharedString, &'static str)>,
     title_copy: Option<(String, Select)>,
     items: Vec<MenuItem>,
@@ -279,10 +302,10 @@ pub struct ContextMenu {
 }
 
 impl ContextMenu {
-    /// Places the menu at a pointer position in window coordinates.
-    pub fn new(position: Point<Pixels>, items: Vec<MenuItem>) -> Self {
+    /// Places the menu at a pointer or a focused row in window coordinates.
+    pub fn new(position: impl Into<MenuAnchor>, items: Vec<MenuItem>) -> Self {
         Self {
-            position,
+            position: position.into(),
             title: None,
             title_copy: None,
             items,
@@ -454,12 +477,11 @@ impl RenderOnce for ContextMenu {
             .any(|item| matches!(&item.0, Entry::Action { hint: Some(hint), .. } if hint.chars().count() > 12));
         let width = self.fit_choices(if long_hint { px(320.0) } else { WIDTH }, right - edge, window, cx);
         let x = self.position.x.clamp(edge, right);
-        let y = self.position.y.clamp(edge, bottom);
         let opens_right = x + GAP + width <= right;
         let left = if opens_right { x + GAP } else { (x - GAP - width).max(edge) };
         let title_height = if self.title.is_some() { TITLE_HEIGHT + SECTION_GAP } else { px(0.0) };
         let actions = self.items.iter().fold(px(0.0), |sum, item| sum + item.height());
-        let (down, top, height) = vertical_placement(y, edge, bottom, actions + title_height + INSET * 2.0);
+        let (down, top, height) = vertical_placement(self.position, edge, bottom, actions + title_height + INSET * 2.0);
         // Stay inside the horizontal padding, even when opening to the left.
         let (shown_width, shown_height) = revealed_size(width, height, extent);
         let reveal = |top: Pixels, row: Pixels| {
@@ -688,12 +710,24 @@ mod tests {
 
     #[test]
     fn short_windows_use_both_sides_of_the_click_before_scrolling() {
-        let place = |y, h| vertical_placement(px(y), EDGE, px(412.0), px(h));
+        let place = |y, h| vertical_placement(gpui::point(px(50.), px(y)).into(), EDGE, px(412.0), px(h));
         assert_eq!(place(40.0, 320.0), (true, px(44.0), px(320.0)));
         assert_eq!(place(400.0, 320.0), (false, px(76.0), px(320.0)));
         assert_eq!(place(289.0, 320.0), (false, EDGE, px(320.0)));
         assert_eq!(place(155.0, 320.0), (true, px(92.0), px(320.0)));
         assert_eq!(place(210.0, 540.0), (true, EDGE, px(404.0)));
+    }
+
+    #[test]
+    fn keyboard_menus_leave_space_for_the_row_on_either_side() {
+        let place = |y| {
+            let row = Bounds::new(gpui::point(px(20.), px(y)), gpui::size(px(390.), px(48.)));
+            let anchor = MenuAnchor::row(row);
+            assert_eq!(anchor.x, px(150.));
+            vertical_placement(anchor, EDGE, px(712.), px(320.))
+        };
+        assert_eq!(place(120.), (true, px(172.), px(320.)));
+        assert_eq!(place(472.), (false, px(148.), px(320.)));
     }
 
     #[test]

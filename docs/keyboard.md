@@ -128,12 +128,18 @@ Press Esc or `gb` to go back. Both clear an active filter first.
 
 In a service list, Enter plays the selected track. If you scrolled it out of view, the first Enter
 brings it back into view. On a track cover in a grid, Enter opens its page
-if available and otherwise plays it. On a standalone track cover, `p` starts a new queue with just that track.
+if available and otherwise plays it. With that cover selected, `p` starts a new queue with just that track.
 After opening an album, press ↓ until a track is highlighted. Enter plays the album from that track.
 
-Press Shift+F10 or right-click for the actions available on a track. With playback in honeyamp, press `i`
-to play it next, `a` to add it to the queue or `P` to save it to a local playlist. If you use an external
-player such as Spotify Connect, `a` adds to that device's queue in the right sidebar. Play next is unavailable.
+Press Shift+M or Shift+F10 to open the selected track's menu, or right-click a track.
+If the track is out of view, press the shortcut once to show the selection and again to open
+the menu. Press Esc to close it. You can also use shortcuts directly on a selected track.
+With playback in honeyamp, press `i` to play it next, `a` to add it to the queue or `P` to save it
+to a local playlist. If you use an external player such as Spotify Connect, `a` adds to that
+device's queue in the right sidebar. Play next is unavailable.
+
+On an artist profile, press ↑ from the first track to focus a button above the list.
+Press Shift+M there to open the artist's menu if the service offers one.
 
 On a track page, press ↑ from the first row to reach the buttons above the list. Select **Play**
 and press Enter to play the track at the top. With focus on a button, `i`, `a` and `P` also act

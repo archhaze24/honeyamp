@@ -84,7 +84,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1401",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1450",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -156,7 +156,7 @@
         "sync"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L783",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L832",
       "clips": [
         "svc-sync.gif"
       ],
@@ -267,7 +267,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1215",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1219",
       "clips": [
         "svc-sections.gif"
       ],
@@ -330,7 +330,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L848",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L852",
       "clips": [
         "svc-album.gif"
       ],
@@ -351,7 +351,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1001",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1005",
       "see": [
         "playback"
       ],
@@ -407,10 +407,10 @@
       "box": [640, 1620, 452, 358],
       "title": "Choose a track view",
       "state": "A service shows a list of tracks without sections.",
-      "trigger": "Click … in the top bar, right-click a track or press Shift+F10. Choose Track view, then Columns, List or Follow plugin.",
+      "trigger": "Click … in the top bar, right-click a track or press Shift+M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.",
       "response": "The player remembers this choice for the service. In Columns view, each row fits between one and three tracks depending on window width.",
       "check": "Select the second copy of a repeated track and switch views. Restart. Is that copy still selected? Play it and check the queue. Other services keep their own view.",
-      "keys": "Shift+F10 · Esc",
+      "keys": "Shift+M · Shift+F10 · Esc",
       "commands": ["context-menu"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/columns.rs#L82",
@@ -423,10 +423,10 @@
       "id": "U13",
       "box": [0, 2700, 452, 358],
       "title": "Select a track",
-      "trigger": "Move with the arrow keys or hjkl. In a single column use j and k.",
-      "state": "Full list.",
-      "response": "The outline follows the selected track and the list scrolls to keep it visible. Columns fill from left to right.",
-      "check": "Try h and l in a single column and at both edges of a short row. The page stays open. Page down and resize the window. Is the same track still selected?",
+      "trigger": "Hold j to move down, then k to go back up. Use h and l to move across columns.",
+      "state": "Track list.",
+      "response": "The selection outline moves over the covers. Hold a key and the list scrolls under the outline. Columns fill from left to right.",
+      "check": "At the left edge, h stops. At the right edge, l stops. Page Down moves up to ten rows. Resize the window. Is the track you landed on still selected?",
       "keys": "h j k l · ← ↑ ↓ → · PgUp/Dn · Home · End",
       "commands": [
         "bottom",
@@ -436,9 +436,10 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1851",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1907",
       "clips": [
         "svc-rows.gif",
+        "svc-track-scroll.gif",
         "svc-page.gif",
         "svc-columns.gif"
       ],
@@ -456,7 +457,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L657",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L685",
       "clips": [
         "svc-wheel.gif"
       ],
@@ -471,7 +472,7 @@
       "response": "Playlists, liked tracks and Home sections load in pages without scrolling unless Data Saver is on. New rows fade in over 180 ms in standard lists.",
       "check": "New tracks fill the last row first. Check that existing tracks stay put. Press End and Enter to check the queue order. Change tabs while loading. Do late results stay out of the new list?",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L515",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L519",
       "clips": [
         "svc-pagination.gif"
       ],
@@ -488,17 +489,18 @@
       "box": [-640, 3780, 452, 358],
       "color": "6",
       "title": "Open an item menu",
-      "trigger": "Select a row or track tile and press Shift+F10, or right-click it.",
+      "trigger": "Select a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.",
       "state": "A list or grid in a music service.",
-      "response": "The menu unfolds at the pointer. The highlight moves between available items. Standalone track lists offer Track view.",
-      "check": "Esc closes the menu. On a playable track tile, `p` plays and `i` or `a` queues it where supported. A service that only supports browsing has no playback actions.",
-      "keys": "Shift+F10 · Right click",
+      "response": "The menu opens beside the selection or at the pointer. Esc closes it. On a playable track tile, `p` plays and `i` or `a` queues it where supported.",
+      "check": "Use the wheel to scroll the selection out of view. Shift+M reveals it. Press again to open its menu. Services that only offer browsing omit playback actions.",
+      "keys": "Shift+M · Shift+F10 · Right click · Esc",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1732",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1781",
       "clips": [
+        "svc-key-menu.gif",
         "svc-menu.gif"
       ],
       "demo": true
@@ -517,7 +519,7 @@
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1851",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1907",
       "see": [
         "playlists"
       ],
@@ -562,7 +564,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1576",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1625",
       "see": [
         "playback"
       ],
@@ -585,7 +587,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1851",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1907",
       "clips": [
         "svc-related.gif"
       ],
@@ -606,7 +608,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1528",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1577",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif",
@@ -645,7 +647,7 @@
       "check": "Navigating away removes the old retry action.",
       "keys": "F5",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L69",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L70",
       "clips": [
         "svc-row-error.gif"
       ],
@@ -728,7 +730,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1930",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1986",
       "see": [
         "queue"
       ],
@@ -764,18 +766,19 @@
       "id": "U65",
       "box": [-1920, 4860, 452, 358],
       "title": "Open the artist menu",
-      "trigger": "The user right-clicks the profile header.",
+      "trigger": "Press Up on the first track, then Shift+M or Shift+F10 on any header button. You can also right-click the profile header.",
       "state": "Artist profile.",
-      "response": "A menu opens next to the pointer if the service provides actions.",
+      "response": "The artist menu opens beside the button or at the pointer if the service offers artist actions.",
       "check": "Esc closes the menu. No menu appears when no actions are available.",
-      "keys": "Right click",
+      "keys": "Shift+M · Shift+F10 · Right click · Esc",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L119",
       "clips": [
-        "svc-artist-menu.gif"
+        "svc-artist-menu.gif",
+        "svc-artist-key-menu.gif"
       ],
       "demo": true
     },
@@ -1334,7 +1337,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2118",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2186",
       "see": [
         "plugins",
         "yandex"

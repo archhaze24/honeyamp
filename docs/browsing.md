@@ -249,8 +249,12 @@ track, use the links above the lyrics.
 
 ## Track lists in music services
 
-If a service lists only tracks, right-click a track or press Shift+F10. Select **Track view**,
-then **Columns**. With the keyboard, use ↑ or ↓ and press Enter for each choice.
+Select a track and press Shift+M or Shift+F10 to open its menu. In a list, the menu
+opens next to the selected row. If you scrolled that row out of view, the first press
+brings it back. Press again to open the menu. Right-clicking opens it at the pointer.
+
+If the page lists only tracks, choose **Track view**, then **Columns**.
+With the keyboard, use ↑ or ↓ and press Enter for each choice.
 You can also click **…** in the top bar and choose **Track view**. Honeyamp remembers your
 choice for that service. Choose **List** for one column or **Follow plugin** to let the
 service suggest a view. If it has no preference, you get a list.
@@ -262,7 +266,7 @@ Album pages, cover grids, lists with other items and pages with sections keep th
 
 Use the [arrow keys](keyboard.md#going-places-g) to select a track. Left and right stop at the
 edges of a row. If the last row is short, ↓ lands on the last track in place of a missing cell.
-Press Enter to play a track. If the track has its own page, the Shift+F10 menu includes **Open**.
+Press Enter to play a track. If the track has its own page, its menu includes **Open**.
 Press `o` to open that page directly. Press Esc or `gb` to go back.
 
 ## The live filter

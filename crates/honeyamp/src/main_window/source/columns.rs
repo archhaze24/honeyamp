@@ -81,7 +81,7 @@ impl Browser {
 impl MainWindow {
     pub(in crate::main_window) fn track_view_item(
         &self,
-        position: Point<Pixels>,
+        position: impl Into<MenuAnchor>,
         cx: &Context<Self>,
     ) -> Option<MenuItem> {
         if !self.source.track_list() {
@@ -89,6 +89,7 @@ impl MainWindow {
         }
         let source = self.source.selected.clone()?;
         let owner = cx.weak_entity();
+        let position = position.into();
         let hint = format!("{}  ›", self.source.view().label());
         Some(MenuItem::new(tr("source-track-view"), Some(hint.into()), move |_, cx| {
             let _ = owner.update(cx, |main, cx| {
@@ -99,7 +100,7 @@ impl MainWindow {
         }))
     }
 
-    fn track_view_menu(&mut self, source: &api::SourceId, position: Point<Pixels>, cx: &mut Context<Self>) {
+    fn track_view_menu(&mut self, source: &api::SourceId, position: MenuAnchor, cx: &mut Context<Self>) {
         let current = self.source.view();
         let items = [TrackView::Plugin, TrackView::List, TrackView::Columns]
             .into_iter()
@@ -172,6 +173,7 @@ impl Location {
         };
         let target = anchor.offset(self.cursor, self.page.items.len(), columns, height);
         self.native.glide.set(None);
+        self.native.row_ring.set(None);
         self.native.restore_offset.set(Some(target));
     }
 }

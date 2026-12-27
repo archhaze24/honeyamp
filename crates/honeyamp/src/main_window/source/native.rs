@@ -5,11 +5,12 @@ use honeyamp_ui::album_grid::{
 };
 use std::{collections::HashSet, ops::Range};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum FocusTarget {
     Header(usize),
     Grid(usize),
-    Row(usize, usize),
+    // Identical rows share a spring. A change in height also morphs the outline.
+    Rows { section: usize, height: f32 },
     List,
 }
 
@@ -19,7 +20,9 @@ impl FocusTarget {
             return None;
         }
         Some(match (self, next) {
-            (Self::Row(a, _), Self::Row(b, _)) if a == b => Motion { seconds: 0.16, ..Motion::REFLOW },
+            (Self::Rows { section: a, .. }, Self::Rows { section: b, .. }) if a == b => {
+                Motion { seconds: 0.16, ..Motion::REFLOW }
+            }
             _ => Motion::REFLOW,
         })
     }
@@ -35,6 +38,7 @@ pub(super) struct View {
     pub header_mark: cursor::Mark,
     pub outline: cursor::Mark,
     pub focus_target: std::cell::Cell<Option<FocusTarget>>,
+    pub row_ring: std::cell::Cell<Option<Spring>>,
     pub outline_offset: std::cell::Cell<Pixels>,
     pub transition: std::cell::Cell<Option<(cursor::Shape, Option<Pixels>, Tween)>>,
     column: Option<usize>,
@@ -1674,12 +1678,14 @@ mod tests {
     #[test]
     fn header_focus_moves_between_actions_and_back_into_the_list() {
         use super::{FocusTarget::*, Motion};
-        for from in [Grid(0), Row(0, 0), List, Header(1)] {
+        let rows = |height| Rows { section: 0, height };
+        for from in [Grid(0), rows(48.), List, Header(1)] {
             assert_eq!(from.motion(Header(0)), Some(Motion::REFLOW));
             assert_eq!(Header(0).motion(from), Some(Motion::REFLOW));
             assert_eq!(from.motion(from), None);
         }
-        assert_eq!(Row(0, 3).motion(Row(0, 4)).unwrap().seconds, 0.16);
+        assert_eq!(rows(48.).motion(rows(128.)).unwrap().seconds, 0.16);
+        assert_eq!(rows(48.).motion(rows(48.)), None);
     }
 
     #[test]

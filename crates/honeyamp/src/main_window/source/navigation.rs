@@ -116,7 +116,7 @@ impl Location {
 }
 
 impl MainWindow {
-    pub(super) fn subject_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn subject_menu(&mut self, position: impl Into<MenuAnchor>, cx: &mut Context<Self>) {
         use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
         let Some(loc) = &self.source.current else { return };
         let Some(subject) = loc.page.subject.as_deref() else { return };
@@ -372,7 +372,7 @@ impl MainWindow {
             // A heading without a subject has no item menu. Don't open the
             // first row's menu while focus is still on a header button.
             (Some(_), Command::ContextMenu) => {
-                let position = loc.native.scroll.bounds().center();
+                let position = loc.menu_anchor(cx);
                 self.subject_menu(position, cx);
                 return true;
             }
