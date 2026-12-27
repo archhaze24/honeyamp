@@ -11,14 +11,7 @@ fn purpose(manifest: &Manifest) -> String {
     let labels: Vec<_> = manifest
         .provides
         .keys()
-        .filter_map(|id| match id.as_str() {
-            "honeyamp.music-source" => Some(tr("plugins-music-source")),
-            "honeyamp.transport" => Some(tr("plugins-transport")),
-            "honeyamp.playlist-rules" => Some(tr("plugins-playlist-rules")),
-            "honeyamp.lyrics" => Some(tr("app-lyrics")),
-            "honeyamp.artist-picture" => Some(tr("settings-section-pictures")),
-            _ => None,
-        })
+        .filter_map(|id| super::super::rows::provider_labels(id).map(|(name, _)| name))
         .collect();
     if labels.is_empty() {
         manifest
@@ -192,7 +185,13 @@ impl View<'_> {
                     )
                 },
             ))
-            .children(review.warnings().into_iter().map(|label| bold().text_color(accent).child(label)));
+            .children(review.warnings().into_iter().map(|label| bold().text_color(accent).child(label)))
+            .when(review.shows_access(), |body| {
+                body.children(
+                    super::super::rows::provider_warnings(manifest)
+                        .map(|warning| bold().text_color(accent).child(warning)),
+                )
+            });
         let group = |symbol: &str, label: &'static str, content: Div, highlight: bool| {
             let stacked = self.viewport.0 < 545.;
             let amount = if label == "plugins-unchecked" {

@@ -62,7 +62,7 @@
         "settings"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L639",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L675",
       "see": [
         "settings"
       ]
@@ -126,7 +126,7 @@
       "check": "Disable a music source you found by author. Esc restores the query and result. Press Esc again. The original plugin keeps focus even if a provider row disappeared.",
       "keys": "/ · Enter · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L639",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L675",
       "clips": [
         "settings-plugin-search.gif"
       ],
@@ -181,7 +181,7 @@
       "check": "Check that MusicBrainz gets artist names, Wikidata gets IDs and Wikimedia Commons gets image filenames. Esc preserves access. Press `p` on the tile for the same review.",
       "keys": "Enter twice · p",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L639",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L675",
       "clips": [
         "settings-permission.gif"
       ]
@@ -320,7 +320,7 @@
       "check": "For the official catalog, Find plugins focuses Connect official catalog. For a custom catalog, Catalogs focuses Add catalog… Reuse the original URL and key, then enable the plugin again.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L622"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L658"
     },
     {
       "id": "P18",
@@ -424,8 +424,8 @@
       "title": "Read package permissions",
       "trigger": "Scroll through the requested permissions with `j`.",
       "state": "Package review.",
-      "response": "Each step scrolls 44 px. The review flags native code and sites that accept background POST requests.",
-      "check": "Check audio redirects, sign-in destinations and warnings about reading saved values. When present, the approval checkbox stays visible as you scroll. Tab reaches the buttons.",
+      "response": "Each step scrolls 44 px. Check warnings about native code, background POST requests and unavailable functions.",
+      "check": "Review sign-in sites, access to saved values and audio redirects. Try a lyrics plugin with extra permissions. Check the warning before you install it. Any approval checkbox stays visible as you scroll. Tab reaches the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153",
@@ -457,7 +457,7 @@
       "check": "Space or Enter toggles the checkbox. Press Tab for Cancel and Tab again for Install. Esc discards the choice.",
       "keys": "← then Space or Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L371",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L370",
       "clips": [
         "settings-package.gif"
       ]
@@ -502,7 +502,7 @@
       "title": "Open a plugin page",
       "trigger": "Open a package under Installed or in search results.",
       "state": "Plugins or Settings search.",
-      "response": "The page slides up and fades in. Its first row takes focus. The header shows the version, source and status.",
+      "response": "The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.",
       "check": "Back, Esc, Left or `h` restores the previous tab, row and scroll position. Reverse the slide partway through its 250 ms transition. It should continue from the current position. Reduced motion switches pages immediately.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
@@ -519,11 +519,11 @@
       "title": "Inspect permissions",
       "trigger": "Choose Permissions and details.",
       "state": "Installed plugin page.",
-      "response": "Close takes focus. Expand Technical details to see the ID, runtime and any license or links.",
+      "response": "Close takes focus. Check any warnings about unavailable functions. Expand Technical details to see the ID, runtime and any license or links.",
       "check": "Press Shift+Tab from Close, then Enter or Space. The arrow rotates 90 degrees. Reverse the 220 ms expansion partway through. Esc returns to Permissions and details without changing access.",
       "keys": "Enter · Shift+Tab then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L398",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L397",
       "clips": [
         "settings-install.gif",
         "settings-technical.gif"
@@ -536,7 +536,7 @@
       "title": "Review permissions before enabling",
       "trigger": "Press Enter on Enable.",
       "state": "A disabled plugin's page.",
-      "response": "A dialog lists the requested permissions. Cancel has focus.",
+      "response": "The dialog lists permissions and explains any unavailable functions. Cancel has focus.",
       "check": "Esc returns to Enable. A revoked or disconnected package offers Find plugins or Catalogs to help you update or reconnect.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
@@ -553,7 +553,7 @@
       "trigger": "Confirm Allow and enable.",
       "state": "Enable confirmation.",
       "response": "The player checks the package and dependencies. The status changes to Enabled and the first row takes focus.",
-      "check": "A changed package needs a new review. For a service, check the account action or Open service. If provider rows appeared above the selected plugin, use Back to check that the same plugin stays selected.",
+      "check": "A changed package needs a new review. For a service, check the account action or Open service. Go back and check that the same plugin has focus. Enabling a plugin does not select it as the lyrics or photo provider.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335",
@@ -707,10 +707,10 @@
       "trigger": "Press Enter on Music source or another provider value.",
       "state": "Provider rows above the packages under Installed.",
       "response": "The menu opens over 180 ms with the default and compatible enabled plugins. Names follow the interface language.",
-      "check": "Use Back to reach Installed. A choice needs a compatible plugin or a saved selection. Audio, playback events and radio always use the track's service, so they have no menus.",
+      "check": "A row appears for a compatible enabled plugin or a saved choice. Check the plugin page for the reason a provider is missing. Audio, playback events and radio always use the track's service.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L382",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L430",
       "clips": [
         "settings-provider.gif"
       ]
@@ -726,7 +726,7 @@
       "check": "Esc cancels. Disabling a provider shows its status in the row. For Next and previous, press Stop while a skip is pending. Neither a late reply nor the 350 ms timeout should move the queue to another song.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L577",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L613",
       "see": [
         "service"
       ],
@@ -742,10 +742,10 @@
       "trigger": "Press r to reset just the selected row.",
       "state": "A provider row under Installed.",
       "response": "Music source defaults to Local library. Controls, lyrics and photos have built-in providers. Smart playlists defaults to Off.",
-      "check": "Reset also works for an unavailable provider. Reopen the menu to choose another.",
+      "check": "Reset also works for an unavailable provider. Reopen the menu to choose another compatible plugin, if installed.",
       "keys": "r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L258",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L306",
       "see": [
         "library"
       ],
@@ -779,7 +779,7 @@
       "check": "In the Counter example, turning off Watch the library at startup stops the monitor. Turn it back on, close Settings and type :plugin example.counter in the player. Look for one Stop Watch the library command. Press r on the switch to reset it.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L382"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L430"
     },
     {
       "id": "P47",
@@ -791,7 +791,7 @@
       "check": "A translated choice saves its original value. Esc cancels. A package change prevents the save.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L553",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L589",
       "clips": [
         "settings-plugin-field.gif"
       ]
@@ -806,7 +806,7 @@
       "check": "The user corrects the number or presses Esc.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L577"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L613"
     },
     {
       "id": "P49",
@@ -818,7 +818,7 @@
       "check": "Esc cancels input. The r key removes the override and restores the default.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L577"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L613"
     },
     {
       "id": "P50",

@@ -23,7 +23,7 @@ pub mod playback;
 pub mod plugin_http;
 mod providers;
 pub mod stream;
-pub use providers::compatible_lookup;
+pub use providers::{LookupIssue, compatible_lookup, lookup_issue};
 
 /// Metadata from the same manifests as the built-in lookup handlers.
 pub fn bundled_provider(pictures: bool) -> &'static honeyamp_plugins::Manifest {

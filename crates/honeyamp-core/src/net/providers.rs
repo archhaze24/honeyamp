@@ -5,21 +5,39 @@ use honeyamp_plugins::{Host, Manifest, Registry, invoke_linked};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 
+/// Why an installed plugin cannot perform an automatic lookup.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LookupIssue {
+    InterfaceVersion,
+    PackageVersion,
+    RuntimeOrDependency,
+    Permissions,
+}
+
 /// Installed lookup providers share an existing service grant and cache.
 /// They must use the same endpoints and cannot delegate access to dependencies.
 pub fn compatible_lookup(interface: &str, candidate: &Manifest) -> bool {
-    let bytes = match interface {
-        "honeyamp.lyrics" => honeyamp_lrclib::MANIFEST,
-        "honeyamp.artist-picture" => honeyamp_artist_pictures::MANIFEST,
-        _ => return false,
+    lookup_issue(interface, candidate).is_none()
+}
+
+/// Settings uses the same checks as the lookup worker. Parsing the built-in
+/// manifests once keeps the check cheap while the review card animates.
+pub fn lookup_issue(interface: &str, candidate: &Manifest) -> Option<LookupIssue> {
+    let base = match interface {
+        "honeyamp.lyrics" => super::bundled_provider(false),
+        "honeyamp.artist-picture" => super::bundled_provider(true),
+        _ => return Some(LookupIssue::InterfaceVersion),
     };
-    Manifest::parse(bytes).is_ok_and(|base| {
-        candidate.runtime == base.runtime
-            && candidate.permissions == base.permissions
-            && candidate.requires.is_empty()
-            && (candidate.id != base.id || candidate.version.cmp_precedence(&base.version).is_ge())
-            && candidate.provides.get(interface).is_some_and(|v| v.major == 1 && v.pre.is_empty())
-    })
+    if candidate.provides.get(interface).is_none_or(|v| v.major != 1 || !v.pre.is_empty()) {
+        return Some(LookupIssue::InterfaceVersion);
+    }
+    if candidate.id == base.id && candidate.version.cmp_precedence(&base.version).is_lt() {
+        return Some(LookupIssue::PackageVersion);
+    }
+    if candidate.runtime != base.runtime || !candidate.requires.is_empty() {
+        return Some(LookupIssue::RuntimeOrDependency);
+    }
+    (candidate.permissions != base.permissions).then_some(LookupIssue::Permissions)
 }
 
 type Blob = Option<(String, Vec<u8>)>;
@@ -198,6 +216,36 @@ mod tests {
         assert!(!compatible_lookup("honeyamp.artist-picture", &m));
         m.permissions.insert(honeyamp_plugins::Permission::Network("example.org".into()));
         assert!(!compatible_lookup("honeyamp.lyrics", &m));
+        assert_eq!(lookup_issue("honeyamp.lyrics", &m), Some(LookupIssue::Permissions));
+    }
+
+    #[test]
+    fn lookup_rejections_explain_the_same_policy_as_the_worker() {
+        for (interface, manifest) in [
+            ("honeyamp.lyrics", honeyamp_lrclib::MANIFEST),
+            ("honeyamp.artist-picture", honeyamp_artist_pictures::MANIFEST),
+        ] {
+            let base = Manifest::parse(manifest).unwrap();
+            assert_eq!(lookup_issue(interface, &base), None);
+            let mut older = base.clone();
+            older.version = "0.0.1".parse().unwrap();
+            assert_eq!(lookup_issue(interface, &older), Some(LookupIssue::PackageVersion));
+            older.id = "example.alternative".into();
+            assert_eq!(lookup_issue(interface, &older), None);
+            for version in ["2.0.0", "1.1.0-alpha.1"] {
+                older.provides.insert(interface.into(), version.parse().unwrap());
+                assert_eq!(lookup_issue(interface, &older), Some(LookupIssue::InterfaceVersion));
+            }
+            let mut native = base.clone();
+            native.runtime = honeyamp_plugins::Runtime::Native;
+            assert_eq!(lookup_issue(interface, &native), Some(LookupIssue::RuntimeOrDependency));
+            let mut linked = base.clone();
+            linked.requires.insert("example.helper".into(), serde_json::from_value(json!({"version":"*"})).unwrap());
+            assert_eq!(lookup_issue(interface, &linked), Some(LookupIssue::RuntimeOrDependency));
+            let mut missing = base;
+            missing.permissions.clear();
+            assert_eq!(lookup_issue(interface, &missing), Some(LookupIssue::Permissions));
+        }
     }
 
     #[test]

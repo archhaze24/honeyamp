@@ -55,15 +55,20 @@ impl View<'_> {
                 honeyamp_plugins::registry::OFFICIAL_ID => tr("plugins-official-name"),
                 _ => &p.source,
             };
-            title.child(
-                row()
-                    .flex_wrap()
-                    .mt(px(3.))
-                    .gap(px(6.))
-                    .children(self.author(&p.manifest, Some(0)))
-                    .when(p.manifest.author.is_some(), |line| line.child(small().child("·")))
-                    .child(small().truncate().child(source.to_owned())),
-            )
+            title
+                .child(
+                    row()
+                        .flex_wrap()
+                        .mt(px(3.))
+                        .gap(px(6.))
+                        .children(self.author(&p.manifest, Some(0)))
+                        .when(p.manifest.author.is_some(), |line| line.child(small().child("·")))
+                        .child(small().truncate().child(source.to_owned())),
+                )
+                .children(
+                    super::super::rows::provider_warnings(&p.manifest)
+                        .map(|warning| small().mt(px(6.)).text_color(self.palette.accent_soft).child(warning)),
+                )
         })
     }
 

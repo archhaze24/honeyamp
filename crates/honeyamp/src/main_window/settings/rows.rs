@@ -5,7 +5,7 @@ use std::{cell::Cell, collections::BTreeMap, path::PathBuf, rc::Rc};
 use gpui::{Bounds, Pixels, SharedString};
 use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingValue};
 use honeyamp_i18n::{Language, locale, lookup, tr};
-use honeyamp_plugins::{PathPicker, SettingKind, registry::Installed};
+use honeyamp_plugins::{Manifest, PathPicker, SettingKind, registry::Installed};
 use serde_json::Value;
 
 use super::{Action, Extra};
@@ -247,6 +247,54 @@ pub(super) struct Rows {
     language: Language,
 }
 
+pub(super) fn provider_labels(interface: &str) -> Option<(&'static str, &'static str)> {
+    match interface {
+        "honeyamp.transport" => Some((tr("plugins-transport"), tr("plugins-transport-info"))),
+        PLAYLIST_RULES => Some((tr("plugins-playlist-rules"), tr("plugins-playlist-rules-info"))),
+        "honeyamp.music-source" => Some((tr("plugins-music-source"), tr("plugins-music-source-info"))),
+        "honeyamp.lyrics" => Some((tr("app-lyrics"), tr("plugins-provider-info"))),
+        "honeyamp.artist-picture" => Some((tr("settings-artist-pictures"), tr("plugins-provider-info"))),
+        _ => None,
+    }
+}
+
+// Only evaluate roles offered by the player. Other plugins can consume
+// their own interfaces and choose which versions to support.
+fn provider_issue(manifest: &Manifest, interface: &str) -> Option<&'static str> {
+    use honeyamp_core::net::{LookupIssue, lookup_issue};
+    let issue = match interface {
+        "honeyamp.lyrics" | "honeyamp.artist-picture" => lookup_issue(interface, manifest)?,
+        "honeyamp.music-source" | "honeyamp.transport" | PLAYLIST_RULES => {
+            let version = manifest.provides.get(interface)?;
+            if version.major == 1 && version.pre.is_empty() {
+                return None;
+            }
+            LookupIssue::InterfaceVersion
+        }
+        _ => return None,
+    };
+    Some(match issue {
+        LookupIssue::InterfaceVersion => tr("plugins-provider-version"),
+        LookupIssue::PackageVersion => tr("plugins-provider-older"),
+        LookupIssue::RuntimeOrDependency => tr("plugins-provider-runtime"),
+        LookupIssue::Permissions => tr("plugins-provider-permissions"),
+    })
+}
+
+pub(super) fn provider_warnings(manifest: &Manifest) -> impl Iterator<Item = String> {
+    let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
+    for interface in manifest.provides.keys() {
+        let Some(issue) = provider_issue(manifest, interface) else { continue };
+        let Some((label, _)) = provider_labels(interface) else { continue };
+        if let Some((_, roles)) = groups.iter_mut().find(|(reason, _)| *reason == issue) {
+            roles.push(label);
+        } else {
+            groups.push((issue, vec![label]));
+        }
+    }
+    groups.into_iter().map(|(issue, roles)| format!("{} · {issue}", roles.join(", ")))
+}
+
 fn provider_fallback(interface: &str) -> Option<&'static str> {
     match interface {
         "honeyamp.transport" | "honeyamp.lyrics" | "honeyamp.artist-picture" => Some(tr("plugins-provider-builtin")),
@@ -392,18 +440,10 @@ impl Rows {
         self.routes.clear();
         let mut routes = std::collections::BTreeMap::<String, Vec<String>>::new();
         for p in installed.iter().filter(|p| p.enabled) {
-            for (interface, version) in &p.manifest.provides {
-                if matches!(interface.as_str(), "honeyamp.lyrics" | "honeyamp.artist-picture")
-                    && !honeyamp_core::net::compatible_lookup(interface, &p.manifest)
-                {
-                    continue;
+            for interface in p.manifest.provides.keys() {
+                if provider_issue(&p.manifest, interface).is_none() {
+                    routes.entry(interface.clone()).or_default().push(p.manifest.id.clone());
                 }
-                if matches!(interface.as_str(), "honeyamp.music-source" | "honeyamp.transport" | PLAYLIST_RULES)
-                    && (version.major != 1 || !version.pre.is_empty())
-                {
-                    continue;
-                }
-                routes.entry(interface.clone()).or_default().push(p.manifest.id.clone());
             }
         }
         for interface in self.selections.keys() {
@@ -422,14 +462,10 @@ impl Rows {
             } else {
                 pin.map(String::as_str).unwrap_or(default)
             };
-            let (name, info) = match interface.as_str() {
-                "honeyamp.transport" => (tr("plugins-transport").to_owned(), tr("plugins-transport-info")),
-                PLAYLIST_RULES => (tr("plugins-playlist-rules").to_owned(), tr("plugins-playlist-rules-info")),
-                "honeyamp.music-source" => (tr("plugins-music-source").to_owned(), tr("plugins-music-source-info")),
-                "honeyamp.lyrics" => (tr("app-lyrics").into(), tr("plugins-provider-info")),
-                "honeyamp.artist-picture" => (tr("settings-artist-pictures").into(), tr("plugins-provider-info")),
-                _ => (format!("{} · {interface}", tr("plugins-provider")), tr("plugins-provider-info")),
-            };
+            let (name, info) = provider_labels(&interface).map_or_else(
+                || (format!("{} · {interface}", tr("plugins-provider")), tr("plugins-provider-info")),
+                |(name, info)| (name.to_owned(), info),
+            );
             let info = unavailable.map_or_else(
                 || info.to_owned(),
                 |id| {
@@ -915,6 +951,29 @@ mod tests {
             queue_predecessors: vec![],
             settings: Default::default(),
         }
+    }
+
+    #[test]
+    fn only_unavailable_roles_show_a_warning_and_stay_out_of_the_picker() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let mut entry = rules_provider("example.bundle", "1.1.0");
+        let manifest = &mut entry.manifest;
+        for id in ["honeyamp.lyrics", "honeyamp.transport", "honeyamp.music-source", "example.future"] {
+            let version = if id == "honeyamp.lyrics" { "1.0.0" } else { "2.0.0" };
+            manifest.provides.insert(id.into(), version.parse().unwrap());
+        }
+        manifest.permissions.clear();
+        let warnings: Vec<_> = provider_warnings(manifest).collect();
+        assert_eq!(warnings.len(), 2);
+        assert!(warnings.iter().any(|w| w.contains(tr("plugins-provider-permissions"))));
+        assert!(warnings.iter().any(|w| {
+            w.contains(tr("plugins-provider-version"))
+                && w.contains(tr("plugins-transport"))
+                && w.contains(tr("plugins-music-source"))
+        }));
+        rows.set_plugins(vec![entry]);
+        let roles: Vec<_> = rows.routes.iter().map(|(role, _)| role.as_str()).collect();
+        assert_eq!(roles, ["example.future", PLAYLIST_RULES]);
     }
 
     #[test]

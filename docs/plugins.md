@@ -27,6 +27,10 @@ On the plugin page you can also edit settings and review **Permissions and detai
 Press Esc to return to the list or search result you opened. If a form is open, Esc cancels the form first.
 For a built-in lookup such as LRCLIB, press `p` on its row to go straight to the permission prompt.
 
+If honeyamp can't use a plugin for a particular task, the installation review and the plugin page
+name the task and explain why. Other compatible functions still work. For lyrics or artist photos,
+you can [keep the built-in provider](#build-the-bundled-providers).
+
 ### Sign in with a plugin form
 
 Some plugins ask for sign-in details in honeyamp. Check the author and the site shown
@@ -229,6 +233,7 @@ Every plugin in a call chain needs permission for the operation. For `http.get`,
 `{"host":"api.example.org","path":"/tracks?q=night"}`. Enable network access in Settings.
 The reply contains `text`, up to 512 KiB of UTF-8. Set `"include_status":true` to receive
 `status` and, on HTTP 429, `retry_after_seconds` when available. Error bodies are withheld.
+[Lyrics and artist photo lookups](#build-the-bundled-providers) have different response fields and limits.
 By default, requests use public HTTPS addresses on
 port 443, with no redirects, custom headers or cookies. A local API call has about six
 seconds for host operations, including downloads.
@@ -929,31 +934,61 @@ Enable it in Settings → Plugins → Installed and enter them again.
 [LRCLIB and Artist Pictures](https://github.com/archhaze24/honeyamp-plugins) use the Rust SDK. The player
 includes both handlers and checks their network permissions before
 each request. Enable network access in Settings → Network. Under Settings → Plugins → Installed,
-choose **LRCLIB** or **Artist Pictures** in the **Built in** group and allow access. Run
-`:lyrics-fetch` while a song plays or run `:artist-pictures on` and open Artists to load missing photos.
-Only installed packages satisfy `requires`.
+choose **LRCLIB** or **Artist Pictures** in the **Built in** group and allow access.
 
 To try a local build, [build the modules](https://github.com/archhaze24/honeyamp-plugins#build-and-test)
 and [stage the packages](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog)
 in that repository. Install the desired `.hamp` from `target/staging/catalog/packages/`
 and enable it. Under **Installed**, keep the corresponding built-in lookup enabled.
 In the **Lyrics** or **Artist photos** row above the installed plugins, select the new provider.
-Choose **Built-in** to switch back. Cached results stay in
-place. Use `:lyrics-fetch` to request fresh lyrics for the current song.
+If the row is missing, open your plugin and check its status and any warnings.
+Choose **Built-in** to switch back. Your provider shares the built-in provider's network permission and cache.
+If the selected provider fails before it makes a request, honeyamp tries the built-in provider.
+Once a request starts, honeyamp won't repeat it with another provider.
+The player doesn't identify which provider answered. To verify a live installation, make a test build
+return a distinctive line or photo for one test track or artist.
 
-A replacement must use Wasm, leave `requires` empty and request exactly the network
-permissions in the [LRCLIB](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/lrclib/plugin.json)
+Play a test song without local lyrics or an instrumental mark. Allow [online lyrics](playback.md#lyrics-from-lrclib)
+with `:lyrics-source auto`. After each update, run `:lyrics-fetch` to request lyrics even if a result is cached.
+For photos, run `:artist-pictures on` and press `gr` to open Artists.
+To repeat a photo lookup, quit honeyamp and move `artist-pictures/` out of the [cache folder](library.md#the-cache).
+Reopen Artists with `gr`. This refreshes photos for all visible artists. To restore the saved cache,
+quit again and replace the new folder with the one you moved.
+
+In `provides`, declare `honeyamp.lyrics` or `honeyamp.artist-picture` with a stable 1.x version such as `1.0.0`.
+A replacement must use Wasm and declare no plugin dependencies in `requires`. Copy the entire `permissions` list from the [LRCLIB](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/lrclib/plugin.json)
 or [Artist Pictures](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/artist-pictures/plugin.json)
-manifest. For an existing ID, match or exceed the bundled version shown in Settings → Plugins.
-To replace an installed package, use a strictly newer version from the same source.
+manifest. Extra permissions of any kind disqualify the provider.
+If you reuse the built-in plugin's ID, set the package `version` to at least the bundled version shown in Settings → Plugins.
+To update a local installation, increase the package version and choose **Install from file…** again.
+The file can be in a different folder. A local file can't update a catalog installation.
+Give your build a different ID to test it alongside the catalog package.
 
-To test the player's pinned versions as WebAssembly plugins against sample responses,
-install the `wasm32-unknown-unknown` target as above and run these commands from the player repository root.
+### Test a lookup without the built-in fallback
+
+The [lookup test](../crates/honeyamp-plugins/tests/guest.rs) calls each Wasm provider directly with sample responses.
+It expects the requests and results of LRCLIB and Artist Pictures. It never contacts those services.
+Install the `wasm32-unknown-unknown` target as above and run these commands from the player repository root
+to test the versions in [Cargo.toml](../Cargo.toml).
 
 ```sh
 cargo build -p honeyamp-bundled --examples --target wasm32-unknown-unknown
 cargo test -p honeyamp-plugins --test guest portable_metadata_providers -- --ignored
 ```
+
+To test your own build, set `HONEYAMP_TEST_LYRICS_PACKAGE` or `HONEYAMP_TEST_PHOTO_PACKAGE`
+to its `.hamp` path relative to the repository root or use an absolute path. On macOS or Linux you can test `lyrics.hamp` in the current folder with
+
+```sh
+HONEYAMP_TEST_LYRICS_PACKAGE=./lyrics.hamp cargo test -p honeyamp-plugins --test guest portable_metadata_providers -- --ignored
+```
+
+If your provider works differently, adapt the requests, sample responses and expected results in `portable_metadata_providers_use_the_public_protocol`.
+
+### Lookup requests and results
+
+During a lookup, `http.get` returns `status` and up to 256 KiB of UTF-8 `text`, even for HTTP errors.
+It ignores `include_status` and `base64` and omits `retry_after_seconds`.
 
 Both providers implement interface version 1.0.0 and receive `interface.call` with `params.method` set to `lookup` and lookup fields in `params.params`. The lyrics provider
 (`honeyamp.lyrics`) takes `artist`, `title`, `album` and `duration_s` (whole seconds or
@@ -972,7 +1007,9 @@ artist ID or `null`). It returns `{"kind":"nothing"}` or a result like this one.
 {"kind":"picture","mbid":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","blob":"image-1"}
 ```
 
-Both built-in and selected photo providers can call `http.blob` during lookups. It is unavailable through `plugins.call`. It takes the same parameters and domain permission as
+A picture result must include a valid MusicBrainz artist ID even if the request had `"mbid":null`.
+During a photo lookup, use `http.blob` to fetch one image up to 8 MiB. This call is unavailable through
+`plugins.call`. It takes the same parameters and domain permission as
 `http.get`. Both can follow redirects between `commons.wikimedia.org`
 and `upload.wikimedia.org`. Pass the string from `{"status":200,"blob":"image-1"}`
 back to the player unchanged. Ignore the handle on other HTTP statuses. A transport

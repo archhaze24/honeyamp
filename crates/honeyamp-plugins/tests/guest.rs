@@ -231,14 +231,22 @@ fn portable_metadata_providers_use_the_public_protocol() {
             json!({"kind":"picture","mbid":ID,"blob":"photo"}),
         ),
     ] {
-        let manifest = match name {
-            "lrclib" => honeyamp_lrclib::MANIFEST,
-            "pictures" => honeyamp_artist_pictures::MANIFEST,
+        let (manifest, override_path) = match name {
+            "lrclib" => (honeyamp_lrclib::MANIFEST, "HONEYAMP_TEST_LYRICS_PACKAGE"),
+            "pictures" => (honeyamp_artist_pictures::MANIFEST, "HONEYAMP_TEST_PHOTO_PACKAGE"),
             _ => unreachable!(),
         };
-        let m = Manifest::parse(manifest).unwrap();
-        let file = target_dir().join(format!("wasm32-unknown-unknown/debug/examples/{name}.wasm"));
-        let package = Package::build(&m, &std::fs::read(file).unwrap()).unwrap();
+        let package = if let Some(path) = std::env::var_os(override_path) {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let candidate = Package::parse(std::fs::read(root.join(path)).unwrap()).unwrap();
+            assert_eq!(candidate.manifest().runtime, honeyamp_plugins::Runtime::Wasm);
+            candidate
+        } else {
+            let base = Manifest::parse(manifest).unwrap();
+            let file = target_dir().join(format!("wasm32-unknown-unknown/debug/examples/{name}.wasm"));
+            Package::build(&base, &std::fs::read(file).unwrap()).unwrap()
+        };
+        let m = package.manifest();
         registry.install(&package, "local").unwrap();
         registry.approve(&m.id, package.digest()).unwrap();
         registry.select(interface, Some(&m.id)).unwrap();
