@@ -51,17 +51,17 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Start** Library grid.
 
-**Event** Use the arrow keys or h, j, k and l to move. Type a count first to move several tiles.
+**Event** Use the arrow keys or h, j, k and l to move. Type 3j to move down three rows.
 
 **Response** The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.
 
-**Check** Hold j, release it and press k. The outline stays near the bottom until you change direction.
+**Check** Hold j to scroll down a page. Hold k until the outline slips under the header. Release k. The full outline returns.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2093) · [move](commands.md#move) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05)
 
 - GIF · [The cursor moves between album covers](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif)
 - GIF · [Hovering over a tile highlights its title](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-hover.gif)
-- GIF · [Hold j to scroll through albums, then hold k to go back.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4d8ea70edd250f8c675dc1ec48e49e635cf69259/clips/grid-repeat.gif)
+- GIF · [Hold j to scroll through albums, then hold k to go back.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/228975694dc0457930b65c70a7efae74c4ec38ce/clips/grid-repeat.gif)
 
 ### B04
 
@@ -95,7 +95,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1507)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1548)
 
 - GIF · [Letters in the index light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif)
 - GIF · [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-clear.gif)
@@ -133,7 +133,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Reverse the zoom mid-movement. Covers turn back in place and stay clear of the open track list.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2982) · [zoom](commands.md#zoom) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3023) · [zoom](commands.md#zoom) · [Window and focus](window.md)
 
 - GIF · [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif)
 - GIF · [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif)
@@ -173,7 +173,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Height and contents follow the album. Hidden rows ignore clicks. Clicking again closes the panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3710) · [close](commands.md#close) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3758) · [close](commands.md#close) · [open](commands.md#open)
 
 - GIF · [The album panel switches covers in the same row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif)
 - GIF · [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif)

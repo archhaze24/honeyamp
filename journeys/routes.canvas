@@ -580,7 +580,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type a count first to move several tiles.\n\n**Response** The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2093) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2093) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r04-b-3-Q04",
@@ -628,7 +628,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type a count first to move several tiles.\n\n**Response** The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2093) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2093) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r05-a-1-L01",
@@ -738,7 +738,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nThe user undoes a move or removal with Cmd+Z or Ctrl+Z.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L208) · [[routes#Route 05|↗05]]"
+      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nThe user undoes a move or removal with Cmd+Z or Ctrl+Z.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L245) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "area-06",
@@ -1300,7 +1300,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Toggle a side panel\n\n`,h · ,l`\n\nPress comma then h for the left panel, or comma then l for the queue. The title bar has a button for each panel.\n\n**Response** The whole panel slides to the window edge. Covers move between rows and stay visible until they leave the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-panel.gif) · [[window#W03|W03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2917) · [[library.canvas|Library]] · [[routes#Route 09|↗09]]"
+      "text": "### Toggle a side panel\n\n`,h · ,l`\n\nPress comma then h for the left panel, or comma then l for the queue. The title bar has a button for each panel.\n\n**Response** The whole panel slides to the window edge. Covers move between rows and stay visible until they leave the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-panel.gif) · [[window#W03|W03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2958) · [[library.canvas|Library]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r09-a-3-W05",

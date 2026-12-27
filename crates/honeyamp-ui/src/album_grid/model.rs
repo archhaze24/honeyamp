@@ -103,6 +103,15 @@ fn image_bytes(image: &RenderImage) -> usize {
 pub enum ScrollMotion {
     /// Retargetable keyboard and wheel movement.
     Spring(Spring),
+    /// Tile navigation lets the outline lead the grid a short way past the edge.
+    Following {
+        /// Scroll position that would keep the outline at the edge.
+        ring: Spring,
+        /// Scroll position at the usual keyboard speed.
+        page: Spring,
+        /// Maximum distance the outline can travel ahead of the viewport.
+        limit: f32,
+    },
     /// Movement synchronized with panel height.
     Tween(Tween),
 }
@@ -112,14 +121,41 @@ impl ScrollMotion {
     pub fn value(&self, now: Time) -> f32 {
         match self {
             ScrollMotion::Spring(spring) => spring.value(now),
+            &ScrollMotion::Following { ring, page, limit } => {
+                let edge = ring.value(now);
+                let scroll = page.value(now);
+                let lag = scroll - edge;
+                // Keep the normal scroll speed for a tap. Ease into a fixed
+                // lead on repeat, so the outline neither vanishes nor bobs.
+                let excess = lag.abs() - 0.75 * limit;
+                if excess <= 0.0 {
+                    return scroll;
+                }
+                let t = (excess / (0.5 * limit)).min(1.0);
+                edge + lag.signum() * limit * (0.75 + 0.25 * t * (2.0 - t))
+            }
             ScrollMotion::Tween(tween) => tween.value(now),
         }
+    }
+
+    fn follow_tiles(&mut self, goal: f32, limit: f32, now: Time) {
+        let (mut ring, mut page) = match *self {
+            Self::Following { ring, page, .. } => (ring, page),
+            Self::Spring(spring) => (spring, spring),
+            Self::Tween(tween) => {
+                let start = Spring::rest(tween.value(now));
+                (start, start)
+            }
+        };
+        ring.retarget(now, goal, Spring::RING);
+        page.retarget(now, goal, Spring::SCROLL);
+        *self = Self::Following { ring, page, limit };
     }
 
     /// Final viewport offset.
     pub fn target(&self) -> f32 {
         match self {
-            ScrollMotion::Spring(spring) => spring.target(),
+            ScrollMotion::Spring(spring) | ScrollMotion::Following { page: spring, .. } => spring.target(),
             ScrollMotion::Tween(tween) => tween.target(),
         }
     }
@@ -128,6 +164,7 @@ impl ScrollMotion {
     pub fn moving(&self, now: Time) -> bool {
         match self {
             ScrollMotion::Spring(spring) => !spring.settled(now),
+            ScrollMotion::Following { ring, page, .. } => !ring.settled(now) || !page.settled(now),
             ScrollMotion::Tween(tween) => !tween.done(now),
         }
     }
@@ -1490,9 +1527,13 @@ impl Model {
             }
             self.selected = album;
             if let Some(goal) = layout.scroll_to_reveal(layout.row_of(album), self.scroll.target()) {
-                // Match the ring so repeats move tiles under a steady outline at the edge.
-                let stiffness = if jump || old_y == new_y { Spring::SCROLL } else { Spring::RING };
-                self.spring_scroll_with(goal, clock, now, stiffness);
+                if jump || old_y == new_y {
+                    self.spring_scroll_to(goal, clock, now);
+                } else {
+                    self.scroll_origin = goal;
+                    let limit = (layout.row_pitch() * 0.22).min(layout.cover * 0.35).max(1.0);
+                    self.scroll.follow_tiles(goal, limit, now);
+                }
             }
         } else {
             self.selected = album;
@@ -2374,7 +2415,7 @@ impl Model {
         }
         let mut spring = match &self.scroll {
             ScrollMotion::Spring(spring) => *spring,
-            ScrollMotion::Tween(tween) => Spring::rest(tween.value(now)),
+            ScrollMotion::Following { .. } | ScrollMotion::Tween(_) => Spring::rest(self.scroll.value(now)),
         };
         clock.spring_to_at(now, &mut spring, goal, stiffness);
         self.scroll = ScrollMotion::Spring(spring);
@@ -3212,6 +3253,10 @@ impl Model {
                 let goal = (top - y.clamp(margin, bottom)).clamp(0.0, layout.max_scroll(true));
                 match &mut self.scroll {
                     ScrollMotion::Spring(spring) => spring.shift(goal - spring.target()),
+                    ScrollMotion::Following { ring, page, .. } => {
+                        ring.shift(goal - ring.target());
+                        page.shift(goal - page.target());
+                    }
                     ScrollMotion::Tween(_) => self.scroll = ScrollMotion::Spring(Spring::rest(goal)),
                 }
             }
@@ -3277,6 +3322,9 @@ impl Model {
         let max_rest = layout.max_scroll(true);
         let rest = match &mut self.scroll {
             ScrollMotion::Spring(spring) => (!spring.settle(now) && spring.target() > max_rest).then_some(max_rest),
+            ScrollMotion::Following { ring, page, .. } => {
+                (ring.settled(now) && page.settled(now)).then(|| page.target().min(max_rest))
+            }
             ScrollMotion::Tween(tween) => tween.done(now).then(|| tween.target().min(max_rest)),
         };
         if let Some(rest) = rest {
@@ -4213,9 +4261,41 @@ mod tests {
     }
 
     #[test]
+    fn going_up_the_outline_leads_the_grid_under_the_header_then_returns() {
+        for reduced in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(true);
+            let mut model = Model::new(albums(0..200));
+            model.prepare(Time(0.), WIDTH, HEIGHT, 0., &clock);
+            let col = model.cols;
+            model.select_at_top(5 * col, &clock, Time(0.1));
+            let start = model.prepare(Time(1.), WIDTH, HEIGHT, 0., &clock);
+            let margin = start.layout.scrolloff();
+            let pitch = start.layout.row_pitch();
+            assert!((start.layout.row_top(5, false) - start.scroll - margin).abs() < 0.1);
+            clock.set_reduce_motion(reduced);
+            model.select(4 * col, &clock, Time(1.));
+            let mut lowest = margin;
+            for step in 0..=120 {
+                let now = Time(1. + step as f64 / 120.);
+                let frame = model.prepare(now, WIDTH, HEIGHT, 0., &clock);
+                let top = frame.layout.row_top(4, false) + model.ring.1.value(now) - frame.scroll;
+                if reduced || step == 120 {
+                    assert!((top - margin).abs() < 0.1, "step {step}, top {top}");
+                }
+                assert!(top + frame.layout.cover > frame.layout.cover * 0.5);
+                lowest = lowest.min(top);
+            }
+            if !reduced {
+                assert!(lowest < margin - 0.18 * pitch, "top {lowest}");
+            }
+        }
+    }
+
+    #[test]
     fn held_vertical_steps_scroll_under_the_tile_and_group_outlines() {
         for grouped in [false, true] {
-            for interval in [0.016, 0.033, 0.051] {
+            for interval in [0.016, 0.033, 0.051, 0.083, 0.100] {
                 let width = WIDTH + 1.75;
                 let clock = Clock::new();
                 let mut model = Model::new(albums(0..520));
@@ -4237,8 +4317,8 @@ mod tests {
                     if step == 35 {
                         previous = None;
                     }
-                    for delta in [0.0, 0.008, 0.015] {
-                        let now = Time(t + delta);
+                    for tick in 0..12 {
+                        let now = Time(t + interval * tick as f64 / 12.);
                         let frame = model.prepare(now, width, HEIGHT, 0., &clock);
                         let top = if grouped {
                             let group = model.open_panel().unwrap().group().unwrap();

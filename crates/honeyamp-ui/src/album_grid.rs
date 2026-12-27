@@ -2043,8 +2043,8 @@ impl AlbumGrid {
                 let goal = model.scroll.target();
                 let remaining = (goal - prepared.scroll) + offset_y;
                 let target = layout.row_top(layout.row_of(selected), false) - goal;
-                // At the edge the two springs cancel. Their rounding errors
-                // can still alternate sides of a half pixel on every frame.
+                // Once the grid catches up, roundoff can still alternate
+                // sides of a half pixel on every frame.
                 if remaining.abs() * scale < 0.25 { target } else { target + remaining }
             } else {
                 place.top + offset_y

@@ -558,7 +558,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2638",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2679",
       "clips": [
         "focus-playlist-switch.gif"
       ]
@@ -795,7 +795,7 @@
       "check": "A quick follow-up action continues motion from the current position. Other copies of the track stay put.",
       "keys": "⌘/Ctrl+Z",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L208",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L245",
       "clips": [
         "replay-queue-playlist.gif",
         "focus-playlist-reorder.gif",
