@@ -2234,7 +2234,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L · j k · ↑ ↓`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1055) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L · j k · ↑ ↓`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1090) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "Q05",
@@ -2244,7 +2244,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Leave an empty queue\n\n`Enter`\n\nThe user presses Enter or the gamepad button shown for Browse.\n\n**Response** Focus returns to the library grid.\n\n[[queue#Q05|Q05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1230) · [[library.canvas|Library]] · [[routes#Route 04|↗04]]"
+      "text": "### Leave an empty queue\n\n`Enter`\n\nThe user presses Enter or the gamepad button shown for Browse.\n\n**Response** Focus returns to the library grid.\n\n[[queue#Q05|Q05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1265) · [[library.canvas|Library]] · [[routes#Route 04|↗04]]"
     },
     {
       "id": "Q06",
@@ -2254,7 +2254,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Resize a block\n\n`Enter · h · ←`\n\nThe user presses Enter on a header, clicks the arrow or presses h on a track.\n\n**Response** With no marks, Enter toggles the block height and surrounding rows shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q06|Q06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1249)"
+      "text": "### Resize a block\n\n`Enter · h · ←`\n\nThe user presses Enter on a header, clicks the arrow or presses h on a track.\n\n**Response** With no marks, Enter toggles the block height and surrounding rows shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q06|Q06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1284)"
     },
     {
       "id": "Q07",
@@ -2264,7 +2264,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Jump to a track\n\n`Enter · Click`\n\nThe user clicks a track with or without marks, or presses Enter without marks.\n\n**Response** The bars move to the selected track and change height up to 30 times per second. The rest of the queue stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif) · [[queue#Q07|Q07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1230) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 06|↗06]]"
+      "text": "### Jump to a track\n\n`Enter · Click`\n\nClick a track. Or press g then q, clear any marks with Esc, move with j or k and press Enter.\n\n**Response** The highlight slides between adjacent tracks, even across a disc heading. Longer jumps fade. Moving bars mark the playing track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif) · [[queue#Q07|Q07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1265) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 06|↗06]]"
     },
     {
       "id": "Q08",
@@ -2274,7 +2274,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow a queue link\n\n`Click a label`\n\nThe user clicks a cover or header label.\n\n**Response** The library opens the linked album, artist, year or current track.\n\n[[queue#Q08|Q08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1594) · [[library.canvas|Library]]"
+      "text": "### Follow a queue link\n\n`Click a label`\n\nThe user clicks a cover or header label.\n\n**Response** The library opens the linked album, artist, year or current track.\n\n[[queue#Q08|Q08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1624) · [[library.canvas|Library]]"
     },
     {
       "id": "Q09",
@@ -2352,7 +2352,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reveal a hidden row\n\n`Enter · x · dd · v · V · Shift+F10`\n\nThe user acts on a row outside the visible queue.\n\n**Response** The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-reveal.gif) · [[queue#Q16|Q16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1215)"
+      "text": "### Reveal a hidden row\n\n`Enter · x · dd · v · V · Shift+F10`\n\nThe user acts on a row outside the visible queue.\n\n**Response** The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-reveal.gif) · [[queue#Q16|Q16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1250)"
     },
     {
       "id": "Q17",
@@ -2593,7 +2593,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change tracks\n\n`] · [`\n\nClick Next or Previous, or press the right or left bracket key.\n\n**Response** In an open album, the highlight slides to the next song or fades between columns. The keyboard outline stays put. The time labels resize without moving the waveform.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R03|R03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2868) · [[routes#Route 02|↗02]] · [[routes#Route 08|↗08]]"
+      "text": "### Change tracks\n\n`] · [`\n\nPress ] for Next or [ for Previous, or click the corresponding button.\n\n**Response** In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R03|R03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2868) · [[routes#Route 02|↗02]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "R04",

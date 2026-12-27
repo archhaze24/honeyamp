@@ -1007,11 +1007,23 @@
     "sha256": "2468cbefe1ecc0da181cee988a96da7a8cea382d207ce39f9fbaaae292f1fd4a",
     "size": [320, 506]
   },
+  "queue-disc-follow.gif": {
+    "caption": "As playback reaches Disc 3, the queue scrolls under the highlight near the bottom of the window.",
+    "revision": "19af4d7b01e51ee8a5605b58a79b4dfdf0538f31",
+    "sha256": "3e8636df1b62304dca6c8764ff1e8501e0e2180691cb3e9eedbdb88607d12110",
+    "size": [320, 500]
+  },
   "queue-disc-scroll.gif": {
     "caption": "Hold j. Once the queue starts scrolling, the outline stays near the bottom.",
     "revision": "cef2ffe190fde5a31135926726dd882cf8fbb9fc",
     "sha256": "580f55b763cf438faf05a000031c91403fba4b603d0d43d33348fd1532e9c96b",
     "size": [320, 506]
+  },
+  "queue-disc-skip.gif": {
+    "caption": "Next crosses from Song 9 on Disc 1 to Song 10 on Disc 2. Previous takes the highlight back across the heading.",
+    "revision": "19af4d7b01e51ee8a5605b58a79b4dfdf0538f31",
+    "sha256": "80581714523792e16a9ec0713c2bf933da6975127beeb39d2b1eb719b7777bd4",
+    "size": [320, 500]
   },
   "queue-disc-step.gif": {
     "caption": "Move one track at a time with j and k. The cursor skips the disc heading.",

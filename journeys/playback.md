@@ -49,13 +49,13 @@ Transport controls, output devices, frame rates and session recovery.
 
 `] · [`
 
-**Start** A track is playing and the library has focus.
+**Start** A track is playing. The library or queue has focus.
 
-**Event** Click Next or Previous, or press the right or left bracket key.
+**Event** Press ] for Next or [ for Previous, or click the corresponding button.
 
-**Response** In an open album, the highlight slides to the next song or fades between columns. The keyboard outline stays put. The time labels resize without moving the waveform.
+**Response** In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.
 
-**Check** By default, after three seconds Previous restarts the track. Press it again to go back. Rapid skips play the last choice. With Reduce motion on, the highlight and labels change instantly.
+**Check** By default, [ goes back one track in the first three seconds. Later, [ restarts it. Press [ again right away to go back. Rapid skips play the last choice. Reduce motion skips the animation.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2868) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 02](routes.md#route-02) · [Route 08](routes.md#route-08)
 
@@ -65,6 +65,8 @@ Transport controls, output devices, frame rates and session recovery.
 - GIF · [The highlight crosses between Song 06 and Song 07 while the cursor stays on Song 06](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-columns.gif)
 - GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)
 - GIF · [The playback indicator moves to the next playing row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)
+- GIF · [Next crosses from Song 9 on Disc 1 to Song 10 on Disc 2. Previous takes the highlight back across the heading.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/19af4d7b01e51ee8a5605b58a79b4dfdf0538f31/clips/queue-disc-skip.gif)
+- GIF · [As playback reaches Disc 3, the queue scrolls under the highlight near the bottom of the window.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/19af4d7b01e51ee8a5605b58a79b4dfdf0538f31/clips/queue-disc-follow.gif)
 - GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
 
 ### R04

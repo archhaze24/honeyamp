@@ -82,10 +82,10 @@
       "box": [640, 540, 452, 358],
       "color": "6",
       "title": "Change tracks",
-      "trigger": "Click Next or Previous, or press the right or left bracket key.",
-      "state": "A track is playing and the library has focus.",
-      "response": "In an open album, the highlight slides to the next song or fades between columns. The keyboard outline stays put. The time labels resize without moving the waveform.",
-      "check": "By default, after three seconds Previous restarts the track. Press it again to go back. Rapid skips play the last choice. With Reduce motion on, the highlight and labels change instantly.",
+      "trigger": "Press ] for Next or [ for Previous, or click the corresponding button.",
+      "state": "A track is playing. The library or queue has focus.",
+      "response": "In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.",
+      "check": "By default, [ goes back one track in the first three seconds. Later, [ restarts it. Press [ again right away to go back. Rapid skips play the last choice. Reduce motion skips the animation.",
       "keys": "] · [",
       "commands": [
         "next",
@@ -100,6 +100,8 @@
         "grid-playing-columns.gif",
         "replay-time-stable.gif",
         "queue-playing.gif",
+        "queue-disc-skip.gif",
+        "queue-disc-follow.gif",
         "window-tray.gif"
       ]
     },

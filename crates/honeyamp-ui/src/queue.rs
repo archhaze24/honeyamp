@@ -418,6 +418,25 @@ impl Geometry {
         self.tops[album] + self.row_offset(album, track)
     }
 
+    // A heading takes one line but no track number. A click two tracks
+    // away has the same distance as a single step across a disc boundary.
+    fn follow_playing(
+        &self,
+        block: usize,
+        from: usize,
+        to: usize,
+        highlight: &mut Spring,
+        now: Time,
+        clock: &Clock,
+    ) -> Option<f32> {
+        let target = self.track_top(block, to);
+        if from.abs_diff(to) != 1 || highlight.target() != self.track_top(block, from) {
+            highlight.snap(target);
+            return None;
+        }
+        Some(follow_track(highlight, target, now, clock))
+    }
+
     fn row_offset(&self, album: usize, track: usize) -> f32 {
         let headings = self.discs[album].partition_point(|&(row, _)| row <= track);
         BLOCK_TOP + BLOCK_HEAD + (track + headings) as f32 * self.row_heights[album]
@@ -681,9 +700,6 @@ pub struct QueueView {
     /// to the next track instead of jumping.
     highlight: Spring,
     crossfade: bool,
-    /// Whether the highlight glides to where the playing track is now (it changed)
-    /// rather than jumping there (the rows moved).
-    highlight_glides: bool,
     /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
     marker: Option<Rc<Cell<Option<Marker>>>>,
@@ -758,7 +774,6 @@ impl QueueView {
             cursor: None,
             highlight: Spring::rest(0.0),
             crossfade: false,
-            highlight_glides: false,
             bars: PlayingBars::default(),
             marker: None,
             playing_accent: None,
@@ -918,10 +933,8 @@ impl QueueView {
         if entry_changed {
             self.playing_accent = None;
         }
-        if changed || playing_changed {
-            self.highlight_glides =
-                !replaced && playing_changed && self.playing.is_some() && playing.is_some() && self.reflow.is_none();
-        }
+        let previous =
+            self.playing.filter(|_| !changed && !entry_changed && self.reflow.is_none()).map(|(_, track)| track);
         self.playing = playing;
         self.albums = albums;
         self.relayout(cx);
@@ -943,13 +956,10 @@ impl QueueView {
         }
         if playing_changed {
             self.schedule_fold(cx);
+            let browsing = self.keyboard_focus && self.cursor.is_some();
+            self.follow_playback(previous, !resumed && !browsing, cx);
             if anchor.is_some() {
                 self.restore_anchor(anchor);
-            } else if !resumed
-                && !(self.keyboard_focus && self.cursor.is_some())
-                && let Some((album, stop)) = self.playing_stop()
-            {
-                self.reveal(album, stop, cx);
             }
         }
         cx.notify();
@@ -1011,6 +1021,31 @@ impl QueueView {
         let (entry, track) = self.playing?;
         let album = self.position_of(entry)?;
         Some((album, self.geometry.cursor_stop(album, Some(track))?))
+    }
+
+    // Start both springs at the same time. At the edge the rows travel
+    // under a stationary highlight, even if a new skip interrupts this one.
+    fn follow_playback(&mut self, previous: Option<usize>, reveal: bool, cx: &App) {
+        let Some((block, stop)) = self.playing_stop() else { return };
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let mut stiffness = Spring::SCROLL;
+        self.crossfade = false;
+        if let Some(to) = Geometry::track_of(stop) {
+            if let Some(from) = previous {
+                let step = self.geometry.follow_playing(block, from, to, &mut self.highlight, now, clock);
+                self.crossfade = step.is_none();
+                stiffness = step.unwrap_or(Spring::SCROLL);
+            } else {
+                self.highlight.snap(self.geometry.track_top(block, to));
+            }
+        }
+        if reveal
+            && self.viewport > 0.0
+            && let Some(goal) = self.geometry.scroll_to_reveal(block, stop, self.scroll.target(), self.viewport)
+        {
+            clock.spring_to_at(now, &mut self.scroll, goal, stiffness);
+        }
     }
 
     /// Moves the cursor by `delta` stops across the albums (negative: up), stopping
@@ -1454,8 +1489,7 @@ impl QueueView {
         {
             self.reveal(album, stop, cx);
         }
-        // The highlight of the playing track glides to a new track, and jumps with
-        // rows that move.
+        // Layout changes follow the row without a second playback animation.
         let playing_height = playing.map_or(ROW, |(block, _)| self.geometry.row_heights[block]);
         let highlight_target = playing
             .filter(|(album, _)| !self.geometry.folded[*album])
@@ -1463,12 +1497,8 @@ impl QueueView {
         if let Some(target) = highlight_target
             && target != self.highlight.target()
         {
-            if std::mem::take(&mut self.highlight_glides) {
-                self.crossfade = follow_track(&mut self.highlight, target, playing_height, now, Clock::global(cx));
-            } else {
-                self.crossfade = false;
-                self.highlight.snap(target);
-            }
+            self.crossfade = false;
+            self.highlight.snap(target);
         }
         if self.scroll.settle(now) | self.highlight.settle(now) {
             crate::debug::animate(window, cx, "queue scroll");
@@ -2267,20 +2297,74 @@ mod tests {
     }
 
     #[test]
-    fn held_skips_keep_moving_and_distant_clicks_crossfade() {
+    fn held_skips_keep_moving() {
         let clock = Clock::new();
         let mut highlight = Spring::rest(0.0);
         let mut now = Time(0.0);
         for i in 1..10 {
             let before = highlight.value(now);
             let target = ROW * i as f32;
-            assert!(!follow_track(&mut highlight, target, ROW, now, &clock));
+            follow_track(&mut highlight, target, now, &clock);
             assert!((highlight.value(now) - before).abs() < 0.001);
             now = now.after(0.033);
             assert!((highlight.value(now) - target).abs() < ROW);
         }
-        assert!(follow_track(&mut highlight, ROW, ROW, now, &clock));
-        assert_eq!(highlight.value(now), ROW);
+    }
+
+    #[test]
+    fn skipping_a_disc_glides_but_a_two_track_jump_still_fades() {
+        let mut clock = Clock::new();
+        let geometry = Geometry::with_discs(
+            vec![Block { tracks: 32, folded: false }],
+            |_| ROW,
+            |_| vec![(0, 0), (9, 10), (18, 20)],
+        );
+        let top = |row| geometry.track_top(0, row);
+        assert_eq!(top(9) - top(8), top(8) - top(6));
+        let mut mark = Spring::rest(top(8));
+        let mut time = Time(0.);
+        for (from, to) in [(8, 9), (9, 8), (8, 9), (9, 10)] {
+            let at = mark.value(time);
+            assert!(geometry.follow_playing(0, from, to, &mut mark, time, &clock).is_some());
+            assert!((mark.value(time) - at).abs() < 0.001);
+            time = time.after(0.055);
+            assert_ne!(mark.value(time), top(to));
+        }
+        assert!(geometry.follow_playing(0, 10, 12, &mut mark, time, &clock).is_none());
+        assert_eq!(mark.value(time), top(12));
+        clock.set_reduce_motion(true);
+        mark.snap(top(17));
+        geometry.follow_playing(0, 17, 18, &mut mark, time, &clock);
+        assert_eq!(mark.value(time), top(18));
+    }
+
+    #[test]
+    fn changing_tracks_while_scrolling_keeps_the_highlight_at_the_edge() {
+        let geometry = Geometry::with_discs(
+            vec![Block { tracks: 80, folded: false }],
+            |_| ROW,
+            |_| (0..8).map(|d| (d * 9, d * 10)).collect(),
+        );
+        let clock = Clock::new();
+        let height = 270.;
+        for (start, delta) in [(11usize, 1isize), (57, -1)] {
+            let mut from = start;
+            let mut mark = Spring::rest(geometry.track_top(0, from));
+            let edge = if delta == 1 { height - ROW * 3. } else { ROW * 2. };
+            let mut scroll = Spring::rest(mark.target() - edge);
+            let mut now = Time(0.);
+            for n in 0..34 {
+                let to = from.saturating_add_signed(delta);
+                let goal = geometry.scroll_to_reveal(0, to + 1, scroll.target(), height).unwrap();
+                let stiffness = geometry.follow_playing(0, from, to, &mut mark, now, &clock).unwrap();
+                clock.spring_to_at(now, &mut scroll, goal, stiffness);
+                now = now.after([0.033, 0.055, 0.008, 0.017][n % 4]);
+                mark.settle(now);
+                scroll.settle(now);
+                assert!((mark.value(now) - scroll.value(now) - edge).abs() < 0.01);
+                from = to;
+            }
+        }
     }
 
     fn open(counts: &[usize]) -> Geometry {

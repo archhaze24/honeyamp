@@ -400,16 +400,12 @@ impl SwipeFeedback {
     }
 }
 
-// Adjacent skips preserve position and velocity. A distant mouse click
-// crossfades the two rows instead of sweeping over unrelated tracks.
-pub(crate) fn follow_track(highlight: &mut Spring, target: f32, step: f32, now: Time, clock: &Clock) -> bool {
-    if (highlight.target() - target).abs() > step + 0.1 {
-        highlight.snap(target);
-        return true;
-    }
+// Callers identify neighbours by track, since a disc heading can add a row.
+// Return the stiffness so the list can follow on the same curve.
+pub(crate) fn follow_track(highlight: &mut Spring, target: f32, now: Time, clock: &Clock) -> f32 {
     let stiffness = if highlight.settled(now) { Spring::RING } else { 60.0 };
     clock.spring_to_at(now, highlight, target, stiffness);
-    false
+    stiffness
 }
 
 /// A critically damped spring: it approaches its target without overshooting, and can

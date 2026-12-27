@@ -47,7 +47,7 @@ impl Highlight {
                 from.column == row.column && from.index.abs_diff(row.index) == 1
             }) {
                 let fill = &mut self.fills[index];
-                follow_track(&mut fill.top, top, pitch, now, clock);
+                follow_track(&mut fill.top, top, now, clock);
                 fill.row = row;
                 next = current;
             } else {

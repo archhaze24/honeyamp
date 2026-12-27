@@ -107,7 +107,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1055",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1090",
       "clips": [
         "queue-fold.gif",
         "queue-disc-step.gif",
@@ -129,7 +129,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1230",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1265",
       "see": [
         "library"
       ]
@@ -149,7 +149,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1249",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1284",
       "clips": [
         "queue-fold.gif"
       ]
@@ -159,21 +159,22 @@
       "box": [2560, 540, 452, 358],
       "color": "4",
       "title": "Jump to a track",
-      "trigger": "The user clicks a track with or without marks, or presses Enter without marks.",
-      "state": "Expanded block.",
-      "response": "The bars move to the selected track and change height up to 30 times per second. The rest of the queue stays intact.",
-      "check": "Click or press Enter to request the track from the device. In the local queue, a click clears marks and plays the track. Press u there to restore the previous track. Automatic track changes leave the keyboard cursor in place.",
+      "trigger": "Click a track. Or press g then q, clear any marks with Esc, move with j or k and press Enter.",
+      "state": "An album or playlist is open in the queue.",
+      "response": "The highlight slides between adjacent tracks, even across a disc heading. Longer jumps fade. Moving bars mark the playing track.",
+      "check": "In the local queue, a click clears marks. Press u to undo a click or Enter. On a connected device, both request playback there. Automatic changes leave the outline in place.",
       "keys": "Enter · Click",
       "commands": [
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1230",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1265",
       "see": [
         "playback"
       ],
       "clips": [
-        "queue-playing.gif"
+        "queue-playing.gif",
+        "queue-disc-skip.gif"
       ]
     },
     {
@@ -191,7 +192,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1594",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1624",
       "see": [
         "library"
       ]
@@ -341,7 +342,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1215",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1250",
       "clips": [
         "interrupt-reveal.gif"
       ]
