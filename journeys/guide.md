@@ -100,11 +100,15 @@
 
 ### [commands / commands](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands)
 
-[F22 · Find albums by duration](search.md#f22) · [U66 · Refresh the collection](service.md#u66)
+[U66 · Refresh the collection](service.md#u66)
 
 ### [commands / crash reports](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports)
 
 [W24 · Local crash reports](window.md#w24)
+
+### [commands / find an album with dig](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig)
+
+[F22 · Pick a local album](search.md#f22)
 
 ### [commands / the debug overlay](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)
 

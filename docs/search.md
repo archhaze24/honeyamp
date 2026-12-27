@@ -182,7 +182,7 @@ A result without a timestamp plays the track from the beginning. Online lyrics a
 
 ### Field filters
 
-To find a local album by duration, use the [command palette](commands.md#commands). For example, `:dig 40` suggests albums that fit in 40 minutes.
+In the command palette, use [`:dig`](commands.md#find-an-album-with-dig) to pick a local album. For example, `:dig 40 90s genre:rock` limits the search to the 1990s and 40 minutes or less.
 
 Words of the form `field:value` narrow the results:
 

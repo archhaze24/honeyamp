@@ -391,7 +391,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** A rescan or a change of view keeps the latest query. Shorten it if nothing matches. The magnifying glass opens a separate search.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L552) · [filter](commands.md#filter) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L577) · [filter](commands.md#filter) · [Route 02](routes.md#route-02)
 
 - GIF · [The cover outline pulses when Enter confirms the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif)
 - GIF · [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-exclude.gif)

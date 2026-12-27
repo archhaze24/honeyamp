@@ -138,7 +138,7 @@
       "check": "Quoted artist names can include escaped quotes and backslashes. Removing a condition broadens results. Search ignores case and diacritics.",
       "keys": "year: · genre: · artist: · album:",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L540"
     },
     {
       "id": "F07",
@@ -438,14 +438,14 @@
       "id": "F22",
       "box": [0, 2160, 452, 358],
       "color": "4",
-      "title": "Find albums by duration",
-      "trigger": "The user enters :dig 40 and optionally adds a filter.",
-      "state": "Local command palette.",
-      "response": "Up to three albums lasting at most 40 minutes appear. Enter plays the current result.",
-      "check": "Changing the duration or removing the filter refreshes the list. Esc closes the palette without starting playback.",
-      "keys": ":dig 40 → Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L179",
+      "title": "Pick a local album",
+      "trigger": "Type :dig, then keep typing 40 90s post-rock.",
+      "state": "Local library selected.",
+      "response": "Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.",
+      "check": "Try a year alone. Esc cancels a pending search. Without a time limit, tied picks keep their order for the day.",
+      "keys": ":dig → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L197",
       "see": [
         "playback"
       ],

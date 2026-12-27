@@ -105,7 +105,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Quoted artist names can include escaped quotes and backslashes. Removing a condition broadens results. Search ignores case and diacritics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529) · [Route 03](routes.md#route-03)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L540) · [Route 03](routes.md#route-03)
 
 ### F07
 
@@ -377,18 +377,18 @@ Search results, the command palette and the desktop popup.
 
 ### F22
 
-**Find albums by duration**
+**Pick a local album**
 
-`:dig 40 → Enter`
+`:dig → Enter`
 
-**Start** Local command palette.
+**Start** Local library selected.
 
-**Event** The user enters :dig 40 and optionally adds a filter.
+**Event** Type :dig, then keep typing 40 90s post-rock.
 
-**Response** Up to three albums lasting at most 40 minutes appear. Enter plays the current result.
+**Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.
 
-**Check** Changing the duration or removing the filter refreshes the list. Esc closes the palette without starting playback.
+**Check** Try a year alone. Esc cancels a pending search. Without a time limit, tied picks keep their order for the day.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L179) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L197) · [Playback and audio](playback.md)
 
-- GIF · [A duration limit narrows the choice to three albums](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-dig.gif)
+- GIF · [Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)

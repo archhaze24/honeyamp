@@ -105,8 +105,8 @@ pub struct PaletteContent {
     pub scroll: Option<Entity<PaletteScroll>>,
     /// The suggestions, best first.
     pub items: Vec<Suggestion>,
-    /// Previous results are visible but cannot be picked.
-    pub preview: bool,
+    /// Rows to reserve while a request is pending. Previous results stay visible but cannot be picked.
+    pub preview_rows: Option<usize>,
     /// The one selected, if any.
     pub selected: Option<usize>,
     /// The line under the field.
@@ -130,7 +130,7 @@ pub struct PaletteContent {
 impl PaletteContent {
     /// Keep the card steady without leaving stale suggestions clickable.
     pub fn fitted_height(&self, room: f32) -> f32 {
-        fitted_height(self.items.len(), self.hint.is_some(), room)
+        fitted_height(self.preview_rows.unwrap_or(self.items.len()), self.hint.is_some(), room)
     }
 
     /// Return true if Enter brought a suggestion hidden by wheel scrolling
@@ -236,6 +236,7 @@ pub struct PaletteScroll {
     selected: Option<usize>,
     wheeled: bool,
     highlight: Option<RowHighlight>,
+    arrival: Option<Tween>,
 }
 
 const STRIDE: f32 = ROW + ROW_GAP;
@@ -297,6 +298,24 @@ impl RowHighlight {
 }
 
 impl PaletteScroll {
+    // Animate the first results after an empty wait. While editing a visible
+    // list, keep it at full opacity so every letter doesn't pulse the rows.
+    fn results(&mut self, waiting: bool, clock: &Clock, now: Time) -> Option<Tween> {
+        if waiting {
+            self.highlight = None;
+            self.arrival = Some(Tween::fixed(0.));
+            return None;
+        }
+        let fade = self.arrival.as_mut()?;
+        if fade.target() == 0. {
+            *fade = clock.tween_at(now, 0., 1., Motion::REFLOW);
+        }
+        if fade.done(now) {
+            self.arrival = None;
+        }
+        self.arrival
+    }
+
     fn maximum(&self, count: usize) -> f32 {
         (count as f32 * STRIDE - ROW_GAP - self.viewport).max(0.0)
     }
@@ -427,7 +446,8 @@ impl RenderOnce for CommandPalette {
         } else {
             None
         };
-        let on_pick = self.on_pick.filter(|_| !content.preview);
+        let preview = content.preview_rows.is_some();
+        let on_pick = self.on_pick.filter(|_| !preview);
         let scroll = content
             .scroll
             .unwrap_or_else(|| window.use_keyed_state("palette-scroll", cx, |_, _| PaletteScroll::default()));
@@ -491,6 +511,11 @@ impl RenderOnce for CommandPalette {
             );
 
         let count = content.items.len();
+        let arrival = scroll.update(cx, |state, cx| state.results(preview && count == 0, Clock::global(cx), frame.now));
+        let opacity = arrival.map_or(1., |fade| {
+            crate::debug::animate(window, cx, "palette results");
+            fade.value(frame.now)
+        });
         let mut hint = content.hint.clone().map(|hint| {
             let error = matches!(hint, PaletteHint::Error(_));
             let (text, color) = match hint {
@@ -522,7 +547,7 @@ impl RenderOnce for CommandPalette {
             move |index: usize, width: f32, window: &mut Window, cx: &mut App| {
                 let item = &content.items[index];
                 let selected = cursor == Some(index);
-                let hover = palette.white(if selected || content.preview { 0.0 } else { 0.06 });
+                let hover = palette.white(if selected || preview { 0.0 } else { 0.06 });
                 let on_pick = on_pick.clone();
                 let stacked = content.mode == PaletteMode::Keys && width < 620.0;
                 let name = div()
@@ -621,7 +646,7 @@ impl RenderOnce for CommandPalette {
                         .text_color(palette.text_3)
                         .child(LiveLabel::new(
                             "palette-empty",
-                            if content.empty.is_empty() {
+                            if content.empty.is_empty() && !preview {
                                 SharedString::from(tr("ui-command-empty"))
                             } else {
                                 content.empty.clone()
@@ -678,7 +703,7 @@ impl RenderOnce for CommandPalette {
                     }))
             };
 
-        let mut hints = if count == 0 {
+        let mut hints = if content.preview_rows.unwrap_or(count) == 0 {
             FooterHints { hints: content.shortcuts.close_hint(0).into_iter().collect(), name_rank: 8 }
         } else {
             footer_hints(
@@ -720,7 +745,7 @@ impl RenderOnce for CommandPalette {
             .line_height(px(text::BODY.line))
             .child(field)
             .children(hint.map(|line| line.opacity(self.shown)))
-            .child(list.opacity(self.shown))
+            .child(list.opacity(self.shown * opacity))
             .child(footer.opacity(self.shown))
     }
 }
@@ -820,6 +845,23 @@ mod tests {
         let reduced = RowHighlight::follow(Some(moving), 1, STRIDE, ROW, &clock, now);
         assert!(reduced.top.done(now));
         assert_eq!(reduced.top.value(now), STRIDE);
+    }
+
+    #[test]
+    fn delayed_suggestions_keep_room_and_enter_once_without_replaying_on_edits() {
+        let pending = PaletteContent { preview_rows: Some(3), ..Default::default() };
+        assert_eq!(pending.fitted_height(600.), height(3, false));
+        let mut list = PaletteScroll::default();
+        let mut clock = Clock::new();
+        assert!(list.results(false, &clock, Time(1.)).is_none());
+        assert!(list.results(true, &clock, Time(2.)).is_none());
+        let fade = list.results(false, &clock, Time(2.1)).unwrap();
+        assert_eq!(fade.value(Time(2.1)), 0.);
+        assert_eq!(list.results(false, &clock, Time(2.17)), Some(fade));
+        assert!(list.results(false, &clock, Time(3.)).is_none());
+        clock.set_reduce_motion(true);
+        assert!(list.results(true, &clock, Time(4.)).is_none());
+        assert!(list.results(false, &clock, Time(4.1)).is_none());
     }
 
     #[test]

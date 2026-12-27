@@ -91,7 +91,7 @@ mod peaks;
 mod picks;
 mod preload;
 mod search;
-pub use search::{AlbumSearch, AlbumSuggestion};
+pub use search::{AlbumQuery, AlbumSearch, AlbumSuggestion};
 mod state;
 mod stream_events;
 pub use stream_events::{StreamEvent, StreamPhase};

@@ -1216,10 +1216,10 @@
     "size": [546, 408]
   },
   "search-dig.gif": {
-    "caption": "A duration limit narrows the choice to three albums",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "ae0228ff663d1f23bedf6bb55aba03c1bc4af7b65322b741263c19d99fd4d2e1",
-    "size": [540, 404]
+    "caption": "Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album",
+    "revision": "c60c3e22f61714b3e696499bf560697d51dc309b",
+    "sha256": "b4d914dfe287d892c2ec7e9190fe0666538fd278d553b2ebeebb9ea7138a200b",
+    "size": [1120, 720]
   },
   "search-dismiss.gif": {
     "caption": "Clicks on Play dismiss the command palette and keyboard help while the track stays paused",

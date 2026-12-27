@@ -619,12 +619,12 @@ impl Palette {
             let items = dig.items();
             // Enter targets the first incoming result. Keep its highlight and footer steady.
             let selected = self.selected.or_else(|| (!items.is_empty()).then_some(0));
-            if selected.is_none() {
+            if selected.is_none() && dig.preview_rows().unwrap_or(0) == 0 {
                 shortcuts.activate = None;
             }
             return PaletteContent {
                 items,
-                preview: dig.rows.is_empty(),
+                preview_rows: dig.preview_rows(),
                 summary: dig.summary.into(),
                 scroll: self.scroll.clone(),
                 selected,
@@ -759,7 +759,7 @@ impl Palette {
             summary,
             shortcuts: Default::default(),
             mode: PaletteMode::Keys,
-            preview: false,
+            preview_rows: None,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
             empty: if self.chord.is_some() {
                 honeyamp_i18n::tr("app-unbound")

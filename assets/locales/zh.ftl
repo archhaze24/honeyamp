@@ -513,12 +513,13 @@ app-development = 开发构建，尚未正式发布
 app-preview = honeyamp 尚处于开发早期，功能可能会有变化
 app-commit = 基于提交 { $commit } 的开发版
 app-commands = { $count } 条命令
-app-dig-usage = dig <分钟> · dig 40 genre:shoegaze
+app-dig-usage = dig [分钟] [筛选条件] · dig 40 90s post-rock
 app-dig-new = 未播放
 app-dig-recent = 过去24小时
 app-dig-days = { $days } 天前
 app-dig-months = { $months } 个月前
-app-dig-empty = 没有符合条件的完整专辑。请增加时长或减少筛选条件。
+app-dig-empty = 没有匹配的专辑。请减少筛选条件或延长时间。
+app-dig-none = 没有其他可推荐的专辑。
 app-found = 找到 { $count } 项
 
 welcome-title = 欢迎使用 honeyamp

@@ -11,6 +11,7 @@
 //! recent listening ([`SectionKind::Recent`]), which the player thread keeps up to date.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -381,13 +382,27 @@ pub(crate) struct SearchHandle {
 #[derive(Clone)]
 pub struct AlbumSearch(Arc<SearchShared>);
 
-/// A complete release that fits the requested time.
+/// Inputs from one edit of the album picker.
+pub struct AlbumQuery<'a> {
+    /// Search terms, including any release date or field filters.
+    pub text: &'a str,
+    /// Maximum total playing time, inclusive.
+    pub limit_ms: Option<u64>,
+    /// Leave the album already playing out of the results.
+    pub current: Option<AlbumKey>,
+    /// Most recent counted play by album key.
+    pub history: &'a HashMap<String, SystemTime>,
+    /// Use the same day for ordering and the last-played labels.
+    pub now: SystemTime,
+}
+
+/// A complete release that fits the requested filters.
 pub struct AlbumSuggestion {
     /// Album in the requested catalog.
     pub id: AlbumId,
     /// Most recent counted play of any track.
     pub last: Option<SystemTime>,
-    /// Matching text outside the album title and artist.
+    /// A matching track, guest artist or genre to show beside the artist and year.
     pub detail: Option<String>,
 }
 
@@ -419,8 +434,16 @@ impl DigMatch {
                 return Some(genre.to_owned());
             }
         }
-        album.year.filter(|_| self.found.year).map(|year| year.to_string())
+        None
     }
+}
+
+// Hash the stable key, not its position in the search results. Changing the
+// filter or rescanning must not shuffle the remaining suggestions again.
+fn daily_order(day: u64, key: AlbumKey) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (day, key).hash(&mut hasher);
+    hasher.finish()
 }
 
 impl AlbumSearch {
@@ -434,24 +457,24 @@ impl AlbumSearch {
         current: Option<AlbumKey>,
         history: &HashMap<String, SystemTime>,
     ) -> Option<Vec<AlbumSuggestion>> {
-        self.suggest_with_cancel(catalog, text, limit_ms, current, history, &Cancel::new())
+        let query = AlbumQuery { text, limit_ms: Some(limit_ms), current, history, now: SystemTime::now() };
+        self.suggest_with_cancel(catalog, query, &Cancel::new())
     }
 
-    /// Like [Self::suggest], but stop searching and discard partial results
-    /// when the caller cancels an edit.
+    /// Like [Self::suggest], but discard partial results when the caller cancels
+    /// an edit. Without a time limit, shuffle tied suggestions once per UTC day.
     pub fn suggest_with_cancel(
         &self,
         catalog: &Catalog,
-        text: &str,
-        limit_ms: u64,
-        current: Option<AlbumKey>,
-        history: &HashMap<String, SystemTime>,
+        query: AlbumQuery<'_>,
         cancel: &Cancel,
     ) -> Option<Vec<AlbumSuggestion>> {
         if cancel.is_cancelled() {
             return None;
         }
-        let query = Query::parse(text);
+        let AlbumQuery { text, limit_ms, current, history, now } = query;
+        let day = now.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs() / 86_400;
+        let query = Query::parse_releases(text);
         let matches = if text.is_empty() { None } else { Some(self.matching(&query, cancel)?) };
         let library = catalog.library();
         let mut best = Vec::with_capacity(4);
@@ -461,7 +484,8 @@ impl AlbumSearch {
             }
             let Some(album) = library.album(id) else { continue };
             if album.kind != honeyamp_library::AlbumKind::Album
-                || !(1..=limit_ms).contains(&album.duration_ms)
+                || album.duration_ms == 0
+                || limit_ms.is_some_and(|limit| album.duration_ms > limit)
                 || current == Some(album.key)
                 || matches.as_ref().is_some_and(|keys| !keys.contains_key(&album.key))
                 || library.album_tracks(id).iter().any(|t| t.duration_ms == 0)
@@ -470,7 +494,8 @@ impl AlbumSearch {
             }
             let last = if history.is_empty() { None } else { history.get(&album.key.to_string()).copied() };
             let tier = matches.as_ref().and_then(|hits| hits.get(&album.key)).map(|hit| hit.tier);
-            let rank = (tier, last, std::cmp::Reverse(album.duration_ms), album.key);
+            let order = if limit_ms.is_some() { u64::MAX - album.duration_ms } else { daily_order(day, album.key) };
+            let rank = (tier, last, order, album.key);
             let at = best.partition_point(|(other, _)| *other < rank);
             if at < 3 {
                 best.insert(at, (rank, id));
@@ -993,6 +1018,32 @@ mod tests {
     }
 
     #[test]
+    fn daily_suggestions_are_stable_across_edits_and_rescans() {
+        use crate::testlib::{AlbumSpec, library};
+        let shared = Arc::new(SearchShared::new(Some(2)).unwrap());
+        let search = AlbumSearch(shared.clone());
+        let picks = |titles: [&str; 5], text: &str, day| {
+            let catalog = library(&titles.map(|title| AlbumSpec::new(title, "Duo", 1999).tracks(&["Theme"])));
+            index_with_lyrics(&shared, catalog.clone(), &[]);
+            let now = SystemTime::UNIX_EPOCH + Duration::from_secs(day * 86_400u64);
+            let history = HashMap::from([(AlbumKey::from_names("Duo", "Recent").to_string(), now)]);
+            let query = AlbumQuery { text, limit_ms: None, current: None, history: &history, now };
+            search
+                .suggest_with_cancel(&catalog, query, &Cancel::new())
+                .unwrap()
+                .into_iter()
+                .map(|pick| catalog.library().album(pick.id).unwrap().key)
+                .collect::<Vec<_>>()
+        };
+        let names = ["North", "South", "East", "West", "Recent"];
+        let albums = picks(names, "", 7u64);
+        assert_eq!(albums.len(), 3);
+        assert!(!albums.contains(&AlbumKey::from_names("Duo", "Recent")));
+        assert_eq!(albums, picks(["West", "Recent", "East", "South", "North"], "90s artist:Duo", 7));
+        assert!((8..15).any(|day| picks(names, "", day) != albums));
+    }
+
+    #[test]
     fn dig_prefers_an_exact_genre_to_a_fragment_of_a_track_title() {
         use crate::testlib::{AlbumSpec, library};
         let catalog = library(&[
@@ -1007,9 +1058,14 @@ mod tests {
         let cancelled = Cancel::new();
         cancelled.cancel();
         for filter in ["", "emo"] {
-            assert!(
-                search.suggest_with_cancel(&catalog, filter, 3_000_000, None, &HashMap::new(), &cancelled).is_none()
-            );
+            let query = AlbumQuery {
+                text: filter,
+                limit_ms: Some(3_000_000),
+                current: None,
+                history: &HashMap::new(),
+                now: SystemTime::now(),
+            };
+            assert!(search.suggest_with_cancel(&catalog, query, &cancelled).is_none());
         }
         let picks = |text| search.suggest(&catalog, text, 3_000_000, None, &HashMap::new()).unwrap();
         let free = picks("emo");

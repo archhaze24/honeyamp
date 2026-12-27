@@ -12,11 +12,6 @@ Each suggestion shows what it does, the keys bound to it and, for a command that
 name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
 marks the one in use as `current`.
 
-To find an album that fits the time you have, type `:dig 40` in the main window with your local library selected.
-The palette suggests up to three albums that run for 40 minutes or less. Add a [filter](browsing.md#the-live-filter)
-to narrow the list, for example `:dig 40 genre:rock`. Use Up or Down to choose an album.
-Press Esc to cancel or Enter to play it. Press `u` to restore the previous queue and playback position.
-
 In the palette, type `source` to list your local library and enabled music sources. Select one and press Enter.
 Browsing another source leaves the current track playing. Use `resume-library` to resume the selected library's queue.
 Use `sync` to refresh the selected service's collection after you change it on another device.
@@ -42,6 +37,32 @@ In the tables, `<…>` marks a required argument and `[…]` marks an optional o
 Command names and their alternate spellings (aliases) are lower case. `?` or `:help` opens keyboard help, where you
 can find commands by typing what they do or by pressing a key. `:help seek` shows how to use `seek`.
 `honeyamp commands` prints the command list in a terminal. [Keyboard shortcuts](keyboard.md)
+
+## Find an album with :dig
+
+With your local library selected, type `:dig` in the main window or an empty search popup.
+The palette suggests up to three albums and skips the album already playing. Use Up or Down to choose one.
+Press Enter to play it or Esc to cancel. After starting an album, press `u` in the main window to restore
+the previous queue and playback position.
+
+| Type | Find |
+|---|---|
+| `:dig` | Albums of any length |
+| `:dig 70` | Albums up to 70 minutes long |
+| `:dig post-rock` | Matches for post-rock in artist, album and track names or genres |
+| `:dig emo post-hardcore` | Matches for both terms |
+| `:dig 1997` | Albums released in 1997 |
+| `:dig 90s` or `:dig 1990s` | Albums released from 1990 through 1999 |
+| `:dig 40 90s post-rock` | Matches for post-rock from the 1990s, up to 40 minutes long |
+
+Put the minutes first. Four digits always mean a release year. Use `album:1997` to search titles instead.
+Short decades run from `30s` for the 1930s through `20s` for the 2020s. Use all four digits for other
+decades, such as `1920s`. You can also use [field filters](search.md#field-filters) like `genre:post-rock` to search by genre alone.
+
+Closer matches come first. Among equal matches, honeyamp suggests unplayed albums first,
+then those you heard longest ago. A play of any track counts for its album.
+With a time limit, the longest album that fits breaks a tie. Without one, honeyamp shuffles
+tied albums once a day at midnight UTC.
 
 ## Playback
 

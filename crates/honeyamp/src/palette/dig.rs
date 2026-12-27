@@ -1,11 +1,11 @@
-//! Whole releases that fit the time left. History counts individual tracks, so
+//! Whole releases with an optional time limit. History counts individual tracks, so
 //! hearing even one track moves its album behind older and unplayed releases.
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{AppContext, Context};
 use honeyamp_core::library::covers::{CoverCache, CoverSource, Variant};
-use honeyamp_core::player::AlbumSearch;
+use honeyamp_core::player::{AlbumQuery, AlbumSearch};
 use honeyamp_core::{paths, store::UserStore};
 use honeyamp_i18n::tr;
 use honeyamp_search::Cancel;
@@ -33,6 +33,7 @@ pub(super) struct Dig {
     status: Status,
     submit: Option<async_channel::Sender<()>>,
     preview: Vec<Item>,
+    reserved: usize,
     pub(super) summary: &'static str,
     pub(super) rows: Vec<(AlbumKey, Item)>,
     pub(super) empty: &'static str,
@@ -55,15 +56,24 @@ enum ResultState {
     Finished(Option<Vec<(AlbumKey, Item)>>),
 }
 
-fn parse(text: &str) -> Option<(u64, &str)> {
-    let (name, args) = text.split_once(char::is_whitespace)?;
+fn is_year(word: &str) -> bool {
+    word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn parse(text: &str) -> Option<(Option<u64>, &str)> {
+    let text = text.trim();
+    let (name, args) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
     if name != "dig" {
         return None;
     }
-    let args = args.trim();
-    let (minutes, filter) = args.split_once(char::is_whitespace).unwrap_or((args, ""));
-    let minutes = minutes.parse::<u32>().ok().filter(|&n| n > 0)?;
-    Some((u64::from(minutes) * 60_000, filter.trim()))
+    let args = args.trim_start();
+    let (first, filter) = args.split_once(char::is_whitespace).unwrap_or((args, ""));
+    let number = first.strip_prefix(['+', '-']).unwrap_or(first);
+    if number.is_empty() || is_year(first) || !number.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return Some((None, args));
+    }
+    let minutes = first.parse::<u32>().ok().filter(|&n| n > 0)?;
+    Some((Some(u64::from(minutes) * 60_000), filter.trim_start()))
 }
 
 fn reason(last: Option<SystemTime>, now: SystemTime) -> String {
@@ -92,8 +102,9 @@ fn load(
     drop(store);
     let library = snapshot.catalog.library();
     let current = snapshot.state.now_playing.as_ref().map(|track| track.album);
-    let candidates = search.suggest_with_cancel(&snapshot.catalog, filter, limit, current, &history, cancel)?;
     let now = SystemTime::now();
+    let query = AlbumQuery { text: filter, limit_ms: limit, current, history: &history, now };
+    let candidates = search.suggest_with_cancel(&snapshot.catalog, query, cancel)?;
     let mut rows = Vec::new();
     for honeyamp_core::player::AlbumSuggestion { id, last, detail } in candidates {
         if cancel.is_cancelled() {
@@ -105,12 +116,14 @@ fn load(
             .and_then(|loaded| backend::render_cover(loaded.image))
             .map(AlbumCover);
         let duration = honeyamp_ui::format::duration_seconds(album.duration_ms.div_ceil(1000));
+        let mut description = detail.map_or_else(|| album.artist.clone(), |text| format!("{text} · {}", album.artist));
+        if let Some(year) = album.year {
+            description.push_str(&format!(" · {year}"));
+        }
         let item = Item {
             cover,
             name: album.title.clone().into(),
-            description: detail
-                .map_or_else(|| album.artist.clone(), |text| format!("{text} · {}", album.artist))
-                .into(),
+            description: description.into(),
             state: Some(format!("{duration} · {}", reason(last, now)).into()),
             ..Item::default()
         };
@@ -129,9 +142,13 @@ impl Dig {
         }
     }
 
+    pub(super) fn preview_rows(&self) -> Option<usize> {
+        (self.status != Status::Done).then_some(self.reserved)
+    }
+
     pub(super) fn new(text: &str, previous: Option<&Self>) -> Option<Self> {
         let text = text.trim_start();
-        if !text.split_once(char::is_whitespace).is_some_and(|(name, _)| name == "dig") {
+        if text.split_whitespace().next() != Some("dig") {
             return None;
         }
         let valid = parse(text).is_some();
@@ -142,8 +159,9 @@ impl Dig {
             status: if valid { Status::New } else { Status::Done },
             submit: None,
             preview: previous.filter(|_| valid).map(Self::items).unwrap_or_default(),
+            reserved: previous.map_or(3, |d| d.preview_rows().unwrap_or(d.rows.len())),
             summary: "",
-            empty: if valid { previous.map_or(tr("app-dig-usage"), |d| d.empty) } else { tr("app-dig-usage") },
+            empty: if valid { "" } else { tr("app-dig-usage") },
         })
     }
 }
@@ -223,7 +241,11 @@ impl Palette {
             }
             return true;
         };
-        dig.empty = if rows.is_some() { tr("app-dig-empty") } else { tr("app-unavailable") };
+        dig.empty = match &rows {
+            None => tr("app-unavailable"),
+            Some(_) if dig.text.trim() == "dig" => tr("app-dig-none"),
+            Some(_) => tr("app-dig-empty"),
+        };
         dig.rows = rows.unwrap_or_default();
         dig.status = Status::Done;
         dig.preview.clear();
@@ -243,12 +265,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn minutes_are_required_and_filter_syntax_survives() {
-        assert_eq!(parse("dig 40 genre:shoegaze year:1990s"), Some((2_400_000, "genre:shoegaze year:1990s")));
-        for text in ["dig", "dig 0", "dig -1", "dig 4.5", "dig 4294967296", "dig40"] {
+    fn only_a_leading_number_other_than_a_year_limits_the_duration() {
+        for text in ["dig", " dig  "] {
+            assert_eq!(parse(text), Some((None, "")));
+            assert_eq!(Dig::new(text, None).unwrap().status, Status::New);
+        }
+        assert_eq!(parse("dig 70"), Some((Some(4_200_000), "")));
+        assert_eq!(parse("dig 40 post-rock"), Some((Some(2_400_000), "post-rock")));
+        assert_eq!(parse("dig 40 90s post-rock"), Some((Some(2_400_000), "90s post-rock")));
+        assert_eq!(parse("dig post-rock"), Some((None, "post-rock")));
+        assert_eq!(parse("dig 1997"), Some((None, "1997")));
+        assert_eq!(parse("dig 40 genre:shoegaze year:1990s"), Some((Some(2_400_000), "genre:shoegaze year:1990s")));
+        for text in ["dig 0", "dig -1", "dig 4.5", "dig 4294967296", "dig40"] {
             assert_eq!(parse(text), None);
         }
         assert!(Dig::new("digital", None).is_none());
+    }
+
+    #[test]
+    fn dates_use_release_years_and_combine_with_all_search_words() {
+        use honeyamp_search::{Item, Kind, Query, SearchEngine};
+
+        let engine = SearchEngine::new(1).unwrap();
+        let names = engine
+            .build_names(&[
+                Item { year: Some(1990), genres: &["Emo"], ..Item::new(Kind::Album, 1, "First") },
+                Item { year: Some(1997), genres: &["Post-Rock"], ..Item::new(Kind::Album, 2, "Second") },
+                Item { year: Some(1999), genres: &["Emo", "Post-Hardcore"], ..Item::new(Kind::Album, 3, "Third") },
+                Item { year: Some(2000), genres: &["Post-Rock"], ..Item::new(Kind::Album, 4, "1997") },
+                Item { year: Some(2009), ..Item::new(Kind::Album, 5, "1990s") },
+                Item { year: Some(2010), ..Item::new(Kind::Album, 6, "00s") },
+                Item::new(Kind::Album, 7, "1997 90s"),
+                Item { year: Some(1989), ..Item::new(Kind::Track, 8, "1997 1990s 90s 00s") },
+            ])
+            .unwrap();
+        engine.set_snapshot(names, engine.lyrics());
+        let albums = |line| {
+            let (_, filter) = parse(line).unwrap();
+            let query = Query::parse_releases(filter);
+            let hits = engine.match_names(&query, &Cancel::new()).unwrap();
+            assert!(hits.tracks.is_empty(), "{line}");
+            hits.albums
+        };
+        assert_eq!(albums("dig emo post-hardcore"), [3]);
+        assert_eq!(albums("dig 1997"), [2]);
+        assert_eq!(albums("dig 1990s"), [1, 2, 3]);
+        assert_eq!(albums("dig 90s"), [1, 2, 3]);
+        assert_eq!(albums("dig 00s"), [4, 5]);
+        assert_eq!(albums("dig 40 90s post-rock"), [2]);
+        assert_eq!(albums("dig post-rock 1997"), [2]);
+        assert_eq!(albums(r#"dig 90s genre:"post hardcore""#), [3]);
+        assert_eq!(albums("dig 00s album:1997"), [4]);
     }
 
     #[test]

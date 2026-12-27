@@ -516,12 +516,13 @@ app-development = Entwicklungsbuild ohne offizielle Freigabe
 app-preview = honeyamp ist noch in einer frühen Entwicklungsphase. Vieles wird sich ändern
 app-commit = Entwicklungsbuild aus Commit { $commit }
 app-commands = { $count } Befehle
-app-dig-usage = dig <Minuten> · dig 40 genre:shoegaze
+app-dig-usage = dig [Minuten] [Filter] · dig 40 90s post-rock
 app-dig-new = Ungehört
 app-dig-recent = Letzte 24 Std.
 app-dig-days = Vor { $days } T.
 app-dig-months = Vor { $months } Monaten
-app-dig-empty = Kein ganzes Album passt. Mehr Zeit oder weniger Filter versuchen.
+app-dig-empty = Kein Album passt. Versuche andere Filter oder mehr Zeit.
+app-dig-none = Keine weiteren Alben zur Auswahl.
 app-found = { $count } gefunden
 
 welcome-title = Willkommen bei honeyamp

@@ -82,7 +82,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter · Shift+Enter`   [F19 · Run a command](search.md#f19)
 - `: · ? · Backspace`   [F20 · Switch search modes](search.md#f20)
 - `? · :help`   [F21 · Find a shortcut](search.md#f21)
-- `:dig 40 → Enter`   [F22 · Find albums by duration](search.md#f22)
+- `:dig → Enter`   [F22 · Pick a local album](search.md#f22)
 
 ## Selections and playlists
 

@@ -404,11 +404,22 @@ impl Query {
     /// Parses what the user typed. Never fails: text that is not a valid filter is searched
     /// as text, and only the first [`MAX_QUERY_CHARS`] characters are looked at.
     pub fn parse(raw: &str) -> Query {
+        Self::parse_inner(raw, false)
+    }
+
+    /// Like [Self::parse], with bare years and decades as release filters.
+    /// `90s` and `1990s` both require a release between 1990 and 1999.
+    /// A number inside a title filter such as `album:"Summer 1997"` stays literal.
+    pub fn parse_releases(raw: &str) -> Query {
+        Self::parse_inner(raw, true)
+    }
+
+    fn parse_inner(raw: &str, release_dates: bool) -> Query {
         let raw = match raw.char_indices().nth(MAX_QUERY_CHARS) {
             Some((end, _)) => &raw[..end],
             None => raw,
         };
-        let (text, filters, pending) = split(raw);
+        let (text, filters, pending) = split(raw, release_dates);
 
         let mut prepared = Filters::default();
         for filter in &filters {
@@ -544,8 +555,19 @@ fn quoted_value(input: &str) -> (String, usize) {
     (value, input.len())
 }
 
+fn release_date(token: &str) -> Option<Filter> {
+    let digits = token.strip_suffix(['s', 'S']).unwrap_or(token);
+    if digits.len() == 4 && digits.bytes().all(|b| b.is_ascii_digit()) {
+        return FilterField::Year.filter(token);
+    }
+    let [digit @ b'0'..=b'9', b'0', b's' | b'S'] = token.as_bytes() else { return None };
+    let century = if *digit <= b'2' { 2000 } else { 1900 };
+    let from = century + u16::from(digit - b'0') * 10;
+    Some(Filter::Year { from, to: from + 9 })
+}
+
 /// Separates filters from free text, and finds the filters that have no value yet.
-fn split(raw: &str) -> (String, Vec<Filter>, Vec<FilterField>) {
+fn split(raw: &str, release_dates: bool) -> (String, Vec<Filter>, Vec<FilterField>) {
     let mut text = String::new();
     let mut filters = Vec::new();
     let mut pending = Vec::new();
@@ -557,6 +579,11 @@ fn split(raw: &str) -> (String, Vec<Filter>, Vec<FilterField>) {
         }
         let token_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
         let token = &rest[..token_end];
+        if release_dates && let Some(filter) = release_date(token) {
+            filters.push(filter);
+            rest = &rest[token_end..];
+            continue;
+        }
         let mut consumed = token_end;
         let mut plain = true;
         if let Some((name, value)) = token.split_once(':')
@@ -793,6 +820,29 @@ mod tests {
         let query = Query::parse("artist:\"tin fo");
         assert_eq!(query.filters(), [Filter::Artist("tin fo".into())]);
         assert_eq!(query.text(), "");
+    }
+
+    #[test]
+    fn release_dates_leave_quoted_fields_and_regular_search_alone() {
+        let text = r#"artist:"The \"Band\" 1997 Live" genre:"dream pop" year:1990-1999 album:"The 90s Tour""#;
+        let explicit = Query::parse(text);
+        assert_eq!(Query::parse_releases(text).filters(), explicit.filters());
+        assert_eq!(Query::parse_releases(r#"album:"1997 90s "#).filters(), [Filter::Album("1997 90s".into())]);
+        assert_eq!(Query::parse("1997 90s").text(), "1997 90s");
+        assert_eq!(Query::parse_releases("U2 199 4-17 42s 199k").text(), "U2 199 4-17 42s 199k");
+        for (text, from) in [
+            ("00s", 2000),
+            ("10s", 2010),
+            ("20S", 2020),
+            ("30s", 1930),
+            ("90s", 1990),
+            ("1990s", 1990),
+            ("1920s", 1920),
+        ] {
+            let query = Query::parse_releases(&format!("post-rock {text}"));
+            assert_eq!(query.text(), "post-rock");
+            assert_eq!(query.filters(), [Filter::Year { from, to: from + 9 }]);
+        }
     }
 
     #[test]

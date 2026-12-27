@@ -1085,7 +1085,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types in the filter field.\n\n**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L552) · [[routes#Route 02|↗02]]"
+      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types in the filter field.\n\n**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L577) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "B22",
@@ -1322,7 +1322,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529) · [[routes#Route 03|↗03]]"
+      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L540) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F07",
@@ -1490,7 +1490,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Find albums by duration\n\n`:dig 40 → Enter`\n\nThe user enters :dig 40 and optionally adds a filter.\n\n**Response** Up to three albums lasting at most 40 minutes appear. Enter plays the current result.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-dig.gif) · [[search#F22|F22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L179) · [[playback.canvas|Playback and audio]]"
+      "text": "### Pick a local album\n\n`:dig → Enter`\n\nType :dig, then keep typing 40 90s post-rock.\n\n**Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif) · [[search#F22|F22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L197) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "search-again",
@@ -1509,7 +1509,7 @@
       "y": 2700,
       "width": 452,
       "height": 358,
-      "text": "![A duration limit narrows the choice to three albums|339](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-dig.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-dig.gif)"
+      "text": "![Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album|395](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)"
     },
     {
       "id": "search-clip-search-command",
