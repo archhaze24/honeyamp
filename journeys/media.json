@@ -53,6 +53,12 @@
     "sha256": "5588500283237dbb89f80d5145d0de73e919a76a3c72af8ac90da8aeb3e07fd0",
     "size": [1120, 720]
   },
+  "bar-details-reopen.gif": {
+    "caption": "The track details fade and return above the player bar",
+    "revision": "897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb",
+    "sha256": "d2110d049604a8197096a8493ff9ecb82a893dc35048499f7a577866b14a5e65",
+    "size": [532, 213]
+  },
   "bar-hover.gif": {
     "caption": "Player buttons light up under the pointer",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -971,6 +977,12 @@
     "sha256": "8c2753a754bfa370e1025112c90d240428465e39279c06f04b22385de9c39088",
     "size": [536, 598]
   },
+  "playlist-picker-reopen.gif": {
+    "caption": "The playlist picker reopens with New playlist selected",
+    "revision": "897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb",
+    "sha256": "feb0ec1509c9038ee6936ce34700da549d66753c9d657b93a9768e332d70d000",
+    "size": [518, 512]
+  },
   "queue-append.gif": {
     "caption": "Tracks join the queue at the end and after the current song",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1245,11 +1257,23 @@
     "sha256": "534a6d041bf5f08515aa7a6c1289f500cc8dc36582ecb15340534872e21e9336",
     "size": [1120, 720]
   },
+  "search-palette-reopen.gif": {
+    "caption": "The command palette starts to close, reopens and fades out",
+    "revision": "897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb",
+    "sha256": "ddb246453dc577015d395cdafe05941dee65a223bfba7fc9d3dbb0c0b8f6393e",
+    "size": [768, 515]
+  },
   "search-pointer.gif": {
     "caption": "A right click opens a result menu. Esc closes the menu and a click outside closes search",
     "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
     "sha256": "4812cb35ea27e8681f85b0b4d8a6680996ab039c58f21a6445249f319706b11e",
     "size": [1120, 720]
+  },
+  "search-popup-reopen.gif": {
+    "caption": "Search reopens over the same paused track",
+    "revision": "897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb",
+    "sha256": "9cbcbab44bacd86c583a75e6c2af990cd732b28161d668b2303803c1d2be2fac",
+    "size": [762, 242]
   },
   "search-reverse.gif": {
     "caption": "Search reopens during its fade, switches modes and reverses a page turn",
@@ -1486,10 +1510,10 @@
     "size": [1120, 720]
   },
   "settings-open.gif": {
-    "caption": "Settings opens, closes and opens again",
-    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
-    "sha256": "be87b073da0e83dff8beff5da7e342d4aaa807d950e6ec6b7c3cb4ee6dcaf9f6",
-    "size": [920, 700]
+    "caption": "Settings starts to close, reopens and fades back to the library",
+    "revision": "897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb",
+    "sha256": "e586efdc7f8b1e1ec764c30e35e153800166fcb6c303d3c83362b9b0c8a16fba",
+    "size": [890, 678]
   },
   "settings-package.gif": {
     "caption": "The Echo package checkbox clears before the countdown ends",

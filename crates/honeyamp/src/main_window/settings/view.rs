@@ -13,7 +13,7 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::Tooltip,
     icon::{Icon, icon},
-    motion::{Clock, Easing, Motion},
+    motion::Clock,
     scrollbar,
     theme::{self, Frame},
     tint::{Palette, mix},
@@ -1338,7 +1338,7 @@ impl View<'_> {
         };
         // Make the card opaque before the form labels reach full contrast.
         // Otherwise two sets of text are legible in the same place mid-fade.
-        let cover = 1. - (1. - progress).powi(3);
+        let cover = honeyamp_ui::fades::CardFade::new(progress).surface;
         row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56 * progress, ..rgb(0) }).child(
             column()
                 .gap(px(if self.viewport.1 < 350. { 7. } else { 12. }))
@@ -1443,10 +1443,8 @@ impl MainWindow {
         if scrolling {
             honeyamp_ui::debug::animate(window, cx, "settings scroll");
         }
-        let opened = *state.opened.get_or_insert(now);
-        let progress = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(state.closing.unwrap_or(now));
-        // Let the outgoing setup labels fade before the catalog text appears.
-        let amount = if state.from_setup { (progress * 2.0 - 1.0).max(0.0) } else { progress };
+        state.opened.get_or_insert(now);
+        let (amount, top) = state.entrance_at(clock, state.closing.unwrap_or(now));
         let phase = state.previous.as_ref().filter(|_| !clock.reduce_motion()).map_or(1., |old| old.progress(now));
         let offset = state.previous.as_ref().map_or(0.0, |old| old.offset(phase.max(0.)));
         state.motion.align_while_sliding(match layer {
@@ -1465,10 +1463,7 @@ impl MainWindow {
         if phase >= 1.0 {
             state.previous = None;
         }
-        let closing = state.closing.map_or(1.0, |time| {
-            let fade = Motion { seconds: 0.15, easing: Easing::ToRest { initial_slope: 1.15 }, ..Motion::REFLOW };
-            clock.tween_at(time, 1.0, 0.0, fade).value(now)
-        });
+        let closing = state.closing.map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, super::DISMISS).value(now));
         // A setup card is replacing Settings. Keep the library covered until
         // the new card has its own backdrop.
         let replacing = self.welcome.is_some() && state.closing.is_some();
@@ -1642,17 +1637,10 @@ impl MainWindow {
             })
             .collect();
         let mapped: Vec<_> = labels.iter().map(|(rank, keys, label)| (*rank, keys.as_str(), *label)).collect();
-        let card = column()
-            .relative()
-            .top(px((1.0 - amount) * 9.0))
-            .opacity(amount * closing)
-            .w(px(width))
-            .h(px(height))
-            .rounded(px(theme::radius::CARD))
-            .border_1()
-            .border_color(white(0.19))
-            .bg(rgb(0x1b1b1d))
-            .shadow(theme::drop_shadow(12.0, 50.0, 0.0, 0.72))
+        let fade = honeyamp_ui::fades::CardFade::new(amount * closing);
+        let content = column()
+            .size_full()
+            .opacity(fade.content)
             .child(header)
             .child(body)
             .when_some(state.error.clone().filter(|_| state.dialog.is_none()), |card, error| {
@@ -1672,6 +1660,18 @@ impl MainWindow {
                 window,
                 cx,
             ));
+        let card = column()
+            .relative()
+            .top(px(top))
+            .opacity(fade.surface)
+            .w(px(width))
+            .h(px(height))
+            .rounded(px(theme::radius::CARD))
+            .border_1()
+            .border_color(white(0.19))
+            .bg(rgb(0x1b1b1d))
+            .shadow(theme::drop_shadow(12.0, 50.0, 0.0, 0.72))
+            .child(content);
         row()
             .absolute()
             .inset_0()

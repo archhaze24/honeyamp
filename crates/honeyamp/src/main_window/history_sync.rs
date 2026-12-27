@@ -63,6 +63,9 @@ impl MainWindow {
         self.prepare_modal(cx);
         self.cache_card = Default::default();
         self.set_about(false, cx);
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let shown = self.history_card.as_ref().map_or(0.0, |card| card.shown.value(now));
         self.history_card = Some(HistoryCard {
             roots,
             selected: 0,
@@ -71,7 +74,7 @@ impl MainWindow {
             scroll: ScrollHandle::new(),
             glide: None,
             facts_height: None,
-            shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+            shown: clock.tween_at(now, shown, 1.0, Motion::CARD_SHOW),
         });
         cx.notify();
     }
@@ -98,7 +101,7 @@ impl MainWindow {
         let Some(card) = self.history_card.as_mut().filter(|card| card.shown.target() > 0.0) else { return };
         let clock = Clock::global(cx);
         let now = clock.now();
-        card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::POPUP_HIDE);
+        card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::CARD_HIDE);
         if confirm {
             let root = card.status.root.is_none().then(|| card.root().to_owned());
             player::with(cx, |player, _| player.set_history_sync(root));

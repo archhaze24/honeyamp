@@ -133,11 +133,16 @@ impl Motion {
     pub const NOTE: Motion = Motion { seconds: 0.45, easing: Easing::InOutCubic, moves: false };
     /// A small floating piece (the command line) popping in.
     pub const POP: Motion = Motion { seconds: 0.26, easing: Easing::OutBack, moves: true };
-    /// The search popup appearing over other applications: quick, with a soft landing,
-    /// as it comes at a key and the next key is already being typed.
+    /// A card covers the view behind it faster than its labels appear.
+    /// Start gently so this first layer stays smooth at low frame rates.
+    pub const CARD_SHOW: Motion =
+        Motion { seconds: 0.175, easing: Easing::ToRest { initial_slope: 0.25 }, moves: false };
+    /// Reveal the view behind a card over the last few frames of the fade.
+    pub const CARD_HIDE: Motion =
+        Motion { seconds: 0.15, easing: Easing::ToRest { initial_slope: 1.15 }, moves: false };
+    /// A small overlay appearing quickly with a soft landing.
     pub const POPUP_SHOW: Motion = Motion { seconds: 0.16, easing: Easing::OutCubic, moves: false };
-    /// The search popup going away: quicker still, as what was chosen is already
-    /// happening behind it.
+    /// A small overlay giving way to the action behind it.
     pub const POPUP_HIDE: Motion = Motion { seconds: 0.11, easing: Easing::InOutCubic, moves: false };
 }
 

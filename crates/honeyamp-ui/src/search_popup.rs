@@ -661,7 +661,7 @@ impl SearchPopup {
             modifiers_released: !window.modifiers().modified(),
             moved: false,
             // It fades in from its first frame on: nothing shows before it is ready.
-            presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+            presence: Clock::global(cx).tween(0.0, 1.0, Motion::CARD_SHOW),
             hiding: false,
             height: Cell::new(None),
             command: None,
@@ -702,10 +702,10 @@ impl SearchPopup {
             self.hiding = true;
             // From wherever it is: a popup hidden while it appears goes back the short way.
             let from = self.presence.value(now);
-            self.presence = clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE);
+            self.presence = clock.tween_at(now, from, 0.0, Motion::CARD_HIDE);
             cx.notify();
         }
-        let left = (1.0 - self.presence.progress(now)) * Motion::POPUP_HIDE.seconds;
+        let left = (1.0 - self.presence.progress(now)) * Motion::CARD_HIDE.seconds;
         Duration::from_secs_f32(left * scale)
     }
 
@@ -715,7 +715,7 @@ impl SearchPopup {
             self.hiding = false;
             let clock = Clock::global(cx);
             let now = clock.now();
-            self.presence = clock.tween_at(now, self.presence.value(now), 1.0, Motion::POPUP_SHOW);
+            self.presence = clock.tween_at(now, self.presence.value(now), 1.0, Motion::CARD_SHOW);
             cx.notify();
         }
     }
@@ -1521,10 +1521,6 @@ impl Render for SearchPopup {
             .relative()
             .flex()
             .flex_col()
-            .rounded(px(radius::BAR))
-            .bg(surface)
-            .border_1()
-            .border_color(palette.white(0.14))
             .overflow_hidden()
             .font_family(frame.font.clone())
             .text_color(palette.text)
@@ -2147,6 +2143,22 @@ pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
     theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)
 }
 
+/// The search popup and command palette share the same frame and clipping.
+pub(crate) fn popup_surface(
+    content: impl IntoElement,
+    fade: crate::fades::CardFade,
+    palette: &crate::tint::Palette,
+) -> gpui::Div {
+    div()
+        .size_full()
+        .rounded(px(radius::BAR))
+        .bg(Rgba { a: 1.0, ..palette.overlay })
+        .border_1()
+        .border_color(palette.white(0.14))
+        .overflow_hidden()
+        .child(div().size_full().opacity(fade.content).child(content))
+}
+
 /// The root of the popup's window: the popup, as tall as its results need, with its
 /// shadow in the transparent room around it. A click in that room dismisses the
 /// popup ([`SearchPopupEvent::Dismissed`]), as a click outside the window would.
@@ -2216,6 +2228,8 @@ fn popup_content(
         crate::debug::animate(window, cx, "popup size");
     }
     let rise = popup_rise(shown, clock.reduce_motion());
+    let fade = crate::fades::CardFade::new(shown);
+    let palette = Theme::global(cx).palette(now);
     let dismissed = popup.clone();
     div()
         .size_full()
@@ -2236,10 +2250,10 @@ fn popup_content(
                 .flex_none()
                 .when(gnome_overlay || embedded, |card| card.max_w(px(width)))
                 .h(px(height.value(now).round()))
-                .opacity(shown)
+                .opacity(fade.surface)
                 .rounded(px(radius::BAR))
                 .shadow(popup_shadow())
-                .child(popup.clone())
+                .child(popup_surface(popup.clone(), fade, &palette))
                 .when_some(toast, |card, toast| {
                     card.child(
                         div()
@@ -2247,6 +2261,7 @@ fn popup_content(
                             .left_0()
                             .right_0()
                             .bottom(px(FOOTER + 8.0))
+                            .opacity(fade.content)
                             .flex()
                             .justify_center()
                             .child(toast),

@@ -54,10 +54,10 @@
       "box": [640, 540, 452, 358],
       "color": "6",
       "title": "Search over the player",
-      "trigger": "In the main window, press comma then f, or run :search-popup.",
+      "trigger": "Press comma then f, or type :search-popup and press Enter.",
       "state": "Main window.",
-      "response": "Search opens over the player. Once the field has focus, typing ,f adds those characters to the query.",
-      "check": "Press Esc, click outside or run :search-popup again in the empty field. The popup closes without opening another window.",
+      "response": "Search opens over the player. Typing ,f in the search field adds those characters to the query.",
+      "check": "Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.",
       "keys": ",f · :search-popup",
       "commands": [
         "search-popup"
@@ -66,9 +66,10 @@
       "clips": [
         "search-toggle.gif",
         "search-pointer.gif",
-        "search-open.gif"
+        "search-open.gif",
+        "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3315"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3317"
     },
     {
       "id": "F03",
@@ -340,10 +341,10 @@
       "box": [0, 1620, 452, 358],
       "color": "6",
       "title": "Open the command palette",
-      "trigger": "Open the command palette with the colon key.",
+      "trigger": "Press the colon key.",
       "state": "Main window, including lyrics.",
-      "response": "The input field receives focus and frequent commands appear.",
-      "check": "Esc or a click outside closes the palette. Click Play while the palette is open. Playback should stay as it was. Gamepad navigation leaves the field empty.",
+      "response": "The command palette opens with the cursor in the input field and frequent commands below it.",
+      "check": "While the palette is open, click Play. Only the palette closes. Esc also closes it. Press the colon key during the fade to reopen it. Gamepad navigation leaves the field empty.",
       "keys": ": · ⌘/Alt+Shift+P",
       "commands": [
         "command-palette"
@@ -351,9 +352,10 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
         "search-dismiss.gif",
-        "search-command.gif"
+        "search-command.gif",
+        "search-palette-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3574"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3576"
     },
     {
       "id": "F18",

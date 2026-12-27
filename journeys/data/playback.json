@@ -248,10 +248,10 @@
       "id": "R11",
       "box": [2560, 1080, 452, 358],
       "title": "Show track details",
-      "trigger": "Press Shift+I for the format or ,m for the full title.",
+      "trigger": "Press Shift+I for the format or comma then m for the full title.",
       "state": "A playing or paused track.",
       "response": "A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.",
-      "check": "Press Shift+I again to hide the format. Esc or switching to full-screen lyrics closes the card. Other status messages should leave the names readable.",
+      "check": "Shift+I hides the format. Esc closes the card, as does opening full-screen lyrics. Press comma then m during the fade to reopen it. Status messages leave the names readable.",
       "keys": "I · ,m",
       "commands": [
         "show-playing-details",
@@ -260,7 +260,8 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32",
       "clips": [
-        "bar-info.gif"
+        "bar-info.gif",
+        "bar-details-reopen.gif"
       ]
     },
     {

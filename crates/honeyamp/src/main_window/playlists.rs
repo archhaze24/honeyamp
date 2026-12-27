@@ -37,6 +37,7 @@ pub(super) struct Board {
     library_generation: usize,
     pub(super) active: bool,
     pub(super) dialog: Option<Dialog>,
+    fading_picker: Option<Box<Dialog>>,
     pub(super) filter: String,
     art: artwork::Pictures,
     metadata: view::Metadata,
@@ -287,6 +288,7 @@ impl MainWindow {
         board.saving = false;
         board.pending_open = None;
         board.pending_refresh = false;
+        board.fading_picker = None;
         if let Some(dialog) = &mut board.dialog {
             dialog.close(cx);
         }

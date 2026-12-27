@@ -102,6 +102,7 @@ impl MainWindow {
             Err(error) => (app::state(cx).config.clone(), Some(error)),
         };
         let mut settings = Settings::new(&config, setup::grants(cx), extras(&config, cx), window, cx);
+        settings.previous_exit = self.settings_exit.take();
         if let Some(choice) = catalog {
             settings.discover_plugins(choice, window, cx);
         }

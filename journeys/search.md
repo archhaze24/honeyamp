@@ -30,17 +30,18 @@ Search results, the command palette and the desktop popup.
 
 **Start** Main window.
 
-**Event** In the main window, press comma then f, or run :search-popup.
+**Event** Press comma then f, or type :search-popup and press Enter.
 
-**Response** Search opens over the player. Once the field has focus, typing ,f adds those characters to the query.
+**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.
 
-**Check** Press Esc, click outside or run :search-popup again in the empty field. The popup closes without opening another window.
+**Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3315) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3317) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
 - GIF · [The selection moves through results after a search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif)
+- GIF · [Search reopens over the same paused track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/search-popup-reopen.gif)
 
 ### F03
 
@@ -287,16 +288,17 @@ Search results, the command palette and the desktop popup.
 
 **Start** Main window, including lyrics.
 
-**Event** Open the command palette with the colon key.
+**Event** Press the colon key.
 
-**Response** The input field receives focus and frequent commands appear.
+**Response** The command palette opens with the cursor in the input field and frequent commands below it.
 
-**Check** Esc or a click outside closes the palette. Click Play while the palette is open. Playback should stay as it was. Gamepad navigation leaves the field empty.
+**Check** While the palette is open, click Play. Only the palette closes. Esc also closes it. Press the colon key during the fade to reopen it. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3574) · [command-palette](commands.md#command-palette)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3576) · [command-palette](commands.md#command-palette)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
+- GIF · [The command palette starts to close, reopens and fades out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/search-palette-reopen.gif)
 
 ### F18
 

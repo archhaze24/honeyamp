@@ -269,7 +269,7 @@ impl MainWindow {
             card.open = true;
             let clock = Clock::global(cx);
             let now = clock.now();
-            card.shown = clock.tween_at(now, card.shown.value(now), 1.0, Motion::POPUP_SHOW);
+            card.shown = clock.tween_at(now, card.shown.value(now), 1.0, Motion::CARD_SHOW);
         }
         cx.notify();
     }
@@ -312,7 +312,7 @@ impl MainWindow {
         card.open = false;
         let clock = Clock::global(cx);
         let now = clock.now();
-        card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::POPUP_HIDE);
+        card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::CARD_HIDE);
         cx.notify();
     }
 

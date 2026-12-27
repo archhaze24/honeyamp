@@ -171,7 +171,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Show track details\n\n`I · ,m`\n\nPress Shift+I for the format or ,m for the full title.\n\n**Response** A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-info.gif) · [[playback#R11|R11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32)"
+      "text": "### Show track details\n\n`I · ,m`\n\nPress Shift+I for the format or comma then m for the full title.\n\n**Response** A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-info.gif) · [[playback#R11|R11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32)"
     },
     {
       "id": "R12",

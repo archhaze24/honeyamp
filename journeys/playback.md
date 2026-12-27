@@ -200,15 +200,16 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Start** A playing or paused track.
 
-**Event** Press Shift+I for the format or ,m for the full title.
+**Event** Press Shift+I for the format or comma then m for the full title.
 
 **Response** A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.
 
-**Check** Press Shift+I again to hide the format. Esc or switching to full-screen lyrics closes the card. Other status messages should leave the names readable.
+**Check** Shift+I hides the format. Esc closes the card, as does opening full-screen lyrics. Press comma then m during the fade to reopen it. Status messages leave the names readable.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32) · [show-playing-details](commands.md#show-playing-details) · [toggle-format-info](commands.md#toggle-format-info)
 
 - GIF · [The format appears in the player bar. A separate card shows the title, artist and album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-info.gif)
+- GIF · [The track details fade and return above the player bar](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/bar-details-reopen.gif)
 
 ### R12
 

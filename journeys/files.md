@@ -324,7 +324,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Reconnect the drive. The pending plays sync automatically. Press Esc. The status message should appear after the buttons disappear.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/history_sync.rs#L134) · [history-sync](commands.md#history-sync)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/history_sync.rs#L137) · [history-sync](commands.md#history-sync)
 
 - GIF · [The history folder comes back online. Sync resumes and the status card closes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/replay-files-history.gif)
 

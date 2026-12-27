@@ -12,7 +12,7 @@ use honeyamp_ui::{
     tint::Palette,
 };
 
-use super::{Change, MainWindow, PlaylistSummary, PlaylistTrack};
+use super::{Board, Change, MainWindow, PlaylistSummary, PlaylistTrack};
 use crate::{keyseq, main_window::popup_motion::PopupMotion};
 
 #[path = "rules.rs"]
@@ -60,6 +60,12 @@ pub(in crate::main_window) struct Dialog {
     closing: bool,
 }
 
+impl Board {
+    fn visible_dialog(&self) -> Option<&Dialog> {
+        self.dialog.as_ref().or(self.fading_picker.as_deref())
+    }
+}
+
 impl Dialog {
     pub(super) fn close(&mut self, cx: &App) {
         if let Some(rules) = &mut self.rules {
@@ -67,7 +73,7 @@ impl Dialog {
         }
         let clock = Clock::global(cx);
         self.closing = true;
-        self.shown = clock.tween(self.shown.value(clock.now()), 0.0, Motion::POPUP_HIDE);
+        self.shown = clock.tween(self.shown.value(clock.now()), 0.0, Motion::CARD_HIDE);
     }
 
     fn has_input(&self) -> bool {
@@ -172,6 +178,14 @@ impl MainWindow {
         } else {
             Vec::new()
         };
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let shown = self
+            .playlists
+            .fading_picker
+            .take()
+            .filter(|_| matches!(kind, Kind::AddTo(_)))
+            .map_or(0.0, |picker| picker.shown.value(now));
         let mut dialog = Dialog {
             pick_count: match &kind {
                 Kind::New(tracks) | Kind::AddTo(tracks) => tracks.len(),
@@ -186,7 +200,7 @@ impl MainWindow {
             destinations,
             scroll: UniformListScrollHandle::new(),
             motion: PopupMotion::default(),
-            shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+            shown: clock.tween_at(now, shown, 1.0, Motion::CARD_SHOW),
             closing: false,
         };
         if let Kind::Rename(list) = &dialog.kind {
@@ -305,8 +319,14 @@ impl MainWindow {
     }
 
     pub(in crate::main_window) fn finish_playlist_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.playlists.dialog.as_ref().is_some_and(|dialog| dialog.closing) {
-            if let Some(prior) = self.playlists.dialog.take().and_then(|dialog| dialog.prior) {
+        if let Some(mut dialog) = self.playlists.dialog.take_if(|dialog| dialog.closing) {
+            let prior = dialog.prior.take();
+            // The picker reads its destinations off the UI thread. Keep painting
+            // the old list until the new one arrives or the fade ends.
+            if matches!(dialog.kind, Kind::AddTo(_)) && !dialog.shown.done(Clock::global(cx).now()) {
+                self.playlists.fading_picker = Some(Box::new(dialog));
+            }
+            if let Some(prior) = prior {
                 window.focus(&prior, cx);
             } else {
                 self.restore_focus(window, cx);
@@ -316,11 +336,16 @@ impl MainWindow {
     }
 
     pub(in crate::main_window) fn render_playlist_dialog(
-        &self,
+        &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(dialog) = &self.playlists.dialog else { return div().into_any_element() };
+    ) -> Option<Div> {
+        if self.playlists.fading_picker.is_some() {
+            let now = Clock::global(cx).now();
+            let replace = !self.panel_available();
+            self.playlists.fading_picker.take_if(|picker| replace || picker.shown.done(now));
+        }
+        let dialog = self.playlists.visible_dialog()?;
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let amount = dialog.shown.value(frame.now);
@@ -345,11 +370,10 @@ impl MainWindow {
         let viewport = window.viewport_size();
         let max_width = if dialog.rules.is_some() { 620.0 } else { 460.0 };
         let width = (f32::from(viewport.width) - 24.0).clamp(1.0, max_width);
-        let mut card = div()
+        let fade = honeyamp_ui::fades::CardFade::new(amount);
+        let surface = div()
             .relative()
-            .flex()
-            .flex_col()
-            .gap(px(14.0))
+            .opacity(fade.surface)
             .w(px(width))
             .p(px(20.0))
             .rounded(px(16.0))
@@ -358,14 +382,14 @@ impl MainWindow {
             .bg(honeyamp_ui::tint::over(palette.overlay, palette.ground))
             .shadow_lg()
             .occlude()
-            .track_focus(&dialog.handle)
-            .child(
-                div()
-                    .text_size(px(20.0))
-                    .line_height(px(25.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr(heading).trim_end_matches('…')),
-            );
+            .track_focus(&dialog.handle);
+        let mut card = div().flex().flex_col().gap(px(14.0)).opacity(fade.content).child(
+            div()
+                .text_size(px(20.0))
+                .line_height(px(25.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(tr(heading).trim_end_matches('…')),
+        );
         let target = match &dialog.kind {
             Kind::Delete(list) => Some(list.name.clone()),
             Kind::AddTo(_) | Kind::New(_) if dialog.pick_count > 0 => Some(count(dialog.pick_count)),
@@ -408,7 +432,7 @@ impl MainWindow {
                     "playlist-dialog-choices",
                     rows,
                     cx.processor(move |this, range: Range<usize>, window, cx| {
-                        let Some(dialog) = &this.playlists.dialog else { return Vec::new() };
+                        let Some(dialog) = this.playlists.visible_dialog() else { return Vec::new() };
                         range.filter_map(|index| dialog.row(index, palette, window, cx)).collect()
                     }),
                 )
@@ -428,27 +452,28 @@ impl MainWindow {
             let text = tr(label).trim_end_matches('…').to_owned();
             actions = actions.child(dialog.button(Focus::Confirm, text, palette, cx));
         }
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .occlude()
-            .font_family(frame.font)
-            .text_size(px(13.0))
-            .line_height(px(18.0))
-            .text_color(palette.text)
-            .opacity(amount)
-            .child(div().absolute().inset_0().bg(Rgba { a: 0.56, ..rgb(0) }).on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.playlist_dialog_action(Focus::Cancel, window, cx);
-                }),
-            ))
-            .child(card.child(actions))
-            .child(motion.overlay())
-            .into_any_element()
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .occlude()
+                .font_family(frame.font)
+                .text_size(px(13.0))
+                .line_height(px(18.0))
+                .text_color(palette.text)
+                .child(div().absolute().inset_0().bg(Rgba { a: 0.56 * amount, ..rgb(0) }).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        this.playlist_dialog_action(Focus::Cancel, window, cx);
+                    }),
+                ))
+                .child(surface.child(card.child(actions)))
+                .child(motion.overlay())
+                .when(dialog.closing, |card| card.child(div().absolute().inset_0().occlude())),
+        )
     }
 }
 

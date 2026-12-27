@@ -17,7 +17,7 @@ use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, 
 use honeyamp_core::config::{Config, PreferenceKind, SettingEdit, SettingValue};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::tr;
-use honeyamp_ui::motion::{Clock, Time};
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion, welcome::Catalog};
@@ -359,9 +359,34 @@ pub(super) struct Settings {
     motion: PopupMotion,
     hovered: Rc<Cell<Option<(&'static str, usize)>>>,
     opened: Option<Time>,
+    pub(super) previous_exit: Option<Exit>,
     previous: Option<PreviousPage>,
     pub(super) closing: Option<Time>,
     picker_generation: u64,
+}
+
+// A fresh Settings page can reverse a dismissal without keeping old controls or drafts.
+#[derive(Clone, Copy)]
+pub(super) struct Exit {
+    opacity: Tween,
+    top: f32,
+}
+
+const DISMISS: Motion = Motion { moves: true, ..Motion::CARD_HIDE };
+
+fn entrance(clock: &Clock, start: Time, now: Time, setup: bool, previous: Option<Exit>) -> (f32, f32) {
+    let progress = clock.tween_at(start, 0.0, 1.0, Motion::REFLOW).value(now);
+    let remaining = 1.0 - progress;
+    if setup {
+        // Let the outgoing setup labels fade before the catalog text appears.
+        let shown = (progress * 2.0 - 1.0).max(0.0);
+        return (shown, 9.0 * (1.0 - shown));
+    }
+    if let Some(exit) = previous.filter(|exit| !exit.opacity.done(start)) {
+        let from = exit.opacity.value(start);
+        return (from + (1.0 - from) * progress, exit.top * remaining);
+    }
+    (progress, 9.0 * remaining)
 }
 
 fn closes_settings(KeyStroke { key, modifiers }: KeyStroke) -> bool {
@@ -390,6 +415,10 @@ fn destination(at: usize, count: usize, key: Key, shift: bool) -> usize {
 }
 
 impl Settings {
+    fn entrance_at(&self, clock: &Clock, now: Time) -> (f32, f32) {
+        entrance(clock, self.opened.unwrap_or(now), now, self.from_setup, self.previous_exit)
+    }
+
     pub(super) fn reviewing_grants(&self) -> bool {
         matches!(
             self.dialog.as_ref().map(|d| &d.prompt),
@@ -485,6 +514,7 @@ impl Settings {
             motion: PopupMotion::default(),
             hovered: Rc::default(),
             opened: None,
+            previous_exit: None,
             previous: None,
             closing: None,
             picker_generation: 0,
@@ -1477,12 +1507,18 @@ impl MainWindow {
     }
 
     pub(super) fn finish_settings_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings.as_ref().is_some_and(|state| state.closing.is_some()) {
+        if let Some(state) = &self.settings
+            && let Some(start) = state.closing
+        {
             if self.welcome.is_some() {
                 // Reopen setup already returned focus to the previous control.
                 self.settings = None;
                 cx.notify();
             } else {
+                let clock = Clock::global(cx);
+                let (shown, top) = state.entrance_at(clock, start);
+                let opacity = clock.tween_at(start, shown, 0.0, DISMISS);
+                self.settings_exit = (!opacity.done(clock.now())).then_some(Exit { opacity, top });
                 self.settings_dispatch(Some(Action::Close), window, cx);
             }
         }
@@ -1508,6 +1544,27 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopening_settings_keeps_the_visible_opacity_and_position() {
+        let mut clock = Clock::new();
+        let start = Time(0.0);
+        for delay in [0.045, 0.4] {
+            let close = start.after(delay);
+            let (shown, top) = entrance(&clock, start, close, false, None);
+            let opacity = clock.tween_at(close, shown, 0., DISMISS);
+            let exit = Some(Exit { opacity, top });
+            let reopen = close.after(0.026);
+            assert_eq!(entrance(&clock, reopen, reopen, false, exit), (opacity.value(reopen), top));
+            assert_eq!(entrance(&clock, reopen, reopen.after(0.4), false, exit), (1., 0.));
+            let later = close.after(0.25);
+            assert_eq!(entrance(&clock, later, later, false, exit), (0., 9.));
+            assert_eq!(entrance(&clock, reopen, reopen, true, exit), (0., 9.));
+            clock.set_reduce_motion(true);
+            assert_eq!(entrance(&clock, reopen, reopen, false, exit), (1., 0.));
+            clock.set_reduce_motion(false);
+        }
+    }
 
     #[test]
     fn switching_sections_mid_slide_keeps_the_visible_opacity_and_position() {

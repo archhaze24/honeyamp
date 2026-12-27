@@ -148,7 +148,31 @@ impl RenderOnce for ConfirmCard {
             ));
             facts = facts.child(if quiet { row.text_color(palette.text_3) } else { row.opacity(facts_shown) });
         }
-        div().relative().top(px(lift)).opacity(opacity).child(
+        let fade = crate::fades::CardFade::new(opacity);
+        let content = div()
+            .opacity(fade.content)
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                div()
+                    .text_size(px(text::BODY.size))
+                    .line_height(px(text::BODY.line))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.text)
+                    .child(crate::fades::LiveLabel::new("confirmation-title", self.title)),
+            )
+            .child(self.body.unwrap_or_else(|| facts.into_any_element()))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .child(button("confirm-cancel", tr("ui-cancel").into(), Kbd::new("esc"), true, self.on_cancel))
+                    .child(button("confirm-go", self.confirm, Kbd::icon(Icon::Enter), self.ready, self.on_confirm)),
+            );
+        div().relative().top(px(lift)).opacity(fade.surface).child(
             div()
                 .w(px(540.0))
                 .max_w_full()
@@ -164,27 +188,7 @@ impl RenderOnce for ConfirmCard {
                 .shadow(theme::drop_shadow(14.0, 30.0, -10.0, 0.7))
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line + 2.0))
-                .flex()
-                .flex_col()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .text_size(px(text::BODY.size))
-                        .line_height(px(text::BODY.line))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(palette.text)
-                        .child(crate::fades::LiveLabel::new("confirmation-title", self.title)),
-                )
-                .child(self.body.unwrap_or_else(|| facts.into_any_element()))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap(px(8.0))
-                        .child(button("confirm-cancel", tr("ui-cancel").into(), Kbd::new("esc"), true, self.on_cancel))
-                        .child(button("confirm-go", self.confirm, Kbd::icon(Icon::Enter), self.ready, self.on_confirm)),
-                ),
+                .child(content),
         )
     }
 }

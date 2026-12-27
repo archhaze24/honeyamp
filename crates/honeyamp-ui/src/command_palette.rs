@@ -754,24 +754,16 @@ impl RenderOnce for PaletteCard {
         let palette = palette(window, cx);
         let shown = self.shown.clamp(0.0, 1.0);
         let rise = search_popup::popup_rise(shown, self.reduce_motion);
+        let fade = crate::fades::CardFade::new(shown);
         div().pt(px(rise)).w_full().child(
             div()
                 .occlude()
                 .w_full()
                 .h(px(self.height.round()))
-                .opacity(shown)
+                .opacity(fade.surface)
                 .rounded(px(radius::BAR))
                 .shadow(search_popup::popup_shadow())
-                .child(
-                    div()
-                        .size_full()
-                        .rounded(px(radius::BAR))
-                        .bg(Rgba { a: 1.0, ..palette.overlay })
-                        .border_1()
-                        .border_color(palette.white(0.14))
-                        .overflow_hidden()
-                        .child(self.palette),
-                ),
+                .child(search_popup::popup_surface(self.palette, fade, &palette)),
         )
     }
 }

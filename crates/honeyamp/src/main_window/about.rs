@@ -699,6 +699,7 @@ impl MainWindow {
         let width = ABOUT_WIDTH.min(available) + amount * (THANKS_WIDTH.min(available) - ABOUT_WIDTH.min(available));
         let [small, large] = state.heights.each_ref().map(|height| height.get());
         let measured = turning && small > 0.0 && large > 0.0;
+        let fade = honeyamp_ui::fades::CardFade::new(shown);
         let mut frame_card = card_frame(width, &palette, ambience.glow(), 1.0 - 0.4 * amount)
             .overflow_hidden()
             .when(measured, |surface| surface.h(px(2.0 + small + amount * (large - small))));
@@ -773,7 +774,7 @@ impl MainWindow {
                 .items_center()
                 .justify_center()
                 .when(measured || page != visible, |layer| layer.absolute().inset_0())
-                .opacity(if page == visible { presence } else { 0.0 })
+                .opacity(if page == visible { presence * fade.content } else { 0.0 })
                 .on_children_prepainted(move |children, _, _| {
                     if let Some(bounds) = children.first() {
                         height.set(f32::from(bounds.size.height));
@@ -799,7 +800,7 @@ impl MainWindow {
                 .child(
                     frame_card
                         .mt(px(rise))
-                        .opacity(shown)
+                        .opacity(fade.surface)
                         .when(!interactive, |card| card.child(div().absolute().inset_0().occlude())),
                 ),
         )

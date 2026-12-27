@@ -40,9 +40,9 @@ impl MainWindow {
             if self.details.shown.done(now) {
                 self.details.lines = Default::default();
             }
-            (1.0, Motion::POPUP_SHOW)
+            (1.0, Motion::CARD_SHOW)
         } else {
-            (0.0, Motion::POPUP_HIDE)
+            (0.0, Motion::CARD_HIDE)
         };
         self.details.shown = clock.tween_at(now, self.details.shown.value(now), target, motion);
         cx.notify();
@@ -62,6 +62,7 @@ impl MainWindow {
         let track = self.player_bar.read(cx).track()?;
         let clock = Clock::global(cx);
         let shown = self.details.shown.value(now);
+        let fade = honeyamp_ui::fades::CardFade::new(shown);
         let rise = if clock.reduce_motion() { 0.0 } else { (1.0 - shown) * 12.0 };
         let lines = &mut self.details.lines;
         for (line, value) in lines.iter_mut().zip([&track.title, &track.artist, &track.album]) {
@@ -85,7 +86,7 @@ impl MainWindow {
                 .max_h((size.height - px(bottom + 62.0)).max(px(0.0)))
                 .overflow_y_scroll()
                 .track_scroll(&self.details.scroll)
-                .opacity(shown)
+                .opacity(fade.surface)
                 .when(self.details.open(), |card| {
                     card.occlude().on_mouse_down_out(cx.listener(|this, _, _, cx| {
                         this.set_details(false, cx);
@@ -103,9 +104,15 @@ impl MainWindow {
                 .font_family(frame.font)
                 .text_size(px(text::BODY.size))
                 .line_height(px(text::BODY.line))
-                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(palette.text).child(title))
-                .child(div().text_color(palette.text_2).child(artist))
-                .child(div().text_color(palette.text_3).child(album)),
+                .child(
+                    div()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(palette.text)
+                        .opacity(fade.content)
+                        .child(title),
+                )
+                .child(div().text_color(palette.text_2).opacity(fade.content).child(artist))
+                .child(div().text_color(palette.text_3).opacity(fade.content).child(album)),
         )
     }
 }

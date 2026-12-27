@@ -416,7 +416,7 @@ impl ContextMenu {
         let clock = Clock::global(cx);
         let now = clock.now();
         let (from, extent) = self.appearance(clock, now);
-        self.closing = Some((clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE), extent));
+        self.closing = Some((clock.tween_at(now, from, 0.0, Motion::CARD_HIDE), extent));
     }
 
     /// Drop the callbacks once the last visible frame has passed.
@@ -577,12 +577,13 @@ impl RenderOnce for ContextMenu {
         if slide.is_some() && !closing {
             crate::debug::animate(window, cx, "menu highlight");
         }
+        let fade = crate::fades::CardFade::new(opacity);
         let mut menu = div()
             .id("context-menu")
             .absolute()
             .left(if opens_right { left } else { left + width - shown_width })
             .top(if down { top } else { top + height - shown_height })
-            .opacity(opacity)
+            .opacity(fade.surface)
             .w(shown_width)
             .h(shown_height)
             .overflow_hidden()
@@ -595,7 +596,7 @@ impl RenderOnce for ContextMenu {
                     cx.stop_propagation();
                 })
             })
-            .child(content)
+            .child(content.opacity(fade.content))
             .child(div().absolute().inset_0().rounded(px(radius::ROW)).border_1().border_color(palette.white(0.16)));
         if closing {
             return deferred(div().absolute().inset_0().child(menu)).with_priority(2);
@@ -657,7 +658,7 @@ mod tests {
             first.appearance(&clock, Time(0.));
             let closed = Time(0.062);
             let (opacity, extent) = first.appearance(&clock, closed);
-            first.closing = Some((clock.tween_at(closed, opacity, 0., Motion::POPUP_HIDE), extent));
+            first.closing = Some((clock.tween_at(closed, opacity, 0., Motion::CARD_HIDE), extent));
             let turn = Time(0.110);
             let frame = first.appearance(&clock, turn);
             assert!(frame.0 < opacity && frame.0 > 0.);

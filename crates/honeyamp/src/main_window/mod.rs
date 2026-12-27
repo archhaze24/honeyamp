@@ -296,6 +296,7 @@ pub struct MainWindow {
     device_popup: crate::api::device::Popup,
     playlists: playlists::Board,
     settings: Option<settings::Settings>,
+    settings_exit: Option<settings::Exit>,
     about_shown: Tween,
     about_state: about::AboutState,
     /// The toast at the bottom, while there is one.
@@ -645,6 +646,7 @@ impl MainWindow {
             source: Default::default(),
             device_popup: Default::default(),
             settings: None,
+            settings_exit: None,
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
             toast: None,
@@ -3356,7 +3358,7 @@ impl MainWindow {
             self.palette_return = window.focused(cx);
             let clock = Clock::global(cx);
             let now = clock.now();
-            self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 1.0, Motion::POPUP_SHOW);
+            self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 1.0, Motion::CARD_SHOW);
             context
         };
         let mut palette = match mode {
@@ -3384,7 +3386,7 @@ impl MainWindow {
         if self.command_open {
             let clock = Clock::global(cx);
             let now = clock.now();
-            self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 0.0, Motion::POPUP_HIDE);
+            self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 0.0, Motion::CARD_HIDE);
         }
         self.command_open = false;
         cx.notify();
@@ -3647,7 +3649,7 @@ impl MainWindow {
         }
         let clock = Clock::global(cx);
         let now = clock.now();
-        let (target, motion) = if shown { (1.0, Motion::POPUP_SHOW) } else { (0.0, Motion::POPUP_HIDE) };
+        let (target, motion) = if shown { (1.0, Motion::CARD_SHOW) } else { (0.0, Motion::CARD_HIDE) };
         self.about_shown = clock.tween_at(now, self.about_shown.value(now), target, motion);
         cx.notify();
     }
@@ -3981,7 +3983,7 @@ impl Render for MainWindow {
             .children(debug)
             .children(context_menu)
             .children(crate::panels::overlay(window, cx))
-            .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
+            .children(self.render_playlist_dialog(window, cx))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
             .children(self.device_popup.overlay(window, cx))

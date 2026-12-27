@@ -27,6 +27,28 @@ use crate::{
     tint::{Rgb, placeholder},
 };
 
+/// Keep labels legible while a card crosses text in the window behind it.
+/// Apply `surface` to the whole card and `content` to its children.
+#[derive(Clone, Copy, Debug)]
+pub struct CardFade {
+    /// Opacity of the frame, background and shadow.
+    pub surface: f32,
+    /// Relative opacity of the contents inside the frame.
+    pub content: f32,
+}
+
+impl CardFade {
+    /// GPUI multiplies nested opacities. The surface covers the background
+    /// early, but the labels still follow the original animation exactly.
+    pub fn new(shown: f32) -> Self {
+        let shown = shown.clamp(0.0, 1.0);
+        let left = 1.0 - shown;
+        // Factor 1 - (1 - shown)^3 so the ratio also works at zero.
+        let gain = 1.0 + left + left * left;
+        Self { surface: (shown * gain).min(1.0), content: gain.recip() }
+    }
+}
+
 /// One half of a [`Swap`]: the old text fading out, or the new one fading in.
 pub const SWAP_HALF: Motion = Motion { seconds: 0.16, easing: Easing::InOutCubic, moves: false };
 
@@ -453,6 +475,37 @@ pub fn show_cover(layers: &mut Layers<CoverPicture>, picture: CoverPicture, cloc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fading_a_card_preserves_label_opacity_and_covers_the_text_behind_it() {
+        let mut previous = 0.0;
+        for i in 0..=120 {
+            let shown = i as f32 / 120.0;
+            let fade = CardFade::new(shown);
+            assert!((previous..=1.0).contains(&fade.surface));
+            assert!((fade.surface * fade.content - shown).abs() < 0.00001);
+            previous = fade.surface;
+        }
+        assert_eq!(CardFade::new(0.0).surface, 0.0);
+        assert_eq!(CardFade::new(0.5).surface, 0.875);
+        assert_eq!(CardFade::new(1.0).content, 1.0);
+    }
+
+    #[test]
+    fn cards_never_reveal_half_the_background_in_a_single_frame() {
+        let clock = Clock::new();
+        let start = Time(0.0);
+        for (from, to, motion) in [(0., 1., Motion::CARD_SHOW), (1., 0., Motion::CARD_HIDE)] {
+            let fade = clock.tween_at(start, from, to, motion);
+            for ms in 0..=180 {
+                let t = start.after(ms as f32 / 1000.);
+                let frame = |now| CardFade::new(fade.value(now)).surface;
+                for hz in [30., 60., 120.] {
+                    assert!((frame(t.after(1. / hz)) - frame(t)).abs() < 15. / hz);
+                }
+            }
+        }
+    }
 
     fn same(a: &u32, b: &u32) -> bool {
         a == b
