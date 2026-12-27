@@ -764,7 +764,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Background frame rate\n\n`Enter → Tab`\n\nThe user chooses `auto` or sets 1 to 240 frames per second.\n\n**Response** The limit applies to inactive windows. On battery `auto` caps the rate at 30 frames per second.\n\n[[settings#S65|S65]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)"
+      "text": "### Background frame rate\n\n`Enter → type a limit → Tab`\n\nPress Enter, type `auto` or 1 to 240 frames per second and press Tab. Switch to another app.\n\n**Response** Animations follow the new limit right away. Other updates follow it after you close and reopen the window.\n\n[[settings#S65|S65]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#background-windows)"
     },
     {
       "id": "S66",

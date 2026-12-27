@@ -862,6 +862,7 @@ impl LyricsView {
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
         if self.playing != playing {
             self.playing = playing;
+            self.word_tick = None;
             self.position.1 = Clock::global(cx).now();
             if self.in_gap() || self.lines.iter().any(|line| line.sweep_end().is_some()) {
                 cx.notify();
@@ -1138,6 +1139,9 @@ impl LyricsView {
         let clock = Clock::global(cx);
         let now = clock.now();
         if position.is_finite() {
+            if self.word_tick.is_some() && jumped(self.position.0, now.since(self.position.1), position) {
+                self.word_tick = None;
+            }
             self.position = (position, now);
         }
         let current = if self.playing
@@ -1504,7 +1508,6 @@ impl LyricsView {
             && let Some(tick) = &self.word_tick
             && let Some(previous) = &self.drawn
             && previous.current == self.current
-            && (position - previous.position).abs() < 0.05
             && !tick.due_at(window, cx, pace)
         {
             position = previous.position;
@@ -1621,7 +1624,9 @@ impl LyricsView {
             crate::debug::animate_at(window, cx, "lyrics scroll", transition);
         }
         if filling {
-            self.word_tick.get_or_insert_default();
+            if self.word_tick.is_none() {
+                self.word_tick.get_or_insert_default().due_at(window, cx, pace);
+            }
             if held {
                 // Another animation may have consumed the pending wakeup.
                 crate::power::request_frame(window, cx, pace);
@@ -2101,6 +2106,12 @@ fn estimate_position(position: f32, elapsed: f32, playing: bool) -> f32 {
     if playing { position + elapsed.min(POSITION_RUN_ON) } else { position }
 }
 
+// Compare consecutive playback samples. The last painted word can be much
+// older than either sample when the window is limited to a few frames per second.
+fn jumped(last: f32, elapsed: f32, position: f32) -> bool {
+    (position - estimate_position(last, elapsed, true)).abs() >= 0.05
+}
+
 impl Gap {
     fn at(start: f32, end: f32, position: f32, elapsed: f32, playing: bool) -> Self {
         // Extrapolate only while playing and only briefly between feeds.
@@ -2376,6 +2387,15 @@ mod tests {
             assert_eq!(line.fills(0.1, false)[0].boundary, 1.5);
             assert_eq!(line.fills(0.3, false)[1].boundary, 5.5);
         }
+    }
+
+    #[test]
+    fn slow_word_updates_distinguish_normal_playback_from_seeks() {
+        assert!(!jumped(5.0, 0.11, 5.11));
+        assert!(!jumped(5.0, 0.03, 5.05));
+        assert!(jumped(5.0, 0.03, 5.2));
+        assert!(jumped(5.0, 0.03, 4.9));
+        assert!(jumped(5.0, 1.0, 6.0));
     }
 
     #[test]

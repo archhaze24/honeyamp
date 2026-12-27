@@ -298,7 +298,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter → Tab`   [S62 · URL template](settings.md#s62)
 - `Enter → Right → Enter`   [S63 · Remove a link](settings.md#s63)
 - `Enter`   [S64 · Power mode](settings.md#s64)
-- `Enter → Tab`   [S65 · Background frame rate](settings.md#s65)
+- `Enter → type a limit → Tab`   [S65 · Background frame rate](settings.md#s65)
 - `↑ ↓`   [S66 · Modified settings](settings.md#s66)
 - `r`   [S67 · Reset one setting](settings.md#s67)
 - `Enter → Right → Enter`   [S68 · Reset preferences](settings.md#s68)

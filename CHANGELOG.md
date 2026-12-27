@@ -117,6 +117,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- [Word highlighting](docs/playback.md#background-windows) now follows **Settings → Advanced → Inactive frame rate** as soon as you switch to another app.
 - A [Linux terminal](docs/linux.md#controlling-the-desktop-player) can now control the desktop player even when the sessions use different runtime folders. Starting honeyamp again brings back the same window.
 - [LRCLIB](docs/playback.md#lyrics-from-lrclib) can now recognise the same guest in the title or the artist credit. A reply without timed lyrics no longer displaces a synced copy. To retry in Auto mode, type `:lyrics-fetch` in the main window and press Enter.
 - On [Linux](docs/getting-started.md#linux), choose **Open with** to review `.hamp` plugins, including on NixOS. For Flatpak, use **Settings → Plugins → Install from file…** so the file picker can grant access.

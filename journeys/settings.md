@@ -1095,17 +1095,17 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Background frame rate**
 
-`Enter → Tab`
+`Enter → type a limit → Tab`
 
-**Start** Advanced settings.
+**Start** Settings → Advanced → Inactive frame rate.
 
-**Event** The user chooses `auto` or sets 1 to 240 frames per second.
+**Event** Press Enter, type `auto` or 1 to 240 frames per second and press Tab. Switch to another app.
 
-**Response** The limit applies to inactive windows. On battery `auto` caps the rate at 30 frames per second.
+**Response** Animations follow the new limit right away. Other updates follow it after you close and reopen the window.
 
-**Check** Pressing `r` restores `auto`. The same 30 fps cap applies in power saver mode.
+**Check** Leave the lyrics visible beside another app. At 9 frames per second the highlight moves in larger steps. Press `r` on the row to restore `auto`. On battery, expect a limit of 30 frames per second unless you chose `:power-mode full`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#background-windows)
 
 ### S66
 

@@ -208,8 +208,8 @@ for three seconds. It glides back to the start when you move away. With
 On a Mac, the % CPU in Activity Monitor hardly changes with these rates, but the power does. % CPU counts time, not
 energy: at the lower rates the window runs on the efficiency cores, where each frame takes longer and costs far
 less. On a MacBook Air (M4) with a 180 Hz external display, the processor and graphics drew about 1.3 W with the
-defaults while music played, and about 4.5 W with every animation on every refresh (`sudo powermetrics --samplers
-cpu_power`), at the same % CPU. The "Energy Impact" column of Activity Monitor shows the difference.
+defaults while music played, and about 4.5 W with every animation on every refresh, at the same % CPU.
+The "Energy Impact" column of Activity Monitor shows the difference.
 
 Use `:power-mode saver` to turn on saver mode yourself. Everything that would draw for as long as the music plays then
 stands still or goes away: the spectrum in the player bar and in the menu bar (or tray) panel goes away, and
@@ -219,14 +219,23 @@ the saver mode ends), the About card's ambience stops, and titles too long for t
 of scrolling.
 What moves once, on an event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in.
 
-A window in the background keeps these rates on mains power and draws at most 30 frames a second on battery and in
-the saver mode; `inactive_fps` in the [config file](configuration.md#appearance) (`:open-config` opens it) sets a
-fixed limit for it instead.
+`:power-mode auto` follows the system. Use `:power-mode full` to keep mains power rates on battery
+or `:power-mode saver` to save power even when plugged in. The player remembers your choice.
+In macOS Low Power Mode the player also limits the whole window to 30 frames per second.
+`full` lifts that limit for windows opened after the switch.
+Type `:debug` to check the current mode, power source and frame rates.
 
-`:power-mode` switches between `auto`, `full` (the rates of mains power whatever the power) and
-`saver` (the saver mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
-system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
-debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.
+### Background windows
+
+For a lower limit than the default of 30 frames per second on battery, select **Settings → Advanced → Inactive frame rate**.
+Press Enter, type a limit such as `9` and press Tab. The range is 1 to 240 frames per second.
+The spectrum, word highlighting and other animations use the limit as soon as you switch away.
+You can keep listening. Other updates, such as a new track title, use the limit after you
+[close and reopen the window](configuration.md#appearance).
+
+To restore `auto`, select **Inactive frame rate** and press `r`. In `auto`, background windows draw
+at most 30 frames per second on battery or in saver mode. With `:power-mode full`, or on mains power
+outside saver mode, they keep their usual rates. A number sets the limit in every power mode.
 
 ## Output delay
 

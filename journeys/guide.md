@@ -254,9 +254,13 @@
 
 [W15 · Hide on macOS](window.md#w15) · [W20 · macOS menu commands](window.md#w20)
 
+### [playback / background windows](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#background-windows)
+
+[S65 · Background frame rate](settings.md#s65)
+
 ### [playback / frame rates and battery](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)
 
-[R22 · Set animation frequency](playback.md#r22) · [S64 · Power mode](settings.md#s64) · [S65 · Background frame rate](settings.md#s65)
+[R22 · Set animation frequency](playback.md#r22) · [S64 · Power mode](settings.md#s64)
 
 ### [playback / loudness](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
 
