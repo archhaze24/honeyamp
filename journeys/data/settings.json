@@ -310,7 +310,7 @@
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L602",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L604",
       "clips": [
         "settings-language.gif"
       ]
@@ -508,7 +508,7 @@
         "ui-scale"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L551"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L553"
     },
     {
       "id": "S27",
@@ -890,7 +890,7 @@
       "check": "Scroll past the selected button. Press Enter once to reveal it. Press again to clear metadata. Cached music stays.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L637"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L639"
     },
     {
       "id": "S54",
@@ -1092,7 +1092,7 @@
       "check": "Change Previous restarts after. Reset preferences appears above the list. If only plugin options differ, the button stays hidden.",
       "keys": "↑ ↓",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L637",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L639",
       "clips": [
         "settings-modified.gif",
         "settings-reset-one.gif"

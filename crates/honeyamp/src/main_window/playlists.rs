@@ -174,7 +174,8 @@ impl Board {
             if self.editor.as_ref().is_some_and(|editor| editor.playlist.summary.id == id) {
                 self.cursor = index;
             } else {
-                self.select(index);
+                // The old filter can still be on screen until the reload finishes.
+                self.select_cover(index);
             }
             return true;
         }
@@ -196,7 +197,10 @@ impl Board {
         self.editor.as_ref().map(|e| &e.playlist).or_else(|| self.tile(self.cursor))
     }
     fn select(&mut self, index: usize) {
-        self.cursor = index.min(self.visible.len().saturating_sub(1));
+        self.select_cover(index.min(self.visible.len().saturating_sub(1)));
+    }
+    fn select_cover(&mut self, index: usize) {
+        self.cursor = index;
         self.metadata.cancel();
         self.editor = None;
     }

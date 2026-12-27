@@ -328,6 +328,27 @@ mod tests {
     }
 
     #[test]
+    fn playing_cover_uses_the_new_order_even_when_the_old_filter_hid_it() {
+        use super::super::{Board, FilterOrder, Landing};
+        let mut first = playlist(&[17]);
+        first.summary.name = "Autumn".into();
+        let mut second = playlist(&[21]);
+        second.summary.name = "Breeze".into();
+        second.summary.id = 2;
+        for filter in ["autumn", "missing"] {
+            let mut board =
+                Board { lists: vec![first.clone(), second.clone()], filter: filter.into(), ..Default::default() };
+            board.refilter(FilterOrder::View);
+            assert!(board.visible.len() < 2);
+            board.filter.clear();
+            assert!(board.land_on(2, Landing::Cover));
+            board.refilter(FilterOrder::View);
+            assert_eq!(board.current().unwrap().summary.id, 2);
+            assert!(board.editor.is_none());
+        }
+    }
+
+    #[test]
     fn playing_track_lands_on_the_saved_occurrence_after_reordering() {
         use super::super::{Board, Landing};
         let mut board = Board { lists: vec![playlist(&[8, 17, 42])], ..Default::default() };

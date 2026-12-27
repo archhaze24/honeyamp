@@ -92,7 +92,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1067",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1074",
       "clips": [
         "marked-album.gif",
         "focus-mark-clear.gif"
@@ -333,7 +333,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1699",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1706",
       "see": [
         "playback"
       ]
@@ -352,7 +352,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1699",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1706",
       "see": [
         "queue"
       ]
@@ -371,7 +371,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1699",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1706",
       "see": [
         "queue"
       ]
@@ -406,7 +406,7 @@
       "check": "A click adds to the clicked playlist. Each copy gets a separate row.",
       "keys": "↑ ↓ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L409",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L413",
       "clips": [
         "focus-playlist-add.gif"
       ]
@@ -450,25 +450,26 @@
       "box": [-640, 3240, 452, 358],
       "color": "6",
       "title": "Open the rule editor",
-      "trigger": "The user chooses Smart playlist in Local.",
-      "state": "Playlist picker.",
-      "response": "Fields appear for the condition, comparison and value.",
-      "check": "The button is unavailable without a rules provider.",
+      "trigger": "Press ,n in the grid and choose Smart playlist.",
+      "state": "In Local, select a rules plugin under Settings → Plugins → Installed → Smart playlists.",
+      "response": "Enter a name and a condition.",
+      "check": "P adds selected tracks. Use ,n to start with rules.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L224",
       "see": [
         "plugins"
-      ]
+      ],
+      "keys": ",n"
     },
     {
       "id": "L24",
       "box": [0, 3240, 452, 358],
       "color": "6",
       "title": "Preview rules",
-      "trigger": "The user adds a condition or group and requests a preview.",
+      "trigger": "Change the field, comparison or value. Add a group for an alternative.",
       "state": "Rule editor.",
-      "response": "The track list updates when the plugin replies. Editing a condition requires another preview.",
-      "check": "After one condition changes, the old list must stay distinct from the pending result. How does the preview recover after a plugin error?",
+      "response": "The plugin previews the match count automatically. Save waits for the new result.",
+      "check": "Correct an invalid year. Try again repeats a failed preview without losing the conditions.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L370"
     },
@@ -477,11 +478,11 @@
       "box": [640, 3240, 452, 358],
       "color": "4",
       "title": "Save a smart playlist",
-      "trigger": "The user saves the previewed selection.",
+      "trigger": "Choose Save after the preview.",
       "state": "Rule preview.",
-      "response": "The playlist appears in the grid. Its cover menu reopens the rule editor.",
-      "check": "When the user reopens the rules, unsupported rules must never disappear silently.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists",
+      "response": "The playlist opens. Right-click its cover and choose Smart playlist to edit the rules.",
+      "check": "If rules won't load, check the selected rules plugin. Save stays unavailable and the tracks stay intact.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L455"
     },
     {
@@ -572,7 +573,7 @@
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L247",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L251",
       "clips": [
         "focus-playlist-filter.gif",
         "focus-playlist-empty.gif"
@@ -627,10 +628,10 @@
       "box": [2560, 1620, 452, 358],
       "color": "4",
       "title": "Find the playing copy",
-      "trigger": "The user presses gp or gP during playlist playback.",
-      "state": "Playlist playing.",
-      "response": "gp selects the cover. gP expands the playlist and selects the playing copy.",
-      "check": "The player clears a filter that hides the track. The gq shortcut shows the copy in the queue.",
+      "trigger": "Press gp or gP.",
+      "state": "A playlist is playing. A filter hides its cover.",
+      "response": "Both clear the filter. gp selects the playing cover. gP opens the playlist at the playing copy.",
+      "check": "Try a filter with no matches. After gp, press a and check which playlist joined the queue. Use gq to find the playing copy.",
       "keys": "gp · gP",
       "commands": [
         "goto-playing",
@@ -654,7 +655,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L624",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L628",
       "see": [
         "playback"
       ],
@@ -698,7 +699,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L624",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L628",
       "see": [
         "queue"
       ]
@@ -717,7 +718,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L521",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L525",
       "clips": [
         "focus-playlist-menu.gif"
       ]
@@ -844,7 +845,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L683",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L687",
       "clips": [
         "focus-playlist-cover-menu.gif"
       ]
@@ -1216,7 +1217,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "6",
-      "label": "Smart"
+      "label": "Esc, then ,n"
     },
     {
       "id": "e-L23-L24",

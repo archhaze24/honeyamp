@@ -285,6 +285,12 @@ fn initial_progress(mode: ActionMode, device_login: bool) -> Option<Progress> {
     (mode != ActionMode::Service && !device_login).then(Progress::default)
 }
 
+fn notify(text: String, error: bool, cx: &mut App) {
+    if let Some(window) = app::main_window(cx) {
+        let _ = window.update(cx, |main, _, cx| main.notify_plugin(text, error, cx));
+    }
+}
+
 fn completion_message(result: &Result<Value, String>, stopped: bool, device_login: bool) -> Option<&str> {
     match result {
         _ if stopped && device_login => None,
@@ -751,7 +757,7 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
                         let prompt = p.prompt(mode, run.progress.as_ref()).map(|text| format!("{display} · {text}"));
                         run.progress = Some(p);
                         if let Some(text) = prompt {
-                            app::notify_main_window(text, cx);
+                            notify(text, false, cx);
                         }
                     }
                     Update::Progress(_) => return,
@@ -783,7 +789,7 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
             refresh(cx);
             if cx.default_global::<Directory>().background.should_restart(&key, &run) {
                 if let Err(error) = toggle(&key.0, &key.1, None, cx) {
-                    app::notify_main_window(format!("{} · {error}", super::plugin_name(&key.0, cx)), cx);
+                    notify(format!("{} · {error}", super::plugin_name(&key.0, cx)), true, cx);
                 }
                 return;
             }
@@ -812,19 +818,11 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));
             }
-            if let Some(message) = completion_message(&result, stopped, device_login)
-                && let Some(window) = app::main_window(cx)
-            {
+            if let Some(message) = completion_message(&result, stopped, device_login) {
                 let text: String = message.chars().filter(|c| !c.is_control()).take(180).collect();
                 let label = if stopped { &stopped_label } else { &display };
                 let text = format!("{label} · {text}");
-                let _ = window.update(cx, |main, w, cx| {
-                    if !stopped && result.is_err() {
-                        main.notify_error(text, cx)
-                    } else {
-                        main.notify_user(text, w, cx)
-                    }
-                });
+                notify(text, !stopped && result.is_err(), cx);
             }
         });
     })

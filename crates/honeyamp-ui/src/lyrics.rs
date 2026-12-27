@@ -650,6 +650,7 @@ pub struct LyricsView {
     focus: FocusHandle,
     /// The line under the keyboard cursor, while the view has the keyboard.
     cursor: Option<usize>,
+    cursor_suspended: bool,
     /// The lyrics of the track before, fading out after a change of track.
     outgoing: Option<Outgoing>,
     /// What was actually painted before a seek or track change reset the clock.
@@ -840,6 +841,7 @@ impl LyricsView {
             highlight: None,
             focus: cx.focus_handle(),
             cursor: None,
+            cursor_suspended: false,
             outgoing: None,
             drawn: None,
             word_tick: None,
@@ -872,6 +874,23 @@ impl LyricsView {
     /// stays where the cursor is instead of following the song.
     pub fn cursor(&self) -> Option<usize> {
         self.cursor
+    }
+
+    /// A narrow window temporarily gives the keyboard to the full-screen layout.
+    /// The sidebar can still paint during the transition.
+    pub fn suspend_cursor(&mut self, suspended: bool) {
+        self.cursor_suspended = suspended;
+    }
+
+    /// A closed panel can lose focus without painting another frame.
+    pub fn clear_cursor(&mut self, cx: &mut Context<Self>) {
+        if self.cursor.take().is_some() && self.timing == Timing::Synced {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            let goal = self.geometry.scroll_for(self.current, self.viewport, self.style.anchor);
+            self.scroll.spring_to(clock, now, goal, Spring::SCROLL * 0.45);
+            clock.spring_to(&mut self.manual, 0.0, Spring::SCROLL * 0.5);
+        }
     }
 
     fn manual_rest(&self) -> f32 {
@@ -1362,11 +1381,8 @@ impl LyricsView {
         }
         // The cursor goes with the keyboard focus, and the list returns to the song.
         let focused = self.focus.is_focused(window);
-        if !focused && self.cursor.take().is_some() && self.timing == Timing::Synced {
-            let clock = Clock::global(cx);
-            let goal = self.geometry.scroll_for(self.current, height, style.anchor);
-            self.scroll.spring_to(clock, now, goal, Spring::SCROLL * 0.45);
-            clock.spring_to(&mut self.manual, 0.0, Spring::SCROLL * 0.5);
+        if !focused && !self.cursor_suspended {
+            self.clear_cursor(cx);
         }
 
         self.emphasis.retain(|(index, tween)| !(tween.done(now) && Some(*index) != self.current));

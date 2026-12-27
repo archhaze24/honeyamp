@@ -103,6 +103,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `P`   [L19 · Choose a playlist](playlists.md#l19)
 - `↑ ↓ then Enter`   [L20 · Add to a playlist](playlists.md#l20)
 - `,n · n`   [L22 · Create an empty playlist](playlists.md#l22)
+- `,n`   [L23 · Open the rule editor](playlists.md#l23)
 - `gs · ⌘/Alt+5`   [L26 · Browse playlists](playlists.md#l26)
 - `Enter`   [L27 · Expand a playlist](playlists.md#l27)
 - `j · ↓`   [L28 · Select the first track](playlists.md#l28)

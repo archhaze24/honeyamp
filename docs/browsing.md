@@ -153,9 +153,12 @@ With nothing marked, the first `P` brings a track or album you scrolled past bac
 If you scroll past the highlighted playlist in the picker, Enter shows it again. A second Enter adds the tracks.
 To start with an empty playlist, press `,` then `n` in the grid.
 
-With a [rules plugin](plugins.md#smart-playlists) selected, choose **Smart playlist** in the new playlist dialog in Local.
+For a smart playlist, [choose a rules plugin](plugins.md#smart-playlists) first. In the Local grid, press `,` then `n` and choose **Smart playlist**.
 Enter a name and a value. Click a field or comparison to change it. All conditions in a group must match.
-Choose **Add group** for an alternative. Check the preview and save. To edit rules, right-click the cover and choose **Smart playlist**.
+Choose **Add group** for an alternative. Wait for the match count and choose **Save**. To edit rules, right-click the cover and choose **Smart playlist**.
+If a rule won't load, check that the plugin that saved it is still enabled and selected, then reopen the editor. If the rule still won't load, keep the playlist and create a separate one for new rules.
+
+The Playlist Rules example stops updating a smart playlist when you manually add, move or remove tracks. To keep automatic updates, edit the conditions instead.
 
 Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
 Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.

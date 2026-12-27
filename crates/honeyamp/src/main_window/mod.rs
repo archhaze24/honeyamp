@@ -894,6 +894,13 @@ impl MainWindow {
             return;
         }
         self.screen_shown = wanted;
+        let keep_selection = self.screen_return == Some(Area::Lyrics);
+        self.lyrics.update(cx, |lyrics, cx| {
+            lyrics.suspend_cursor(wanted && keep_selection);
+            if !keep_selection {
+                lyrics.clear_cursor(cx);
+            }
+        });
         self.set_details(false, cx);
         self.title.update(cx, TitleView::close_more);
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
@@ -1819,6 +1826,12 @@ impl MainWindow {
     /// Shows why something did not work for a few seconds, in the colour of errors.
     pub(crate) fn notify_error(&mut self, text: String, cx: &mut Context<Self>) {
         self.show_toast(ToastText::Error(feedback::sentence(&text).into()), NOTE_TIME, cx);
+    }
+
+    /// Manifest names and action titles keep their spelling, even at the start of a toast.
+    pub(crate) fn notify_plugin(&mut self, text: String, error: bool, cx: &mut Context<Self>) {
+        let toast = if error { ToastText::Error(text.into()) } else { ToastText::Note(text.into()) };
+        self.show_toast(toast, NOTE_TIME, cx);
     }
 
     /// Shows what a key changed for a moment, while the window has the keyboard: a

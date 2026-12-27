@@ -27,6 +27,7 @@ pub(super) const SECTIONS: &[&str] = &[
     "pictures",
 ];
 pub(super) const PLUGINS: [&str; 2] = ["lrclib", "pictures"];
+const PLAYLIST_RULES: &str = "honeyamp.playlist-rules";
 
 pub(super) fn section_title(section: &'static str) -> &'static str {
     lookup(&format!("settings-section-{section}")).unwrap_or(section)
@@ -255,6 +256,9 @@ fn provider_fallback(interface: &str) -> Option<&'static str> {
 }
 
 fn provider_default(interface: &str) -> &'static str {
+    if interface == PLAYLIST_RULES {
+        return tr("settings-option-off");
+    }
     provider_fallback(interface).unwrap_or_else(|| tr("plugins-provider-default"))
 }
 
@@ -394,7 +398,7 @@ impl Rows {
                 {
                     continue;
                 }
-                if matches!(interface.as_str(), "honeyamp.music-source" | "honeyamp.transport")
+                if matches!(interface.as_str(), "honeyamp.music-source" | "honeyamp.transport" | PLAYLIST_RULES)
                     && (version.major != 1 || !version.pre.is_empty())
                 {
                     continue;
@@ -420,9 +424,7 @@ impl Rows {
             };
             let (name, info) = match interface.as_str() {
                 "honeyamp.transport" => (tr("plugins-transport").to_owned(), tr("plugins-transport-info")),
-                "honeyamp.playlist-rules" => {
-                    (tr("plugins-playlist-rules").to_owned(), tr("plugins-playlist-rules-info"))
-                }
+                PLAYLIST_RULES => (tr("plugins-playlist-rules").to_owned(), tr("plugins-playlist-rules-info")),
                 "honeyamp.music-source" => (tr("plugins-music-source").to_owned(), tr("plugins-music-source-info")),
                 "honeyamp.lyrics" => (tr("app-lyrics").into(), tr("plugins-provider-info")),
                 "honeyamp.artist-picture" => (tr("settings-artist-pictures").into(), tr("plugins-provider-info")),
@@ -895,6 +897,58 @@ mod tests {
         plugin.enabled = true;
         rows.set_plugins(vec![plugin]);
         assert_eq!(raw(&rows.get(Item::Provider(0)).unwrap().value), "example.echo");
+    }
+
+    fn rules_provider(id: &str, version: &str) -> Installed {
+        let mut manifest =
+            honeyamp_plugins::Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/rules.json"))
+                .unwrap();
+        manifest.id = id.into();
+        manifest.provides.insert(PLAYLIST_RULES.into(), version.parse().unwrap());
+        Installed {
+            manifest,
+            digest: [1; 32],
+            enabled: true,
+            source: "local".into(),
+            rollback: None,
+            session: Some(1),
+            queue_predecessors: vec![],
+            settings: Default::default(),
+        }
+    }
+
+    #[test]
+    fn playlist_rules_only_offer_stable_v1_providers() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let mut installed = vec![rules_provider("next", "2.0.0"), rules_provider("preview", "1.3.0-beta.1")];
+        let item = Item::Provider(0);
+        rows.set_plugins(installed.clone());
+        assert!(rows.get(item).is_none());
+
+        installed.extend([rules_provider("classic", "1.0.0"), rules_provider("current", "1.2.0")]);
+        rows.set_plugins(installed);
+        let field = rows.get(item).unwrap();
+        assert_eq!(raw(&field.value), tr("settings-option-off"));
+        assert_eq!(rows.choices(item, &[]), [tr("settings-option-off"), "classic", "current"]);
+        assert!(matches!(
+            rows.change(field, Some("current".into())),
+            Ok(Action::Route(interface, Some(id))) if interface == PLAYLIST_RULES && id == "current"
+        ));
+    }
+
+    #[test]
+    fn an_incompatible_rules_provider_stays_unavailable_until_reset() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        rows.selections.insert(PLAYLIST_RULES.into(), "saved".into());
+        rows.set_plugins(vec![rules_provider("saved", "2.0.0"), rules_provider("other", "1.2.0")]);
+        let item = Item::Provider(0);
+        let field = rows.get(item).unwrap();
+        assert_eq!(raw(&field.value), tr("app-unavailable"));
+        assert!(field.info.contains("saved"));
+        assert!(field.resettable());
+        assert!(rows.visible("modified", "").contains(&item));
+        assert_eq!(rows.choices(item, &[]), [tr("settings-option-off"), "other"]);
+        assert!(matches!(rows.change(field, None), Ok(Action::Route(key, None)) if key == PLAYLIST_RULES));
     }
 
     #[test]

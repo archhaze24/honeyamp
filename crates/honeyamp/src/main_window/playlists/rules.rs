@@ -419,7 +419,7 @@ impl MainWindow {
         });
         let source = rules.source.clone();
         if api::rule_provider(cx).as_ref() != Some(&source) {
-            rules.message = tr("playlist-unavailable").to_owned();
+            rules.message = tr("playlist-rules-unavailable").to_owned();
             rules.failed = true;
             return;
         }
@@ -443,7 +443,7 @@ impl MainWindow {
                     let result = if api::rule_provider(cx).as_ref() == Some(&source) {
                         result
                     } else {
-                        Err(tr("playlist-unavailable").to_owned())
+                        Err(tr("playlist-rules-unavailable").to_owned())
                     };
                     this.finish_rules(op, draft, result, window, cx);
                 });
@@ -467,7 +467,7 @@ impl MainWindow {
             return self.refresh_rule_preview(cx);
         }
         rules.failed = true;
-        rules.message = tr("playlist-unavailable").to_owned();
+        rules.message = tr("playlist-rules-unavailable").to_owned();
         cx.notify();
         let reply = match result {
             Ok(reply) => reply,
@@ -550,11 +550,11 @@ impl Dialog {
                 .gap(px(8.))
                 .items_center()
                 .w_full()
-                .child(div().min_w_0().flex_1().truncate().child(format!(
-                    "{}  {}",
-                    tr("playlist-preview"),
-                    rules.message
-                )))
+                .child(div().min_w_0().flex_1().truncate().child(if rules.failed {
+                    rules.message.clone()
+                } else {
+                    format!("{}  {}", tr("playlist-preview"), rules.message)
+                }))
                 .when(rules.failed, |row| row.child(self.rule_button(Cell::Retry, tr("playlist-retry"), palette, cx))),
         )
     }

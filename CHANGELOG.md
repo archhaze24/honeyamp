@@ -131,6 +131,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Opening a side panel no longer makes a row of covers blink or slide behind an open album.
 - When you replace cover art and rescan, the old image stays visible until the new one loads.
 - If a [tag warning](docs/library.md#tag-warnings) covers the selected track, Enter reveals it and keeps your place in the album.
+- When the lyrics panel fills a narrow window and moves back to the side, Enter still plays the line you selected.
 - In a narrow window, closing full-screen lyrics over the queue lets you play the highlighted track with Enter right away.
 - An artist filter now finds guest appearances and keeps names with spaces and quotes intact. A library rescan keeps the latest filter.
 - After you click a letter in the album index, Enter opens the selected album even if you were browsing tracks in another one.
@@ -187,7 +188,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.
 - Rectangular playlist covers are cropped to a centred square so they no longer overlap the playlist name.
 - Click a playlist track once to play it, or drag it to change its position. Esc cancels the drag. Switching windows or editing the list during a drag no longer moves a different track.
-- Press `gp` to return to the playing playlist. It stays open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.
+- Press `gp` to select the playing playlist's cover. If the playlist is open, it stays open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.
 - Resizing the window keeps the selected track in place inside an open album or playlist.
 - Previous works when the queue repeats, including from the first track back to the last.
 - Holding `k` in a playlist keeps the selected track below the pinned header.
