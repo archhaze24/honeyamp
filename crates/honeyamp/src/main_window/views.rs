@@ -52,7 +52,7 @@ struct More {
     room: f32,
     hidden: Vec<usize>,
     cursor: Option<usize>,
-    scroll: gpui::ScrollHandle,
+    scroll: honeyamp_ui::menu_scroll::MenuScroll,
 }
 
 impl More {
@@ -142,22 +142,17 @@ impl TitleView {
             }
             more.step(next);
             if let Some(slot) = more.cursor {
-                more.scroll.scroll_to_item(slot);
+                more.scroll.reveal(slot);
             }
             cx.notify();
             return true;
         }
         if plain(Key::Enter)
             && let Some(slot) = more.cursor
-            && let Some(row) = more.scroll.bounds_for_item(slot)
+            && more.scroll.reveal_hidden(slot)
         {
-            let area = more.scroll.bounds();
-            let offset = more.scroll.offset().y;
-            if row.top() + offset < area.top() - px(0.5) || row.bottom() + offset > area.bottom() + px(0.5) {
-                more.scroll.scroll_to_item(slot);
-                cx.notify();
-                return true;
-            }
+            cx.notify();
+            return true;
         }
         let selected = more.selected();
         self.close_more(cx);
@@ -866,9 +861,10 @@ impl Render for CenterView {
         };
         if let Some(owner) = playlists {
             let grid = self.active_grid(cx);
+            // Sample the scroll before requesting art for the rows this frame will draw.
+            let selection = self.selection.render(&grid, &frame, window, cx);
             let rows = self.selection.visible_order_rows(grid.read(cx));
             owner.update(cx, |this, cx| this.playlists.sync_covers(rows, cx));
-            let selection = self.selection.render(&grid, &frame, window, cx);
             return div()
                 .size_full()
                 .flex()

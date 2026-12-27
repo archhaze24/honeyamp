@@ -106,19 +106,21 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Hidden tabs**
 
-`More → Enter`
+`More → j k → Enter`
 
 **Start** Tabs overflow the window.
 
-**Event** The user opens More and chooses a hidden tab.
+**Event** Click More. Hold j or k to move through hidden tabs. Press Enter to open one.
 
-**Response** The highlight moves to the selected item. The grid updates on selection.
+**Response** The list scrolls under the highlight. The selected tab replaces the current view.
 
-**Check** Esc cancels. The `gt` and `gT` shortcuts cycle through all tabs.
+**Check** Use the wheel to scroll past the highlight. Enter reveals it without changing tabs. Esc cancels. Use `gt` or `gT` to cycle through tabs.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [view](commands.md#view)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135) · [view](commands.md#view)
 
 - GIF · [More opens a hidden tab](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif)
+- GIF · [Hold j and then k in a long list of hidden tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-more-scroll.gif)
+- GIF · [Use the wheel to scroll past the highlighted tab and press Enter to bring it back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-more-reveal.gif)
 
 ### W07
 
@@ -146,15 +148,16 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Row, tile or heading.
 
-**Event** The user presses Shift+F10 on a tile, row or heading.
+**Event** Press Shift+F10 on a cover, row or heading. Use j, k or the pointer to choose an action.
 
-**Response** The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.
+**Response** Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu.
 
-**Check** Shift+F10 also works in search results. Gamepad input replaces shortcuts with mapped buttons. A keystroke restores the shortcuts.
+**Check** Try Shift+F10 in search results. With the Gamepad plugin, press a controller button to see its shortcuts. A keystroke brings back the keys.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/menu_scroll.rs#L65) · [context-menu](commands.md#context-menu)
 
 - GIF · [The album menu opens for action selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif)
+- GIF · [Use the wheel to scroll past the highlighted action and press Enter to reveal it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/grid-menu-scroll.gif)
 
 ### W09
 
@@ -200,13 +203,14 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.
 
-**Response** Use ↑ or ↓ to select a link. Home and End select the first and last links. Enter opens the link in your browser. The message for listeners stays below the list.
+**Response** Hold ↓ or ↑ to scroll through links. Home and End select the first and last links. Enter opens a visible link in your browser. The message for listeners stays below the list.
 
-**Check** As Thanks opens, press Esc then Enter. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.
+**Check** As Thanks opens, press Esc then Enter. Thanks starts to close, then opens again. Esc returns to About with Thanks selected. Esc again closes About.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L599) · [about](commands.md#about)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622) · [about](commands.md#about)
 
 - GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7a8c87c3d48378d99cc8cbc0116d4db79b69be2d/clips/window-about.gif)
+- GIF · [Hold j in Thanks and reverse direction with k](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-thanks-scroll.gif)
 
 ### W12
 

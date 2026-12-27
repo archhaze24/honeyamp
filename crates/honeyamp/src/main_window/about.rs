@@ -63,9 +63,6 @@ fn row_visible(top: f32, bottom: f32, height: f32) -> bool {
     height > 0.0 && top >= -0.5 && bottom <= height + 0.5
 }
 
-/// The room kept around a row the cursor is on when the list follows it.
-const ROW_MARGIN: f32 = 28.0;
-
 const GITHUB: &str = "https://github.com/archhaze24/honeyamp";
 const LICENSE: &str = "https://github.com/archhaze24/honeyamp/blob/main/LICENSE";
 /// The links of the About card, in the order the keys walk them.
@@ -213,13 +210,18 @@ enum ThanksRow {
 impl ThanksRow {
     /// Every row the cursor stops at, from the top: the friends with a page, what
     /// inspired honeyamp, the libraries.
-    fn all() -> Vec<ThanksRow> {
-        let friends = FRIENDS.iter().enumerate().filter(|(_, friend)| friend.url.is_some()).map(|(at, _)| at);
-        friends
-            .map(ThanksRow::Friend)
-            .chain((0..INSPIRED.len()).map(ThanksRow::Inspired))
-            .chain((0..BUILT_WITH.len()).map(ThanksRow::Library))
-            .collect()
+    fn all() -> &'static [ThanksRow] {
+        static ROWS: LazyLock<Vec<ThanksRow>> = LazyLock::new(|| {
+            FRIENDS
+                .iter()
+                .enumerate()
+                .filter(|(_, friend)| friend.url.is_some())
+                .map(|(at, _)| ThanksRow::Friend(at))
+                .chain((0..INSPIRED.len()).map(ThanksRow::Inspired))
+                .chain((0..BUILT_WITH.len()).map(ThanksRow::Library))
+                .collect()
+        });
+        &ROWS
     }
 
     fn url(self) -> Option<String> {
@@ -258,6 +260,8 @@ pub(super) struct AboutState {
     scroll: ScrollHandle,
     /// Where the list is going, while the keys move it.
     glide: Option<Spring>,
+    /// Vertical displacement of the single outline between full-width links.
+    row_shift: Option<Spring>,
     /// How far the ambience (the glow's breath, the flight of the specks) has come, in
     /// seconds: it moves while the card is open, also with the window in the
     /// background, and stands still with reduced motion.
@@ -280,6 +284,7 @@ impl Default for AboutState {
             row_fades: Vec::new(),
             scroll: ScrollHandle::new(),
             glide: None,
+            row_shift: None,
             phase: 0.0,
             last_frame: None,
             light: MusicLight::default(),
@@ -382,6 +387,7 @@ impl AboutState {
             self.row_children.clear();
             self.row_fades.clear();
             self.glide = None;
+            self.row_shift = None;
             self.scroll.set_offset(point(px(0.0), px(0.0)));
         }
     }
@@ -414,7 +420,7 @@ impl AboutState {
     }
 
     /// Moves the list so that the row chosen shows whole, with some room around it.
-    fn follow_row(&mut self, cx: &App) {
+    fn follow_row(&mut self, previous: Option<usize>, cx: &App) {
         let Some(child) = self.row.and_then(|row| self.row_children.get(row)).copied() else { return };
         let Some(bounds) = self.scroll.bounds_for_item(child) else { return };
         let view = self.scroll.bounds();
@@ -422,13 +428,12 @@ impl AboutState {
         let height = f32::from(view.size.height);
         let most = f32::from(self.scroll.max_offset().y).max(0.0);
         let at = -f32::from(self.scroll.offset().y);
-        let wanted = if top - ROW_MARGIN < at {
-            top - ROW_MARGIN
-        } else if bottom + ROW_MARGIN > at + height {
-            bottom + ROW_MARGIN - height
-        } else {
-            at
-        };
+        // A wheel event cancels the glide. Until then follow its goal, not the
+        // previous frame's offset, which can trail by several rows on key repeat.
+        let glide = self.glide.get_or_insert_with(|| Spring::rest(at));
+        let pitch = (bottom - top).max(1.0);
+        let (margin, stiffness) = Spring::list_follow(pitch, (height - pitch) * 0.8);
+        let wanted = glide.target().max(bottom + margin - height).min(top - margin);
         // The first row takes the list to its top; the last, to its end.
         let rows = self.row_children.len();
         let wanted = match self.row {
@@ -438,13 +443,30 @@ impl AboutState {
         }
         .clamp(0.0, most);
         let clock = Clock::global(cx);
-        let mut glide = self.glide.unwrap_or_else(|| Spring::rest(at));
-        if (glide.value(clock.now()) - at).abs() > 1.0 {
-            // Scrolled with the wheel since: from where it is.
-            glide.snap(at);
+        let now = clock.now();
+        let prior = glide.target();
+        clock.spring_to_at(now, glide, wanted, stiffness);
+        // Keep the chip transitions for testers. Between text links transfer the
+        // existing outline, including its opacity and velocity, to the new row.
+        if previous == self.row {
+            return;
         }
-        clock.spring_to(&mut glide, wanted, Spring::SCROLL);
-        self.glide = Some(glide);
+        let shift = self.row_shift.take();
+        if let (Some(from), Some(to)) = (previous, self.row)
+            && from.abs_diff(to) == 1
+            && from.max(to) < self.row_fades.len()
+            && matches!(ThanksRow::all().get(from.min(to)), Some(ThanksRow::Inspired(_) | ThanksRow::Library(_)))
+            && let Some(&child) = self.row_children.get(from)
+            && let Some(old) = self.scroll.bounds_for_item(child)
+        {
+            self.row_fades.swap(from, to);
+            if !clock.reduce_motion() {
+                let mut shift = shift.unwrap_or_else(|| Spring::rest(0.));
+                let distance = f32::from(old.top() - bounds.top()) + wanted - prior;
+                shift.displace(now, distance, stiffness);
+                self.row_shift = Some(shift);
+            }
+        }
     }
 }
 
@@ -553,11 +575,12 @@ impl MainWindow {
             }
             Page::Thanks => {
                 let rows = ThanksRow::all().len();
+                let previous = state.row;
                 if plain(Key::Escape) {
                     state.turn_to(Page::About, cx);
                 } else if plain(Key::Home) || plain(Key::End) {
                     state.row = Some(if plain(Key::Home) { 0 } else { rows.saturating_sub(1) });
-                    state.follow_row(cx);
+                    state.follow_row(previous, cx);
                 } else if back || on {
                     state.row = match (state.row, on) {
                         (None, true) => Some(0),
@@ -565,12 +588,12 @@ impl MainWindow {
                         (Some(at), true) => Some((at + 1).min(rows.saturating_sub(1))),
                         (Some(at), false) => Some(at.saturating_sub(1)),
                     };
-                    state.follow_row(cx);
+                    state.follow_row(previous, cx);
                 } else if plain(Key::Enter) {
                     // A wheel scroll can hide the chosen link. Reveal it before
                     // handing anything to the browser on a fresh press.
                     if !state.accepts_links(Page::Thanks, Clock::global(cx).now()) || !state.selected_row_visible() {
-                        state.follow_row(cx);
+                        state.follow_row(previous, cx);
                     } else if let Some(url) =
                         state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
                     {
@@ -640,17 +663,31 @@ impl MainWindow {
             }
             Ambience { t: state.phase, beat }
         };
-        // The list of the Thanks card gliding to the row chosen.
-        if let Some(glide) = &mut self.about_state.glide {
-            let moving = glide.settle(now);
-            self.about_state.scroll.set_offset(point(px(0.0), px(-glide.value(now))));
-            if moving {
-                honeyamp_ui::debug::animate(window, cx, "thanks scroll");
-            } else {
-                self.about_state.glide = None;
+        // Track the outline in viewport coordinates. At either edge the list
+        // moves under it. Snap the remaining distance once for both layers.
+        let state = &mut self.about_state;
+        let mut travel = 0.;
+        let mut moving = false;
+        if let Some(glide) = &mut state.glide {
+            let scale = window.scale_factor();
+            moving = glide.settle(now);
+            travel = ((glide.value(now) - glide.target()) * scale).round() / scale;
+            state.scroll.set_offset(point(px(0.), px(-glide.target() - travel)));
+            if !moving {
+                state.glide = None;
             }
         }
-        let state = &mut self.about_state;
+        let mut shift = 0.;
+        if let Some(ring) = &mut state.row_shift {
+            moving |= ring.settle(now);
+            shift = ring.value(now) + travel;
+            if !moving {
+                state.row_shift = None;
+            }
+        }
+        if moving {
+            honeyamp_ui::debug::animate(window, cx, "thanks scroll");
+        }
         let (visible, presence) = state.visible_page(now);
         let turning = !state.position.done(now);
         if turning {
@@ -686,7 +723,9 @@ impl MainWindow {
             let clock = Clock::global(cx);
             for (index, fade) in fades.iter_mut().enumerate() {
                 let target = f32::from(selected == Some(index));
-                if fade.target() != target {
+                if clock.reduce_motion() {
+                    *fade = Tween::fixed(target);
+                } else if fade.target() != target {
                     *fade = clock.tween_at(now, fade.value(now), target, Motion { seconds: 0.11, ..Motion::FADE });
                 }
             }
@@ -714,7 +753,7 @@ impl MainWindow {
                     let room = height - 2.0 * 24.0 - 120.0 - THANKS_FOOTER;
                     let (card, children) = thanks_card(
                         image.clone(),
-                        (highlight, &state.scroll),
+                        (highlight, &state.scroll, state.row, shift),
                         room.clamp(68.0, BODY_HEIGHT),
                         ambience,
                         &palette,
@@ -930,7 +969,7 @@ fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32, lift: f32) 
 
 /// The outline of what the keys chose: the accent of the window's colours (neutral for
 /// a colourless cover), with a faint glow.
-fn chosen(element: gpui::Stateful<gpui::Div>, chosen: f32, palette: &Palette) -> gpui::Stateful<gpui::Div> {
+fn chosen<T: Styled + FluentBuilder>(element: T, chosen: f32, palette: &Palette) -> T {
     let accent = palette.accent_soft;
     element
         .border_1()
@@ -1095,14 +1134,14 @@ fn listener_thanks(text: &str, time: f32) -> gpui::StyledText {
 /// place among the children of the list.
 fn thanks_card(
     image: Option<Arc<RenderImage>>,
-    list: (impl Fn(usize) -> f32, &ScrollHandle),
+    list: (impl Fn(usize) -> f32, &ScrollHandle, Option<usize>, f32),
     body: f32,
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
     entity: gpui::Entity<MainWindow>,
 ) -> (gpui::Div, Vec<usize>) {
-    let (highlight, scroll) = list;
+    let (highlight, scroll, selected, shift) = list;
     let rows = ThanksRow::all();
     let strength = |target| rows.iter().position(|row| *row == target).map_or(0.0, &highlight);
     let hover = palette.white(0.05);
@@ -1118,6 +1157,7 @@ fn thanks_card(
                 }
                 this.about_state.row = at;
                 this.about_state.glide = None;
+                this.about_state.row_shift = None;
                 if let Some(url) = target.url() {
                     cx.open_url(&url);
                 }
@@ -1186,27 +1226,40 @@ fn thanks_card(
     }
 
     let row_frame = |id: (&'static str, usize), target: ThanksRow| {
-        chosen(
-            div()
-                .id(id)
-                .min_h(px(32.0))
-                .py(px(6.0))
-                .px(px(8.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .rounded(px(8.0))
-                .cursor_pointer()
-                .on_click(opener(target)),
-            strength(target),
-            palette,
-        )
+        let amount = strength(target);
+        let dy = if selected.and_then(|i| rows.get(i)) == Some(&target) { shift } else { 0. };
+        div()
+            .id(id)
+            .relative()
+            .min_h(px(32.0))
+            .py(px(6.0))
+            .px(px(8.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(palette.white(0.))
+            .cursor_pointer()
+            .on_click(opener(target))
+            .when(amount > 0., |row| {
+                row.child(chosen(
+                    div()
+                        .absolute()
+                        .left(px(-1.))
+                        .right(px(-1.))
+                        .top(px(dy - 1.))
+                        .bottom(px(-dy - 1.))
+                        .rounded(px(8.))
+                        .bg(palette.white(0.06 * amount)),
+                    amount,
+                    palette,
+                ))
+            })
     };
 
-    let link_row = |row: gpui::Stateful<gpui::Div>, target| {
-        let alpha = 0.06 * strength(target);
-        honeyamp_ui::controls::HoverTint::new(row, palette.white(alpha), palette.white(alpha.max(hover.a)))
-            .into_any_element()
+    let link_row = |row: gpui::Stateful<gpui::Div>| {
+        honeyamp_ui::controls::HoverTint::new(row, palette.white(0.), hover).into_any_element()
     };
     children.push(heading(tr("card-inspired")).into_any_element());
     for (index, (name, what, _)) in INSPIRED.iter().enumerate() {
@@ -1226,7 +1279,6 @@ fn thanks_card(
                         .text_color(palette.text_3)
                         .child(tr(what)),
                 ),
-            target,
         ));
     }
 
@@ -1251,7 +1303,6 @@ fn thanks_card(
                         .text_color(palette.text_4)
                         .child(honeyamp_i18n::lookup(library.license).unwrap_or(library.license)),
                 ),
-            target,
         ));
     }
     let more = more_crates();
@@ -1284,7 +1335,10 @@ fn thanks_card(
                 .overflow_y_scroll()
                 .track_scroll(scroll)
                 .on_scroll(move |_, _, cx| {
-                    scrolling.update(cx, |this, _| this.about_state.glide = None);
+                    scrolling.update(cx, |this, _| {
+                        this.about_state.glide = None;
+                        this.about_state.row_shift = None;
+                    });
                 })
                 .pb(px(6.0))
                 .children(children),

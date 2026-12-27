@@ -44,7 +44,7 @@
 
 ### [browsing / moving between areas](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)
 
-[T22 · Narrow the window](lyrics.md#t22) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02) · [W03 · Toggle a side panel](window.md#w03) · [W04 · Panels in narrow windows](window.md#w04) · [W05 · Switch layouts](window.md#w05) · [W06 · Hidden tabs](window.md#w06)
+[T22 · Narrow the window](lyrics.md#t22) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02) · [W03 · Toggle a side panel](window.md#w03) · [W04 · Panels in narrow windows](window.md#w04) · [W05 · Switch layouts](window.md#w05)
 
 ### [browsing / playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists)
 
@@ -168,7 +168,7 @@
 
 ### [keyboard / context menus](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus)
 
-[B16 · Open the context menu](library.md#b16) · [U56 · Reach hidden tabs](service.md#u56) · [W07 · Window menu](window.md#w07) · [W08 · Context menu](window.md#w08)
+[B16 · Open the context menu](library.md#b16) · [U56 · Reach hidden tabs](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [W07 · Window menu](window.md#w07) · [W08 · Context menu](window.md#w08)
 
 ### [keyboard / copying music files](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files)
 

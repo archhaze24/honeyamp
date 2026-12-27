@@ -148,17 +148,20 @@
       "box": [-640, 1080, 452, 358],
       "color": "4",
       "title": "Hidden tabs",
-      "trigger": "The user opens More and chooses a hidden tab.",
+      "trigger": "Click More. Hold j or k to move through hidden tabs. Press Enter to open one.",
       "state": "Tabs overflow the window.",
-      "response": "The highlight moves to the selected item. The grid updates on selection.",
-      "check": "Esc cancels. The `gt` and `gT` shortcuts cycle through all tabs.",
-      "keys": "More → Enter",
+      "response": "The list scrolls under the highlight. The selected tab replaces the current view.",
+      "check": "Use the wheel to scroll past the highlight. Enter reveals it without changing tabs. Esc cancels. Use `gt` or `gT` to cycle through tabs.",
+      "keys": "More → j k → Enter",
       "commands": [
         "view"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135",
       "clips": [
-        "window-more.gif"
+        "window-more.gif",
+        "window-more-scroll.gif",
+        "window-more-reveal.gif"
       ]
     },
     {
@@ -181,17 +184,19 @@
       "box": [-640, 540, 452, 358],
       "color": "6",
       "title": "Context menu",
-      "trigger": "The user presses Shift+F10 on a tile, row or heading.",
+      "trigger": "Press Shift+F10 on a cover, row or heading. Use j, k or the pointer to choose an action.",
       "state": "Row, tile or heading.",
-      "response": "The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.",
-      "check": "Shift+F10 also works in search results. Gamepad input replaces shortcuts with mapped buttons. A keystroke restores the shortcuts.",
+      "response": "Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu.",
+      "check": "Try Shift+F10 in search results. With the Gamepad plugin, press a controller button to see its shortcuts. A keystroke brings back the keys.",
       "keys": "Shift+F10 → j k → Enter",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/menu_scroll.rs#L65",
       "clips": [
-        "grid-menu.gif"
+        "grid-menu.gif",
+        "grid-menu-scroll.gif"
       ]
     },
     {
@@ -231,17 +236,18 @@
       "title": "About the player",
       "trigger": "Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.",
       "state": "Main window.",
-      "response": "Use ↑ or ↓ to select a link. Home and End select the first and last links. Enter opens the link in your browser. The message for listeners stays below the list.",
+      "response": "Hold ↓ or ↑ to scroll through links. Home and End select the first and last links. Enter opens a visible link in your browser. The message for listeners stays below the list.",
       "motion": "The glow reaches the top edge without a cutoff. The icon beside the author's name blinks. In Thanks, the word \"you\" changes color. With Reduce motion on, both stay still and the card changes size in one step.",
-      "check": "As Thanks opens, press Esc then Enter. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.",
+      "check": "As Thanks opens, press Esc then Enter. Thanks starts to close, then opens again. Esc returns to About with Thanks selected. Esc again closes About.",
       "keys": ":about · Enter · h · Enter · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L599",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622",
       "commands": [
         "about"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app",
       "clips": [
-        "window-about.gif"
+        "window-about.gif",
+        "window-thanks-scroll.gif"
       ]
     },
     {

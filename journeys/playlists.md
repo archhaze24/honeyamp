@@ -175,7 +175,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Repeating the action or pressing Esc collapses the list and keeps the marks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L123) · [close](commands.md#close) · [selection-order](commands.md#selection-order)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L122) · [close](commands.md#close) · [selection-order](commands.md#selection-order)
 
 - GIF · [The selection order list opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-open.gif)
 - GIF · [The list collapses and keeps the marks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-close.gif)
@@ -188,15 +188,16 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Selection order list.
 
-**Event** The user presses j or k or clicks a row.
+**Event** Hold j to move down or k to move up. You can also click a row.
 
-**Response** The highlight slides with the cursor. The list scrolls until the whole row is visible.
+**Response** At the edge, the list scrolls under the highlight. The selected row comes fully into view.
 
-**Check** The cursor stops at either end.
+**Check** Release the key. The highlight stays on the row without jumping back. The cursor stops at either end.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L141) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L140) · [move](commands.md#move)
 
 - GIF · [The keyboard moves the selection and reorders the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-move.gif)
+- GIF · [Use j and k to review the order of the marked tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/focus-order-scroll.gif)
 
 ### L12
 
@@ -210,7 +211,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Hovering alone keeps marks in their original order.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L245)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L251)
 
 - GIF · [The hover highlight moves between adjacent rows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-hover.gif)
 
@@ -226,9 +227,9 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Response** The row swaps places with its neighbor. The queue and saved playlist stay intact.
 
-**Check** The opposite shortcut restores the original position.
+**Check** If you scroll the row out of view, the first press reveals it. Press again to move it. The opposite shortcut restores its position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L150)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L156)
 
 - GIF · [The keyboard moves the selection and reorders the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-move.gif)
 
@@ -246,7 +247,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Esc before release cancels the move.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L53)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L54)
 
 - GIF · [Dragging moves the first marked item to third place](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-drag.gif)
 
@@ -260,13 +261,14 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Event** The user presses x in the list.
 
-**Response** The row disappears. The list shrinks and the count drops. Removing the last mark closes the list.
+**Response** The mark disappears. Removing the last mark closes the list.
 
-**Check** Only the mark disappears.
+**Check** If you scroll the mark out of view, the first x reveals it. Press x again. Only that mark disappears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L173)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L179)
 
 - GIF · [Removing one mark shortens the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-x.gif)
+- GIF · [Use the wheel to scroll past the highlighted track, then press x to reveal it and x again to remove its mark](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/focus-order-reveal.gif)
 
 ### L16
 

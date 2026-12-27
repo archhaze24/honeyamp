@@ -375,11 +375,11 @@
       "box": [1920, 2160, 452, 358],
       "color": "6",
       "title": "Open the context menu",
-      "trigger": "The user opens the menu for a cover or track.",
+      "trigger": "Press Shift+F10 or Shift+M on a cover or track. You can also right-click it.",
       "state": "Tile or track.",
-      "response": "The menu lists actions for the item or marked selection.",
+      "response": "On a marked item, actions apply to the selection. On an unmarked item, opening the menu clears the marks.",
       "check": "Esc closes the menu. Reopen it with Shift+F10 during the fade. Its lower rows stay visible. Navigation skips unavailable actions.",
-      "keys": "Shift+F10 · Right-click",
+      "keys": "Shift+F10 · Shift+M · Right-click",
       "commands": [
         "context-menu"
       ],
@@ -390,7 +390,8 @@
       ],
       "clips": [
         "grid-menu.gif",
-        "grid-menu-resume.gif"
+        "grid-menu-resume.gif",
+        "grid-menu-scroll.gif"
       ]
     },
     {
@@ -465,7 +466,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1224"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1220"
     },
     {
       "id": "library-group",

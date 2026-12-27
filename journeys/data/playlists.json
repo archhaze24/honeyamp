@@ -226,7 +226,7 @@
         "selection-order"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L123",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L122",
       "clips": [
         "focus-order-open.gif",
         "focus-order-close.gif"
@@ -236,18 +236,19 @@
       "id": "L11",
       "box": [-1920, 1620, 452, 358],
       "title": "Navigate the selection",
-      "trigger": "The user presses j or k or clicks a row.",
+      "trigger": "Hold j to move down or k to move up. You can also click a row.",
       "state": "Selection order list.",
-      "response": "The highlight slides with the cursor. The list scrolls until the whole row is visible.",
-      "check": "The cursor stops at either end.",
+      "response": "At the edge, the list scrolls under the highlight. The selected row comes fully into view.",
+      "check": "Release the key. The highlight stays on the row without jumping back. The cursor stops at either end.",
       "keys": "j · k · ↑ ↓",
       "commands": [
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L141",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L140",
       "clips": [
-        "focus-order-move.gif"
+        "focus-order-move.gif",
+        "focus-order-scroll.gif"
       ]
     },
     {
@@ -259,7 +260,7 @@
       "response": "The background gradually brightens and fades again.",
       "check": "Hovering alone keeps marks in their original order.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L245",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L251",
       "clips": [
         "focus-order-hover.gif"
       ]
@@ -272,10 +273,10 @@
       "trigger": "The user presses Shift+↑ or Shift+↓.",
       "state": "Selection order list.",
       "response": "The row swaps places with its neighbor. The queue and saved playlist stay intact.",
-      "check": "The opposite shortcut restores the original position.",
+      "check": "If you scroll the row out of view, the first press reveals it. Press again to move it. The opposite shortcut restores its position.",
       "keys": "Shift+↑ · Shift+↓",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L150",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L156",
       "clips": [
         "focus-order-move.gif"
       ]
@@ -291,7 +292,7 @@
       "check": "Esc before release cancels the move.",
       "keys": "Drag",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L53",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L54",
       "clips": [
         "focus-order-drag.gif"
       ]
@@ -303,13 +304,14 @@
       "title": "Remove one mark",
       "trigger": "The user presses x in the list.",
       "state": "Selection order list.",
-      "response": "The row disappears. The list shrinks and the count drops. Removing the last mark closes the list.",
-      "check": "Only the mark disappears.",
+      "response": "The mark disappears. Removing the last mark closes the list.",
+      "check": "If you scroll the mark out of view, the first x reveals it. Press x again. Only that mark disappears.",
       "keys": "x",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L173",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L179",
       "clips": [
-        "focus-order-x.gif"
+        "focus-order-x.gif",
+        "focus-order-reveal.gif"
       ]
     },
     {

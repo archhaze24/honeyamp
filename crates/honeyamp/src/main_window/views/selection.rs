@@ -3,12 +3,13 @@
 
 use gpui::{
     Div, Entity, Focusable, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point,
-    ScrollHandle, SharedString, Window, div, img, prelude::*, px,
+    SharedString, Window, div, img, prelude::*, px,
 };
 use honeyamp_core::{command::Command, keymap::Context};
 use honeyamp_ui::album_grid::{AlbumGrid, GridMenuTarget, VisualCount};
 use honeyamp_ui::controls::{Kbd, Tooltip, button_surface};
 use honeyamp_ui::icon::{Icon, icon};
+use honeyamp_ui::menu_scroll::MenuScroll;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::theme::{Frame, radius, tabular, text};
@@ -69,15 +70,15 @@ impl CenterView {
         let grid = self.active_grid(cx);
         let bar = &mut self.selection;
         let Some(selection) = grid.read(cx).visual_count() else { return };
-        if bar.cursor.is_none() || !bar.scroll.bounds().contains(&event.position) {
+        let Some(cursor) = bar.cursor else { return };
+        if !bar.scroll.handle.bounds().contains(&event.position) {
             return;
         }
         let from = press.index;
-        let y = f32::from(event.position.y - bar.scroll.bounds().origin.y - bar.scroll.offset().y);
+        let y = f32::from(event.position.y - bar.scroll.handle.bounds().origin.y - bar.scroll.handle.offset().y);
         if !press.dragging {
             if (y / ROW) as usize == from {
-                bar.cursor = Some(from);
-                bar.move_cursor(0, selection.count, cx);
+                bar.move_cursor(from as isize - cursor as isize, selection.count, cx);
             }
         } else if let Some((_, to)) = insertion(from, y, selection.count) {
             bar.cursor = Some(from);
@@ -94,11 +95,10 @@ pub(super) struct SelectionBar {
     shown: Tween,
     /// The open list has its own cursor so browsing never extends a grid range.
     cursor: Option<usize>,
-    highlight: Option<Tween>,
     list_height: Tween,
     shift: Option<(usize, Option<usize>, Tween)>,
     press: Option<Press>,
-    scroll: ScrollHandle,
+    scroll: MenuScroll,
 }
 
 impl SelectionBar {
@@ -108,11 +108,10 @@ impl SelectionBar {
             outgoing: None,
             shown: Tween::fixed(0.0),
             cursor: None,
-            highlight: None,
             list_height: Tween::fixed(0.0),
             shift: None,
             press: None,
-            scroll: ScrollHandle::default(),
+            scroll: MenuScroll::default(),
         }
     }
 
@@ -123,14 +122,14 @@ impl SelectionBar {
     pub(super) fn toggle(&mut self, cx: &mut gpui::Context<CenterView>) {
         if !self.collapse(cx) {
             self.cursor = Some(0);
-            self.scroll = ScrollHandle::default();
+            self.scroll = MenuScroll::default();
             cx.notify();
         }
     }
 
     pub(super) fn collapse(&mut self, cx: &mut gpui::Context<CenterView>) -> bool {
         self.press = None;
-        self.highlight = None;
+        self.scroll.stop();
         if self.cursor.take().is_none() {
             return false;
         }
@@ -140,9 +139,16 @@ impl SelectionBar {
 
     pub(super) fn move_cursor(&mut self, delta: isize, count: usize, cx: &mut gpui::Context<CenterView>) -> bool {
         let Some(cursor) = self.cursor else { return false };
-        let (next, offset) = move_in_list(cursor, delta, count, -f32::from(self.scroll.offset().y));
+        let (next, offset) = move_in_list(cursor, delta, count, self.scroll.target());
         self.cursor = Some(next);
-        self.scroll.set_offset(gpui::point(px(0.0), px(-offset)));
+        if delta == 0 || self.shift.is_some() {
+            // Edits move the row itself. A hidden row must be visible before the next edit.
+            self.scroll.stop();
+            self.scroll.handle.set_offset(gpui::point(px(0.0), px(-offset)));
+        } else {
+            let clock = Clock::global(cx);
+            self.scroll.follow(cursor as f32 * ROW, next as f32 * ROW, offset, clock, clock.now());
+        }
         cx.notify();
         true
     }
@@ -158,7 +164,7 @@ impl SelectionBar {
         let count = selection.count;
         // A wheel scroll can leave the keyboard cursor outside the viewport.
         // Show the target before allowing a destructive edit.
-        let offset = -f32::from(self.scroll.offset().y);
+        let offset = -f32::from(self.scroll.handle.offset().y);
         if (move_in_list(at, 0, count, offset).1 - offset).abs() > 0.5 {
             return self.move_cursor(0, count, cx);
         }
@@ -195,19 +201,19 @@ impl SelectionBar {
         let press = self.press.as_mut().filter(|p| p.dragging)?;
         let previous = press.last_frame.take();
         let pointer = window.mouse_position();
-        let bounds = self.scroll.bounds();
+        let bounds = self.scroll.handle.bounds();
         if !bounds.contains(&pointer) {
             return None;
         }
         let y = f32::from(pointer.y - bounds.origin.y);
         let height = f32::from(bounds.size.height);
         let max = (count as f32 * ROW - height).max(0.0);
-        let mut offset = -f32::from(self.scroll.offset().y);
+        let mut offset = -f32::from(self.scroll.handle.offset().y);
         let speed = ((y - height + ROW).max(0.0) - (ROW - y).max(0.0)) * 12.0;
         if (speed < 0.0 && offset > 0.0) || (speed > 0.0 && offset < max) {
             let elapsed = previous.map_or(0.0, |time| now.since(time).min(0.05));
             offset = (offset + speed * elapsed).clamp(0.0, max);
-            self.scroll.set_offset(gpui::point(px(0.0), px(-offset)));
+            self.scroll.handle.set_offset(gpui::point(px(0.0), px(-offset)));
             press.last_frame = Some(now);
             honeyamp_ui::debug::animate(window, cx, "selection drag");
         }
@@ -238,7 +244,7 @@ impl SelectionBar {
             return 0..0;
         }
         let count = grid.visual_count().map_or(0, |selection| selection.count);
-        let first = first_visible(count, -f32::from(self.scroll.offset().y));
+        let first = first_visible(count, -f32::from(self.scroll.handle.offset().y));
         first..(first + MAX_ROWS + 1).min(count)
     }
 
@@ -278,11 +284,14 @@ impl SelectionBar {
         let selection = current.or(self.last)?;
         let line = self.drag_line(selection.count, now, window, cx);
         let dragging = self.press.as_ref().filter(|p| p.dragging).map(|p| p.index);
-        // Edited rows already carry the selection through their own displacement.
-        self.highlight = cursor
-            .filter(|_| dragging.is_none() && shift.is_none())
-            .map(|i| honeyamp_ui::context_menu::menu_highlight(self.highlight, i as f32 * ROW, Clock::global(cx), now));
-        let slide = self.highlight.filter(|t| !t.done(now));
+        if !expanded || dragging.is_some() || shift.is_some() {
+            self.scroll.stop();
+        }
+        let slide = self
+            .scroll
+            .sample(Clock::global(cx), now, window.scale_factor())
+            .zip(cursor)
+            .map(|(dy, i)| i as f32 * ROW + dy);
         let outgoing = self.change_count(selection, now, Clock::global(cx));
         if !self.shown.done(now)
             || !self.list_height.done(now)
@@ -296,7 +305,8 @@ impl SelectionBar {
         let grid = grid.clone();
         let center = cx.entity();
         let list_height = self.list_height.value(now);
-        let scroll = self.scroll.clone();
+        let scroll = self.scroll.handle.clone();
+        let wheel = self.scroll.clone();
         let palette = frame.palette;
         let font = gpui::font(frame.font.clone());
         let bar = sized(move |bounds, window, cx| {
@@ -552,6 +562,7 @@ impl SelectionBar {
                         .on_mouse_down(MouseButton::Left, move |event, _, cx| {
                             center.update(cx, |view, _| {
                                 if view.selection.cursor.is_some() {
+                                    view.selection.scroll.stop();
                                     view.selection.press = Some(Press {
                                         index: i,
                                         start: event.position,
@@ -581,6 +592,7 @@ impl SelectionBar {
                 panel = panel.child(
                     list.overflow_y_scroll()
                         .track_scroll(&scroll)
+                        .on_scroll(move |_, _, _| wheel.stop())
                         .h(px((list_height - ROW).max(0.0)))
                         .flex_none()
                         .w_full()
@@ -597,7 +609,7 @@ impl SelectionBar {
                                             .absolute()
                                             .left(px(5.))
                                             .right(px(5.))
-                                            .top(px(slide.value(now) + 1.))
+                                            .top(px(slide + 1.))
                                             .h(px(ROW - 2.))
                                             .rounded(px(radius::ROW))
                                             .bg(honeyamp_ui::tint::over(palette.accent_wash(0.18), palette.ground)),

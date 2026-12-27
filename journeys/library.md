@@ -289,13 +289,13 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Open the context menu**
 
-`Shift+F10 · Right-click`
+`Shift+F10 · Shift+M · Right-click`
 
 **Start** Tile or track.
 
-**Event** The user opens the menu for a cover or track.
+**Event** Press Shift+F10 or Shift+M on a cover or track. You can also right-click it.
 
-**Response** The menu lists actions for the item or marked selection.
+**Response** On a marked item, actions apply to the selection. On an unmarked item, opening the menu clears the marks.
 
 **Check** Esc closes the menu. Reopen it with Shift+F10 during the fade. Its lower rows stay visible. Navigation skips unavailable actions.
 
@@ -303,6 +303,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 - GIF · [The album menu opens for action selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif)
 - GIF · [The album menu keeps its height when reopened during the fade](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/grid-menu-resume.gif)
+- GIF · [Use the wheel to scroll past the highlighted action and press Enter to reveal it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/grid-menu-scroll.gif)
 
 ### B17
 
@@ -371,7 +372,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Missing required tags hide the button. The user switches back to the player afterward.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1224) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1220) · [activate](commands.md#activate)
 
 ### B21
 

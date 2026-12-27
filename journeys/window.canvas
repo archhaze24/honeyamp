@@ -112,7 +112,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Hidden tabs\n\n`More → Enter`\n\nThe user opens More and chooses a hidden tab.\n\n**Response** The highlight moves to the selected item. The grid updates on selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif) · [[window#W06|W06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)"
+      "text": "### Hidden tabs\n\n`More → j k → Enter`\n\nClick More. Hold j or k to move through hidden tabs. Press Enter to open one.\n\n**Response** The list scrolls under the highlight. The selected tab replaces the current view.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif) · [[window#W06|W06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135)"
     },
     {
       "id": "W07",
@@ -132,7 +132,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Context menu\n\n`Shift+F10 → j k → Enter`\n\nThe user presses Shift+F10 on a tile, row or heading.\n\n**Response** The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif) · [[window#W08|W08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus)"
+      "text": "### Context menu\n\n`Shift+F10 → j k → Enter`\n\nPress Shift+F10 on a cover, row or heading. Use j, k or the pointer to choose an action.\n\n**Response** Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif) · [[window#W08|W08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/menu_scroll.rs#L65)"
     },
     {
       "id": "W09",
@@ -162,7 +162,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc`\n\nOpen About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.\n\n**Response** Use ↑ or ↓ to select a link. Home and End select the first and last links. Enter opens the link in your browser. The message for listeners stays below the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7a8c87c3d48378d99cc8cbc0116d4db79b69be2d/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L599)"
+      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc`\n\nOpen About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.\n\n**Response** Hold ↓ or ↑ to scroll through links. Home and End select the first and last links. Enter opens a visible link in your browser. The message for listeners stays below the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7a8c87c3d48378d99cc8cbc0116d4db79b69be2d/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622)"
     },
     {
       "id": "W12",

@@ -7,12 +7,13 @@ use std::{
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ClipboardItem, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba,
-    ScrollHandle, SharedString, Window, deferred, div, prelude::*, px,
+    SharedString, Window, deferred, div, prelude::*, px,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     controls::{label_width, palette},
+    menu_scroll::MenuScroll,
     motion::{Clock, Easing, Motion, Time, Tween},
     theme::{self, radius, text},
     tint::Palette,
@@ -221,35 +222,7 @@ impl MenuItem {
 #[derive(Clone, Default)]
 struct Navigation {
     index: Rc<Cell<Option<usize>>>,
-    scroll: ScrollHandle,
-    highlight: Rc<Cell<Option<Tween>>>,
-}
-
-/// Use list coordinates so the highlight stays attached to the row during
-/// scrolling. Jump on wrap and long pointer moves instead of sweeping the list.
-pub fn menu_highlight(previous: Option<Tween>, top: f32, clock: &Clock, now: Time) -> Tween {
-    let Some(old) = previous else { return Tween::fixed(top) };
-    if clock.reduce_motion() || (old.target() - top).abs() > f32::from(ACTION_HEIGHT * 2.) {
-        return Tween::fixed(top);
-    }
-    if old.target() == top {
-        return old;
-    }
-    let motion = Motion { seconds: 0.105, moves: true, ..Motion::POPUP_SHOW };
-    clock.tween_at(now, old.value(now), top, motion)
-}
-
-impl Navigation {
-    fn reveal_hidden(&self, index: usize) -> bool {
-        let Some(row) = self.scroll.bounds_for_item(index) else { return false };
-        let area = self.scroll.bounds();
-        let offset = self.scroll.offset().y;
-        if row.top() + offset < area.top() - px(0.5) || row.bottom() + offset > area.bottom() + px(0.5) {
-            self.scroll.scroll_to_item(index);
-            return true;
-        }
-        false
-    }
+    scroll: MenuScroll,
 }
 
 fn step(items: &[MenuItem], selected: Option<usize>, forward: bool) -> Option<usize> {
@@ -372,7 +345,7 @@ impl ContextMenu {
         let index = step(&self.items, self.navigation.index.get(), forward);
         self.navigation.index.set(index);
         if let Some(index) = index {
-            self.navigation.scroll.scroll_to_item(index);
+            self.navigation.scroll.reveal(index);
         }
     }
 
@@ -386,7 +359,7 @@ impl ContextMenu {
     pub fn activate(&self, window: &mut Window, cx: &mut App) -> bool {
         let Some(index) = self.navigation.index.get() else { return false };
         let Some(item) = self.items.get(index) else { return false };
-        if self.navigation.reveal_hidden(index) {
+        if self.navigation.scroll.reveal_hidden(index) {
             return false;
         }
         let Entry::Action { select, enabled: true, .. } = &item.0 else { return false };
@@ -460,7 +433,6 @@ impl RenderOnce for ContextMenu {
         let palette = palette(window, cx);
         let clock = Clock::global(cx);
         let now = clock.now();
-        let mut highlighting = false;
         let closing = self.closing.is_some();
         let (opacity, extent) = self.appearance(clock, now);
         if opacity < 1.0 || extent < 1.0 && !closing {
@@ -492,8 +464,9 @@ impl RenderOnce for ContextMenu {
             // Fade each label in as its centre clears the leading edge.
             ((f32::from(shown_height - distance) / f32::from(row) - 0.5) * 2.0).clamp(0.0, 1.0)
         };
-        let list_top = INSET + title_height + self.navigation.scroll.offset().y;
-        let mut row_top = list_top;
+        let scroll = &self.navigation.scroll;
+        let slide = scroll.advance(self.navigation.index.get(), clock, now, window.scale_factor());
+        let mut row_top = INSET + title_height + scroll.handle.offset().y;
         let outside_press = self.outside_press;
         let dismiss = self.dismiss;
         let end_press = |outside_press: Rc<Cell<Option<MouseButton>>>, dismiss: Option<Dismiss>| {
@@ -573,7 +546,10 @@ impl RenderOnce for ContextMenu {
                 div()
                     .id("context-menu-actions")
                     .max_h((height - title_height - INSET * 2.0).max(px(0.0)))
-                    .when(!closing, |list| list.overflow_y_scroll().track_scroll(&self.navigation.scroll))
+                    .when(!closing, |list| {
+                        let cancel = scroll.clone();
+                        list.overflow_y_scroll().track_scroll(&scroll.handle).on_scroll(move |_, _, _| cancel.stop())
+                    })
                     .when(closing, |list| list.overflow_hidden())
                     .flex()
                     .flex_col()
@@ -584,26 +560,21 @@ impl RenderOnce for ContextMenu {
                             .map(|(index, item)| {
                                 let row = item.height();
                                 let alpha = reveal(row_top, row);
-                                let top = f32::from(row_top - list_top);
                                 row_top += row;
                                 let selected = self.navigation.index.get() == Some(index);
                                 div().flex_none().relative().opacity(alpha)
                                     .when(selected, |row| {
-                                        let state = &self.navigation.highlight;
-                                        let slide = menu_highlight(state.get(), top, Clock::global(cx), now);
-                                        state.set(Some(slide));
-                                        highlighting = !slide.done(now);
-                                        row.child(div().absolute().left_0().top(px(slide.value(now) - top))
+                                        row.child(div().absolute().left_0().top(px(slide.unwrap_or_default()))
                                             .size_full().rounded(px(radius::KEY)).bg(palette.white(0.1)))
                                     })
                                     .child(item.row(index, palette, width * 0.45, dismiss.clone(), &self.navigation, closing))
                                     // The fading list has no scroll listener. Keep its last painted offset.
-                                    .when(closing, |row| row.relative().top(self.navigation.scroll.offset().y))
+                                    .when(closing, |row| row.relative().top(scroll.handle.offset().y))
                             }),
                     ),
             );
 
-        if highlighting && !closing {
+        if slide.is_some() && !closing {
             crate::debug::animate(window, cx, "menu highlight");
         }
         let mut menu = div()
@@ -728,22 +699,6 @@ mod tests {
         };
         assert_eq!(place(120.), (true, px(172.), px(320.)));
         assert_eq!(place(472.), (false, px(148.), px(320.)));
-    }
-
-    #[test]
-    fn changing_menu_direction_continues_from_the_painted_highlight() {
-        let mut clock = Clock::new();
-        let first = menu_highlight(None, 0., &clock, Time(0.));
-        let start = menu_highlight(Some(first), 38., &clock, Time(0.0));
-        let turn = Time(0.04);
-        let mid = start.value(turn);
-        assert!(mid > 0.0 && mid < 38.0);
-        let end = menu_highlight(Some(start), 0., &clock, turn);
-        assert_eq!(end.value(turn), mid);
-        assert_eq!(end.value(Time(1.0)), 0.0);
-        assert_eq!(menu_highlight(Some(end), 160., &clock, turn).value(turn), 160.);
-        clock.set_reduce_motion(true);
-        assert_eq!(menu_highlight(Some(start), 38., &clock, turn).value(turn), 38.);
     }
 
     #[test]

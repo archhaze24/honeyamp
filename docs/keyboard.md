@@ -3,8 +3,7 @@
 Press `?` to look up shortcuts in the [command palette](commands.md). After the first key of a
 sequence such as `g` or `,`, a panel at the bottom lists the keys that may follow, once you pause for a moment.
 
-After you right-click an item or click **More** beside the tabs, use ↑ and ↓ or `k` and `j` to move,
-Enter to choose and Esc to dismiss. Right-click menus skip unavailable actions.
+For actions on an item, press Shift+F10 or right-click it. [Context menus](#context-menus) skip unavailable actions.
 
 When you open `?`, you see frequently used commands first, followed by shortcuts for the area with keyboard focus
 and then shortcuts for other areas.
@@ -182,12 +181,14 @@ Release the key and press it again to act.
 The same applies to opening the folder and fetching lyrics for an album (`:lyrics-fetch album`).
 `v` and `V` first reveal a hidden cursor even if you have marks.
 
-With items marked, Enter opens an album. Shift+Enter and `p` play the selection in the order shown in the list.
+With items marked, Enter opens an album. Shift+Enter and `p` play the marked items in the order you chose.
 Press Shift+Space (`selection-order`) in the grid or an open album to review the order.
 Use the arrows or `j` and `k` to move through the list. Shift+↑ and Shift+↓ move the highlighted item.
-`x` removes it from the selection. Shift+Space or Esc closes the list and keeps your edits.
-Space still pauses or resumes playback.
-`i` plays the whole selection next in that order. `a` appends it, shuffling tracks if track shuffle is on.
+`x` removes it from the selection. If you scroll the highlighted row out of view, the first press of `x`, Shift+↑ or Shift+↓
+shows it again. Repeat the shortcut to edit. Press Shift+Enter or `p` to play the selection right from the list.
+With the list open or closed, `i` plays the whole selection next in that order.
+`a` appends it, shuffling tracks if track shuffle is on. Space still pauses or resumes playback.
+Shift+Space or Esc closes the list and keeps your edits.
 With the list closed, press Esc to clear marks before opening a folder or copying a single item.
 
 | Key | Command | What it does |
@@ -196,12 +197,12 @@ With the list closed, press Esc to clear marks before opening a folder or copyin
 | `V` | `visual-range` | Start or finish adding a range |
 | `P` | `add-to-playlist` | Add to a [playlist](browsing.md#playlists) |
 | `, n` | `new-playlist` | Create an empty playlist |
-| `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
+| `<Enter>` | `open` | Open an album or group, or follow a link. In an open album, use the [track controls](#an-open-albums-tracks) |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album’s folder in the file manager |
-| `p` | `play-album` | Play the whole selected album |
-| `<S-Enter>` | `play-selection` | Play the album. On a group with no marks, replace the queue with all its albums and play them |
-| `i` | `play-next` | Play the album next |
-| `a` | `queue-add` | Add the album to the end of the queue |
+| `p` | `play-album` | Play the marked items, or the whole album if nothing is marked |
+| `<S-Enter>` | `play-selection` | Play the marked items. With no marks, play the whole album or group |
+| `i` | `play-next` | Play the marked items next, or the album if nothing is marked |
+| `a` | `queue-add` | Append the marked items, or the album if nothing is marked |
 | `!` | `tag-warnings` | Show or hide the album's [tag warnings](library.md#tag-warnings) |
 
 ## An open album's tracks
@@ -286,8 +287,14 @@ If this reveals the queue, Enter starts the first marked track, or the highlight
 ## Context menus
 
 Press `M` (Shift+M) or Shift+F10 to open the highlighted item's menu. In the search popup, use Shift+F10.
-When the tabs don't fit, click **More** to see hidden tabs or use `gt` and `gT` to cycle through all views.
-In either menu, Home and End select the first and last available items.
+In the library grid, opening the menu on a marked item targets the whole selection.
+Opening it on an unmarked item clears the marks and targets only that item.
+
+Click **More** beside the tabs to see the hidden ones. To switch views using only the keyboard, press `gt` for the next view,
+`gT` for the previous one or a number followed by `gt` for a specific view. For example, `3gt` selects the third view.
+In either menu, press `j` or ↓ to move down and `k` or ↑ to move up. Home and End select the first and last available items.
+Press Enter to choose the highlighted item or Esc to close the menu. If you use the mouse wheel to scroll past the highlight,
+press Enter once to bring it back and again to choose it.
 
 ## Copying titles and lyrics
 

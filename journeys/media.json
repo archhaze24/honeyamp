@@ -449,6 +449,18 @@
     "sha256": "7f0db6985ce3f592364a14791224b2ba6bf95b2a3fb7b8df30b4d1db5e827f5e",
     "size": [640, 247]
   },
+  "focus-order-reveal.gif": {
+    "caption": "Use the wheel to scroll past the highlighted track, then press x to reveal it and x again to remove its mark",
+    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
+    "sha256": "ba045c28e1bdbf84ddc9aa0f82b4926e711464122dfe747332f99878071cd1e3",
+    "size": [1248, 800]
+  },
+  "focus-order-scroll.gif": {
+    "caption": "Use j and k to review the order of the marked tracks",
+    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
+    "sha256": "c6c6e0f903500f9fefe983ef76dd5326ab01daadd76e754d2c26adf1f14c723c",
+    "size": [1248, 800]
+  },
   "focus-order-x.gif": {
     "caption": "Removing one mark shortens the list",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -676,6 +688,12 @@
     "revision": "0820a0a99cf275b8fe096b8b7048b121a10b3768",
     "sha256": "2f9d03d2aa09876e7be44cbafbe95a46a323eef8b6a42de9406bdafebc4782a6",
     "size": [520, 542]
+  },
+  "grid-menu-scroll.gif": {
+    "caption": "Use the wheel to scroll past the highlighted action and press Enter to reveal it",
+    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
+    "sha256": "561c3c39af2f5e5caa3b000c185d7dd4f67be36977c8c6851adf125eb55ae3b0",
+    "size": [900, 264]
   },
   "grid-menu.gif": {
     "caption": "The album menu opens for action selection",
@@ -2072,6 +2090,18 @@
     "sha256": "2acaef271b6c9197c05b126472fb6b1fc15c7b1e06eaaecd37a46b8191dd56b5",
     "size": [450, 528]
   },
+  "window-more-reveal.gif": {
+    "caption": "Use the wheel to scroll past the highlighted tab and press Enter to bring it back",
+    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
+    "sha256": "024fe8eff1e1233120474312df9bfbd915f718172551300fe5f7bbfafed0d9fc",
+    "size": [764, 510]
+  },
+  "window-more-scroll.gif": {
+    "caption": "Hold j and then k in a long list of hidden tabs",
+    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
+    "sha256": "32ebcc5d291a58c904986ebde0de58f1e40a7911e6cd40924b7fe2cc38a0f876",
+    "size": [764, 510]
+  },
   "window-more.gif": {
     "caption": "More opens a hidden tab",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -2119,6 +2149,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "fb4e6c423b9375df802b0b867ebd3e89940f8666f27a799a5a3607f215ee4a84",
     "size": [1044, 298]
+  },
+  "window-thanks-scroll.gif": {
+    "caption": "Hold j in Thanks and reverse direction with k",
+    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
+    "sha256": "9d4a987f7aacda09b40aa9ea97ab04b8abecf8a3b9a73fb5c0dafa739492471d",
+    "size": [900, 514]
   },
   "window-tray-seek.gif": {
     "caption": "The mini player opens for seeking on the waveform",

@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::{
     icon::{Icon, icon},
+    menu_scroll::MenuScroll,
     motion::{Clock, Motion, Time, Tween},
     theme::{self, Theme, radius, text},
     tint::Palette,
@@ -517,7 +518,7 @@ pub struct Tabs {
     labels: Vec<SharedString>,
     current: usize,
     menu_cursor: Option<usize>,
-    menu_scroll: gpui::ScrollHandle,
+    menu_scroll: MenuScroll,
     on_point: Option<std::rc::Rc<SelectHandler>>,
     on_select: Option<std::rc::Rc<SelectHandler>>,
     fit: Option<Fit>,
@@ -537,7 +538,7 @@ impl Tabs {
             labels: labels.into_iter().map(|label| crate::format::label(label.into())).collect(),
             current,
             menu_cursor: None,
-            menu_scroll: gpui::ScrollHandle::default(),
+            menu_scroll: MenuScroll::default(),
             on_point: None,
             on_select: None,
             fit: None,
@@ -563,7 +564,7 @@ impl Tabs {
     pub fn menu_cursor(
         mut self,
         cursor: Option<usize>,
-        scroll: gpui::ScrollHandle,
+        scroll: MenuScroll,
         point: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.menu_cursor = cursor;
@@ -673,7 +674,8 @@ struct TabMotion {
     extent: f32,
     items: Vec<SharedString>,
     cursor: Option<usize>,
-    highlight: Option<Tween>,
+    highlight: Option<f32>,
+    scroll: gpui::Pixels,
 }
 
 impl TabMotion {
@@ -723,6 +725,7 @@ impl RenderOnce for Tabs {
             items: Vec::new(),
             cursor: None,
             highlight: None,
+            scroll: px(0.0),
         });
         let row_height = text::BODY.line + 10.0;
         let now = Clock::global(cx).now();
@@ -740,19 +743,15 @@ impl RenderOnce for Tabs {
                 state.extent = if clock.reduce_motion() { 1.0 } else { state.menu.value(now) };
                 state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
                 state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
-                state.highlight = state.cursor.map(|slot| {
-                    crate::context_menu::menu_highlight(state.highlight, slot as f32 * (row_height + 2.), clock, now)
-                });
+                state.highlight = self.menu_scroll.advance(state.cursor, clock, now, window.scale_factor());
+                state.scroll = self.menu_scroll.handle.offset().y;
             } else if state.menu.done(now) {
                 state.items.clear();
                 state.highlight = None;
             }
         });
         let state = tabs.read(cx);
-        if !state.left.done(now)
-            || !state.width.done(now)
-            || !state.menu.done(now)
-            || state.highlight.is_some_and(|slide| !slide.done(now))
+        if !state.left.done(now) || !state.width.done(now) || !state.menu.done(now) || open && state.highlight.is_some()
         {
             crate::debug::animate(window, cx, "tabs");
         }
@@ -811,7 +810,7 @@ impl RenderOnce for Tabs {
             let height = px((12.0 + (row_height + 2.0) * state.items.len() as f32).min(available));
             let (shown_width, shown_height) = crate::context_menu::revealed_size(width, height, extent);
             let rows = state.items.iter().enumerate().map(|(slot, label)| {
-                let top = 7.0 + slot as f32 * (row_height + 2.0) + f32::from(self.menu_scroll.offset().y);
+                let top = 7.0 + slot as f32 * (row_height + 2.0) + f32::from(state.scroll);
                 let alpha = if shown_height >= height {
                     1.0
                 } else {
@@ -827,12 +826,12 @@ impl RenderOnce for Tabs {
                     .rounded_full()
                     .whitespace_nowrap()
                     .text_color(palette.text_3)
-                    .when_some(state.highlight.filter(|_| state.cursor == Some(slot)), |row, slide| {
+                    .when(state.cursor == Some(slot), |row| {
                         row.text_color(palette.text).child(
                             div()
                                 .absolute()
                                 .left_0()
-                                .top(px(slide.value(now) - slide.target()))
+                                .top(px(state.highlight.unwrap_or_default()))
                                 .size_full()
                                 .rounded_full()
                                 .bg(palette.white(0.12)),
@@ -840,7 +839,7 @@ impl RenderOnce for Tabs {
                     })
                     .child(label.clone());
                 if !open {
-                    return row;
+                    return row.top(state.scroll);
                 }
                 let index = hidden[slot];
                 row.cursor_pointer()
@@ -877,8 +876,13 @@ impl RenderOnce for Tabs {
                                     .w(width - px(2.0))
                                     .h(height - px(2.0))
                                     .id("more-scroll")
-                                    .overflow_y_scroll()
-                                    .track_scroll(&self.menu_scroll)
+                                    .when(open, |list| {
+                                        let scroll = self.menu_scroll.clone();
+                                        list.overflow_y_scroll()
+                                            .track_scroll(&scroll.handle)
+                                            .on_scroll(move |_, _, _| scroll.stop())
+                                    })
+                                    .when(!open, |list| list.overflow_hidden())
                                     .flex()
                                     .flex_col()
                                     .gap(px(2.0))
@@ -1011,6 +1015,7 @@ mod tests {
             items: Vec::new(),
             cursor: None,
             highlight: None,
+            scroll: px(0.0),
         };
         tabs.select(2, 160.0, 124.0, &clock, Time(0.0));
         let now = Time(0.06);
