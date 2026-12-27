@@ -20,8 +20,9 @@ use gpui::{App, Entity, FontWeight, IntoElement, Rgba, ScrollDelta, SharedString
 use honeyamp_i18n::tr;
 
 use crate::{
-    controls::{button_surface, palette},
-    fades::LiveLabel,
+    album_grid::AlbumKey,
+    controls::{button_surface, hover_surface, palette},
+    fades::{LiveLabel, Reveal, Swap},
     highlight::highlighted,
     icon::Icon,
     motion::{Clock, Motion, Time, Tween},
@@ -96,9 +97,36 @@ pub enum PaletteHint {
     Done(SharedString),
 }
 
+/// A choice in the command palette. Album actions name their target so a late
+/// click cannot affect another suggestion that has taken the same place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PalettePick {
+    /// Take a suggestion just like Enter.
+    Select(usize),
+    /// Leave this album out of the picks for 30 days.
+    Hide(AlbumKey),
+    /// Bring back the last hidden album.
+    UndoHide(AlbumKey),
+}
+
+/// Contextual buttons for local album suggestions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DigControls {
+    /// Album keys in the same order as the visible suggestions.
+    pub albums: Vec<AlbumKey>,
+    /// Shortcut for hiding the selected album, if available.
+    pub hide_key: Option<SharedString>,
+    /// Most recent hide in this palette, even after the last result disappears.
+    pub undo: Option<AlbumKey>,
+    /// Shortcut for bringing the last album back, if available.
+    pub undo_key: Option<SharedString>,
+}
+
 /// What the palette shows besides the text field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaletteContent {
+    /// Local album actions, if the listener is choosing an album.
+    pub dig: Option<DigControls>,
     /// Keys from the command-line context.
     pub shortcuts: search_popup::FieldShortcuts,
     /// The scroll position shared with the window handling Enter.
@@ -225,7 +253,7 @@ pub fn shown_window(count: usize, selected: Option<usize>) -> Range<usize> {
     PaletteScroll::default().layout(count, selected, ROWS_SHOWN as f32 * STRIDE - ROW_GAP).0
 }
 
-type PickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type PickHandler = Rc<dyn Fn(PalettePick, &mut Window, &mut App)>;
 
 /// Wheel motion moves the list independently of the keyboard cursor. Reveal
 /// the cursor again on a key step, or if shrinking the card would clip it.
@@ -382,8 +410,8 @@ impl CommandPalette {
         self
     }
 
-    /// Calls `handler` with the index of a suggestion when it is clicked.
-    pub fn on_pick(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+    /// Calls `handler` when a suggestion or one of its buttons is clicked.
+    pub fn on_pick(mut self, handler: impl Fn(PalettePick, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(handler));
         self
     }
@@ -434,6 +462,114 @@ fn key_cap(label: SharedString, lit: bool, palette: crate::tint::Palette) -> gpu
         .child(label)
 }
 
+fn dig_button(
+    pick: PalettePick,
+    key: Option<SharedString>,
+    handler: Option<PickHandler>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    let palette = palette(window, cx);
+    let (id, label) = match pick {
+        PalettePick::Hide(album) => (("dig-hide", album.0), tr("app-dig-hide")),
+        PalettePick::UndoHide(album) => (("dig-undo", album.0), tr("platform-undo")),
+        PalettePick::Select(_) => unreachable!(),
+    };
+    button_surface(id, palette.white(0.06), palette.white(0.14), window, cx)
+        .flex()
+        .flex_none()
+        .items_center()
+        .rounded(px(radius::KEY + 2.0))
+        .gap(px(6.0))
+        .h(px(26.0))
+        .px(px(7.0))
+        .text_size(px(text::SMALL.size))
+        .text_color(palette.text_2)
+        .child(label)
+        .when_some(key, |button, key| button.child(key_cap(key, false, palette)))
+        .on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation();
+        })
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            if let Some(handler) = &handler {
+                handler(pick, window, cx);
+            }
+        })
+}
+
+// When saving a hide or undo, keep outgoing titles and artwork together even
+// as the card shrinks. Rows before the first change don't need a transition.
+struct DigRows {
+    albums: Vec<AlbumKey>,
+    items: Vec<Suggestion>,
+    undo: Option<AlbumKey>,
+    empty: SharedString,
+}
+
+#[derive(Clone, Copy)]
+struct DigFrame {
+    first: usize,
+    opacity: f32,
+    current: bool,
+}
+
+fn dig_frame(content: &mut PaletteContent, window: &mut Window, cx: &mut App) -> Option<DigFrame> {
+    let dig = content.dig.as_mut()?;
+    let rows = |dig: &DigControls, items: &[Suggestion], empty: &SharedString| DigRows {
+        albums: dig.albums.clone(),
+        items: items.to_vec(),
+        undo: dig.undo,
+        empty: empty.clone(),
+    };
+    let state =
+        window.use_keyed_state("dig-rows", cx, |_, _| (Swap::new(rows(dig, &content.items, &content.empty)), 0));
+    state.update(cx, |(swap, first), cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let old = swap.current();
+        if old.albums != dig.albums || old.undo != dig.undo || old.empty != content.empty {
+            let swap_rows = old.undo != dig.undo && old.albums != dig.albums && !clock.reduce_motion();
+            *first = old.albums.iter().zip(&dig.albums).take_while(|(a, b)| a == b).count();
+            swap.set(rows(dig, &content.items, &content.empty), |_, _| !swap_rows, clock);
+            if !swap_rows {
+                swap.finish();
+            }
+        }
+        if !swap.is_animating(now) || clock.reduce_motion() {
+            swap.finish();
+            return None;
+        }
+        crate::debug::animate(window, cx, "album suggestions");
+        let Some(visible) = swap.frame(now).into_iter().next() else {
+            return Some(DigFrame { first: *first, opacity: 0.0, current: false });
+        };
+        if !visible.current {
+            dig.albums.clone_from(&visible.value.albums);
+            content.items.clone_from(&visible.value.items);
+            content.empty = visible.value.empty.clone();
+        }
+        Some(DigFrame { first: *first, opacity: visible.opacity, current: visible.current })
+    })
+}
+
+fn dig_selection(index: usize, selected: bool, window: &mut Window, cx: &mut App) -> f32 {
+    let state = window.use_keyed_state(("dig-selected", index), cx, |_, _| Tween::fixed(f32::from(selected)));
+    state.update(cx, |fade, cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let target = f32::from(selected);
+        if fade.target() != target {
+            *fade = clock.tween_at(now, fade.value(now), target, Motion::POPUP_SHOW);
+        }
+        if !fade.done(now) {
+            crate::debug::animate(window, cx, "album suggestion button");
+        }
+        fade.value(now)
+    })
+}
+
 impl RenderOnce for CommandPalette {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
@@ -448,6 +584,24 @@ impl RenderOnce for CommandPalette {
         };
         let preview = content.preview_rows.is_some();
         let on_pick = self.on_pick.filter(|_| !preview);
+        let wide = f32::from(crate::shell::content_size(window).width) >= 600.0;
+        let undo = content.dig.as_ref().and_then(|dig| {
+            let state = window.use_keyed_state("dig-undo-visibility", cx, |_, _| (None, Reveal::new(false)));
+            let (album, opacity) = state.update(cx, |(key, shown), cx| {
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                *key = dig.undo.or(*key);
+                shown.set(dig.undo.is_some(), clock);
+                if shown.is_animating(now) {
+                    crate::debug::animate(window, cx, "undo album hide");
+                }
+                (key.filter(|_| !shown.is_closed(now)), shown.opacity(now))
+            });
+            let key = if wide { dig.undo_key.clone() } else { None };
+            let button = dig_button(PalettePick::UndoHide(album?), key, on_pick.clone(), window, cx);
+            Some(button.opacity(opacity * self.shown))
+        });
+        let transition = dig_frame(&mut content, window, cx);
         let scroll = content
             .scroll
             .unwrap_or_else(|| window.use_keyed_state("palette-scroll", cx, |_, _| PaletteScroll::default()));
@@ -508,7 +662,8 @@ impl RenderOnce for CommandPalette {
                     .text_color(palette.text_3)
                     .opacity(self.shown)
                     .child(LiveLabel::new("palette-summary", content.summary.clone())),
-            );
+            )
+            .children(undo);
 
         let count = content.items.len();
         let arrival = scroll.update(cx, |state, cx| state.results(preview && count == 0, Clock::global(cx), frame.now));
@@ -546,9 +701,22 @@ impl RenderOnce for CommandPalette {
         let draw_row =
             move |index: usize, width: f32, window: &mut Window, cx: &mut App| {
                 let item = &content.items[index];
+                let fade = transition.filter(|change| index >= change.first);
+                let shown = fade.map_or(1.0, |f| f.opacity);
                 let selected = cursor == Some(index);
                 let hover = palette.white(if selected || preview { 0.0 } else { 0.06 });
-                let on_pick = on_pick.clone();
+                let on_pick = on_pick.clone().filter(|_| fade.is_none_or(|f| f.current));
+                let (surface, over) = hover_surface(("palette-row", index), window, cx, |_, _, _| {});
+                let hide = content.dig.as_ref().and_then(|dig| {
+                    let album = *dig.albums.get(index)?;
+                    let focus = dig_selection(index, selected, window, cx);
+                    let amount = over.max(focus);
+                    if amount <= 0.0 {
+                        return None;
+                    }
+                    let key = if width >= 560.0 && (selected || focus > 0.0) { dig.hide_key.clone() } else { None };
+                    Some(dig_button(PalettePick::Hide(album), key, on_pick.clone(), window, cx).opacity(amount))
+                });
                 let stacked = content.mode == PaletteMode::Keys && width < 620.0;
                 let name = div()
                     .min_w_0()
@@ -591,6 +759,7 @@ impl RenderOnce for CommandPalette {
                                     selected,
                                 )),
                         )
+                        .children(hide)
                         .when_some(item.state.clone(), |row, state| {
                             row.child(
                                 div()
@@ -615,7 +784,10 @@ impl RenderOnce for CommandPalette {
                                 }),
                             ))
                         });
-                button_surface(("palette-row", index), palette.white(0.0), hover, window, cx)
+                surface
+                    .bg(Rgba { a: hover.a * over, ..hover })
+                    .cursor_pointer()
+                    .active(|style| style.opacity(0.8))
                     .h(px(ROW))
                     .flex_none()
                     .flex()
@@ -623,13 +795,16 @@ impl RenderOnce for CommandPalette {
                     .when(!stacked, |row| row.items_center().gap(px(10.0)))
                     .px(px(12.0))
                     .rounded(px(11.0))
-                    .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
+                    .when_some(on_pick, |row, on_pick| {
+                        row.on_click(move |_, window, cx| on_pick(PalettePick::Select(index), window, cx))
+                    })
                     .when_some(item.cover.as_ref(), |row, cover| {
                         crate::images::ImageStore::track(cx, &cover.0);
                         row.child(gpui::img(cover.0.clone()).size(px(32.0)).flex_none().rounded(px(5.0)))
                     })
                     .child(name)
                     .child(details)
+                    .opacity(shown)
                     .into_any_element()
             };
 
@@ -745,7 +920,11 @@ impl RenderOnce for CommandPalette {
             .line_height(px(text::BODY.line))
             .child(field)
             .children(hint.map(|line| line.opacity(self.shown)))
-            .child(list.opacity(self.shown * opacity))
+            .child(
+                list.opacity(
+                    self.shown * opacity * if count == 0 { transition.map_or(1.0, |f| f.opacity) } else { 1.0 },
+                ),
+            )
             .child(footer.opacity(self.shown))
     }
 }

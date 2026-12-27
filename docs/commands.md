@@ -46,6 +46,12 @@ excluding the album already playing. Use Up or Down to choose one.
 Press Enter to play it or Esc to cancel. After starting an album, press `u` in the main window to restore
 the previous queue and playback position.
 
+Already heard an album? Choose **Hide for 30 days** on its row or press Command+S on macOS
+or Ctrl+S on Windows and Linux. It stays out of all `:dig` results, even after a restart.
+Choose **Undo** or add Shift to the same shortcut to bring it back. Repeat to undo earlier
+hides. Closing `:dig` clears the undo list. Hiding an album leaves your library, play history,
+play counts and queue unchanged. It sends nothing to Last.fm.
+
 | Type | Find |
 |---|---|
 | `:dig` | Albums of any length |

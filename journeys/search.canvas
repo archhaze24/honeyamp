@@ -30,9 +30,9 @@
     {
       "id": "search-area-4",
       "type": "group",
-      "x": -35,
+      "x": -675,
       "y": 1592,
-      "width": 1802,
+      "width": 2442,
       "height": 954,
       "label": "4   Commands and help"
     },
@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3319) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3335) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -142,7 +142,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L998) · [[routes#Route 03|↗03]]"
+      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L997) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F08",
@@ -151,7 +151,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Page through results\n\n`Page Up · Page Down`\n\nPress Page Down twice, then Page Up.\n\n**Response** The list and highlight move by one page at a time.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F08|F08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1056)"
+      "text": "### Page through results\n\n`Page Up · Page Down`\n\nPress Page Down twice, then Page Up.\n\n**Response** The list and highlight move by one page at a time.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F08|F08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055)"
     },
     {
       "id": "F09",
@@ -161,7 +161,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a numbered result\n\n`⌥/Ctrl + 1…9`\n\nHold Option on macOS or Ctrl on Windows and Linux. Press the number beside the song in Tracks.\n\n**Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F09|F09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1027) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play a numbered result\n\n`⌥/Ctrl + 1…9`\n\nHold Option on macOS or Ctrl on Windows and Linux. Press the number beside the song in Tracks.\n\n**Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F09|F09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1026) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "search-result",
@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L659)"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L665)"
     },
     {
       "id": "F17",
@@ -250,7 +250,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘/Alt+Shift+P`\n\nPress the colon key.\n\n**Response** The command palette opens with the cursor in the input field and frequent commands below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3578)"
+      "text": "### Open the command palette\n\n`: · ⌘/Alt+Shift+P`\n\nPress the colon key.\n\n**Response** The command palette opens with the cursor in the input field and frequent commands below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3601)"
     },
     {
       "id": "F18",
@@ -300,7 +300,17 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Pick a local album\n\n`:dig → Enter`\n\nType :dig, a space and 40 90s post-rock.\n\n**Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif) · [[search#F22|F22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L212) · [[playback.canvas|Playback and audio]]"
+      "text": "### Pick a local album\n\n`:dig → Enter`\n\nType :dig, a space and 40 90s post-rock.\n\n**Response** Up to three picks narrow to matches from the 1990s lasting at most 40 minutes. Enter plays the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig.gif) · [[search#F22|F22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L315) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "F23",
+      "type": "text",
+      "x": -640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Skip a suggestion for 30 days\n\n`Command+S on Mac · Ctrl+S elsewhere`\n\nChoose Hide for 30 days on an album.\n\n**Response** The picks fade to their replacements. That album stays out of :dig after a restart. The queue and history stay intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig-hide.gif) · [[search#F23|F23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L272)"
     },
     {
       "id": "search-again",
@@ -338,7 +348,16 @@
       "y": 2700,
       "width": 452,
       "height": 358,
-      "text": "![Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album|395](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)"
+      "text": "![Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album|395](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig.gif)"
+    },
+    {
+      "id": "search-clip-search-dig-hide",
+      "type": "text",
+      "x": -640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![Hide the second album for 30 days, undo and play it|395](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig-hide.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig-hide.gif)"
     },
     {
       "id": "search-clip-search-command",
@@ -640,6 +659,15 @@
       "label": "Tab"
     },
     {
+      "id": "e-F22-F23",
+      "fromNode": "F22",
+      "toNode": "F23",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Hide"
+    },
+    {
       "id": "e-F20-F21",
       "fromNode": "F20",
       "toNode": "F21",
@@ -689,6 +717,15 @@
       "fromNode": "F22",
       "fromSide": "bottom",
       "toNode": "search-clip-search-dig",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "search-clip-search-dig-hide-link",
+      "fromNode": "F23",
+      "fromSide": "bottom",
+      "toNode": "search-clip-search-dig-hide",
       "toSide": "top",
       "color": "6",
       "toEnd": "none"

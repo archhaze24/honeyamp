@@ -390,6 +390,8 @@ pub struct AlbumQuery<'a> {
     pub limit_ms: Option<u64>,
     /// Leave the album already playing out of the results.
     pub current: Option<AlbumKey>,
+    /// Albums the listener has temporarily hidden from these suggestions.
+    pub hidden: &'a HashSet<AlbumKey>,
     /// Most recent counted play by album key.
     pub history: &'a HashMap<String, SystemTime>,
     /// Use the same day for ordering and the last-played labels.
@@ -457,7 +459,14 @@ impl AlbumSearch {
         current: Option<AlbumKey>,
         history: &HashMap<String, SystemTime>,
     ) -> Option<Vec<AlbumSuggestion>> {
-        let query = AlbumQuery { text, limit_ms: Some(limit_ms), current, history, now: SystemTime::now() };
+        let query = AlbumQuery {
+            text,
+            limit_ms: Some(limit_ms),
+            current,
+            hidden: &HashSet::new(),
+            history,
+            now: SystemTime::now(),
+        };
         self.suggest_with_cancel(catalog, query, &Cancel::new())
     }
 
@@ -472,7 +481,7 @@ impl AlbumSearch {
         if cancel.is_cancelled() {
             return None;
         }
-        let AlbumQuery { text, limit_ms, current, history, now } = query;
+        let AlbumQuery { text, limit_ms, current, hidden, history, now } = query;
         let day = now.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs() / 86_400;
         let query = Query::parse_releases(text);
         let matches = if text.is_empty() { None } else { Some(self.matching(&query, cancel)?) };
@@ -487,6 +496,7 @@ impl AlbumSearch {
                 || album.duration_ms == 0
                 || limit_ms.is_some_and(|limit| album.duration_ms > limit)
                 || current == Some(album.key)
+                || hidden.contains(&album.key)
                 || matches.as_ref().is_some_and(|keys| !keys.contains_key(&album.key))
                 || library.album_tracks(id).iter().any(|t| t.duration_ms == 0)
             {
@@ -1018,6 +1028,41 @@ mod tests {
     }
 
     #[test]
+    fn dig_replaces_a_hidden_album_before_limiting_the_picks() {
+        use crate::testlib::{AlbumSpec, library};
+        let catalog = library(
+            &["North", "South", "East", "West"].map(|title| AlbumSpec::new(title, "Duo", 1999).tracks(&["Theme"])),
+        );
+        let shared = Arc::new(SearchShared::new(Some(2)).unwrap());
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        let search = AlbumSearch(shared);
+        let picks = |text, hidden: &HashSet<AlbumKey>| {
+            let query = AlbumQuery {
+                text,
+                limit_ms: None,
+                current: None,
+                hidden,
+                history: &HashMap::new(),
+                now: SystemTime::UNIX_EPOCH,
+            };
+            search
+                .suggest_with_cancel(&catalog, query, &Cancel::new())
+                .unwrap()
+                .into_iter()
+                .map(|pick| catalog.library().album(pick.id).unwrap().key)
+                .collect::<Vec<_>>()
+        };
+        let original = picks("90s", &HashSet::new());
+        let next = picks("90s", &HashSet::from([original[1]]));
+        assert_eq!(next.len(), 3);
+        assert_eq!(next[..2], [original[0], original[2]]);
+        assert!(!original.contains(&next[2]));
+        let only = picks("album:North", &HashSet::new());
+        assert_eq!(only.len(), 1);
+        assert!(picks("album:North", &HashSet::from([only[0]])).is_empty());
+    }
+
+    #[test]
     fn daily_suggestions_are_stable_across_edits_and_rescans() {
         use crate::testlib::{AlbumSpec, library};
         let shared = Arc::new(SearchShared::new(Some(2)).unwrap());
@@ -1027,7 +1072,8 @@ mod tests {
             index_with_lyrics(&shared, catalog.clone(), &[]);
             let now = SystemTime::UNIX_EPOCH + Duration::from_secs(day * 86_400u64);
             let history = HashMap::from([(AlbumKey::from_names("Duo", "Recent").to_string(), now)]);
-            let query = AlbumQuery { text, limit_ms: None, current: None, history: &history, now };
+            let query =
+                AlbumQuery { text, limit_ms: None, current: None, hidden: &HashSet::new(), history: &history, now };
             search
                 .suggest_with_cancel(&catalog, query, &Cancel::new())
                 .unwrap()
@@ -1061,6 +1107,7 @@ mod tests {
             let query = AlbumQuery {
                 text: filter,
                 limit_ms: Some(3_000_000),
+                hidden: &HashSet::new(),
                 current: None,
                 history: &HashMap::new(),
                 now: SystemTime::now(),

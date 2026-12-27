@@ -551,7 +551,10 @@ impl Palette {
     /// Keep the footer and the action in sync even for partial names and arguments.
     fn resolve(&self, typed: &str) -> Result<Taken, String> {
         if let Some(dig) = &self.dig {
-            return Ok(self.selected.and_then(|i| dig.rows.get(i)).map_or(Taken::Invalid, |row| Taken::Play(row.0)));
+            return Ok(self
+                .selected
+                .and_then(|i| dig.rows.get(i))
+                .map_or(Taken::Invalid, |row| Taken::Play(crate::backend::keys::grid_key(&row.0))));
         }
         // The keys mode runs the row chosen, or the best one; nothing chosen closes it.
         if self.mode == PaletteMode::Keys {
@@ -617,13 +620,13 @@ impl Palette {
         let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine, controller);
         if let Some(dig) = &self.dig {
             let items = dig.items();
-            // Enter targets the first incoming result. Keep its highlight and footer steady.
-            let selected = self.selected.or_else(|| (!items.is_empty()).then_some(0));
+            let selected = self.selected.or_else(|| dig.preview_selection());
             if selected.is_none() && dig.preview_rows().unwrap_or(0) == 0 {
                 shortcuts.activate = None;
             }
             return PaletteContent {
                 items,
+                dig: Some(dig.controls(keymap)),
                 preview_rows: dig.preview_rows(),
                 summary: dig.summary.into(),
                 scroll: self.scroll.clone(),
@@ -759,6 +762,7 @@ impl Palette {
             summary,
             shortcuts: Default::default(),
             mode: PaletteMode::Keys,
+            dig: None,
             preview_rows: None,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
             empty: if self.chord.is_some() {

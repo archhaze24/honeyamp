@@ -13,7 +13,7 @@
 //! stable keys in text form, so the data survives moving and re-encoding files; output
 //! devices are known by the name the system gives them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -689,6 +689,47 @@ impl UserStore {
         Ok(counts)
     }
 
+    /// Albums that should stay out of :dig, even if they are the only match.
+    pub fn hidden_dig_albums(&self, now: SystemTime) -> Result<HashSet<AlbumKey>, StoreError> {
+        let mut query = self
+            .conn
+            .prepare("SELECT key FROM settings WHERE key GLOB 'dig_hidden:*' AND CAST(value AS INTEGER) > ?1")?;
+        let mut hidden = HashSet::new();
+        let mut rows = query.query([time_to_millis(now)?])?;
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            if let Some(album) = key.strip_prefix("dig_hidden:").and_then(|id| id.parse().ok()) {
+                hidden.insert(album);
+            }
+        }
+        Ok(hidden)
+    }
+
+    /// Hide or restore an album without adding a play to the listener's history.
+    pub fn set_dig_hidden(&mut self, album: AlbumKey, hide: bool, now: SystemTime) -> Result<(), StoreError> {
+        let now = time_to_millis(now)?;
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute("DELETE FROM settings WHERE key GLOB 'dig_hidden:*' AND CAST(value AS INTEGER) <= ?1", [now])?;
+        let album = album.to_string();
+        let current: Option<String> = tx
+            .query_row("SELECT new_key FROM key_moves WHERE kind = 'album' AND old_key = ?1", [&album], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        let key = format!("dig_hidden:{}", current.as_ref().unwrap_or(&album));
+        if hide {
+            let until = now.checked_add(30 * 86_400_000).ok_or(StoreError::TimeOutOfRange)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO settings(key, value, updated_at_ms) VALUES (?1, ?2, ?3)",
+                params![key, until.to_string(), now],
+            )?;
+        } else {
+            tx.execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// When each album was last played, by album key, for sorting by "last played".
     pub fn albums_last_played(&self) -> Result<HashMap<String, SystemTime>, StoreError> {
         let mut statement = self.conn.prepare("SELECT album_key, MAX(started_at_ms) FROM plays GROUP BY album_key")?;
@@ -850,6 +891,15 @@ impl UserStore {
             let (old, new) = (old.to_string(), new.to_string());
             transaction.execute("UPDATE plays SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
             transaction.execute("UPDATE session_entries SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
+            let hidden = format!("dig_hidden:{old}");
+            transaction.execute(
+                "INSERT INTO settings(key, value, updated_at_ms)
+                 SELECT ?2, value, updated_at_ms FROM settings WHERE key = ?1
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at_ms = excluded.updated_at_ms
+                 WHERE CAST(excluded.value AS INTEGER) > CAST(settings.value AS INTEGER)",
+                [&hidden, &format!("dig_hidden:{new}")],
+            )?;
+            transaction.execute("DELETE FROM settings WHERE key = ?1", [&hidden])?;
             move_pick_target(&transaction, &format!("album:{old}"), &format!("album:{new}"))?;
         }
         transaction.commit()?;
@@ -1394,6 +1444,28 @@ mod tests {
             .expect("stored reset");
         assert_eq!(reset.0, 0);
         assert!(reset.1 > 0);
+    }
+
+    #[test]
+    fn dig_hides_only_until_the_deadline_and_follows_an_album_move() {
+        let (_dir, path) = temp();
+        let album = AlbumKey::from_names("The Tin Foxes", "Quiet Water");
+        let later = AlbumKey::from_names("The Tin Foxes", "Lanterns");
+        let moved = AlbumKey::from_mbid(honeyamp_library::Mbid::parse(ID_B).unwrap());
+        let expiry = 1_000 + 30 * 86_400_000;
+        UserStore::open(&path).unwrap().set_dig_hidden(album, true, at(1_000)).unwrap();
+        let mut store = UserStore::open(&path).unwrap();
+        assert_eq!(store.hidden_dig_albums(at(expiry - 1)).unwrap(), HashSet::from([album]));
+        assert!(store.hidden_dig_albums(at(expiry)).unwrap().is_empty());
+        store.set_dig_hidden(later, true, at(expiry)).unwrap();
+        assert!(store.setting(&format!("dig_hidden:{album}")).unwrap().is_none());
+        store.set_dig_hidden(album, true, at(expiry)).unwrap();
+        store.move_keys(&KeyMoves { tracks: vec![], albums: vec![(album, moved)] }).unwrap();
+        assert_eq!(store.hidden_dig_albums(at(expiry)).unwrap(), HashSet::from([moved, later]));
+        store.set_dig_hidden(album, false, at(expiry)).unwrap();
+        assert_eq!(store.hidden_dig_albums(at(expiry)).unwrap(), HashSet::from([later]));
+        assert!(store.albums_last_played().unwrap().is_empty());
+        assert!(store.album_play_counts().unwrap().is_empty());
     }
 
     #[test]

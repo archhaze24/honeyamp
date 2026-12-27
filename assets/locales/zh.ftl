@@ -520,6 +520,8 @@ app-dig-days = { $days } 天前
 app-dig-months = { $months } 个月前
 app-dig-empty = 没有匹配的专辑。请减少筛选条件或延长时间。
 app-dig-none = 没有其他可推荐的专辑。
+app-dig-hide = 隐藏 30 天
+app-dig-failed = 无法保存更改
 app-found = 找到 { $count } 项
 
 welcome-title = 欢迎使用 honeyamp

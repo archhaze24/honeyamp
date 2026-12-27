@@ -523,6 +523,8 @@ app-dig-days = { $days } suns ago
 app-dig-months = { $months } moons ago
 app-dig-empty = No treasure found. Drop a bearing or spare more time.
 app-dig-none = No more treasure in sight.
+app-dig-hide = Stow for 30 days
+app-dig-failed = Couldn't log that change
 app-found = { $count } caught
 
 welcome-title = Welcome aboard honeyamp

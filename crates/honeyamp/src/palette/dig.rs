@@ -1,16 +1,19 @@
 //! Whole releases with an optional time limit. History counts individual tracks, so
 //! hearing even one track moves its album behind older and unplayed releases.
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use gpui::{AppContext, Context};
+use honeyamp_core::keymap::{Context as KeyContext, Keymap};
+use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
+use honeyamp_core::library::AlbumKey;
 use honeyamp_core::library::covers::{CoverCache, CoverSource, Variant};
 use honeyamp_core::player::{AlbumQuery, AlbumSearch};
 use honeyamp_core::{paths, store::UserStore};
 use honeyamp_i18n::tr;
 use honeyamp_search::Cancel;
-use honeyamp_ui::album_grid::AlbumKey;
-use honeyamp_ui::command_palette::AlbumCover;
+use honeyamp_ui::command_palette::{AlbumCover, DigControls, PalettePick};
 
 use super::{Item, Palette};
 use crate::{backend, player};
@@ -26,14 +29,63 @@ impl Drop for Edit {
     }
 }
 
+// A confirmed edit outlives the search that requested it. Reopening the palette in
+// another window must also wait for this write, even if the old search was cancelled.
+struct Saving(async_channel::Receiver<()>);
+impl gpui::Global for Saving {}
+
+fn saving(cx: &gpui::App) -> Option<async_channel::Receiver<()>> {
+    cx.try_global::<Saving>().filter(|pending| !pending.0.is_closed()).map(|pending| pending.0.clone())
+}
+
+#[derive(Debug)]
+struct Change {
+    album: AlbumKey,
+    hide: bool,
+    saved: AtomicBool,
+}
+
+impl Change {
+    fn submit(album: AlbumKey, hide: bool, cx: &mut gpui::App) -> Arc<Self> {
+        let change = Arc::new(Self { album, hide, saved: AtomicBool::new(false) });
+        let result = change.clone();
+        let previous = saving(cx);
+        let (done, pending) = async_channel::bounded(1);
+        cx.set_global(Saving(pending));
+        let now = SystemTime::now();
+        cx.background_executor()
+            .spawn(async move {
+                if let Some(wait) = previous {
+                    let _ = wait.recv().await;
+                }
+                let saved = paths::user_store_file()
+                    .and_then(|path| UserStore::open_with_patience(&path, Duration::from_millis(500)).ok())
+                    .is_some_and(|mut store| store.set_dig_hidden(album, hide, now).is_ok());
+                result.saved.store(saved, Ordering::Release);
+                drop(done);
+            })
+            .detach();
+        change
+    }
+}
+
+fn shortcut(undo: bool, map: &Keymap) -> Option<KeyStroke> {
+    let mac = map.command_modifier().is_none();
+    let stroke = KeyStroke::new(Modifiers { cmd: mac, ctrl: !mac, shift: undo, alt: false }, Key::Char('s'));
+    map.allows_fallback(KeyContext::CommandLine, stroke).then_some(stroke)
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Dig {
     text: String,
     token: Arc<Edit>,
     status: Status,
     submit: Option<async_channel::Sender<()>>,
-    preview: Vec<Item>,
+    preview: Vec<(AlbumKey, Item)>,
     reserved: usize,
+    index: usize,
+    undo: Vec<AlbumKey>,
+    change: Option<Arc<Change>>,
     pub(super) summary: &'static str,
     pub(super) rows: Vec<(AlbumKey, Item)>,
     pub(super) empty: &'static str,
@@ -113,12 +165,13 @@ fn load(
     if cancel.is_cancelled() {
         return None;
     }
+    let now = SystemTime::now();
+    let hidden = store.hidden_dig_albums(now).ok()?;
     let history = store.albums_last_played().ok()?;
     drop(store);
     let library = snapshot.catalog.library();
     let current = snapshot.state.now_playing.as_ref().map(|track| track.album);
-    let now = SystemTime::now();
-    let query = AlbumQuery { text: &filter, limit_ms: limit, current, history: &history, now };
+    let query = AlbumQuery { text: &filter, limit_ms: limit, current, hidden: &hidden, history: &history, now };
     let candidates = search.suggest_with_cancel(&snapshot.catalog, query, cancel)?;
     let mut rows = Vec::new();
     for honeyamp_core::player::AlbumSuggestion { id, last, detail } in candidates {
@@ -142,18 +195,32 @@ fn load(
             state: Some(format!("{duration} · {}", reason(last, now)).into()),
             ..Item::default()
         };
-        rows.push((backend::keys::grid_key(&album.key), item));
+        rows.push((album.key, item));
     }
     Some(rows)
 }
 
 impl Dig {
-    // Only finished rows have keys. A preview cannot be selected or played.
+    // A preview keeps the layout and button labels but cannot be selected or played.
+    fn displayed(&self) -> &[(AlbumKey, Item)] {
+        if self.rows.is_empty() { &self.preview } else { &self.rows }
+    }
+
     pub(super) fn items(&self) -> Vec<Item> {
-        if self.rows.is_empty() {
-            self.preview.clone()
-        } else {
-            self.rows.iter().map(|(_, item)| item.clone()).collect()
+        self.displayed().iter().map(|(_, item)| item.clone()).collect()
+    }
+
+    pub(super) fn preview_selection(&self) -> Option<usize> {
+        self.preview.len().checked_sub(1).map(|last| self.index.min(last))
+    }
+
+    pub(super) fn controls(&self, map: &Keymap) -> DigControls {
+        let cap = |undo| shortcut(undo, map).map(|stroke| super::keys_text(&[stroke]).into());
+        DigControls {
+            albums: self.displayed().iter().map(|(key, _)| backend::keys::grid_key(key)).collect(),
+            hide_key: cap(false),
+            undo: self.undo.last().map(backend::keys::grid_key),
+            undo_key: cap(true),
         }
     }
 
@@ -173,8 +240,11 @@ impl Dig {
             rows: Vec::new(),
             status: if valid { Status::New } else { Status::Done },
             submit: None,
-            preview: previous.filter(|_| valid).map(Self::items).unwrap_or_default(),
+            preview: previous.filter(|_| valid).map(|d| d.displayed().to_vec()).unwrap_or_default(),
             reserved: previous.map_or(3, |d| d.preview_rows().unwrap_or(d.rows.len())),
+            undo: previous.map(|d| d.undo.clone()).unwrap_or_default(),
+            change: previous.and_then(|d| d.change.clone()),
+            index: 0,
             summary: "",
             empty: if valid { "" } else { tr("app-dig-usage") },
         })
@@ -184,6 +254,39 @@ impl Dig {
 impl Palette {
     pub(crate) fn cancel_dig(&mut self) {
         self.dig = None;
+    }
+
+    pub(crate) fn dig_key(&self, stroke: KeyStroke, cx: &gpui::App) -> Option<PalettePick> {
+        let dig = self.dig.as_ref()?;
+        let map = &crate::app::state(cx).config.keymap;
+        if Some(stroke) == shortcut(false, map) {
+            let (album, _) = dig.rows.get(self.selected?)?;
+            Some(PalettePick::Hide(backend::keys::grid_key(album)))
+        } else if Some(stroke) == shortcut(true, map) {
+            Some(PalettePick::UndoHide(backend::keys::grid_key(dig.undo.last()?)))
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn change_dig(&mut self, pick: PalettePick, cx: &mut gpui::App) {
+        let Some(dig) = self.dig.as_ref().filter(|d| d.status == Status::Done && d.change.is_none()) else { return };
+        let (album, index, hide) = match pick {
+            PalettePick::Hide(key) => {
+                let Some(i) = dig.rows.iter().position(|(id, _)| backend::keys::grid_key(id) == key) else { return };
+                (dig.rows[i].0, i, true)
+            }
+            PalettePick::UndoHide(key) => {
+                let Some(&album) = dig.undo.last().filter(|id| backend::keys::grid_key(id) == key) else { return };
+                (album, self.selected.unwrap_or_default(), false)
+            }
+            PalettePick::Select(_) => return,
+        };
+        let Some(mut next) = Dig::new(&dig.text, Some(dig)).filter(|d| d.status == Status::New) else { return };
+        next.change = Some(Change::submit(album, hide, cx));
+        next.index = index;
+        self.selected = None;
+        self.dig = Some(next);
     }
 
     /// Keep a quick Enter tied to this exact edit, even during the debounce.
@@ -230,9 +333,15 @@ impl Palette {
             }
         })
         .detach();
-        let delay = cx.background_executor().timer(Duration::from_millis(85));
+        let wait = saving(cx);
+        let delay = dig.change.is_none().then(|| cx.background_executor().timer(Duration::from_millis(85)));
         cx.spawn(async move |this, cx| {
-            delay.await;
+            if let Some(delay) = delay {
+                delay.await;
+            }
+            if let Some(wait) = wait {
+                let _ = wait.recv().await;
+            }
             if cancel.is_cancelled() {
                 return;
             }
@@ -258,14 +367,38 @@ impl Palette {
         };
         dig.empty = match &rows {
             None => tr("app-unavailable"),
-            Some(_) if dig.text.trim() == "dig" => tr("app-dig-none"),
+            Some(_)
+                if dig.text.trim() == "dig"
+                    || dig
+                        .change
+                        .as_ref()
+                        .is_some_and(|change| change.hide && change.saved.load(Ordering::Acquire)) =>
+            {
+                tr("app-dig-none")
+            }
             Some(_) => tr("app-dig-empty"),
         };
         dig.rows = rows.unwrap_or_default();
         dig.status = Status::Done;
         dig.preview.clear();
         dig.summary = "";
-        self.selected = (!dig.rows.is_empty()).then_some(0);
+        let mut selected = dig.index;
+        if let Some(change) = dig.change.take() {
+            if change.saved.load(Ordering::Acquire) {
+                if change.hide {
+                    dig.undo.push(change.album);
+                } else {
+                    dig.undo.pop();
+                    if let Some(index) = dig.rows.iter().position(|&(id, _)| id == change.album) {
+                        selected = index;
+                    }
+                }
+            } else {
+                dig.summary = tr("app-dig-failed");
+                dig.submit = None;
+            }
+        }
+        self.selected = dig.rows.len().checked_sub(1).map(|last| selected.min(last));
         if let Some(submit) = dig.submit.take()
             && self.selected.is_some()
         {
@@ -278,6 +411,69 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn album(n: u64) -> AlbumKey {
+        AlbumKey::from_names("Duo", &n.to_string())
+    }
+
+    #[test]
+    fn dig_honors_rebound_or_disabled_command_line_shortcuts() {
+        let map = Keymap::default();
+        for undo in [false, true] {
+            let stroke = shortcut(undo, &map).expect("free in the default keymap");
+            assert_eq!(stroke.key, Key::Char('s'));
+            assert_eq!(stroke.modifiers.shift, undo);
+            assert_eq!(stroke.modifiers.cmd, cfg!(target_os = "macos"));
+            assert_eq!(stroke.modifiers.ctrl, !cfg!(target_os = "macos"));
+        }
+        let modifier = if cfg!(target_os = "macos") { "D" } else { "C" };
+        let config = honeyamp_core::config::Config::from_toml(&format!(
+            "[keymap.command-line]\n\"<{modifier}-s>\" = \"close\"\n\"<{modifier}-S-s>\" = \"\"\n"
+        ))
+        .unwrap()
+        .config;
+        assert!(shortcut(false, &config.keymap).is_none());
+        assert!(shortcut(true, &config.keymap).is_none());
+    }
+
+    #[test]
+    fn hiding_the_last_row_clamps_the_selection_and_undo_follows_the_album() {
+        let mut palette = super::super::tests::palette_for("");
+        let mut dig = Dig::new("dig", None).unwrap();
+        dig.index = 2;
+        dig.change = Some(Arc::new(Change { album: album(3), hide: true, saved: AtomicBool::new(true) }));
+        let rows = |values: &[u64]| {
+            ResultState::Finished(Some(values.iter().map(|&id| (album(id), Item::default())).collect()))
+        };
+        let answer = Answer { token: dig.token.clone(), result: rows(&[1, 2]) };
+        palette.dig = Some(dig);
+        assert!(palette.finish_dig(answer));
+        assert_eq!(palette.selected, Some(1));
+        let dig = palette.dig.as_mut().unwrap();
+        assert_eq!(dig.undo, [album(3)]);
+        dig.change = Some(Arc::new(Change { album: album(3), hide: false, saved: AtomicBool::new(true) }));
+        let answer = Answer { token: dig.token.clone(), result: rows(&[3, 1, 2]) };
+        assert!(palette.finish_dig(answer));
+        assert!(palette.dig.as_ref().unwrap().undo.is_empty());
+        assert_eq!(palette.selected, Some(0));
+    }
+
+    #[test]
+    fn a_failed_hide_cannot_defer_playing_the_unwanted_album() {
+        let mut palette = super::super::tests::palette_for("");
+        let mut dig = Dig::new("dig", None).unwrap();
+        let (send, ready) = async_channel::bounded(1);
+        dig.submit = Some(send);
+        dig.change = Some(Arc::new(Change { album: album(1), hide: true, saved: AtomicBool::new(false) }));
+        let answer =
+            Answer { token: dig.token.clone(), result: ResultState::Finished(Some(vec![(album(1), Item::default())])) };
+        palette.dig = Some(dig);
+        assert!(palette.finish_dig(answer));
+        assert!(ready.is_closed());
+        let dig = palette.dig.as_ref().unwrap();
+        assert_eq!(dig.summary, tr("app-dig-failed"));
+        assert!(dig.undo.is_empty());
+    }
 
     #[test]
     fn minutes_dates_and_filters_can_appear_in_any_order() {
@@ -399,7 +595,7 @@ mod tests {
             let mut dig = Dig::new("dig 40", None).unwrap();
             let (send, ready) = async_channel::bounded(1);
             dig.submit = Some(send);
-            let rows = found.then(|| (AlbumKey(1), Item::default())).into_iter().collect();
+            let rows = found.then(|| (album(1), Item::default())).into_iter().collect();
             let answer = Answer { token: dig.token.clone(), result: ResultState::Finished(Some(rows)) };
             palette.dig = Some(dig);
             assert!(palette.finish_dig(answer));
@@ -412,7 +608,7 @@ mod tests {
     fn edits_keep_a_preview_without_playable_keys_until_the_latest_answer() {
         let mut palette = super::super::tests::palette_for("");
         let mut first = Dig::new("dig 50", None).unwrap();
-        first.rows.push((AlbumKey(1), Item::default()));
+        first.rows.push((album(1), Item::default()));
         palette.dig = Some(first);
         for text in ["dig 50 e", "dig 50 em", "dig 50 emo", "dig 50 em"] {
             palette.dig = Dig::new(text, palette.dig.as_ref());
@@ -441,18 +637,18 @@ mod tests {
         first.submit = Some(send);
         let stale = Answer {
             token: first.token.clone(),
-            result: ResultState::Finished(Some(vec![(AlbumKey(1), Item::default())])),
+            result: ResultState::Finished(Some(vec![(album(1), Item::default())])),
         };
         palette.dig = Some(first);
         let second = Dig::new("dig 40", palette.dig.as_ref()).unwrap();
         let answer = Answer {
             token: second.token.clone(),
-            result: ResultState::Finished(Some(vec![(AlbumKey(2), Item::default())])),
+            result: ResultState::Finished(Some(vec![(album(2), Item::default())])),
         };
         palette.dig = Some(second);
         assert!(!palette.finish_dig(stale));
         assert!(ready.is_closed());
         assert!(palette.finish_dig(answer));
-        assert_eq!(palette.take("dig 40"), super::super::Taken::Play(AlbumKey(2)));
+        assert_eq!(palette.take("dig 40"), super::super::Taken::Play(backend::keys::grid_key(&album(2))));
     }
 }

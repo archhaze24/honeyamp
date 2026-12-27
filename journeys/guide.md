@@ -108,7 +108,7 @@
 
 ### [commands / find an album with dig](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig)
 
-[F22 · Pick a local album](search.md#f22)
+[F22 · Pick a local album](search.md#f22) · [F23 · Skip a suggestion for 30 days](search.md#f23)
 
 ### [commands / the debug overlay](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)
 

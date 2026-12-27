@@ -523,6 +523,8 @@ app-dig-days = Vor { $days } T.
 app-dig-months = Vor { $months } Monaten
 app-dig-empty = Kein Album passt. Versuche andere Filter oder mehr Zeit.
 app-dig-none = Keine weiteren Alben zur Auswahl.
+app-dig-hide = 30 Tage ausblenden
+app-dig-failed = Änderung nicht gespeichert
 app-found = { $count } gefunden
 
 welcome-title = Willkommen bei honeyamp

@@ -20,7 +20,7 @@ use gpui::{
 use honeyamp_i18n::tr;
 
 use crate::{
-    command_palette::{CommandPalette, PaletteContent, RowHighlight},
+    command_palette::{CommandPalette, PaletteContent, PalettePick, RowHighlight},
     controls::{Kbd, Tooltip},
     fades::ChangingLabel,
     highlight::highlighted,
@@ -199,9 +199,8 @@ pub enum SearchPopupEvent {
     },
     /// Escape was pressed, or [`SearchPopup::dismiss`] called.
     Dismissed,
-    /// A suggestion of the command palette was clicked: its index
-    /// ([`SearchPopup::set_command`]).
-    CommandPicked(usize),
+    /// A suggestion or an album action in the command palette was clicked.
+    CommandPicked(PalettePick),
 }
 
 /// What a chosen result is for.
@@ -1531,7 +1530,7 @@ impl Render for SearchPopup {
                 let picked = cx.entity();
                 popup.child(
                     CommandPalette::new(self.input.clone(), content).equalizer(equalizer).reveal(mode_shown).on_pick(
-                        move |index, _, cx| picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(index))),
+                        move |pick, _, cx| picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(pick))),
                     ),
                 )
             })

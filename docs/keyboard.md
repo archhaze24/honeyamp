@@ -375,6 +375,8 @@ The `:` command palette, in the main window and in the search popup after a `:` 
 | `<S-Enter>` | | Run the command. Keep the palette open for playback controls, close it for navigation, selection actions and confirmations (not rebindable) |
 | `<Tab>`, `<Down>`, `<C-j>` | `move down` | Next suggestion |
 | `<S-Tab>`, `<Up>`, `<C-k>` | `move up` | Previous suggestion |
+| Command+S on macOS, Ctrl+S on Windows and Linux | | Hide the selected [`:dig` suggestion](commands.md#find-an-album-with-dig) for 30 days |
+| Command+Shift+S on macOS, Ctrl+Shift+S on Windows and Linux | | Undo the last hide while `:dig` is open |
 | `<Esc>` | `close` | Close the palette (and the popup) |
 | `<BS>` | | In the popup, on an empty line: back to searching (not rebindable) |
 

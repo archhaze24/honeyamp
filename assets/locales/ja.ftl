@@ -520,6 +520,8 @@ app-dig-days = { $days }日前
 app-dig-months = { $months }か月前
 app-dig-empty = 条件に合うアルバムがありません。絞り込み条件を減らすか、時間を延ばしてください。
 app-dig-none = 他におすすめできるアルバムがありません。
+app-dig-hide = 30日間非表示
+app-dig-failed = 変更を保存できませんでした
 app-found = { $count }件見つかりました
 
 welcome-title = honeyamp へようこそ

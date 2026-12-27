@@ -68,7 +68,9 @@ use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridCursor, GridEvent, GridFocus, GridStep};
-use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode};
+use honeyamp_ui::command_palette::{
+    self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode, PalettePick,
+};
 use honeyamp_ui::context_menu::ContextMenu;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::{LyricsScreen, LyricsScreenBack};
@@ -2681,6 +2683,20 @@ impl MainWindow {
             self.keys.cancel(Clock::global(cx));
             return;
         }
+        if context == KeyContext::CommandLine
+            && !self.keys.sequence.is_pending()
+            && let Some(pick) = self.palette.dig_key(stroke, cx)
+        {
+            cx.stop_propagation();
+            if !held
+                && crate::file_share::claim_file_key(&key.key, window, cx)
+                && (!matches!(pick, PalettePick::Hide(_)) || !self.palette_content.reveal_selection(cx))
+            {
+                self.palette.change_dig(pick, cx);
+                self.show_palette(cx);
+            }
+            return;
+        }
         // Shift-Return in the palette runs the command and keeps the palette open.
         if context == KeyContext::CommandLine
             && stroke == KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Enter)
@@ -3532,13 +3548,20 @@ impl MainWindow {
         }
     }
 
-    /// A suggestion of the palette was clicked: it is taken as Return takes it.
-    fn pick_suggestion(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.command_open || index >= self.palette_content.items.len() {
+    fn pick_suggestion(&mut self, pick: PalettePick, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.command_open {
             return;
         }
-        self.palette.select(index);
-        self.run_command_line(false, window, cx);
+        if let PalettePick::Select(index) = pick {
+            if index >= self.palette_content.items.len() {
+                return;
+            }
+            self.palette.select(index);
+            self.run_command_line(false, window, cx);
+        } else {
+            self.palette.change_dig(pick, cx);
+            self.show_palette(cx);
+        }
         if self.command_open {
             window.focus(&self.command.read(cx).focus_handle(cx), cx);
         }
@@ -3606,8 +3629,8 @@ impl MainWindow {
         let entity = cx.entity();
         let palette = CommandPalette::new(self.command.clone(), content)
             .equalizer(honeyamp_ui::search_popup::footer_equalizer(window, cx))
-            .on_pick(move |index, window, cx| {
-                entity.update(cx, |this, cx| this.pick_suggestion(index, window, cx));
+            .on_pick(move |pick, window, cx| {
+                entity.update(cx, |this, cx| this.pick_suggestion(pick, window, cx));
             });
         // Dismiss on the backdrop without activating the control beneath it.
         let backdrop = div().absolute().inset_0().occlude().on_any_mouse_down(cx.listener(|this, _, window, cx| {

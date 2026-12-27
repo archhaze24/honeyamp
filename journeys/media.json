@@ -1227,10 +1227,16 @@
     "sha256": "707353c3915dabc6d62753aa0b0fb7cf33c01a930e7ff29dedd9621b7fac7aa1",
     "size": [546, 408]
   },
+  "search-dig-hide.gif": {
+    "caption": "Hide the second album for 30 days, undo and play it",
+    "revision": "87a850b7d77b3144b44acb8368c16ea247ae58f2",
+    "sha256": "3accdff0eeb2b5c70e6a2f69f5d7107126afeef6baf0735425ae498bf1cf1a6f",
+    "size": [1120, 720]
+  },
   "search-dig.gif": {
     "caption": "Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album",
-    "revision": "c60c3e22f61714b3e696499bf560697d51dc309b",
-    "sha256": "b4d914dfe287d892c2ec7e9190fe0666538fd278d553b2ebeebb9ea7138a200b",
+    "revision": "87a850b7d77b3144b44acb8368c16ea247ae58f2",
+    "sha256": "d60b9cadf89884b4f7f2b38a9e600212334139e0bd34225fe3ce091b9d8a6c26",
     "size": [1120, 720]
   },
   "search-dismiss.gif": {

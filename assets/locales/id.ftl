@@ -520,6 +520,8 @@ app-dig-days = { $days } hari lalu
 app-dig-months = { $months } bulan lalu
 app-dig-empty = Tidak ada album yang cocok. Kurangi filter atau tambah waktu.
 app-dig-none = Tidak ada album lain untuk disarankan.
+app-dig-hide = Sembunyikan 30 hari
+app-dig-failed = Perubahan gagal disimpan
 app-found = { $count } ditemukan
 
 welcome-title = Selamat datang di honeyamp

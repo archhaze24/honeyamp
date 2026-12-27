@@ -523,6 +523,8 @@ app-dig-days = { $days } gün önce
 app-dig-months = { $months } ay önce
 app-dig-empty = Eşleşen albüm yok. Filtreleri azaltın veya süreyi artırın.
 app-dig-none = Önerilecek başka albüm yok.
+app-dig-hide = 30 gün gizle
+app-dig-failed = Değişiklik kaydedilemedi
 app-found = { $count } bulundu
 
 welcome-title = honeyamp’e hoş geldiniz

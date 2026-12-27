@@ -534,6 +534,8 @@ app-dig-days = { $days } дн. назад
 app-dig-months = { $months } мес. назад
 app-dig-empty = Нет подходящих альбомов. Уберите часть фильтров или увеличьте время.
 app-dig-none = Больше нет альбомов для подборки.
+app-dig-hide = Скрыть на 30 дней
+app-dig-failed = Не удалось сохранить изменение
 app-found = Найдено: { $count }
 
 welcome-title = Добро пожаловать в honeyamp

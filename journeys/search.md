@@ -36,7 +36,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3319) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3335) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -121,7 +121,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Both search windows show shortcuts for the selected result, including assigned gamepad buttons.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L998) · [move](commands.md#move) · [Route 03](routes.md#route-03)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L997) · [move](commands.md#move) · [Route 03](routes.md#route-03)
 
 - GIF · [After scrolling, Enter reveals the selected song and a second press plays it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif)
 - GIF · [The selection moves through results after a search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif)
@@ -140,7 +140,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Hold Option on macOS or Ctrl on Windows and Linux while scrolling. Numbers follow the visible results. Paging stops at both ends.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1056) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055) · [page](commands.md#page)
 
 - GIF · [Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif)
 - GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)
@@ -159,7 +159,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** The album in the queue stays expanded. Press u to undo. To append a single song instead of playing it, hold Shift with the number shortcut.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1027) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1026) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
 
 - GIF · [Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif)
 - GIF · [Ctrl+Shift+1 adds Grain song 1 to the end of the paused queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-append.gif)
@@ -274,7 +274,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L659) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L665) · [context-menu](commands.md#context-menu)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
 - GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
@@ -294,7 +294,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** While the palette is open, click Play. Only the palette closes. Esc also closes it. Press the colon key during the fade to reopen it. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3578) · [command-palette](commands.md#command-palette)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3601) · [command-palette](commands.md#command-palette)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
@@ -389,6 +389,24 @@ Search results, the command palette and the desktop popup.
 
 **Check** Try :dig 90s post-rock 40 for the same picks. Esc cancels a search. Without a time limit, ties keep their order for the day.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L212) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L315) · [Playback and audio](playback.md)
 
-- GIF · [Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c60c3e22f61714b3e696499bf560697d51dc309b/clips/search-dig.gif)
+- GIF · [Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig.gif)
+
+### F23
+
+**Skip a suggestion for 30 days**
+
+`Command+S on Mac · Ctrl+S elsewhere`
+
+**Start** Local :dig suggestions are open.
+
+**Event** Choose Hide for 30 days on an album.
+
+**Response** The picks fade to their replacements. That album stays out of :dig after a restart. The queue and history stay intact.
+
+**Check** Hide the last match. Undo restores it while :dig stays open. Add Shift to undo by keyboard.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L272)
+
+- GIF · [Hide the second album for 30 days, undo and play it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig-hide.gif)

@@ -523,6 +523,8 @@ app-dig-days = { $days } g fa
 app-dig-months = { $months } mesi fa
 app-dig-empty = Nessun album corrisponde. Prova con meno filtri o più tempo.
 app-dig-none = Nessun altro album da suggerire.
+app-dig-hide = Nascondi per 30 giorni
+app-dig-failed = Modifica non salvata
 app-found = { $count ->
     [one] { $count } trovato
    *[other] { $count } trovati

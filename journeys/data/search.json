@@ -19,7 +19,7 @@
     },
     {
       "id": "search-area-4",
-      "box": [-35, 1592, 1802, 954],
+      "box": [-675, 1592, 2442, 954],
       "group": "4   Commands and help"
     },
     {
@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3319"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3335"
     },
     {
       "id": "F03",
@@ -158,7 +158,7 @@
         "search-wheel.gif",
         "search-open.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L998"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L997"
     },
     {
       "id": "F08",
@@ -177,7 +177,7 @@
         "search-page.gif",
         "search-reverse.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1056"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055"
     },
     {
       "id": "F09",
@@ -200,7 +200,7 @@
         "search-page.gif",
         "search-append.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1027"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1026"
     },
     {
       "id": "search-result",
@@ -334,7 +334,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L659"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L665"
     },
     {
       "id": "F17",
@@ -355,7 +355,7 @@
         "search-command.gif",
         "search-palette-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3578"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3601"
     },
     {
       "id": "F18",
@@ -445,12 +445,28 @@
       "check": "Try :dig 90s post-rock 40 for the same picks. Esc cancels a search. Without a time limit, ties keep their order for the day.",
       "keys": ":dig → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L212",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L315",
       "see": [
         "playback"
       ],
       "clips": [
         "search-dig.gif"
+      ]
+    },
+    {
+      "id": "F23",
+      "box": [-640, 2160, 452, 358],
+      "color": "4",
+      "title": "Skip a suggestion for 30 days",
+      "trigger": "Choose Hide for 30 days on an album.",
+      "state": "Local :dig suggestions are open.",
+      "response": "The picks fade to their replacements. That album stays out of :dig after a restart. The queue and history stay intact.",
+      "check": "Hide the last match. Undo restores it while :dig stays open. Add Shift to undo by keyboard.",
+      "keys": "Command+S on Mac · Ctrl+S elsewhere",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#find-an-album-with-dig",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L272",
+      "clips": [
+        "search-dig-hide.gif"
       ]
     },
     {
@@ -474,6 +490,11 @@
       "id": "search-clip-search-dig",
       "box": [0, 2700, 452, 358],
       "clip": "search-dig.gif"
+    },
+    {
+      "id": "search-clip-search-dig-hide",
+      "box": [-640, 2700, 452, 358],
+      "clip": "search-dig-hide.gif"
     },
     {
       "id": "search-clip-search-command",
@@ -767,6 +788,15 @@
       "label": "Tab"
     },
     {
+      "id": "e-F22-F23",
+      "fromNode": "F22",
+      "toNode": "F23",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Hide"
+    },
+    {
       "id": "e-F20-F21",
       "fromNode": "F20",
       "toNode": "F21",
@@ -816,6 +846,15 @@
       "fromNode": "F22",
       "fromSide": "bottom",
       "toNode": "search-clip-search-dig",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "search-clip-search-dig-hide-link",
+      "fromNode": "F23",
+      "fromSide": "bottom",
+      "toNode": "search-clip-search-dig-hide",
       "toSide": "top",
       "color": "6",
       "toEnd": "none"

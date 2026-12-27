@@ -26,7 +26,7 @@ use honeyamp_core::command::{Command, Direction, Facet, Vertical};
 use honeyamp_core::keymap::{Context as KeyContext, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::command_palette::{PaletteHint, PaletteMode};
+use honeyamp_ui::command_palette::{PaletteHint, PaletteMode, PalettePick};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::{
@@ -545,11 +545,17 @@ impl PopupWindow {
                 self.enter_palette(PaletteMode::Keys, &query[1..], window, cx);
             }
             SearchPopupEvent::QueryChanged(query) => self.search(query, window, cx),
-            SearchPopupEvent::CommandPicked(index) => {
+            SearchPopupEvent::CommandPicked(PalettePick::Select(index)) => {
                 if let Some(palette) = &mut self.palette {
                     palette.select(*index);
                 }
                 self.run_command(false, window, cx);
+            }
+            SearchPopupEvent::CommandPicked(pick) => {
+                if let Some(palette) = &mut self.palette {
+                    palette.change_dig(*pick, cx);
+                    self.show_palette(cx);
+                }
             }
             SearchPopupEvent::Activated { id, choice } => {
                 if self.service.is_some() || crate::api::active_library(cx).is_some() {
@@ -862,6 +868,19 @@ impl PopupWindow {
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
         let command_mode = self.palette.is_some();
         if !command_mode && stroke == KeyStroke::plain(Key::Escape) && crate::file_share::dismiss_pending(window, cx) {
+            return true;
+        }
+        if !self.keys.is_pending()
+            && let Some(palette) = &mut self.palette
+            && let Some(pick) = palette.dig_key(stroke, cx)
+        {
+            if crate::file_share::claim_file_key(&keystroke.key, window, cx)
+                && (!matches!(pick, PalettePick::Hide(_))
+                    || !self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)))
+            {
+                palette.change_dig(pick, cx);
+                self.show_palette(cx);
+            }
             return true;
         }
         if command_mode {

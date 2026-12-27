@@ -523,6 +523,8 @@ app-dig-days = { $days } d ago
 app-dig-months = { $months } mo ago
 app-dig-empty = No albums match. Try fewer filters or more time.
 app-dig-none = No other albums to suggest.
+app-dig-hide = Hide for 30 days
+app-dig-failed = Couldn't save this change
 app-found = { $count } found
 
 welcome-title = Welcome to honeyamp
