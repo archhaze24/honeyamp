@@ -95,7 +95,12 @@ pub(in crate::main_window) enum SettingEdit {
     Value { id: String, digest: [u8; 32], key: String, value: Option<serde_json::Value> },
 }
 
-const DELAY: Duration = Duration::from_secs(5);
+pub(super) fn runtime_label(runtime: Runtime) -> &'static str {
+    tr(match runtime {
+        Runtime::Wasm => "plugins-sandboxed",
+        Runtime::Native => "plugins-external",
+    })
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Job {
@@ -178,11 +183,16 @@ impl Review {
         matches!(self.operation, Operation::Rollback(_))
     }
 
-    pub fn remaining(&self) -> u64 {
-        if !matches!(self.operation, Operation::Install(_)) {
-            return 0;
+    pub(super) fn delay_seconds(&self) -> u64 {
+        match (&self.operation, self.manifest.runtime) {
+            (Operation::Install(_), Runtime::Native) => 10,
+            (Operation::Install(_), Runtime::Wasm) => 5,
+            _ => 0,
         }
-        DELAY.saturating_sub(self.started.elapsed()).as_secs_f32().ceil() as u64
+    }
+
+    pub fn remaining(&self) -> u64 {
+        self.delay_seconds().saturating_sub(self.started.elapsed().as_secs())
     }
 
     pub fn label(&self) -> &'static str {
@@ -240,17 +250,8 @@ impl Review {
         matches!(self.operation, Operation::Uninstall)
     }
 
-    pub fn warnings(&self) -> Vec<&'static str> {
-        let mut warnings = Vec::new();
-        if self.shows_access() {
-            if self.manifest.runtime == Runtime::Native {
-                warnings.push(tr("plugins-native"));
-            }
-            if self.manifest.repository.is_none() && !open_license(self.manifest.license.as_deref()) {
-                warnings.push(tr("plugins-closed"));
-            }
-        }
-        warnings
+    pub(super) fn missing_source(&self) -> bool {
+        self.shows_access() && self.manifest.repository.is_none() && !open_license(self.manifest.license.as_deref())
     }
 
     fn refresh(&mut self, rows: &super::Rows) {
@@ -484,10 +485,14 @@ impl Settings {
         }
     }
 
-    pub fn review_plugin(&mut self, mut review: Review) {
+    pub fn review_plugin(&mut self, mut review: Review) -> Instant {
         review.refresh(&self.rows);
+        // Time spent preparing the review doesn't count toward consent.
+        let started = Instant::now();
+        review.started = started;
         self.error = None;
         self.prompt(Prompt::Plugin(Box::new(review)), 0);
+        started
     }
 }
 
@@ -697,10 +702,10 @@ impl MainWindow {
                 return;
             }
         }
-        let started = review.started;
-        view.review_plugin(review);
+        let seconds = review.delay_seconds();
+        let started = view.review_plugin(review);
         cx.spawn(async move |this, cx| {
-            for second in 1..=DELAY.as_secs() {
+            for second in 1..=seconds {
                 let at = started + Duration::from_secs(second);
                 cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
                 if !this
@@ -977,6 +982,43 @@ mod tests {
     }
 
     #[test]
+    fn installation_delay_follows_the_incoming_package_even_when_updating() {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let mut manifest =
+            Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        let wasm = Arc::new(Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap());
+        let first = Review::install(wasm.clone(), &[]);
+        assert_eq!(first.remaining(), 5);
+        registry.install(&wasm, "local").unwrap();
+        let before = registry.list().unwrap();
+        manifest.version.patch += 1;
+        manifest.runtime = Runtime::Native;
+        manifest.permissions.insert(honeyamp_plugins::Permission::NativeCode);
+        let external = Arc::new(Package::build(&manifest, b"example").unwrap());
+        for installed in [&[][..], before.as_slice()] {
+            let mut review = Review::install(external.clone(), installed);
+            assert_eq!(review.remaining(), 10);
+            review.started -= Duration::from_secs(5);
+            assert_eq!(review.remaining(), 5);
+            assert_eq!(apply(&mut registry, review.clone()).unwrap_err(), "installation timer is still active");
+            review.started -= Duration::from_millis(4100);
+            assert_eq!(review.remaining(), 1);
+            assert!(apply(&mut registry, review.clone()).is_err());
+            assert_eq!(registry.get(&manifest.id).unwrap().digest, wasm.digest());
+            review.started -= Duration::from_secs(1);
+            assert_eq!(review.remaining(), 0);
+        }
+        let entry = Installed { manifest, digest: external.digest(), ..before.into_iter().next().unwrap() };
+        for operation in [Operation::Enable, Operation::Details, Operation::Disable, Operation::Uninstall] {
+            assert_eq!(Review::installed(&entry, operation).remaining(), 0);
+        }
+        let mut sandboxed = first.manifest.clone();
+        sandboxed.version.patch += 2;
+        let next = Package::build(&sandboxed, b"\0asm\x01\0\0\0").unwrap();
+        assert_eq!(Review::install(next, &[entry]).remaining(), 5);
+    }
+
+    #[test]
     fn fresh_install_grants_reviewed_access_unless_unchecked_and_updates_need_new_approval() {
         for enable in [true, false] {
             let mut registry = Registry::open(":memory:".as_ref()).unwrap();
@@ -990,19 +1032,19 @@ mod tests {
             }
             assert!(apply(&mut registry, review.clone()).is_err());
             assert!(registry.list().unwrap().is_empty());
-            review.started -= DELAY;
+            review.started -= Duration::from_secs(5);
             let installed = apply(&mut registry, review).unwrap();
             assert_eq!(installed[0].enabled, enable);
             manifest.version.patch += 1;
             let mut stale = Review::install(package(&manifest), &[]);
-            stale.started -= DELAY;
+            stale.started -= Duration::from_secs(5);
             stale.toggle_install_choice();
             assert!(!stale.current(&installed));
             assert!(apply(&mut registry, stale).is_err());
             assert_eq!(registry.get(&manifest.id).unwrap().digest, installed[0].digest);
             let mut update = Review::install(package(&manifest), &installed);
             assert_eq!(update.install_choice(), None);
-            update.started -= DELAY;
+            update.started -= Duration::from_secs(5);
             assert!(update.current(&installed));
             let outdated = update.clone();
             let installed = apply(&mut registry, update).unwrap();

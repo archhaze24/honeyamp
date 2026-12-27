@@ -1152,7 +1152,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1332) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
+      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1336) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "r08-a-8-R03",
@@ -1222,7 +1222,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1332) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
+      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1336) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "r08-b-5-R03",
@@ -1408,7 +1408,7 @@
       "y": 11752,
       "width": 400,
       "height": 310,
-      "text": "![Installing Yandex Music leaves Sign in selected on its page|255](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-install.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-install.gif)"
+      "text": "![Installing Yandex Music leaves Sign in selected on its page|255](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-install.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-install.gif)"
     },
     {
       "id": "r10-a-0-S01",
@@ -1448,7 +1448,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L803) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L804) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r10-a-4-P11",
@@ -1468,7 +1468,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Download a package\n\n`Enter`\n\nSelect Download and review or Update.\n\n**Response** The player checks the signed release, package and platform. A failed transfer or check leaves the list open with an error.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-download.gif) · [[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L174) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Download a package\n\n`Enter`\n\nSelect Download and review or Update.\n\n**Response** The player checks the signed release, package and platform. A failed transfer or check leaves the list open with an error.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-download.gif) · [[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L174) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r10-a-6-P24",
@@ -1478,7 +1478,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. Check warnings about native code, background POST requests and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. External plugins show a red warning about running with your permissions on this computer. Check for background POST requests and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r10-a-7-P27",
@@ -1488,7 +1488,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds and confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds for Sandboxed or ten for External, then confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-external.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L336) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r10-a-8-P66",
@@ -1498,7 +1498,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
+      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r10-a-9-U01",
@@ -1518,7 +1518,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Cancel installation\n\n`Esc · Enter on Cancel`\n\nPress Esc or choose Cancel.\n\n**Response** Nothing installs. Reopening the review restarts the countdown and checks Allow and enable for a new plugin.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/interrupt-package.gif) · [[plugins#P28|P28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990) · [[routes#Route 10|↗10]]"
+      "text": "### Cancel installation\n\n`Esc · Enter on Cancel`\n\nPress Esc or choose Cancel.\n\n**Response** Nothing installs. Reopening the review restarts the full five or ten seconds and checks Allow and enable for a new plugin.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/interrupt-package.gif) · [[plugins#P28|P28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-1-P20",
@@ -1528,7 +1528,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Install from a file\n\n`End then Enter`\n\nClick Install from file… in the Plugins header.\n\n**Response** The system file picker opens for a single file. This works offline.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L775) · [[routes#Route 10|↗10]]"
+      "text": "### Install from a file\n\n`End then Enter`\n\nClick Install from file… in the Plugins header.\n\n**Response** The system file picker opens for a single file. This works offline.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L780) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-2-P21",
@@ -1538,7 +1538,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Open a local package\n\n`Enter`\n\nChoose a local `.hamp` file.\n\n**Response** The player checks the package format and platform, then shows permissions with Cancel focused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L775) · [[routes#Route 10|↗10]]"
+      "text": "### Open a local package\n\n`Enter`\n\nChoose a local `.hamp` file.\n\n**Response** The player checks the package format and platform, then shows permissions with Cancel focused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L780) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-3-P26",
@@ -1548,7 +1548,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Install without access\n\n`← then Space or Enter`\n\nMove left from Cancel and clear Allow and enable.\n\n**Response** The check mark fades over 180 ms. After installation, the plugin stays disabled and Enable takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-package.gif) · [[plugins#P26|P26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L370) · [[routes#Route 10|↗10]]"
+      "text": "### Install without access\n\n`← then Space or Enter`\n\nMove left from Cancel and clear Allow and enable.\n\n**Response** The check mark fades over 180 ms. After installation, the plugin stays disabled and Enable takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-package.gif) · [[plugins#P26|P26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L395) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-4-P27",
@@ -1558,7 +1558,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds and confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds for Sandboxed or ten for External, then confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-external.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L336) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r10-b-5-P31",
@@ -1568,7 +1568,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Review permissions before enabling\n\n`Enter`\n\nPress Enter on Enable.\n\n**Response** The dialog lists permissions and explains any unavailable functions. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239) · [[routes#Route 10|↗10]]"
+      "text": "### Review permissions before enabling\n\n`Enter`\n\nPress Enter on Enable.\n\n**Response** The dialog lists permissions and explains any unavailable functions. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-6-P32",
@@ -1578,7 +1578,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Enable a plugin\n\n`→ then Enter`\n\nConfirm Allow and enable.\n\n**Response** The player checks the package and dependencies. The status changes to Enabled and the first row takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335) · [[routes#Route 10|↗10]]"
+      "text": "### Enable a plugin\n\n`→ then Enter`\n\nConfirm Allow and enable.\n\n**Response** The player checks the package and dependencies. The status changes to Enabled and the first row takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L336) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "area-11",
@@ -1616,7 +1616,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a plugin page\n\n`Enter · → · l`\n\nOpen a package under Installed or in search results.\n\n**Response** The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-select.gif) · [[plugins#P29|P29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L162) · [[routes#Route 11|↗11]]"
+      "text": "### Open a plugin page\n\n`Enter · → · l`\n\nOpen a package under Installed or in search results.\n\n**Response** The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-select.gif) · [[plugins#P29|P29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L162) · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-a-1-P54",
@@ -1676,7 +1676,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
+      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-a-7-U01",
@@ -2534,7 +2534,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L803) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L804) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r17-a-5-P18",
@@ -2544,7 +2544,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Download a package\n\n`Enter`\n\nSelect Download and review or Update.\n\n**Response** The player checks the signed release, package and platform. A failed transfer or check leaves the list open with an error.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-download.gif) · [[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L174) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Download a package\n\n`Enter`\n\nSelect Download and review or Update.\n\n**Response** The player checks the signed release, package and platform. A failed transfer or check leaves the list open with an error.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-download.gif) · [[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L174) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r17-a-6-P24",
@@ -2554,7 +2554,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. Check warnings about native code, background POST requests and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. External plugins show a red warning about running with your permissions on this computer. Check for background POST requests and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r17-a-7-P27",
@@ -2564,7 +2564,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds and confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-service-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds for Sandboxed or ten for External, then confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-external.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L336) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r17-b-0-P12",

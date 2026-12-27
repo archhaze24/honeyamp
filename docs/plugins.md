@@ -3,6 +3,20 @@
 [Install a plugin](#connect-a-plugin-catalog) or [open one you have](#open-a-plugin).
 To write your own, start with the [Echo example](#build-the-echo-example).
 
+## Check a plugin before installing
+
+Look for the plugin type next to the version. Check the author and the requested permissions.
+
+- **Sandboxed** plugins run inside honeyamp. They can only use the features and data
+  the player gives them. You can confirm **Install** or **Update** after five seconds.
+- **External** plugins run as separate programs with all your permissions on this computer.
+  They can change files and use the network even when network access is off in honeyamp.
+  Only run plugins you trust. Check the red warning before you confirm. The wait is ten seconds.
+
+You approve all listed permissions together. Clear **Allow and enable** to install a new plugin
+without giving it access, or press Esc to cancel. You can check the type again under
+**Permissions and details** on the plugin page.
+
 ## Open a plugin
 
 Press Command+, on macOS or Ctrl+, on Windows and Linux to open Settings. Choose **Plugins**.
@@ -144,8 +158,9 @@ If you built from source, start the player with `cargo run -p honeyamp` and use
 
 Drop `echo.hamp` on the main window or run `honeyamp echo.hamp`. On macOS, you can also
 open the file in Finder with honeyamp.app. Finish or skip the first setup screen if it appears.
-To choose the file manually, use Settings → Plugins → **Install from file…**. Review the
-permissions. Leave **Allow and enable** checked and choose **Install** after five seconds.
+To choose the file manually, use Settings → Plugins → **Install from file…**.
+Check that Echo says **Sandboxed** and review the permissions. Leave **Allow and enable**
+checked and choose **Install** after five seconds.
 To install without letting Echo run, clear the checkbox. [Enable Echo](#open-a-plugin) before testing it.
 
 Close Settings with the × button. Press `:`, type `Say hello` and press Enter.
@@ -157,11 +172,11 @@ For a music source, choose **Open service** on the plugin page and open an album
 For a local update, increase `version` and select the new file from any folder. Keep `id` unchanged.
 Disabling a plugin clears approval. For updates, see [how to keep a saved account](#updating-a-plugin-with-a-saved-account).
 
-Wasm modules must have no imports. Each invocation gets a fresh instance with up to 32 MiB
-of linear memory and a limited execution budget.
+The player labels `"runtime":"wasm"` as **Sandboxed**. Wasm modules must have no imports.
+Each invocation gets a fresh instance with up to 32 MiB of linear memory and a limited execution budget.
 
-**Only approve native plugins from authors you trust.** A plugin with `"runtime":"native"`
-must request `"native_code"`. Its executable runs as your user, outside the Wasm sandbox.
+The player labels `"runtime":"native"` as **External**. Such plugins must request `"native_code"`.
+The executable runs as your user, outside the Wasm sandbox.
 The SDK's `run` reads one JSON request from standard input and writes one reply to standard output.
 Use [`run_session`](#jobs-and-services) for a task that needs several requests.
 Broker permissions cannot restrict the files or network services it accesses directly.
@@ -745,7 +760,8 @@ Serve the file over HTTPS. Audio requests can follow up to three redirects to ab
 HTTPS URLs. Declare the original host with `network`. For each destination, use an exact
 `network` permission or, for rotating servers, `{"audio_redirect":"cdn.example.org"}`.
 This allows one label before the domain, such as `one.cdn.example.org`. It grants no
-direct requests, artwork downloads or access to private addresses.
+direct requests, artwork downloads or access to private addresses. When following an audio
+redirect, honeyamp sends a new request without forwarding cookies or authorization headers.
 The player reuses the final URL while the track is open. Each byte range must return HTTP 206 with
 `Content-Range` and `Content-Length`. For files larger than 256 KiB, return a strong ETag
 (the same quoted identifier for every range of that file) and honor `If-Match`. Supported
@@ -910,7 +926,7 @@ Keep secrets out of the manifest and ordinary text settings.
 The player opens the system browser and keeps credentials and tokens in the system credential store.
 Only the token endpoint receives the secret, during code exchange and refresh. If the listener leaves it blank, the player omits the field. Saving new credentials
 signs the listener out. Signing out removes the account tokens but keeps the app ID and secret for the next sign-in.
-Revoking plugin approval removes the saved app credentials too.
+Choosing **Disable** or **Uninstall** removes the app credentials saved by honeyamp too.
 The token endpoint must return `"token_type":"bearer"` (case insensitive) for PKCE.
 Device sign-in also accepts a missing `token_type`. By default the player sends `Authorization: Bearer <token>`
 to `api_host`. If the service requires `Authorization: OAuth <token>` instead, add `"api_auth":"oauth"`
@@ -925,7 +941,7 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 
 ### Updating a plugin with a saved account
 
-**From a catalog.** For an enabled native or WebAssembly plugin, leave the checkbox selected to keep access.
+**From a catalog.** If the plugin is enabled, leave the checkbox selected to keep access.
 The same signed catalog must supply the update. It must keep all `account` or `session` fields, the plugin API,
 `provides` and `requires` including versions, runtime and MP3 export folder unchanged.
 New permissions or automatic startup triggers remove the checkbox. The only exception
@@ -937,8 +953,9 @@ the update starts disabled and loses the saved sign-in and app credentials. Ente
 **From a file.** A file can only update another file installation. Web sign-in forms always require a new sign-in
 after an update from a file. For OAuth, the checkbox starts unchecked because the player cannot verify the publisher.
 In Settings → Plugins → Installed, choose **Install from file…** and open the newer `.hamp` file.
-If both builds use WebAssembly, the installed plugin is enabled and all `account` fields except `radio_post` match,
-a checkbox appears below the permissions. Review the sites the plugin can contact. Radio access
+If the transfer is available, a checkbox appears below the permissions. The player checks that the
+installed plugin is enabled, both versions are **Sandboxed** and their `account` fields match
+except for `radio_post`. Review the sites the plugin can contact. Radio access
 lets it start and resume stations and report plays and skips of its tracks to the service.
 If you check the box, choosing **Update** grants all listed permissions, enables the plugin and lets it use your saved account.
 Otherwise the update starts disabled and loses the saved sign-in and app credentials.
@@ -1058,7 +1075,9 @@ Use **Install from file…** for a local `.hamp` file. This works offline.
   turning off network access or downloading another plugin clears the saved package.
 - To install a new plugin without enabling it, press Shift+Tab from **Cancel**, then Space to clear
   **Allow and enable**. Press Tab to return to **Cancel**.
-- After five seconds the confirmation button becomes available. Press Tab from **Cancel**, then Enter to **Install** or **Update**.
+- [Check the plugin type](#check-a-plugin-before-installing) next to the new version.
+  Wait five seconds for **Sandboxed** or ten for **External**. Press Tab from **Cancel**,
+  then Enter to **Install** or **Update**.
 
 Compatible [catalog updates](#updating-a-plugin-with-a-saved-account) keep enabled plugins active by default.
 To roll back, [open the plugin](#open-a-plugin) and choose **Restore previous version**. Review the version before confirming.
@@ -1068,7 +1087,7 @@ A revoked version cannot run. Open the plugin to find an update or check its cat
 If you disable the selected music service, honeyamp shows **Local library** until you enable the service again,
 reset the selection or choose another source. **Disconnect catalog** disables that catalog's plugins and
 any plugins that require them. To reconnect a custom catalog, use the same URL and key.
-Before uninstalling a native plugin, sign out. The plugin can store its own files and credentials on this device.
+Before uninstalling an **External** plugin, sign out. The plugin can store its own files and credentials on this device.
 
 ## Publish a catalog
 

@@ -306,6 +306,10 @@
 
 [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59)
 
+### [plugins / check a plugin before installing](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing)
+
+[P24 · Read package permissions](plugins.md#p24) · [P27 · Install a package](plugins.md#p27)
+
 ### [plugins / connect a plugin catalog](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog)
 
 [P02 · Find plugins](plugins.md#p02) · [P03 · Manage catalogs](plugins.md#p03) · [P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a catalog](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Refresh a catalog](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a catalog](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19) · [P28 · Cancel installation](plugins.md#p28)
@@ -328,7 +332,7 @@
 
 ### [plugins / package format and approval](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval)
 
-[P20 · Install from a file](plugins.md#p20) · [P21 · Open a local package](plugins.md#p21) · [P22 · Drop a package](plugins.md#p22) · [P23 · Open a package at startup](plugins.md#p23) · [P24 · Read package permissions](plugins.md#p24) · [P25 · Check a new package's author](plugins.md#p25) · [P26 · Install without access](plugins.md#p26) · [P27 · Install a package](plugins.md#p27) · [P30 · Inspect permissions](plugins.md#p30) · [P31 · Review permissions before enabling](plugins.md#p31) · [P32 · Enable a plugin](plugins.md#p32) · [P33 · Review dependent plugins](plugins.md#p33) · [P34 · Disable a plugin](plugins.md#p34) · [P35 · Review removal](plugins.md#p35) · [P36 · Remove a package](plugins.md#p36)
+[P20 · Install from a file](plugins.md#p20) · [P21 · Open a local package](plugins.md#p21) · [P22 · Drop a package](plugins.md#p22) · [P23 · Open a package at startup](plugins.md#p23) · [P25 · Check a new package's author](plugins.md#p25) · [P26 · Install without access](plugins.md#p26) · [P30 · Inspect permissions](plugins.md#p30) · [P31 · Review permissions before enabling](plugins.md#p31) · [P32 · Enable a plugin](plugins.md#p32) · [P33 · Review dependent plugins](plugins.md#p33) · [P34 · Disable a plugin](plugins.md#p34) · [P35 · Review removal](plugins.md#p35) · [P36 · Remove a package](plugins.md#p36)
 
 ### [plugins / plugin settings](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings)
 

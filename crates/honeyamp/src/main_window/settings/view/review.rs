@@ -1,5 +1,5 @@
 //! Show the permissions before the account choice and package metadata.
-use honeyamp_plugins::{Manifest, Permission};
+use honeyamp_plugins::{Manifest, Permission, Runtime};
 
 use super::*;
 use crate::main_window::settings::Review;
@@ -75,8 +75,8 @@ fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
             AudioRedirect(parent) => (&mut groups.redirects, format!("*.{parent}")),
             OpenUrl(host) => (&mut groups.links, host.clone()),
             NativeCode => {
-                if previous.is_some_and(|p| !p.permissions.contains(permission)) {
-                    groups.new.push(tr("plugins-native").into());
+                if let Some(old) = previous.filter(|p| p.runtime != manifest.runtime) {
+                    groups.new.push(format!("{} → {}", runtime_label(old.runtime), runtime_label(manifest.runtime)));
                 }
                 continue;
             }
@@ -136,6 +136,28 @@ fn pills(items: impl IntoIterator<Item = String>) -> Div {
     }))
 }
 
+fn external_warning() -> Div {
+    let red = rgb(0xff8989);
+    row()
+        .w_full()
+        .items_start()
+        .gap(px(9.))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(Rgba { a: 0.38, ..red })
+        .bg(Rgba { a: 0.15, ..rgb(0xff4545) })
+        .p(px(11.))
+        .child(div().mt(px(1.)).flex_none().child(icon(Icon::Warning, 17., red)))
+        .child(
+            column()
+                .flex_1()
+                .min_w_0()
+                .gap(px(3.))
+                .child(bold().text_color(rgb(0xffb3b3)).child(tr("plugins-external-trust")))
+                .child(div().text_color(rgb(0xffe6e6)).child(tr("plugins-external-warning"))),
+        )
+}
+
 impl View<'_> {
     pub(super) fn review(&self, review: &Review) -> Div {
         let manifest = &review.manifest;
@@ -151,6 +173,8 @@ impl View<'_> {
         } else {
             review.version()
         };
+        let version =
+            if review.shows_access() { format!("{version} · {}", runtime_label(manifest.runtime)) } else { version };
         let purpose = purpose(manifest);
         let accent = self.palette.accent_soft;
         let mut body = column()
@@ -169,6 +193,7 @@ impl View<'_> {
                     )
                     .child(small().px(px(7.)).rounded(px(5.)).bg(white(0.07)).child(version)),
             )
+            .when(review.shows_access() && manifest.runtime == Runtime::Native, |body| body.child(external_warning()))
             .when(!purpose.is_empty(), |body| body.child(small().child(purpose)))
             .child(row().flex_wrap().gap(px(12.)).children(self.author(manifest, None)).when(
                 review.shows_access(),
@@ -185,7 +210,7 @@ impl View<'_> {
                     )
                 },
             ))
-            .children(review.warnings().into_iter().map(|label| bold().text_color(accent).child(label)))
+            .when(review.missing_source(), |body| body.child(bold().text_color(accent).child(tr("plugins-closed"))))
             .when(review.shows_access(), |body| {
                 body.children(
                     super::super::rows::provider_warnings(manifest)
@@ -245,7 +270,7 @@ impl View<'_> {
                     .to_owned(),
                 );
                 effects.push(
-                    tr(if manifest.runtime == honeyamp_plugins::Runtime::Native {
+                    tr(if manifest.runtime == Runtime::Native {
                         "plugins-remove-native"
                     } else {
                         "plugins-remove-data"
@@ -397,7 +422,7 @@ impl View<'_> {
     pub(super) fn package_info(&self, review: &Review, dialog: &Dialog) -> Div {
         let mut body = column().flex_none().gap(px(3.)).pt(px(9.)).border_t_1().border_color(white(0.12));
         let m = &review.manifest;
-        let mut lines = vec![format!("{} · {:?}", m.id, m.runtime)];
+        let mut lines = vec![m.id.clone()];
         lines.extend(m.license.iter().chain(&m.repository).chain(&m.author_link).cloned());
         if let Some(account) = &m.account {
             lines.extend([account.authorization.clone(), account.token_url.clone()]);
@@ -464,6 +489,16 @@ mod tests {
         let manifest = Manifest::parse(&serde_json::to_vec(&package).unwrap()).unwrap();
         assert_eq!(purpose(&manifest), "Start service");
         assert!(access(&manifest, None).player.iter().any(|label| label.ends_with("Start service")));
+    }
+
+    #[test]
+    fn leaving_the_sandbox_is_listed_as_new_access() {
+        let old = Manifest::parse(include_bytes!("../../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        let mut new = old.clone();
+        new.runtime = Runtime::Native;
+        new.permissions.insert(Permission::NativeCode);
+        assert_eq!(access(&new, Some(&old)).new, [format!("{} → {}", tr("plugins-sandboxed"), tr("plugins-external"))]);
+        assert!(access(&new, Some(&new)).new.is_empty());
     }
 
     #[test]

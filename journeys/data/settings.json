@@ -216,7 +216,7 @@
       "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L928",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L929",
       "clips": [
         "settings-choice.gif"
       ]
@@ -272,7 +272,7 @@
       "check": "The comma shortcut also closes nested dialogs. Esc closes one level at a time.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1332",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1336",
       "see": [
         "window"
       ],
@@ -1183,7 +1183,7 @@
       "response": "The highlight fades in over 180 ms.",
       "check": "Moving the pointer away or pressing an arrow key clears the highlight.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L160",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L161",
       "clips": [
         "settings-hover.gif"
       ]
@@ -1198,7 +1198,7 @@
       "response": "After a delay a tooltip shows the full text.",
       "check": "Moving the pointer away hides the tooltip. Short button labels have no tooltip.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L409",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L410",
       "clips": [
         "settings-tip.gif"
       ]

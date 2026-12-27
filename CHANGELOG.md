@@ -16,7 +16,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Added
 
 - Run [`:crash-logs`](docs/commands.md#crash-reports) to find local crash reports. Honeyamp keeps up to ten and sends none automatically.
-- [Wasm plugins](docs/plugin-web-requests.md) can send POST requests and use a sign-in form for services without OAuth. Review the sites a plugin can contact and check whether it can read your sign-in details before enabling it.
+- [Sandboxed plugins](docs/plugin-web-requests.md) can send POST requests and use a sign-in form for services without OAuth. Review the sites a plugin can contact and check whether it can read your sign-in details before enabling it.
 - Press `w` to go back 10 seconds or `e` to go forward 10 seconds. Type `3w` or `3e` for 30 seconds. Shift+Left and Shift+Right still work.
 - Press `,i` or run `:force-instrumental` to hide lyrics and skip LRCLIB for the playing track. Press it again to restore the previous lyrics source.
 - [Save Yandex Music tracks, albums and playlists](docs/library.md#yandex-music) as tagged MP3s in your local library. Copy a track as an MP3 or an album or playlist as a ZIP.
@@ -25,12 +25,13 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - In the search popup, Page Up and Page Down scroll smoothly and stop at either end. Number shortcuts follow the results visible on screen.
 - Type `:source` to switch between your local library and music plugins. You can shorten the command and filter by name, for example `:sou ya` for Yandex Music. Each source has its own playlists, saved queue and playback position. Adding a track to the queue affects the current playback session. Service queues keep each track's album artist and genre when available. Browse another library without interrupting playback. Run `:resume-library` to start playing the saved queue of the library you are browsing.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab. Press `g` to see [available shortcuts](docs/keyboard.md#going-places-g). Use `gp` to find the playing release even while browsing another source. Esc takes you back.
+- [Plugin reviews](docs/plugins.md#check-a-plugin-before-installing) show **Sandboxed** or **External** next to the version. External plugins run with all your permissions on this computer. A red warning and a ten-second countdown appear before you install or update one. Sandboxed plugins keep the five-second countdown.
 - Plugins you install start enabled unless you clear **Allow and enable** during installation. Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser. Use Tab or Shift+Tab to move between actions.
 - Press `/` to [filter a service list](docs/browsing.md#the-live-filter). The filter ignores accents and checks both Russian and US keyboard layouts. Press Tab to switch to the entire catalog, or open [catalog search](docs/search.md) directly with Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
 - In the search popup, Enter plays an album or an artist's popular tracks when the service supports playback in honeyamp. For an external player, Enter on an artist opens their profile and leaves playback alone. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#music-service-results).
 - Use `:sync` to refresh a service collection. If you filtered the current list with `/`, honeyamp reapplies that filter to the refreshed list. Use `:data-saver on` to skip preloading upcoming tracks.
-- Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Disable** on the [plugin page](docs/plugins.md#open-a-plugin).
+- Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Disable** or **Uninstall** on the [plugin page](docs/plugins.md#open-a-plugin).
 - Selecting a track already queued from the same service list jumps to it and keeps your queue edits.
 - In the queue, the **Liked tracks** list has a heart on its cover and **Recently played** has a clock. The active list's cover follows the player's accent color.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
@@ -54,7 +55,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
 - If a music source fails to load its first page, press Enter to retry without leaving the source. If the page is too large to load, try [catalog search](docs/search.md) if available.
-- Plugins can add smart playlist rules and [account sign-in](docs/plugins.md#account-sign-in) through your browser. Native plugins can run background tasks. Install [Gamepad](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad) to browse albums and play music with a controller. On Windows, they start without a console window. WebAssembly and native sources can add actions to their own items.
+- Plugins can add smart playlist rules and [account sign-in](docs/plugins.md#account-sign-in) through your browser. External plugins can run background tasks. On Windows, they start without a console window. Install [Gamepad](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad) to browse albums and play music with a controller. Music services can add actions to their own items.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.
 - Press `gs` to open Playlists, drag tracks to reorder them and find playlists by name in global search.
@@ -69,9 +70,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - When you skip quickly, honeyamp avoids opening intermediate streams. If a service asks you to wait before starting a track, honeyamp [retries once](docs/playback.md#playing-and-the-queue) and keeps your place in the queue.
 - The [filter](docs/browsing.md#the-live-filter) can reuse saved track details after a restart. The search popup in a music service now finds saved names even if you omit accents or type in the wrong keyboard layout (Russian or US English).
 - If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
-- [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
+- [Build plugins in Rust](docs/plugins.md) as sandboxed WebAssembly modules or external programs. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
-- Native plugins can open [interactive panels](docs/plugins.md#interactive-panels) with sound and keyboard controls. Press Esc to close the panel and stop the task.
+- External plugins can open [interactive panels](docs/plugins.md#interactive-panels) with sound and keyboard controls. Press Esc to close the panel and stop the task.
 - Plugins can [receive playback and queue changes](docs/plugins.md#playback-notifications) in the background with your permission.
 - When a [music source](docs/plugins.md#stream-a-track) offers local and streamed tracks, use `a` to queue either kind or `P` to add it to that source's playlists.
 - Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. Source albums and playlists open in the library grid. More results load as you scroll.

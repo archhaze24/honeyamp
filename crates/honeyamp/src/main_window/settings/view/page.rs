@@ -256,7 +256,9 @@ impl View<'_> {
                         .gap(px(2.))
                         .child(name.child(tr(label)))
                         .when(details, |text| {
-                            text.child(small().truncate().child(format!("{id} · {:?}", entry.manifest.runtime)))
+                            text.child(
+                                small().truncate().child(format!("{} · {id}", runtime_label(entry.manifest.runtime))),
+                            )
                         })
                         .when(step == Step::Network, |text| text.child(small().child(tr("settings-offline"))))
                         .when(step == Step::SignOut, |text| text.child(small().child(tr("plugins-signed-in")))),

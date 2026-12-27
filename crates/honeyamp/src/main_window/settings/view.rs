@@ -21,6 +21,7 @@ use honeyamp_ui::{
 
 use super::{
     Dialog, Event, Focus, MainWindow, Menu, Prompt, Settings,
+    plugins::runtime_label,
     rows::{Field, Item, PLUGINS, PluginTab, section_title},
 };
 
@@ -1220,7 +1221,10 @@ impl View<'_> {
                 "settings-link-remove"
             }
         };
-        let remaining = if let Prompt::Plugin(review) = &dialog.prompt { review.remaining() } else { 0 };
+        let (delay, remaining) = match &dialog.prompt {
+            Prompt::Plugin(review) => (review.delay_seconds(), review.remaining()),
+            _ => (0, 0),
+        };
         let scroll = dialog.scroll.handle.clone();
         let measure_thumb = move || {
             let height = f32::from(scroll.bounds().size.height);
@@ -1251,8 +1255,8 @@ impl View<'_> {
             buttons.child(
                 self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
                     // Ending the countdown must not move Cancel out from under the pointer.
-                    .when(matches!(confirm, "plugins-install" | "plugins-update"), |button| {
-                        let widest = format!("{} · 5 {}", tr(confirm), tr("plugins-seconds"));
+                    .when(delay > 0, |button| {
+                        let widest = format!("{} · {delay} {}", tr(confirm), tr("plugins-seconds"));
                         button.min_w(px(self.label_width(widest.into()) + 24.))
                     })
                     .when(remaining > 0, |button| {

@@ -198,15 +198,20 @@ On the second step, you can also allow lyrics and artist photos. Going back keep
 If you finish offline, honeyamp saves no new permissions. Canceling the catalog form or a failed download
 leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.
 
-Choose a plugin and select **Download and review** to [check its permissions](plugins.md#connect-a-plugin-catalog).
+Choose a plugin and select **Download and review** to [check its type and permissions](plugins.md#check-a-plugin-before-installing).
 For example, [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music)
 offers guest browsing. To play full tracks in honeyamp, sign in with a Client ID from
 [a developer registration with Music access](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#check-a-yandex-music-account).
 [Spotify](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify) needs Premium, a developer registration and a separate playback device or app.
-After five seconds, choose **Install**. The [plugin page](plugins.md#open-a-plugin) opens.
-**Allow and enable** is checked by default. If you cleared it, choose **Enable** when you're ready.
-Sign in if needed, then choose **Open service**. Click the magnifying glass, [search](search.md) for a track
-and press Enter. Select a track and press Enter to play it. Change the plugin's settings under
+
+Check the label next to the version. **Install** becomes available after five seconds for a **Sandboxed**
+plugin or ten seconds for an **External** plugin. External plugins run with all your
+permissions on this computer. Only install them if you trust the author.
+
+**Allow and enable** is checked by default. Choose **Install** to open the [plugin page](plugins.md#open-a-plugin).
+If you cleared the checkbox, choose **Enable** when you're ready.
+Sign in if needed, then choose **Open service**. Click the magnifying glass, type a track name
+and press Enter to see [search results](search.md). Select a track and press Enter to play it. Change the plugin's settings under
 **Settings → Plugins → Installed**. To return to your own music, type `:source`, choose **Local library**
 and, if you have a saved queue, run `:resume-library` to play it.
 

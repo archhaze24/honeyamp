@@ -24,8 +24,9 @@ cargo build --locked --release -p honeyamp-plugin-sdk --example web_music --targ
 cargo run --locked -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/web_music.json target/wasm32-unknown-unknown/release/examples/web_music.wasm web-music.hamp
 ```
 
-Open `web-music.hamp` in a player built from the same checkout. Review the permissions, leave
-**Allow and enable** checked and click **Install** after five seconds. Choose **Sign in** on the
+Open `web-music.hamp` in a player built from the same checkout. Check for **Sandboxed** next to
+the version and review the permissions. Leave **Allow and enable** checked and click **Install**
+after five seconds. Choose **Sign in** on the
 [Web Music page](plugins.md#open-a-plugin). Enter a made-up value and press Enter twice.
 **Open service** takes focus. Choose **Sign out** to remove the value. You can do this offline.
 You can also open the form from the player with `:plugin example.web-music connect`.
