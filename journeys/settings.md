@@ -432,7 +432,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Esc cancels. Pressing `r` restores `relevance`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
 
 - GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
 
@@ -482,7 +482,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** The player rejects an empty name. Pressing `r` restores Inter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L160)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L162)
 
 ### S28
 
@@ -681,7 +681,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Pressing `r` restores the stop action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [Queue](queue.md)
 
 ### S40
 
@@ -1091,7 +1091,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Choosing `full` restores the configured rates without power saving. Pressing `r` restores `auto`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [power-mode](commands.md#power-mode)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [power-mode](commands.md#power-mode)
 
 ### S65
 
@@ -1227,3 +1227,21 @@ Navigation, edits, validation, resets and their effect on the player.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L466)
 
 - GIF · [A tooltip reveals the full value of a truncated setting](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tip.gif)
+
+### S73
+
+**Show synced lyrics only**
+
+`Enter · r`
+
+**Start** Open Settings → Playback. The switch is off by default.
+
+**Event** Select Synced lyrics only. Press Enter to turn it on.
+
+**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.
+
+**Check** Restart and return to Settings → Playback. The switch should still be on. Press Enter to turn it off or `r` to reset it to off. Untimed lyrics return, even while paused.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57) · [Lyrics and Now Playing](lyrics.md) · [Search and commands](search.md) · [Route 07](routes.md#route-07)
+
+- GIF · [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif)

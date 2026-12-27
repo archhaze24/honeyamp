@@ -335,7 +335,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [[search.canvas|Search and commands]]"
+      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [[search.canvas|Search and commands]]"
     },
     {
       "id": "settings-lib",
@@ -372,7 +372,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L160)"
+      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L162)"
     },
     {
       "id": "S28",
@@ -460,6 +460,16 @@
       "text": "### Pause at zero\n\n`Enter · Esc · - · + · Space · m · r`\n\nTurn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.\n\n**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif) · [[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L106) · [[playback.canvas|Playback and audio]]"
     },
     {
+      "id": "S73",
+      "type": "text",
+      "x": -640,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
+    },
+    {
       "id": "S36",
       "type": "text",
       "x": -1280,
@@ -495,7 +505,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [[queue.canvas|Queue]]"
+      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [[queue.canvas|Queue]]"
     },
     {
       "id": "S40",
@@ -754,7 +764,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78)"
+      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79)"
     },
     {
       "id": "S65",
@@ -1868,6 +1878,15 @@
       "toSide": "bottom",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-settings-play-S73",
+      "fromNode": "settings-play",
+      "toNode": "S73",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Synced",
+      "color": "4"
     }
   ]
 }

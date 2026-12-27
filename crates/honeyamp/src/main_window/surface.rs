@@ -45,8 +45,6 @@ fn initial_artist_pictures(tiles: &[AlbumKey], cx: &mut App) -> Vec<(AlbumKey, A
     covers::with(cx, |provider, _| provider.initial_artist_pictures(tiles))
 }
 
-/// What a track without lyrics shows where they would be.
-const NO_LYRICS: &str = "app-no-lyrics";
 /// How long the lyrics of a track that is already shown may take to come back when
 /// they go away: the player rereads them after the library changed, which takes some
 /// tens of milliseconds (about 25 for 12 thousand tracks, 200 for 100 thousand).
@@ -168,9 +166,7 @@ pub struct Filtered {
 impl MainWindow {
     pub(crate) fn refresh_language(&mut self, cx: &mut Context<Self>) {
         self.refresh_source(cx);
-        if self.now_playing.read(cx).no_lyrics() {
-            self.show_lyrics_note(true, cx);
-        }
+        self.refresh_lyrics_note(cx);
         self.filter.update(cx, |input, cx| input.set_placeholder(self.source.filter_hint(), cx));
         if let Some(search) = &self.search {
             search.update(cx, |popup, cx| popup.refresh_language(cx));
@@ -290,9 +286,7 @@ impl MainWindow {
         let seek_style = honeyamp_ui::waveform::SeekStyle::for_playback(external, ui.waveform);
         if self.instrumental != ui.instrumental {
             self.instrumental = ui.instrumental;
-            if self.now_playing.read(cx).no_lyrics() {
-                self.show_lyrics_note(true, cx);
-            }
+            self.refresh_lyrics_note(cx);
         }
         self.player_bar.update(cx, |bar, cx| {
             bar.set_format_shown(ui.format_info, cx);
@@ -783,7 +777,13 @@ impl MainWindow {
         self.now_playing.update(cx, |view, cx| view.set_lyrics_credit(credit, cx));
     }
 
-    /// Shows or hides the line that says the track has no lyrics.
+    /// Update a visible label without revealing it while a lookup is pending.
+    pub(super) fn refresh_lyrics_note(&mut self, cx: &mut Context<Self>) {
+        if self.now_playing.read(cx).no_lyrics() {
+            self.show_lyrics_note(true, cx);
+        }
+    }
+
     fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
         let note = shown.then(|| {
             use honeyamp_core::command::Instrumental;
@@ -793,7 +793,13 @@ impl MainWindow {
                 Instrumental::Strings => Some(InstrumentalStyle::Strings),
                 Instrumental::None => None,
             };
-            let key = if self.lyrics_instrumental { "app-instrumental" } else { NO_LYRICS };
+            let key = if self.lyrics_instrumental {
+                "app-instrumental"
+            } else if crate::app::state(cx).config.playback.synced_lyrics_only {
+                "app-no-synced-lyrics"
+            } else {
+                "app-no-lyrics"
+            };
             let label = honeyamp_i18n::tr(key).into();
             if self.lyrics_instrumental || style.is_some() {
                 LyricsNote::Illustrated(label, style)

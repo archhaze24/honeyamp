@@ -214,6 +214,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Space`   [T54 · Pause and seek](lyrics.md#t54)
 - `:instrumental · :instrumental pulse · :instrumental strings · :instrumental none`   [T55 · Handle untimed lyrics](lyrics.md#t55)
 - `,i · :force-instrumental`   [T56 · Mark a track as instrumental](lyrics.md#t56)
+- `Enter`   [T57 · Hide untimed lyrics](lyrics.md#t57)
 
 ## Window and focus
 
@@ -311,6 +312,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter → Right → Enter`   [S68 · Reset preferences](settings.md#s68)
 - `c · ,o · :open-config`   [S69 · Open the configuration file](settings.md#s69)
 - `,r · :reload-config`   [S70 · Reload settings](settings.md#s70)
+- `Enter · r`   [S73 · Show synced lyrics only](settings.md#s73)
 
 ## Plugins
 

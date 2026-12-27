@@ -132,6 +132,8 @@ pub struct PlaybackConfig {
     /// Pause when the volume is turned down to 0 while a track plays, instead of playing
     /// on unheard. Raising the volume again does not resume: playing is always asked for.
     pub pause_at_zero_volume: bool,
+    /// Hide lyrics without timing from playback and library searches.
+    pub synced_lyrics_only: bool,
     /// What happens when the queue ends.
     pub queue_end: QueueEndPolicy,
     /// "Previous" restarts the current track once more than this was played.
@@ -156,6 +158,7 @@ impl Default for PlaybackConfig {
             max_gain_without_peak_db: honeyamp_audio::loudness::DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB,
             output_delay: OutputDelaySetting::Auto,
             pause_at_zero_volume: false,
+            synced_lyrics_only: false,
             queue_end: QueueEndPolicy::Stop,
             previous_restarts_after: Duration::from_secs(3),
             play_count_fraction: rule.fraction,
@@ -765,6 +768,7 @@ mod tests {
         assert_eq!(config.playback.max_gain_without_peak_db, 6.0);
         assert_eq!(config.playback.output_delay, OutputDelaySetting::Auto);
         assert!(!config.playback.pause_at_zero_volume);
+        assert!(!config.playback.synced_lyrics_only);
         assert_eq!(config.appearance.font_family, "Inter");
         assert_eq!(config.appearance.fullscreen, FullscreenMode::Auto);
         assert!(config.links.is_empty());

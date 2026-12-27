@@ -350,7 +350,7 @@
       "trigger": "The user runs `:build-caches pictures` or `:build-caches lyrics`.",
       "state": "Only photos or lyrics needed.",
       "response": "Photos need image downloads. Both lookups need network access and permission for the plugin. The lyrics build saves Lyricsfiles, including those without timestamps.",
-      "check": "After the build, switch off the network and play a track again. Does its new text appear without a restart? Synced lyrics and local files must stay intact.",
+      "check": "Go offline. With Synced lyrics only off, a local track should show its cached text without a restart. Turn it on to hide untimed lines. Files and synced lyrics stay intact.",
       "keys": ":build-caches pictures / lyrics",
       "commands": [
         "build-caches"

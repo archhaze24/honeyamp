@@ -272,8 +272,19 @@ To see the reported value, start honeyamp from a terminal (on macOS
 ## Lyrics
 
 The left panel shows [local lyrics](library.md#lyrics) from a neighbouring file or the track’s tags.
-Press `g` then `l` to focus the lyrics. In the left panel, ↑ and ↓ move the cursor without seeking.
+Synced lyrics follow playback automatically. Press `g` then `l` to focus the lyrics.
+In the left panel, ↑ and ↓ move the cursor without seeking.
 Press Enter or click a synced line to play from it.
+
+To hide lyrics without timestamps, turn on **Settings → Playback → Synced lyrics only**.
+The lyrics panel hides untimed text for local files, streams and tracks playing on another device.
+When no lines have timestamps, the panel says **No synced lyrics**. Tracks marked **Instrumental** keep that label.
+In the local library, [search](search.md#what-matches) and the [filter for the current tab](browsing.md#the-live-filter)
+skip untimed lines. You can still find the track by title or artist.
+
+The setting is off by default. Your choice survives a restart. Turn it off to read untimed lyrics
+again, even while paused. The player keeps downloaded lyrics. If you enabled [LRCLIB](#lyrics-from-lrclib),
+automatic lookups continue.
 
 [Copy a line](keyboard.md#copying-titles-and-lyrics) with ⌘C or Ctrl+C in the panel. Press `M` or Shift+F10
 for the selected line’s menu. In either view, you can right-click a line and click the words at the top
@@ -383,7 +394,7 @@ before it says it has no lyrics.
 - A Lyricsfile can time individual words or syllables. In word mode, the side panel and full-screen view highlight them as they are sung, even when
   voices overlap. The active word rises slightly and settles back. If the last word falls far into the outro,
   honeyamp estimates its timing from repeats or the preceding words. If the timing is unclear, the final line lights up as a whole. Lines without word timings use the same transitions as a local `.lrc` file.
-- If no synced lyrics are available, honeyamp prefers a Lyricsfile, then local plain text, then plain text from LRCLIB.
+- If no synced lyrics are available and [Synced lyrics only](#lyrics) is off, honeyamp prefers a Lyricsfile, then local plain text, then plain text from LRCLIB.
 - Title and artist comparisons ignore case, punctuation and different Unicode spellings of the same letter.
   When the length is known, it must match within two seconds. A guest listed in the title as "feat. B" can
   appear in the artist credit instead if both names and the track length match. A different main artist

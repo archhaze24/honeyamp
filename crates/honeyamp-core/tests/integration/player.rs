@@ -1107,6 +1107,55 @@ fn plain_lyrics_are_searchable_without_a_seek_and_give_way_to_synced_lyrics() {
 }
 
 #[test]
+fn synced_lyrics_only_refreshes_a_paused_track_and_both_open_queries() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(2_000, [Some("Cloudless morning"), Some("[00:00.00] Dawn")]);
+    let mut config = fixture.config();
+    config.network.enabled = false;
+    let (options, mut audio) = fixture.manual_options(config.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.wait_search("plain tag", "cloudless", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
+    h.player.filter("cloudless");
+    let matches = |h: &Harness, visible: bool| {
+        h.search.as_ref().is_some_and(|r| {
+            r.query == "cloudless" && r.sections.iter().any(|s| s.kind == SectionKind::Lyrics) == visible
+        }) && h.filter.as_ref().is_some_and(|f| f.text == "cloudless" && f.complete && f.units.is_empty() != visible)
+    };
+    h.wait("matching tag", |h| matches(h, true));
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 1"))));
+    audio.advance(&mut h, 300);
+    h.player.command(Command::Pause).unwrap();
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
+    h.wait("local lyrics", |h| h.state.playback == Playback::Paused && h.state.lyrics_local_only && h.lyrics.is_some());
+    let position = h.state.position;
+    config.playback.synced_lyrics_only = true;
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.wait("hidden in all three places", |h| h.lyrics.is_none() && matches(h, false));
+    assert!(h.state.lyrics_local_only);
+    assert_eq!(h.state.position, position);
+    config.playback.synced_lyrics_only = false;
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.wait("restored offline", |h| h.lyrics.as_ref().is_some_and(|l| l.local_only) && matches(h, true));
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.state.position, position);
+
+    config.playback.synced_lyrics_only = true;
+    h.player.send(Request::SetConfig(Box::new(config)));
+    h.player.command(Command::LyricsSource(LyricsChoice::Auto)).unwrap();
+    h.wait("auto remains available", |h| !h.state.lyrics_local_only && matches(h, false));
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
+    h.wait("no timed local lyrics", |h| {
+        h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("Synced lyrics only")))
+    });
+    assert!(!h.state.lyrics_local_only);
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
+    audio.advance(&mut h, 1);
+    h.wait("timestamp at zero", |h| h.lyrics.as_ref().is_some_and(|l| l.is_synced() && l.lines[0].text == "Dawn"));
+    h.wait_search("timestamp at zero", "dawn", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
+}
+
+#[test]
 fn cached_lyricsfile_beats_synced_sidecar_offline_until_local_is_selected() {
     require_encoders!();
     let fixture = Fixture::new(1_500);
@@ -1354,6 +1403,72 @@ fn profile_grants_allow_current_lyrics_only_after_consent() {
     h.player.send(Request::ReloadPermissions);
     h.wait("grants revoked", |h| h.state.setup == Some(SetupStatus::Complete { lyrics: false, pictures: false }));
     assert!(h.state.ui.network);
+}
+
+#[test]
+fn synced_lyrics_only_checks_late_device_replies_and_keeps_the_cached_text() {
+    require_encoders!();
+    use std::sync::mpsc;
+
+    struct PlainLyrics {
+        requested: mpsc::Sender<()>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+    impl Http for PlainLyrics {
+        fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+            if !url.contains("/api/get?") {
+                return Ok(HttpResponse { status: 200, body: b"[]".to_vec() });
+            }
+            self.requested.send(()).unwrap();
+            self.release.lock().unwrap().recv_timeout(common::patience()).expect("release request");
+            let body = br#"{"trackName":"Charlie 1","artistName":"Tin Foxes","plainLyrics":"Rain"}"#;
+            Ok(HttpResponse { status: 200, body: body.to_vec() })
+        }
+    }
+
+    let fixture = Fixture::new(3_000);
+    let mut config = fixture.config();
+    let mut options = fixture.options(config.clone());
+    let (release, replies) = mpsc::channel();
+    let (requested, requests) = mpsc::channel();
+    options.http = Some(Arc::new(PlainLyrics { requested, release: Mutex::new(replies) }));
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::StreamGrants(vec![("music".into(), honeyamp_core::player::StreamGrant::new([1; 32], 4))]));
+    h.player.send(Request::ExternalSession(Some(42)));
+    h.player.send(Request::ExternalLyrics {
+        session: 42,
+        source: ("music".into(), [1; 32]),
+        id: Some("track".into()),
+        artist: "Tin Foxes".into(),
+        title: "Charlie 1".into(),
+        album: "Copper Lake".into(),
+        duration_ms: 3000,
+    });
+    requests.recv_timeout(common::patience()).expect("device lookup");
+    config.playback.synced_lyrics_only = true;
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.sync_playback();
+    assert!(h.device_lyrics.as_ref().is_some_and(|d| d.fetching));
+    release.send(()).unwrap();
+    h.wait("late text hidden", |h| h.device_lyrics.as_ref().is_some_and(|d| !d.fetching && d.lyrics.is_none()));
+    config.network.enabled = false;
+    config.playback.synced_lyrics_only = false;
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.sync_playback();
+    assert!(h.device_lyrics.as_ref().is_some_and(|d| d.lyrics.is_none()), "device access still requires the network");
+    config.network.enabled = true;
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.wait("device text restored without another lookup", |h| {
+        h.device_lyrics
+            .as_ref()
+            .and_then(|d| d.lyrics.as_ref())
+            .is_some_and(|l| !l.is_synced() && l.lines[0].text == "Rain")
+    });
+    config.playback.synced_lyrics_only = true;
+    h.player.send(Request::SetConfig(Box::new(config)));
+    h.wait("device text hidden again", |h| h.device_lyrics.as_ref().is_some_and(|d| d.lyrics.is_none()));
+    assert!(requests.try_recv().is_err());
 }
 
 #[test]

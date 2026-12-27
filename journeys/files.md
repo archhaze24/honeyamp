@@ -274,7 +274,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** Photos need image downloads. Both lookups need network access and permission for the plugin. The lyrics build saves Lyricsfiles, including those without timestamps.
 
-**Check** After the build, switch off the network and play a track again. Does its new text appear without a restart? Synced lyrics and local files must stay intact.
+**Check** Go offline. With Synced lyrics only off, a local track should show its cached text without a restart. Turn it on to hide untimed lines. Files and synced lyrics stay intact.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127) · [build-caches](commands.md#build-caches)
 

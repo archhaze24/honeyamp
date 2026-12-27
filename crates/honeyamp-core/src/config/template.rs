@@ -66,6 +66,8 @@ output_delay = {delay}
 # Pause when the volume is turned down to 0 while a track plays. Raising the volume again does
 # not resume playing; muting never pauses.
 pause_at_zero_volume = {pause_at_zero}
+# Hide lyrics without timestamps during playback and in search. Keep instrumental labels.
+synced_lyrics_only = {synced_lyrics_only}
 # When the queue ends: "stop", "next-album" (the next album of the current view) or
 # "random-album".
 queue_end = {queue_end}
@@ -144,6 +146,7 @@ inactive_fps = {inactive_fps}
         cap = playback.max_gain_without_peak_db,
         delay = playback.output_delay.to_toml(),
         pause_at_zero = playback.pause_at_zero_volume,
+        synced_lyrics_only = playback.synced_lyrics_only,
         queue_end = quoted(playback.queue_end.name()),
         previous = playback.previous_restarts_after.as_secs_f64(),
         fraction = playback.play_count_fraction,

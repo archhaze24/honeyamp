@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3363) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3364) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -132,7 +132,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L540) · [[routes#Route 03|↗03]]"
+      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L547) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F07",
@@ -250,7 +250,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘/Alt+Shift+P`\n\nPress the colon key.\n\n**Response** The command palette opens with the cursor in the input field and frequent commands below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3629)"
+      "text": "### Open the command palette\n\n`: · ⌘/Alt+Shift+P`\n\nPress the colon key.\n\n**Response** The command palette opens with the cursor in the input field and frequent commands below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3630)"
     },
     {
       "id": "F18",

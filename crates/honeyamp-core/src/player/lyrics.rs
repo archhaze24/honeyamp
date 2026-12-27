@@ -187,25 +187,29 @@ impl CurrentLyrics {
         offset: i64,
         local_synced: Option<bool>,
         sync: LyricsSync,
+        synced_only: bool,
     ) -> Option<Self> {
         let local = local_synced.is_some();
         if sync == LyricsSync::Lines && local_synced == Some(true) {
             return None;
         }
         match answer {
+            Found::Lyricsfile(file) if synced_only && file.lines.is_empty() && !file.metadata.instrumental => None,
             Found::Lyricsfile(file) if local_synced != Some(true) || answer.synced() => {
                 if sync == LyricsSync::Words {
                     return Some(Self::from_file(entry, track, file, offset, local));
                 }
                 match &file.line_edition {
-                    Some(LineEdition::File(lines)) => return Some(Self::from_file(entry, track, lines, offset, local)),
+                    Some(LineEdition::File(lines)) if !synced_only || !lines.lines.is_empty() => {
+                        return Some(Self::from_file(entry, track, lines, offset, local));
+                    }
                     Some(LineEdition::Lrc(text)) => {
                         let lrc = honeyamp_library::lrc::parse(text);
                         if lrc.is_synced() {
                             return Some(Self::fetched(entry, track, &lrc, offset, local));
                         }
                     }
-                    None => {}
+                    Some(LineEdition::File(_)) | None => {}
                 }
                 // Old cache entries may have just the word edition. Keep its
                 // repaired intro and outro boundaries, but light whole lines.
@@ -219,7 +223,7 @@ impl CurrentLyrics {
                 let lrc = honeyamp_library::lrc::parse(text);
                 lrc.is_synced().then(|| Self::fetched(entry, track, &lrc, offset, local))
             }
-            Found::Plain(text) if !local => Some(Self::plain_stream(entry, track, text)),
+            Found::Plain(text) if !local && !synced_only => Some(Self::plain_stream(entry, track, text)),
             Found::Instrumental if !local => Some(Self { instrumental: true, ..Self::plain_stream(entry, track, "") }),
             _ => None,
         }
@@ -445,7 +449,8 @@ mod tests {
         }))
         .unwrap();
         let show = |file: &Lyricsfile, sync| {
-            CurrentLyrics::online(EntryId(1), key, &Found::Lyricsfile(Box::new(file.clone())), 100, None, sync).unwrap()
+            CurrentLyrics::online(EntryId(1), key, &Found::Lyricsfile(Box::new(file.clone())), 100, None, sync, false)
+                .unwrap()
         };
         let fallback = show(&file, LyricsSync::Lines);
         assert!(fallback.lines[0].words.is_empty());
@@ -471,10 +476,34 @@ mod tests {
         }))
         .unwrap();
         let answer = Found::Lyricsfile(file);
-        let show = |local| CurrentLyrics::online(EntryId(1), key, &answer, 0, local, LyricsSync::Words);
+        let show = |local| CurrentLyrics::online(EntryId(1), key, &answer, 0, local, LyricsSync::Words, false);
         assert!(show(Some(true)).is_none());
         assert_eq!(show(Some(false)).unwrap().plain.as_deref(), Some("Words"));
         assert_eq!(show(None).unwrap().plain.as_deref(), Some("Words"));
+    }
+
+    #[test]
+    fn synced_only_keeps_both_instrumental_formats_and_timed_lyrics() {
+        let key = "h:00000000000000000000000000000000".parse().unwrap();
+        let untimed = |instrumental: bool| {
+            serde_json::from_value::<Lyricsfile>(serde_json::json!({
+                "version":"1.0", "metadata":{"title":"A","artist":"B","instrumental":instrumental},
+                "plain":(!instrumental).then_some("Rain"),
+            }))
+            .unwrap()
+            .validated()
+            .unwrap()
+        };
+        let instrumental = untimed(true);
+        let plain = untimed(false);
+        for sync in [LyricsSync::Words, LyricsSync::Lines] {
+            let show = |answer: &Found| CurrentLyrics::online(EntryId(1), key, answer, 0, None, sync, true);
+            assert!(show(&Found::Plain("Rain".into())).is_none());
+            assert!(show(&Found::Lyricsfile(Box::new(plain.clone()))).is_none());
+            assert!(show(&Found::Instrumental).unwrap().instrumental);
+            assert!(show(&Found::Lyricsfile(Box::new(instrumental.clone()))).unwrap().instrumental);
+            assert!(show(&Found::Synced("[00:00.00] Rain".into())).unwrap().is_synced());
+        }
     }
 
     #[test]
@@ -493,7 +522,8 @@ mod tests {
         .unwrap();
         let file = file.validated().unwrap();
         let key = "h:00000000000000000000000000000000".parse().unwrap();
-        let show = |answer: &Found| CurrentLyrics::online(EntryId(1), key, answer, -100, Some(true), LyricsSync::Words);
+        let show =
+            |answer: &Found| CurrentLyrics::online(EntryId(1), key, answer, -100, Some(true), LyricsSync::Words, false);
         assert!(show(&Found::Synced("[00:01] Legacy".into())).is_none());
         let lyrics = show(&Found::Lyricsfile(Box::new(file.clone()))).unwrap();
         assert!(lyrics.has_local && lyrics.is_synced());

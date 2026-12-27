@@ -541,7 +541,7 @@
     },
     {
       "id": "demo-07",
-      "box": [40, 8032, 400, 310],
+      "box": [5010, 8032, 400, 310],
       "clip": "lyrics-credit-fade.gif"
     },
     {
@@ -593,32 +593,44 @@
       "event": "T32"
     },
     {
+      "id": "r07-b-S73",
+      "box": [0, 7992, 480, 410],
+      "color": "2",
+      "event": "S73"
+    },
+    {
+      "id": "r07-b-T57",
+      "box": [710, 7992, 480, 410],
+      "color": "2",
+      "event": "T57"
+    },
+    {
       "id": "r07-b-0-T55",
-      "box": [2130, 7992, 480, 410],
+      "box": [1420, 7992, 480, 410],
       "color": "2",
       "event": "T55"
     },
     {
       "id": "r07-b-1-T44",
-      "box": [2840, 7992, 480, 410],
+      "box": [2130, 7992, 480, 410],
       "color": "2",
       "event": "T44"
     },
     {
       "id": "r07-b-2-T46",
-      "box": [3550, 7992, 480, 410],
+      "box": [2840, 7992, 480, 410],
       "color": "2",
       "event": "T46"
     },
     {
       "id": "r07-b-3-T47",
-      "box": [4260, 7992, 480, 410],
+      "box": [3550, 7992, 480, 410],
       "color": "2",
       "event": "T47"
     },
     {
       "id": "r07-b-4-T56",
-      "box": [4970, 7992, 480, 410],
+      "box": [4260, 7992, 480, 410],
       "color": "2",
       "event": "T56"
     },
@@ -2600,11 +2612,29 @@
     },
     {
       "id": "link-98",
-      "fromNode": "r07-a-3-T45",
-      "toNode": "r07-b-0-T55",
+      "fromNode": "r07-a-0-S47",
+      "toNode": "r07-b-S73",
       "fromSide": "bottom",
       "toSide": "top",
-      "label": "No marks",
+      "label": "Offline",
+      "color": "2"
+    },
+    {
+      "id": "link-07-S73",
+      "fromNode": "r07-b-S73",
+      "toNode": "r07-b-T57",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Hide",
+      "color": "2"
+    },
+    {
+      "id": "link-07-T57",
+      "fromNode": "r07-b-T57",
+      "toNode": "r07-b-0-T55",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Restore",
       "color": "2"
     },
     {
@@ -2654,7 +2684,7 @@
     },
     {
       "id": "link-103",
-      "fromNode": "r07-a-0-S47",
+      "fromNode": "r07-a-7-T32",
       "toNode": "demo-07",
       "fromSide": "bottom",
       "toSide": "top",
@@ -4666,8 +4696,8 @@
     },
     "07": {
       "title": "Lyrics sources",
-      "description": "The player compares local lyrics and a provider reply that may lack timing data.",
-      "branch": "No timestamps",
+      "description": "Compare local and online lyrics, hide untimed text and restore it from the cache.",
+      "branch": "Untimed lyrics",
       "main": [
         "S47",
         "P06",
@@ -4679,7 +4709,9 @@
         "T32"
       ],
       "alternative": [
-        "T45",
+        "S47",
+        "S73",
+        "T57",
         "T55",
         "T44",
         "T46",

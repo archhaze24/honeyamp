@@ -364,12 +364,19 @@ pub struct Query {
     /// Readings matched against the transliteration keys of names.
     pub(crate) key: Vec<Variant>,
     pub(crate) needles: Vec<Needle>,
+    pub(crate) synced_lyrics_only: bool,
     /// The listener's picks, see [`Query::with_boosts`]: sorted by kind and identifier,
     /// each once, in thousandths.
     pub(crate) boosts: Vec<(Kind, u64, u16)>,
 }
 
 impl Query {
+    /// Restrict lyric matches to tracks that have timestamps. Name matches are unaffected.
+    pub fn with_synced_lyrics_only(mut self, enabled: bool) -> Self {
+        self.synced_lyrics_only = enabled;
+        self
+    }
+
     /// The query with the listener's picks for it: items they chose from the results of
     /// queries like this one, with a weight from 0 to 1 (values outside are clamped, a
     /// NaN is 0). A pick orders an item within its [`Tier`] and [`Place`], before
@@ -462,7 +469,7 @@ impl Query {
             .filter_map(|(folded, interpretation, weight)| Variant::new(folded, *interpretation, *weight))
             .collect();
         let key = Variant::keyed(&typed).into_iter().collect();
-        Query { text, filters, pending, prepared, main, key, needles, boosts: Vec::new() }
+        Query { text, filters, pending, prepared, main, key, needles, synced_lyrics_only: false, boosts: Vec::new() }
     }
 
     /// Filters whose name was typed without a value yet (`genre:`, `artist:"`), in the

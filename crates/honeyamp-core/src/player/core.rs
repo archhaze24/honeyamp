@@ -488,6 +488,7 @@ impl Core {
             .ok()
         });
         setup.search.set_filter_order(ui.filter_order);
+        setup.search.set_synced_lyrics_only(config.playback.synced_lyrics_only);
         setup.search.set_picks(Arc::new(picks.clone()));
         setup.search.set_view(view.clone());
         let now = Instant::now();
@@ -1144,6 +1145,7 @@ impl Core {
         let index = self.shown_index()?;
         let entry = self.queue.entry_id(index)?;
         let queued = self.queue.track(index)?;
+        let synced_only = self.config.playback.synced_lyrics_only;
         if self.forced_instrumental {
             return Some(CurrentLyrics::instrumental(entry, queued.key.parse().ok()?));
         }
@@ -1156,7 +1158,15 @@ impl Core {
             online.want(key, || LyricsQuery::for_stream(remote), Urgency::Now);
             self.state_dirty = true;
             let offset = self.data.lyric_offset(&key.to_string());
-            return CurrentLyrics::online(entry, key, &online.cached(&key)?.found, offset, None, self.ui.lyrics_sync);
+            return CurrentLyrics::online(
+                entry,
+                key,
+                &online.cached(&key)?.found,
+                offset,
+                None,
+                self.ui.lyrics_sync,
+                synced_only,
+            );
         }
         let (id, track) = self.catalog.queued(queued)?;
         let key = track.key;
@@ -1180,6 +1190,7 @@ impl Core {
             }
             return None;
         };
+        let lyrics = lyrics.filter(|lines| !synced_only || lines.is_synced());
         let offset = self.data.lyric_offset(&key.to_string());
         if !self.lyrics_local_only
             && let Some(online) = self.online_lyrics.as_mut()
@@ -1194,6 +1205,7 @@ impl Core {
                     offset,
                     lyrics.as_ref().map(|l| l.is_synced()),
                     self.ui.lyrics_sync,
+                    synced_only,
                 )
             {
                 return Some(display);
@@ -1333,6 +1345,7 @@ impl Core {
                     self.data.lyric_offset(&key),
                     None,
                     self.ui.lyrics_sync,
+                    self.config.playback.synced_lyrics_only,
                 )
             })
         } else {
@@ -3271,8 +3284,12 @@ impl Core {
                     .ok()
                     .flatten()
             });
-            if local.is_none() {
+            let Some(lines) = local else {
                 self.notice(tr("player-lyrics-no-local").into());
+                return;
+            };
+            if self.config.playback.synced_lyrics_only && !lines.is_synced() {
+                self.notice(tr("player-lyrics-untimed-local").into());
                 return;
             }
         }
@@ -3617,6 +3634,7 @@ impl Core {
             self.preload.cancel();
             self.queue_dirty = true;
         }
+        let synced_only_changed = self.config.playback.synced_lyrics_only != config.playback.synced_lyrics_only;
         self.media_cache.set_limit(config.network.audio_cache_gib);
         self.config = config;
         if recovering {
@@ -3630,6 +3648,13 @@ impl Core {
         self.search.set_filter_order(self.ui.filter_order);
         self.apply_network();
         self.permissions_changed(old_setup);
+        if synced_only_changed {
+            self.search.set_synced_lyrics_only(self.config.playback.synced_lyrics_only);
+            if self.setup_status == old_setup {
+                self.publish_lyrics();
+                self.publish_external_lyrics(false);
+            }
+        }
         self.artist_pictures.set(self.ui.artist_pictures);
         if views_changed {
             self.view_index = if playlists_open {

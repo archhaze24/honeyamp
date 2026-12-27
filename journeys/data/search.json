@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3363"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3364"
     },
     {
       "id": "F03",
@@ -122,7 +122,7 @@
       "trigger": "The user types a title, artist or lyrics.",
       "state": "Search field.",
       "response": "Matches appear in groups of up to 20 rows each.",
-      "check": "Lyrics require a local index. The user changes the query if no results appear.",
+      "check": "Search uses local lyrics. With Synced lyrics only on, untimed lines stop matching. Try the title or artist instead.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "clips": [
         "search-open.gif"
@@ -138,7 +138,7 @@
       "check": "Quoted artist names can include escaped quotes and backslashes. Removing a condition broadens results. Search ignores case and diacritics.",
       "keys": "year: · genre: · artist: · album:",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L540"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L547"
     },
     {
       "id": "F07",
@@ -355,7 +355,7 @@
         "search-command.gif",
         "search-palette-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3629"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3630"
     },
     {
       "id": "F18",

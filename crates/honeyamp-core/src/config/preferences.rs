@@ -54,6 +54,7 @@ preferences! {
     TrackpadViewSwipes: appearance, appearance.trackpad_view_swipes;
     TrackpadTrackSwipes: appearance, appearance.trackpad_track_swipes;
     PauseAtZeroVolume: playback, playback.pause_at_zero_volume;
+    SyncedLyricsOnly: playback, playback.synced_lyrics_only;
     PreviousRestartsAfterSeconds: playback, playback.previous_restarts_after_seconds;
     PlayCountFraction: playback, playback.play_count_fraction;
     PlayCountAfterSeconds: playback, playback.play_count_after_seconds;
@@ -115,6 +116,7 @@ impl Preference {
             Self::TrackpadViewSwipes => Bool(appearance.trackpad_view_swipes),
             Self::TrackpadTrackSwipes => Bool(appearance.trackpad_track_swipes),
             Self::PauseAtZeroVolume => Bool(playback.pause_at_zero_volume),
+            Self::SyncedLyricsOnly => Bool(playback.synced_lyrics_only),
             Self::PreviousRestartsAfterSeconds => Float(playback.previous_restarts_after.as_secs_f64()),
             Self::PlayCountFraction => Float(playback.play_count_fraction),
             Self::PlayCountAfterSeconds => Float(playback.play_count_after.as_secs_f64()),

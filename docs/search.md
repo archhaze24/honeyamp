@@ -178,7 +178,10 @@ live filter's field say what the query was corrected to.
 
 **Lyrics** search the [preferred local text](library.md#lyrics) for each track, ignoring case, diacritics
 and punctuation. If the track has both an `.lrc` file and lyrics in its tags, only the winning source is searched.
-A result without a timestamp plays the track from the beginning. Online lyrics aren’t searched.
+A result without a timestamp plays the track from the beginning. Turn on [Synced lyrics only](playback.md#lyrics)
+to skip untimed lines in both search and the [tab filter](browsing.md#the-live-filter).
+You can still find the track by title or artist. Search only reads lyrics in your files and tags.
+It skips [LRCLIB lyrics](playback.md#lyrics-from-lrclib), even after honeyamp saves them in the cache.
 
 ### Field filters
 

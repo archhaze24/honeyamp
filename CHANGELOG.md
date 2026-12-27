@@ -15,6 +15,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Added
 
+- Turn on [Synced lyrics only](docs/playback.md#lyrics) in Settings → Playback to hide untimed lyrics during playback and in search results.
 - Press `/` to [filter a library tab or service list](docs/browsing.md#the-live-filter), then Shift+Enter to play the highlighted match without leaving the field first.
 - Run [`:crash-logs`](docs/commands.md#crash-reports) to find local crash reports. Honeyamp keeps up to ten and sends none automatically.
 - Music plugins can [check whether a track supports seeking](docs/plugin-web-requests.md#check-whether-audio-supports-seeking) before playback. The check distinguishes HTTP errors from servers that ignore byte ranges.

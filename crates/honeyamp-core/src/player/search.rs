@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -130,6 +131,7 @@ pub(crate) struct SearchShared {
     picks: Mutex<Arc<Picks>>,
     /// The order of the units the filter keeps.
     filter_order: Mutex<FilterOrder>,
+    synced_lyrics_only: AtomicBool,
 }
 
 impl SearchShared {
@@ -141,6 +143,7 @@ impl SearchShared {
             recent: Mutex::default(),
             picks: Mutex::default(),
             filter_order: Mutex::default(),
+            synced_lyrics_only: AtomicBool::default(),
         })
     }
 
@@ -148,8 +151,9 @@ impl SearchShared {
         *self.filter_order.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The query with the listener's picks for it, by the items of the newest index.
-    fn with_picks(&self, query: Query, text: &str) -> Query {
+    /// Use the same lyric policy and picks for the popup and the view filter.
+    fn personalize(&self, query: Query, text: &str) -> Query {
+        let query = query.with_synced_lyrics_only(self.synced_lyrics_only.load(Ordering::Relaxed));
         let picks = self.picks.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let newest =
             self.catalogs.lock().unwrap_or_else(PoisonError::into_inner).last().map(|(_, c)| c.catalog.clone());
@@ -343,6 +347,10 @@ struct TrackSource<'a> {
 }
 
 impl LyricSource for TrackSource<'_> {
+    fn is_synced(&self) -> bool {
+        self.lyrics.is_synced()
+    }
+
     fn track(&self) -> u64 {
         u64::from(self.track.0)
     }
@@ -367,15 +375,19 @@ enum Job {
     Shutdown,
 }
 
+#[derive(Default)]
+struct SearchField {
+    channel: QueryChannel,
+    text: Mutex<String>,
+}
+
 /// What the player's handle and the player thread use to reach the search thread.
 #[derive(Clone)]
 pub(crate) struct SearchHandle {
     jobs: Sender<Job>,
     shared: Arc<SearchShared>,
-    searches: Arc<QueryChannel>,
-    filters: Arc<QueryChannel>,
-    /// The text of the filter in use, for filtering a new view again.
-    filter_text: Arc<Mutex<String>>,
+    searches: Arc<SearchField>,
+    filters: Arc<SearchField>,
 }
 
 /// A read-only query on the existing index, independent of the popup and view filter.
@@ -571,29 +583,36 @@ impl SearchHandle {
     }
 
     pub(crate) fn query(&self, text: &str) {
-        self.send(Job::Search(text.to_string(), self.searches.next_query()));
+        self.submit(&self.searches, Some(text), Job::Search);
     }
 
     pub(crate) fn filter(&self, text: &str) {
-        self.queue_filter(Some(text));
+        self.submit(&self.filters, Some(text), Job::Filter);
     }
 
     /// Filters the view again with the text in use, when there is one: after the view or
     /// the index changed.
     pub(crate) fn refilter(&self) {
-        self.queue_filter(None);
+        self.submit(&self.filters, None, Job::Filter);
     }
 
-    fn queue_filter(&self, edit: Option<&str>) {
+    pub(crate) fn set_synced_lyrics_only(&self, enabled: bool) {
+        if self.shared.synced_lyrics_only.swap(enabled, Ordering::Relaxed) != enabled {
+            self.submit(&self.searches, None, Job::Search);
+            self.refilter();
+        }
+    }
+
+    fn submit(&self, field: &SearchField, edit: Option<&str>, job: fn(String, Cancel) -> Job) {
         // Keep edits and refreshes in the same order through cancellation and posting.
         // The channel is unbounded, so this never waits for the search to finish.
-        let mut current = self.filter_text.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = field.text.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(text) = edit {
             text.clone_into(&mut current);
         } else if current.trim().is_empty() {
             return;
         }
-        self.send(Job::Filter(current.clone(), self.filters.next_query()));
+        self.send(job(current.clone(), field.channel.next_query()));
     }
 
     /// Makes `view` the one the filter applies to, and filters it.
@@ -637,13 +656,7 @@ impl SearchClient {
             let shared = shared.clone();
             move || answer(&shared, &receiver, &publish)
         })?;
-        let handle = SearchHandle {
-            jobs,
-            shared,
-            searches: Arc::default(),
-            filters: Arc::default(),
-            filter_text: Arc::default(),
-        };
+        let handle = SearchHandle { jobs, shared, searches: Arc::default(), filters: Arc::default() };
         Ok(SearchClient { handle, thread: Some(thread) })
     }
 
@@ -654,8 +667,8 @@ impl SearchClient {
 
 impl Drop for SearchClient {
     fn drop(&mut self) {
-        self.handle.searches.next_query();
-        self.handle.filters.next_query();
+        self.handle.searches.channel.next_query();
+        self.handle.filters.channel.next_query();
         self.handle.send(Job::Shutdown);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -701,7 +714,7 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
         });
         return;
     }
-    let query = shared.with_picks(query, text);
+    let query = shared.personalize(query, text);
     let Ok(names) = shared.engine.match_names(&query, cancel) else { return };
     // Before the first index there is nothing to match against but the view's names.
     let index = shared
@@ -741,7 +754,7 @@ fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchR
     if query.is_empty() {
         return Some(response);
     }
-    let query = shared.with_picks(query, text);
+    let query = shared.personalize(query, text);
     let options = SearchOptions { limit: LIMIT, ..SearchOptions::default() };
     let results = shared.engine.search(&query, &options, cancel).ok()?;
     response.generation = results.names.generation;
@@ -942,7 +955,6 @@ mod tests {
             shared: Arc::new(SearchShared::new(Some(1)).unwrap()),
             searches: Arc::default(),
             filters: Arc::default(),
-            filter_text: Arc::default(),
         };
         handle.filter("0");
         let start = std::sync::Barrier::new(2);

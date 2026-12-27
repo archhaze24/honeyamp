@@ -2163,6 +2163,12 @@
     "sha256": "b48b41781d39e09a682f8b62b02201fdc89a02c3151a550f7883365589b27147",
     "size": [504, 480]
   },
+  "synced-lyrics.gif": {
+    "caption": "Hide untimed lyrics from a paused track in Settings → Playback",
+    "revision": "d15ecf619632ae886e0f42e81f01d4fad02911e4",
+    "sha256": "d0019571d7151910a001200479d95e6acef79372bb61cc7489ab6ecc62b54440",
+    "size": [1120, 720]
+  },
   "title-scroll.gif": {
     "caption": "A long title scrolls at 2× scale and returns to an ellipsis",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",

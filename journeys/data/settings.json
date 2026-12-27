@@ -470,7 +470,7 @@
         "filter-order"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79",
       "see": [
         "search"
       ],
@@ -521,7 +521,7 @@
       "check": "The player rejects an empty name. Pressing `r` restores Inter.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L160"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L162"
     },
     {
       "id": "S28",
@@ -650,6 +650,26 @@
       ]
     },
     {
+      "id": "S73",
+      "box": [-640, 3780, 452, 358],
+      "color": "4",
+      "title": "Show synced lyrics only",
+      "trigger": "Select Synced lyrics only. Press Enter to turn it on.",
+      "state": "Open Settings → Playback. The switch is off by default.",
+      "response": "Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.",
+      "check": "Restart and return to Settings → Playback. The switch should still be on. Press Enter to turn it off or `r` to reset it to off. Untimed lyrics return, even while paused.",
+      "keys": "Enter · r",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57",
+      "see": [
+        "lyrics",
+        "search"
+      ],
+      "clips": [
+        "synced-lyrics.gif"
+      ]
+    },
+    {
       "id": "S36",
       "box": [-1280, 3780, 452, 358],
       "color": "4",
@@ -700,7 +720,7 @@
       "check": "Pressing `r` restores the stop action.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79",
       "see": [
         "queue"
       ]
@@ -1076,7 +1096,7 @@
         "power-mode"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79"
     },
     {
       "id": "S65",
@@ -2188,6 +2208,15 @@
       "toSide": "bottom",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-settings-play-S73",
+      "fromNode": "settings-play",
+      "toNode": "S73",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Synced",
+      "color": "4"
     }
   ]
 }

@@ -1963,6 +1963,7 @@ impl MainWindow {
         self.refresh_input_hints(cx);
         self.configure_panel_swipe(window, cx);
         self.sync_setup_folders(cx);
+        self.refresh_lyrics_note(cx);
         let config = &app::state(cx).config;
         let views: Vec<SharedString> = config.tab_names().into_iter().map(SharedString::from).collect();
         let folders = config.library.roots.len();

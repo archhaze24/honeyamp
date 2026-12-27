@@ -3,6 +3,7 @@
 //! Every line is folded and laid out in one byte buffer, lines separated by `\n`. A search
 //! checks which chunks can contain the query and scans those chunks in parallel.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
@@ -16,7 +17,7 @@ use crate::fold::{Mapped, fold_to};
 use crate::query::{Interpretation, Needle, Query};
 use crate::text::is_solo;
 
-/// The synced lyrics of one track, as the index reads them.
+/// The lyrics of one track, as the index reads them.
 ///
 /// Implement this for the type that holds lyrics in the application, or use
 /// [`TrackLyrics`].
@@ -30,6 +31,11 @@ pub trait LyricSource: Sync {
 
     /// The lines in playing order, each with its time in milliseconds.
     fn lines(&self) -> impl Iterator<Item = (u32, &str)>;
+
+    /// Whether the times in [`Self::lines`] are real. A line can start at zero.
+    fn is_synced(&self) -> bool {
+        true
+    }
 
     /// How much the listener cares about the track, from 0 to 1; breaks ties between
     /// equally good lines.
@@ -223,8 +229,8 @@ struct Part {
     original: String,
     /// Per kept line: folded length with the `\n`, original length, time.
     lines: Vec<(u32, u32, u32)>,
-    /// Per track with at least one line: identifier, popularity in thousandths, line count.
-    tracks: Vec<(u64, u16, u32)>,
+    /// Identifier, popularity in thousandths, line count and timing for each kept track.
+    tracks: Vec<(u64, u16, u32, bool)>,
     pairs: Pairs,
 }
 
@@ -262,7 +268,7 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
         }
         if !seen.is_empty() {
             let popularity = (source.popularity().clamp(0.0, 1.0) * 1000.0) as u16;
-            part.tracks.push((source.track(), popularity, seen.len() as u32));
+            part.tracks.push((source.track(), popularity, seen.len() as u32, source.is_synced()));
         }
     }
     part
@@ -286,6 +292,7 @@ pub struct LyricIndex {
     /// First line of each track, plus one final entry.
     track_first: Vec<u32>,
     track_ids: Vec<u64>,
+    track_synced: Vec<bool>,
     track_popularity: Vec<u16>,
     /// Line where each parallel chunk starts, plus one final entry.
     chunks: Vec<u32>,
@@ -303,6 +310,7 @@ impl Default for LyricIndex {
             original_start: vec![0],
             track_first: vec![0],
             track_ids: Vec::new(),
+            track_synced: Vec::new(),
             track_popularity: Vec::new(),
             chunks: vec![0],
             grams: Vec::new(),
@@ -391,6 +399,9 @@ fn better_first(a: &Hit, b: &Hit) -> std::cmp::Ordering {
     b.rank.cmp(&a.rank).then(a.line.cmp(&b.line))
 }
 
+/// Tracks that can match. A query without tag filters can borrow the index's timing flags.
+type TrackMask<'i> = Option<Cow<'i, [bool]>>;
+
 /// One reading of the query, ready to scan for.
 struct Scan<'q> {
     finder: memmem::Finder<'q>,
@@ -457,6 +468,7 @@ impl LyricIndex {
             original_start: Vec::with_capacity(line_count + 1),
             track_first: Vec::with_capacity(track_count + 1),
             track_ids: Vec::with_capacity(track_count),
+            track_synced: Vec::with_capacity(track_count),
             track_popularity: Vec::with_capacity(track_count),
             chunks: vec![0],
             grams: Vec::new(),
@@ -467,9 +479,10 @@ impl LyricIndex {
             index.folded.push_str(&part.folded);
             index.original.push_str(&part.original);
             let mut lines = part.lines.iter();
-            for (id, popularity, count) in part.tracks {
+            for (id, popularity, count, synced) in part.tracks {
                 index.track_first.push(line);
                 index.track_ids.push(id);
+                index.track_synced.push(synced);
                 index.track_popularity.push(popularity);
                 for &(folded_len, original_len, time) in lines.by_ref().take(count as usize) {
                     if (folded_at - chunk_start) as usize >= SCAN_CHUNK {
@@ -526,6 +539,7 @@ impl LyricIndex {
             + (self.line_start.capacity() + self.line_time.capacity() + self.original_start.capacity()) * 4
             + (self.track_first.capacity() + self.chunks.capacity()) * 4
             + self.track_ids.capacity() * 8
+            + self.track_synced.capacity()
             + self.track_popularity.capacity() * 2
             + self.grams.capacity() * size_of::<Grams>()
             + 1024 * 8
@@ -730,7 +744,7 @@ impl LyricIndex {
 
     /// The readings of the query to scan for and, with `allowed`, which tracks of this
     /// index the filters let through. `None` when nothing can match.
-    fn prepare<'q>(&self, query: &'q Query, allowed: Option<&[u64]>) -> Option<(Vec<Scan<'q>>, Option<Vec<bool>>)> {
+    fn prepare<'q>(&self, query: &'q Query, allowed: Option<&[u64]>) -> Option<(Vec<Scan<'q>>, TrackMask<'_>)> {
         let scans: Vec<Scan<'_>> = query
             .needles
             .iter()
@@ -741,8 +755,17 @@ impl LyricIndex {
         if self.is_empty() || scans.is_empty() {
             return None;
         }
-        let allowed: Option<Vec<bool>> =
-            allowed.map(|allowed| self.track_ids.par_iter().map(|id| allowed.binary_search(id).is_ok()).collect());
+        let allowed: TrackMask<'_> = match allowed {
+            Some(ids) => Some(Cow::Owned(
+                self.track_ids
+                    .par_iter()
+                    .enumerate()
+                    .map(|(i, id)| (!query.synced_lyrics_only || self.track_synced[i]) && ids.binary_search(id).is_ok())
+                    .collect(),
+            )),
+            None if query.synced_lyrics_only => Some(Cow::Borrowed(&self.track_synced)),
+            None => None,
+        };
         if allowed.as_ref().is_some_and(|allowed| !allowed.contains(&true)) {
             return None;
         }
@@ -845,6 +868,44 @@ mod tests {
         }
         assert!(grams.may_contain(b"xyz"));
         assert!(!grams.may_contain(b"quiet light"));
+    }
+
+    #[test]
+    fn synced_only_filters_before_ranking_and_preserves_a_timestamp_at_zero() {
+        struct Song(u64);
+        impl LyricSource for Song {
+            fn track(&self) -> u64 {
+                self.0
+            }
+            fn lines(&self) -> impl Iterator<Item = (u32, &str)> {
+                std::iter::once((0, "Cloudless morning"))
+            }
+            fn is_synced(&self) -> bool {
+                self.0 == 21
+            }
+            fn popularity(&self) -> f32 {
+                if self.is_synced() { 0.0 } else { 1.0 }
+            }
+        }
+
+        let index = LyricIndex::build(&(1..=21).map(Song).collect::<Vec<_>>()).unwrap();
+        let query = Query::parse("cloudless");
+        let cancel = Cancel::new();
+        let options = SearchOptions::default();
+        let first = index.search(&query, &options, None, &cancel).unwrap();
+        assert_eq!(first.total, 21);
+        assert!(first.hits.iter().all(|hit| hit.track != 21));
+
+        let timed = query.with_synced_lyrics_only(true);
+        for allowed in [None, Some(&[1, 21][..])] {
+            let result = index.search(&timed, &options, allowed, &cancel).unwrap();
+            assert_eq!(result.total, 1);
+            assert_eq!(result.hits[0].track, 21);
+            assert_eq!(index.matching_tracks(&timed, allowed, &cancel).unwrap(), [(21, 0)]);
+        }
+        let excluded = Some(&[1, 2][..]);
+        assert!(index.matching_tracks(&timed, excluded, &cancel).unwrap().is_empty());
+        assert_eq!(index.search(&timed.with_synced_lyrics_only(false), &options, excluded, &cancel).unwrap().total, 2);
     }
 
     #[test]

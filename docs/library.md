@@ -129,6 +129,7 @@ of its own, keyed by its name. Either way honeyamp notes it among the album's [t
 
 honeyamp reads lyrics from a matching `.lrc` file and from audio tags. Timed lyrics take precedence
 over plain text. If both have timestamps or both are plain, the `.lrc` file wins. Empty files are skipped.
+To hide plain text without changing your files, turn on [Synced lyrics only](playback.md#lyrics).
 
 Supported tags include `LYRICS`, `SYNCEDLYRICS` and `UNSYNCEDLYRICS` in Vorbis comments and APEv2,
 ID3v2 lyrics (plain `USLT` or millisecond-timed `SYLT`), and the iTunes lyrics field (`©lyr`).
