@@ -2,8 +2,8 @@
 //! the result the listener opened, even if a directory refresh reorders it.
 
 use super::{
-    Action, Clock, Context, Focus, Item, MainWindow, PendingLogin, PluginTab, PopupMotion, PreviousPage, Prompt,
-    Review, Rows, SearchOrigin, Settings, TextInput, Window, plugins::Operation, rows::PLUGINS,
+    Action, Clock, Context, Focus, Item, MainWindow, PendingLogin, PluginTab, PreviousPage, Prompt, Review, Rows,
+    SearchOrigin, Settings, TextInput, Window, plugins::Operation, rows::PLUGINS,
 };
 use gpui::AppContext;
 use honeyamp_core::net::account::SavedStatus;
@@ -142,7 +142,8 @@ impl Settings {
                 tab: self.rows.plugin_tab,
                 visible: std::mem::take(&mut self.visible),
                 scroll: std::mem::take(&mut self.scroll),
-                motion: PopupMotion::default(),
+                // The destination may select another row before this one fades out.
+                motion: self.motion.snapshot(),
                 direction,
                 started: now,
                 from: -phase,

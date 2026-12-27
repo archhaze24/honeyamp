@@ -60,6 +60,8 @@ fn reveal(at: f32, top: f32, bottom: f32, height: f32, max: f32) -> f32 {
     at.clamp(last.min(first), first).clamp(0., max)
 }
 
+const REVEAL_STIFFNESS: f32 = Spring::RING * 1.5;
+
 fn approach(spring: &mut Spring, at: f32, target: f32, height: f32, clock: &Clock, now: Time) {
     if (target - at).abs() > height || clock.reduce_motion() {
         spring.snap(target);
@@ -69,19 +71,21 @@ fn approach(spring: &mut Spring, at: f32, target: f32, height: f32, clock: &Cloc
     if (target - at) * spring.velocity(now) <= 0. {
         spring.snap(at);
     }
-    spring.retarget(now, target, Spring::RING * 1.5);
+    spring.retarget(now, target, REVEAL_STIFFNESS);
 }
 
 // Leave space for the next key repeat. A taller row or a group heading can
 // still outrun the spring, so keep the selected row inside the viewport.
-fn follow_repeat(spring: &mut Spring, top: f32, bottom: f32, height: f32, max: f32, now: Time) {
+fn follow_repeat(spring: &mut Spring, top: f32, bottom: f32, height: f32, max: f32, now: Time) -> f32 {
     let lower = (bottom - height).min(top);
-    let (margin, stiffness) = Spring::list_follow((bottom - top).max(1.), top - lower);
+    // Leave the middle fifth of the pane for reversing direction. Keep the
+    // row centre at the same margin even when a description wraps.
+    let (margin, stiffness) = Spring::list_follow((bottom - top).max(1.), top - lower - 0.2 * height);
     let target = spring.target().max(lower + margin).min(top - margin).clamp(0., max);
     let at = spring.value(now);
     if (target - at).abs() > height {
         spring.snap(target);
-        return;
+        return stiffness;
     }
     if target != spring.target() {
         spring.retarget(now, target, stiffness);
@@ -90,6 +94,7 @@ fn follow_repeat(spring: &mut Spring, top: f32, bottom: f32, height: f32, max: f
     if bounded != at {
         spring.displace(now, bounded - at, stiffness);
     }
+    stiffness
 }
 
 // The scroll handle knows the previous frame's rows until the list is
@@ -263,7 +268,7 @@ impl Pane {
         self.motion.set(self.motion.get().scroll_by(delta, painted, max, clock));
     }
 
-    pub fn advance(&self, clock: &Clock, now: Time) -> bool {
+    pub fn advance(&self, clock: &Clock, now: Time, ring: Option<&super::PopupMotion>) -> bool {
         if self.anchor.get().is_some() {
             return true;
         }
@@ -275,16 +280,21 @@ impl Pane {
         {
             let top = motion.start(top, bottom, height);
             let mut spring = motion.spring.unwrap_or_else(|| Spring::rest(at));
-            if motion.repeat && !clock.reduce_motion() {
-                follow_repeat(&mut spring, top, bottom, height, max, now);
-                motion.spring = Some(spring);
+            let stiffness = if motion.repeat && !clock.reduce_motion() {
+                follow_repeat(&mut spring, top, bottom, height, max, now)
             } else {
                 let target = reveal(at, top, bottom, height, max);
                 if target != spring.target() {
                     approach(&mut spring, at, target, height, clock, now);
-                    motion.spring = Some(spring);
                 }
+                REVEAL_STIFFNESS
+            };
+            // The ring moves by the row pitch while the pane moves the same
+            // distance in reverse. Different springs make it bounce on every key.
+            if let Some(ring) = ring.filter(|_| !spring.settled(now)) {
+                ring.follow_at(stiffness);
             }
+            motion.spring = Some(spring);
         }
         let Some(mut spring) = motion.spring else { return false };
         let moving = spring.settle(now);
@@ -320,6 +330,24 @@ mod tests {
         assert!(wheel.hidden(3, 80., 130., 170., 100.));
         let keyboard = Motion { row: Some(3), ..wheel };
         assert!(!keyboard.hidden(3, 0., 130., 170., 100.));
+    }
+
+    #[test]
+    fn wrapped_descriptions_do_not_change_the_follow_line() {
+        for down in [false, true] {
+            let mut spring = Spring::rest(if down { 0. } else { 1000. });
+            let mut previous = None;
+            let mut y = 800.;
+            for (i, height) in [67., 81., 67., 99.].into_iter().enumerate() {
+                y += if down { 92. } else { -92. };
+                follow_repeat(&mut spring, y, y + height, 560., 2000., Time(i as f64 * 0.04));
+                let centre = y + height * 0.5 - spring.target();
+                if let Some(line) = previous {
+                    assert_eq!(centre, line);
+                }
+                previous = Some(centre);
+            }
+        }
     }
 
     #[test]

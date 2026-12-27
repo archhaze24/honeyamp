@@ -175,13 +175,13 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** Press `a` on a plugin or click the linked author name.
 
-**Response** If the package supplies a link, the default browser opens the author's profile.
+**Response** If the plugin supplies a link, the default browser opens the author's profile.
 
-**Check** Move to another plugin. The `a` hint leaves no gap next to the previous author's name. Try `a` on a setting. No browser opens if the author supplied no link.
+**Check** Try `a` on a setting on the plugin page. It opens the same profile. A plugin without an author link has no shortcut or empty space for it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1007)
 
-- GIF · [The author shortcut appears on Echo in the list and on its page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-author.gif)
+- GIF · [The author shortcut appears on the selected Last.fm plugin and fades with the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/64ffe4c40197e9b671f1ca1df69160e19ae0053c/clips/settings-author.gif)
 
 ### P11
 
@@ -503,14 +503,15 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Plugins or Settings search.
 
-**Event** Open a package under Installed or in search results.
+**Event** In Installed or search results, select a plugin with j or k and press Enter.
 
 **Response** The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.
 
-**Check** Back, Esc, Left or `h` restores the previous tab, row and scroll position. Reverse the slide partway through its 250 ms transition. It should continue from the current position. Reduced motion switches pages immediately.
+**Check** Back, Esc, Left or `h` restores the previous tab, row and scroll position. Press Esc during the slide. It reverses from the current position. Turn on Reduce motion in Settings to switch pages instantly.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L162) · [Route 11](routes.md#route-11)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L163) · [Route 11](routes.md#route-11)
 
+- GIF · [The author shortcut appears on the selected Last.fm plugin and fades with the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/64ffe4c40197e9b671f1ca1df69160e19ae0053c/clips/settings-author.gif)
 - GIF · [The Installed list opens the Yandex Music page and the focus moves to Open service](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-service-select.gif)
 - GIF · [Echo installs disabled and Technical details expands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-install.gif)
 - GIF · [The outline follows the expanding details and moves to the author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-technical.gif)
@@ -548,7 +549,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Esc returns to Enable. A revoked or disconnected package offers Find plugins or Catalogs to help you update or reconnect.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240) · [Route 10](routes.md#route-10)
 
 - GIF · [The Allow and enable button activates Echo. Esc returns to the Installed list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif)
 
@@ -620,7 +621,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Esc returns to Uninstall. Sign out of External plugins before removal. For any provider of playlist rules, check how to keep rules that only the plugin stores.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240)
 
 - GIF · [Canceling removal returns to the installed package](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-remove.gif)
 
@@ -689,7 +690,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Esc returns to the same action. If the catalog revoked the previous version, the player must reject the rollback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240)
 
 - GIF · [The rollback prompt shows the version, closes and reopens for confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-rollback.gif)
 
@@ -943,7 +944,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Opening the page checks only this plugin's saved account. If the check finishes late, a different selected row keeps focus. Enter copies a device code. Enter again opens the browser. Esc cancels. Selecting Sign in again while busy leaves login running.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L286) · [plugin](commands.md#plugin) · [Route 11](routes.md#route-11)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L287) · [plugin](commands.md#plugin) · [Route 11](routes.md#route-11)
 
 - GIF · [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)
 
@@ -1145,7 +1146,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Sign-in alone leaves the page open. Check a paused track and a playing one after switching sources in U01. If the package changed, check the error and reopen its page.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [Music services](service.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L256) · [Music services](service.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11)
 
 - GIF · [Open service switches to Orbit while the local track keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif)
 
@@ -1163,6 +1164,6 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Use Back, Esc or `h` without changing the switch. Network access stays focused. Turn it on and return. Sign in takes focus. A service with a saved account offers Open service.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L244) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L245) · [Settings](settings.md)
 
 - GIF · [The sign-in shortcut opens Network and Esc returns with access still off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-login-network.gif)

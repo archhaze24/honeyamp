@@ -1498,7 +1498,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
+      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L256) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r10-a-9-U01",
@@ -1568,7 +1568,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Review permissions before enabling\n\n`Enter`\n\nPress Enter on Enable.\n\n**Response** The dialog lists permissions and explains any unavailable functions. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239) · [[routes#Route 10|↗10]]"
+      "text": "### Review permissions before enabling\n\n`Enter`\n\nPress Enter on Enable.\n\n**Response** The dialog lists permissions and explains any unavailable functions. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-6-P32",
@@ -1616,7 +1616,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a plugin page\n\n`Enter · → · l`\n\nOpen a package under Installed or in search results.\n\n**Response** The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-service-select.gif) · [[plugins#P29|P29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L162) · [[routes#Route 11|↗11]]"
+      "text": "### Open a plugin page\n\n`Enter · → · l`\n\nIn Installed or search results, select a plugin with j or k and press Enter.\n\n**Response** The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/64ffe4c40197e9b671f1ca1df69160e19ae0053c/clips/settings-author.gif) · [[plugins#P29|P29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L163) · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-a-1-P54",
@@ -1626,7 +1626,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Sign in to a plugin\n\n`Enter`\n\nChoose Sign in on the plugin page or run its login command.\n\n**Response** The plugin requests app details, browser approval or a web form. After sign-in on a music service's plugin page, Open service takes focus. If a command opened Settings, it closes.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[plugins#P54|P54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L286) · [[routes#Route 11|↗11]]"
+      "text": "### Sign in to a plugin\n\n`Enter`\n\nChoose Sign in on the plugin page or run its login command.\n\n**Response** The plugin requests app details, browser approval or a web form. After sign-in on a music service's plugin page, Open service takes focus. If a command opened Settings, it closes.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[plugins#P54|P54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L287) · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-a-2-Y10",
@@ -1676,7 +1676,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
+      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L256) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-a-7-U01",
@@ -1716,7 +1716,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Sign in to a plugin\n\n`Enter`\n\nChoose Sign in on the plugin page or run its login command.\n\n**Response** The plugin requests app details, browser approval or a web form. After sign-in on a music service's plugin page, Open service takes focus. If a command opened Settings, it closes.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[plugins#P54|P54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L286) · [[routes#Route 11|↗11]]"
+      "text": "### Sign in to a plugin\n\n`Enter`\n\nChoose Sign in on the plugin page or run its login command.\n\n**Response** The plugin requests app details, browser approval or a web form. After sign-in on a music service's plugin page, Open service takes focus. If a command opened Settings, it closes.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[plugins#P54|P54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L287) · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-b-2-Y11",

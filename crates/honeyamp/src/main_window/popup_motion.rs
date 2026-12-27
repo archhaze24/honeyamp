@@ -38,7 +38,7 @@ struct State {
     reduced: bool,
     frozen: bool,
     moving: bool,
-    following: bool,
+    following: Option<f32>,
     sliding: bool,
     layer: u8,
     opacity: f32,
@@ -51,7 +51,7 @@ struct State {
 
 impl State {
     fn value(&mut self, key: String, active: bool) -> f32 {
-        let motion = if self.following { Motion { seconds: 0.045, ..Motion::FADE } } else { Motion::FADE };
+        let motion = if self.following.is_some() { Motion { seconds: 0.045, ..Motion::FADE } } else { Motion::FADE };
         self.animate(key, f32::from(active), motion, true)
     }
 
@@ -81,13 +81,12 @@ impl State {
     }
 
     fn bounds(&mut self) -> Option<Bounds<Pixels>> {
+        let stiffness = self.following.take().unwrap_or(Spring::RING);
         let Some(target) = self.target else {
             self.ring = None;
             return None;
         };
         let edges = [target.left(), target.top(), target.right(), target.bottom()].map(f32::from);
-        let stiffness = if self.following { 112.0 } else { Spring::RING };
-        self.following = false;
         let springs = self.ring.get_or_insert_with(|| edges.map(Spring::rest));
         for (spring, edge) in springs.iter_mut().zip(edges) {
             if self.frozen {
@@ -134,7 +133,12 @@ impl PopupMotion {
 
     /// Finish most of a step within one repeat interval, preserving velocity.
     pub(super) fn follow(&self) {
-        self.0.borrow_mut().following = true;
+        self.follow_at(112.);
+    }
+
+    /// Keep a scrolling row and the ring on the same spring curve.
+    pub(super) fn follow_at(&self, stiffness: f32) {
+        self.0.borrow_mut().following = Some(stiffness);
     }
 
     /// Wrapping skips intermediate rows. Keep the ring and
@@ -215,8 +219,10 @@ impl PopupMotion {
         canvas(
             move |bounds, window, _| {
                 let clip = window.content_mask().bounds;
-                if bounds.intersects(&clip) {
-                    let mut state = state.borrow_mut();
+                // The next row may still be outside the pane on the first frame
+                // of a keyboard scroll. Clip the moving ring only when painting.
+                let mut state = state.borrow_mut();
+                if bounds.intersects(&clip) || scrolling && state.following.is_some() {
                     state.target = Some(if scrolling { bounds } else { bounds.intersect(&clip) });
                     state.scroll_clip = scrolling.then_some(clip);
                     state.radius = radius;
@@ -369,12 +375,39 @@ mod tests {
     }
 
     #[test]
+    fn scrolling_one_row_per_repeat_does_not_push_the_ring_back_up() {
+        let motion = PopupMotion::default();
+        let pitch = 67.;
+        let (_, stiffness) = Spring::list_follow(pitch, 492.);
+        let mut scroll = Spring::rest(0.);
+        let mut previous = 0.;
+        let mut y = 0.;
+        for frame in 0..80 {
+            let now = Time(f64::from(frame) / 60.);
+            let row = (frame / 3) as f32 * pitch;
+            if frame % 3 == 0 {
+                scroll.retarget(now, row, stiffness);
+                motion.follow_at(stiffness);
+            }
+            let at = scroll.value(now);
+            motion.scroll_by(px(previous - at));
+            let mut state = motion.0.borrow_mut();
+            state.now = now;
+            state.target = Some(Bounds::new(point(px(0.), px(240. + row - at)), size(px(420.), px(63.))));
+            let current = f32::from(state.bounds().unwrap().top());
+            assert!((current - 240.).abs() < 0.5, "frame {frame}: {current}, previous {y}");
+            previous = at;
+            y = current;
+        }
+    }
+
+    #[test]
     fn held_cursor_interpolates_and_keeps_up_with_repeats() {
         let mut state = State::default();
         for i in 0..24 {
             let y = i as f32 * 30.;
             state.target = Some(Bounds::new(point(px(0.), px(y)), size(px(30.), px(30.))));
-            state.following = true;
+            state.following = Some(112.);
             let start = state.bounds().unwrap().top();
             state.now = state.now.after(0.016);
             let mid = state.bounds().unwrap().top();

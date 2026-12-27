@@ -87,16 +87,16 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** Setting row.
 
-**Event** The user presses `j` or holds Down in the settings list.
+**Event** Use j, Down or Tab to move down. Use k, Up or Shift+Tab to move up. Home and End select the first and last rows.
 
-**Response** The selection moves down. Its outline stays in view as rows scroll past and wraps after the last row.
+**Response** The outline follows the selection as the list scrolls. Moving past the last row returns to the first.
 
-**Check** A label click remembers the row and focuses the sections. The footer shows only assigned gamepad buttons until the next keystroke.
+**Check** Click a setting name. The outline moves to the sidebar. Tab returns to that setting. After gamepad input the footer shows assigned buttons until you press a key.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L77)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L79)
 
 - GIF · [The focus outline resizes as it moves from sections to settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif)
-- GIF · [The list scrolls with keyboard focus and Home returns to the top](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-scroll.gif)
+- GIF · [Holding j scrolls through Gamepad settings and Home returns to the first row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/64ffe4c40197e9b671f1ca1df69160e19ae0053c/clips/settings-scroll.gif)
 
 ### S06
 
@@ -110,7 +110,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Scroll past the selection. Enter, `l` or `r` reveals the row. Repeat to act. After End, Enter works immediately.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L260)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265)
 
 ### S07
 

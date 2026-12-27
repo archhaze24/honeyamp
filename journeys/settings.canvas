@@ -139,7 +139,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Move between settings\n\n`j k · Tab · Shift+Tab · Home · End`\n\nThe user presses `j` or holds Down in the settings list.\n\n**Response** The selection moves down. Its outline stays in view as rows scroll past and wraps after the last row.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif) · [[settings#S05|S05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L77)"
+      "text": "### Move between settings\n\n`j k · Tab · Shift+Tab · Home · End`\n\nUse j, Down or Tab to move down. Use k, Up or Shift+Tab to move up. Home and End select the first and last rows.\n\n**Response** The outline follows the selection as the list scrolls. Moving past the last row returns to the first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif) · [[settings#S05|S05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L79)"
     },
     {
       "id": "S06",
@@ -148,7 +148,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Scroll a column\n\nThe user scrolls a column with a mouse wheel or trackpad.\n\n**Response** The wheel scrolls smoothly. The list follows finger movements immediately.\n\n[[settings#S06|S06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L260)"
+      "text": "### Scroll a column\n\nThe user scrolls a column with a mouse wheel or trackpad.\n\n**Response** The wheel scrolls smoothly. The list follows finger movements immediately.\n\n[[settings#S06|S06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265)"
     },
     {
       "id": "S07",

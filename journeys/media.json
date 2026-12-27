@@ -1192,9 +1192,9 @@
     "size": [1120, 720]
   },
   "settings-author.gif": {
-    "caption": "The author shortcut appears on Echo in the list and on its page",
-    "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
-    "sha256": "c16730ac09a7f57d6144221cfaf78dc06fa3032824bfe2e55b003360f04597c7",
+    "caption": "The author shortcut appears on the selected Last.fm plugin and fades with the list",
+    "revision": "64ffe4c40197e9b671f1ca1df69160e19ae0053c",
+    "sha256": "c85d8dae3dc98cec07c463b53d7b50dfeb0304b55f36a3a9b414537d386baa7d",
     "size": [892, 676]
   },
   "settings-builtin.gif": {
@@ -1486,10 +1486,10 @@
     "size": [892, 676]
   },
   "settings-scroll.gif": {
-    "caption": "The list scrolls with keyboard focus and Home returns to the top",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "64a86b2547f453d225e32b4d2225fea0aa830f51f9d4e169d848d9a3d97a07eb",
-    "size": [678, 511]
+    "caption": "Holding j scrolls through Gamepad settings and Home returns to the first row",
+    "revision": "64ffe4c40197e9b671f1ca1df69160e19ae0053c",
+    "sha256": "506eeb0ccaaecfa4931f24f334b1c75b2be79b576ea67f80a77c74bca5d6653e",
+    "size": [892, 676]
   },
   "settings-search.gif": {
     "caption": "A search for filter jumps to a matching setting and back",

@@ -206,14 +206,15 @@
       "title": "Open an author's profile",
       "trigger": "Press `a` on a plugin or click the linked author name.",
       "state": "An installed plugin or its page has focus.",
-      "response": "If the package supplies a link, the default browser opens the author's profile.",
-      "check": "Move to another plugin. The `a` hint leaves no gap next to the previous author's name. Try `a` on a setting. No browser opens if the author supplied no link.",
+      "response": "If the plugin supplies a link, the default browser opens the author's profile.",
+      "check": "Try `a` on a setting on the plugin page. It opens the same profile. A plugin without an author link has no shortcut or empty space for it.",
       "keys": "a",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1007",
       "clips": [
         "settings-author.gif"
-      ]
+      ],
+      "motion": "In the list, only the selected plugin shows `a` if it has an author link. On its page the hint stays by the author as you move between settings. It fades with the page."
     },
     {
       "id": "P11",
@@ -501,14 +502,15 @@
       "box": [0, 3780, 452, 358],
       "color": "5",
       "title": "Open a plugin page",
-      "trigger": "Open a package under Installed or in search results.",
+      "trigger": "In Installed or search results, select a plugin with j or k and press Enter.",
       "state": "Plugins or Settings search.",
       "response": "The page slides up and fades in. Its first row takes focus. The header shows the version, source, status and any unavailable functions.",
-      "check": "Back, Esc, Left or `h` restores the previous tab, row and scroll position. Reverse the slide partway through its 250 ms transition. It should continue from the current position. Reduced motion switches pages immediately.",
+      "check": "Back, Esc, Left or `h` restores the previous tab, row and scroll position. Press Esc during the slide. It reverses from the current position. Turn on Reduce motion in Settings to switch pages instantly.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L162",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L163",
       "clips": [
+        "settings-author.gif",
         "settings-service-select.gif",
         "settings-install.gif",
         "settings-technical.gif"
@@ -541,7 +543,7 @@
       "check": "Esc returns to Enable. A revoked or disconnected package offers Find plugins or Catalogs to help you update or reconnect.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240",
       "clips": [
         "settings-enable.gif"
       ]
@@ -605,7 +607,7 @@
       "check": "Esc returns to Uninstall. Sign out of External plugins before removal. For any provider of playlist rules, check how to keep rules that only the plugin stores.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240",
       "clips": [
         "settings-remove.gif"
       ]
@@ -664,7 +666,7 @@
       "check": "Esc returns to the same action. If the catalog revoked the previous version, the player must reject the rollback.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L240",
       "clips": [
         "settings-rollback.gif"
       ]
@@ -892,7 +894,7 @@
       "clips": [
         "account-device.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L286"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L287"
     },
     {
       "id": "P55",
@@ -1223,7 +1225,7 @@
       "check": "Sign-in alone leaves the page open. Check a paused track and a playing one after switching sources in U01. If the package changed, check the error and reopen its page.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L256",
       "see": [
         "service"
       ],
@@ -1242,7 +1244,7 @@
       "check": "Use Back, Esc or `h` without changing the switch. Network access stays focused. Turn it on and return. Sign in takes focus. A service with a saved account offers Open service.",
       "keys": "Enter · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L245",
       "see": [
         "settings"
       ],

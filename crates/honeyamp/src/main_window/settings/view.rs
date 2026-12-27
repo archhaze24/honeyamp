@@ -1426,10 +1426,11 @@ impl MainWindow {
         let frame = Frame::begin(window, cx);
         let clock = Clock::global(cx);
         let now = frame.now;
-        let mut scrolling = state.sidebar.advance(clock, now);
-        scrolling |= state.scroll.advance(clock, now);
-        scrolling |= state.menu.as_ref().is_some_and(|m| m.scroll.advance(clock, now));
-        scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now));
+        let mut scrolling = state.sidebar.advance(clock, now, None);
+        let ring = (layer == 0 && state.focus == Focus::Row).then_some(&state.motion);
+        scrolling |= state.scroll.advance(clock, now, ring);
+        scrolling |= state.menu.as_ref().is_some_and(|m| m.scroll.advance(clock, now, None));
+        scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now, None));
         let sidebar = state.sidebar.record_offset();
         let body = state.scroll.record_offset();
         let menu = state.menu.as_ref().map_or(px(0.), |m| m.scroll.record_offset());

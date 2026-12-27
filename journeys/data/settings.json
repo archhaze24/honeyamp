@@ -129,17 +129,18 @@
       "box": [0, 1620, 452, 358],
       "color": "5",
       "title": "Move between settings",
-      "trigger": "The user presses `j` or holds Down in the settings list.",
+      "trigger": "Use j, Down or Tab to move down. Use k, Up or Shift+Tab to move up. Home and End select the first and last rows.",
       "state": "Setting row.",
-      "response": "The selection moves down. Its outline stays in view as rows scroll past and wraps after the last row.",
-      "check": "A label click remembers the row and focuses the sections. The footer shows only assigned gamepad buttons until the next keystroke.",
+      "response": "The outline follows the selection as the list scrolls. Moving past the last row returns to the first.",
+      "check": "Click a setting name. The outline moves to the sidebar. Tab returns to that setting. After gamepad input the footer shows assigned buttons until you press a key.",
       "keys": "j k · Tab · Shift+Tab · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L77",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L79",
       "clips": [
         "settings-cursor.gif",
         "settings-scroll.gif"
-      ]
+      ],
+      "motion": "Hold j until the list scrolls. The outline grows to fit taller rows without jumping up or down. Reverse with k, then try quick taps."
     },
     {
       "id": "S06",
@@ -150,7 +151,7 @@
       "response": "The wheel scrolls smoothly. The list follows finger movements immediately.",
       "check": "Scroll past the selection. Enter, `l` or `r` reveals the row. Repeat to act. After End, Enter works immediately.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L260"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265"
     },
     {
       "id": "S07",
