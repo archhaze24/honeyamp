@@ -1826,6 +1826,9 @@ impl Core {
                 self.notice(honeyamp_i18n::format(key, &[("seconds", delay.as_secs().max(1).to_string().into())]));
             }
             Event::Paused => self.start_deadline = None,
+            Event::PauseFaded if self.engine_active && self.engine.state() == PlaybackState::Paused => {
+                self.follow_position();
+            }
             Event::TrackStarted { id, info } => {
                 self.repeat_bit = id.0 & REPEAT_BIT;
                 self.engine_started(id, &info);

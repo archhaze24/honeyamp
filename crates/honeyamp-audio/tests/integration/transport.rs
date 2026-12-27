@@ -425,6 +425,39 @@ fn pause_and_resume_lose_and_repeat_nothing() {
 }
 
 #[test]
+fn pause_fade_reports_the_last_frame_once_even_at_a_buffer_boundary() {
+    require_tools!("flac");
+    let album = Album::new("pause_fade");
+    let config = EngineConfig::default();
+    let ramp = (config.ramp.as_secs_f64() * f64::from(RATE)).round() as usize;
+    let (engine, events, mut output) = pull_engine_with(RATE, config);
+    engine.play(album.queue());
+    settle(&engine, &events);
+    output.pull_exact(10_000);
+
+    engine.pause();
+    assert!(matches!(settle(&engine, &events)[..], [Event::Paused]));
+    output.pull_exact(ramp - 1);
+    assert!(settle(&engine, &events).is_empty());
+    output.pull_exact(1);
+    assert!(matches!(settle(&engine, &events)[..], [Event::PauseFaded]));
+    assert_eq!(position(&engine), (1, (10_000 + ramp) as u64));
+    assert_eq!(output.pull(64), (Vec::new(), StreamState::Paused));
+    assert!(settle(&engine, &events).is_empty());
+
+    engine.resume();
+    settle(&engine, &events);
+    output.pull_exact(ramp);
+    engine.pause();
+    settle(&engine, &events);
+    output.pull_exact(ramp / 2);
+    engine.resume();
+    assert!(matches!(settle(&engine, &events)[..], [Event::Resumed]));
+    output.pull_exact(ramp);
+    assert!(settle(&engine, &events).is_empty());
+}
+
+#[test]
 fn pause_seek_skip_and_stop_are_ramped() {
     require_tools!("flac");
     let album = Album::new("transport_ramps");

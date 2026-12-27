@@ -286,6 +286,13 @@ impl ManualPlayback {
 
     pub fn pull(&mut self, h: &mut Harness, frames: usize) -> Pulled {
         h.sync_playback();
+        let pulled = self.pull_without_sync(frames);
+        h.sync_playback();
+        pulled
+    }
+
+    /// Drive the output alone. A sync command would wake the player and refresh its position.
+    pub fn pull_without_sync(&mut self, frames: usize) -> Pulled {
         for steps in self.streams.try_iter() {
             self.steps = Some(steps);
         }
@@ -294,7 +301,6 @@ impl ManualPlayback {
         steps.send(Some(Step { frames, done })).expect("manual output is open");
         let pulled = pulled.recv_timeout(patience()).expect("the output finished the step");
         assert_ne!(pulled.state, StreamState::Closed);
-        h.sync_playback();
         pulled
     }
 }

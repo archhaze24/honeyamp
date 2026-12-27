@@ -677,6 +677,11 @@ impl Core {
                 _ => break,
             }
         }
+        if self.stream.as_ref().is_some_and(|stream| stream.link.take_pause_fade())
+            && self.state == PlaybackState::Paused
+        {
+            self.emit(Event::PauseFaded);
+        }
         self.shared.timeline().prune();
         if self.state != PlaybackState::Stopped
             && self.flights.is_empty()

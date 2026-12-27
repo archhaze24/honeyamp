@@ -84,6 +84,9 @@ pub enum Event {
     QueueEnded,
     /// Playback was paused, by the caller or because the output device changed or went away.
     Paused,
+    /// The pause fade advanced the playback position. Read [`Engine::position`](crate::Engine::position)
+    /// once more. An immediate pause needs no second update.
+    PauseFaded,
     /// Playback continues after a pause.
     Resumed,
     /// Playback was stopped by the caller and the queue was dropped.

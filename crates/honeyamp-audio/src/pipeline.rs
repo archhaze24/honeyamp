@@ -244,6 +244,8 @@ pub(crate) struct Link {
     wake_at: AtomicU64,
     /// The engine sleeps until the ring buffer has drained to the low-water mark.
     want_data: AtomicBool,
+    /// A pause consumed the last frames of its fade after the player stopped ticking.
+    pause_faded: AtomicBool,
     /// The output was closed: a blocked pull must return.
     closed: AtomicBool,
     engine: Thread,
@@ -260,6 +262,10 @@ impl Link {
     /// Position of the next frame the renderer will play.
     pub(crate) fn cursor(&self) -> u64 {
         self.cursor.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn take_pause_fade(&self) -> bool {
+        self.pause_faded.load(Ordering::Acquire) && self.pause_faded.swap(false, Ordering::Acquire)
     }
 
     /// Position of the frame that is being heard: the cursor less the output's latency, as
@@ -320,6 +326,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         flush: AtomicU64::new(NONE),
         wake_at: AtomicU64::new(NONE),
         want_data: AtomicBool::new(false),
+        pause_faded: AtomicBool::new(false),
         closed: AtomicBool::new(false),
         engine,
         consumer_waiting: AtomicBool::new(false),
@@ -893,6 +900,7 @@ impl Renderer {
         self.take_instructions();
         self.update_volume();
         let paused = self.link.controls.paused.load(Ordering::Relaxed);
+        let was_fading_out = !self.fade.rising && !self.fade.is_silent();
         let record = self.link.controls.tap.advance(want);
         self.recording = record;
 
@@ -1023,6 +1031,12 @@ impl Renderer {
             && self.consumer.slots() <= self.low_water
             && self.link.want_data.swap(false, Ordering::SeqCst)
         {
+            self.link.engine.unpark();
+        }
+        // A fade can end exactly at the buffer boundary (Stop::Full), or run
+        // out of samples on the next pull. Signal once, after publishing the cursor.
+        if paused && (done > 0 || was_fading_out) && self.fade.is_silent() {
+            self.link.pause_faded.store(true, Ordering::Release);
             self.link.engine.unpark();
         }
         let wake_at = self.link.wake_at.load(Ordering::SeqCst);

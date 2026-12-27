@@ -455,6 +455,37 @@ fn rejected_playlists_report_errors_without_changing_playback_or_undo() {
 }
 
 #[test]
+fn pause_publishes_the_last_frame_of_the_fade_without_another_command() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut options, mut audio) = fixture.manual_options(fixture.config());
+    options.engine.ramp = Duration::from_millis(20);
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 450);
+    h.player.command(Command::PlayPause).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.state.position, Duration::from_millis(450));
+    assert_eq!(audio.pull_without_sync(21 * FRAMES_PER_MS).frames, 20 * FRAMES_PER_MS);
+    let settled = Duration::from_millis(470);
+    h.wait("the pause fade to finish", |h| h.state.playback == Playback::Paused && h.state.position == settled);
+    let position = Some((h.entry("Alpha 1"), settled));
+    assert_eq!(h.player.position(), position);
+    h.player.command(Command::QueueClear).unwrap();
+    h.sync_playback();
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.player.position(), position);
+    assert_eq!(audio.pull_without_sync(FRAMES_PER_MS).frames, 0);
+    h.player.command(Command::Play).unwrap();
+    audio.advance(&mut h, 50);
+    assert_eq!(h.player.position(), Some((h.entry("Alpha 1"), Duration::from_millis(520))));
+}
+
+#[test]
 fn undo_restores_the_previous_song_and_pause_after_a_replacement() {
     require_encoders!();
     let fixture = Fixture::new(2_000);
