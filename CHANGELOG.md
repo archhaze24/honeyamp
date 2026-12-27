@@ -113,8 +113,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- A [Linux terminal](docs/linux.md#controlling-the-desktop-player) can now control the desktop player even when the sessions use different runtime folders. Starting honeyamp again brings back the same window.
 - [LRCLIB](docs/playback.md#lyrics-from-lrclib) can now recognise the same guest in the title or the artist credit. A reply without timed lyrics no longer displaces a synced copy. To retry in Auto mode, type `:lyrics-fetch` in the main window and press Enter.
-- On [Linux](docs/getting-started.md#linux), you can review `.hamp` plugins with **Open with** in your file manager. The Nix package now registers this file type too.
+- On [Linux](docs/getting-started.md#linux), choose **Open with** to review `.hamp` plugins, including on NixOS. For Flatpak, use **Settings → Plugins → Install from file…** so the file picker can grant access.
 - The player bar keeps the bit depth with the codec and leaves room for high sample rates. Press Shift+I to show the format, including in demo mode.
 - Quick file copies no longer flash a progress message. The library scan result waits until it can appear above the **Copy ZIP** button without covering an error.
 - The Linux Flatpak build can show its tray icon on supported desktops and ask the desktop to start honeyamp at login. The tray and Settings show the last confirmed choice.

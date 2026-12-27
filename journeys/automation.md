@@ -16,7 +16,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The main window opens. If the player is already running, that instance comes to the front.
 
-**Check** The `--background` flag starts without a window. Launching again creates no second player.
+**Check** `--background` starts without a window. On Linux, run `env -u XDG_RUNTIME_DIR honeyamp show` to bring back the same player.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [show-window](commands.md#show-window) · [Window and focus](window.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
 
@@ -88,7 +88,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Check** Running the command again succeeds even if the player is already closed.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [quit](commands.md#quit) · [Playback and audio](playback.md) · [Route 16](routes.md#route-16)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [quit](commands.md#quit) · [Playback and audio](playback.md) · [Route 16](routes.md#route-16)
 
 ### X07
 
@@ -226,6 +226,6 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The client uses `error.code` and the exit code to decide whether to retry.
 
-**Check** Exit code 1 indicates a connection or player failure. Code 2 means the CLI rejected the request. The client checks state before retrying.
+**Check** Exit 1 indicates a connection or player failure. Exit 2 means invalid arguments. Check the player state before retrying.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#errors-and-limits) · [Route 15](routes.md#route-15)

@@ -1,11 +1,18 @@
 # Command line
 
-The `honeyamp` command starts the player and controls the running one. Only one player runs per user: when one is
-running, `honeyamp` brings its window to the front, and the commands below are sent to it.
+Run `honeyamp` to start the player or bring its window to the front. Closing the window keeps the
+player running. Use `honeyamp quit` to stop it. On Linux, see [Controlling the desktop player](linux.md#controlling-the-desktop-player)
+if you use Flatpak or a separate terminal session.
 
 ```text
 honeyamp [OPTIONS] [COMMAND]
+honeyamp [OPTIONS] PACKAGE.hamp
 ```
+
+Run `honeyamp ./plugin.hamp` to [review a plugin](plugins.md#open-a-plugin) in the player.
+You decide whether to install it. Open one file at a time without `--background` or a separate command.
+In Flatpak, open **Settings → Plugins → Install from file…** and choose the package in the file picker.
+This gives honeyamp access to the selected file.
 
 | Command | What it does |
 |---|---|
@@ -16,8 +23,9 @@ honeyamp [OPTIONS] [COMMAND]
 | `previous` | Restart the track, or go to the previous one in its first seconds |
 | `volume-up [STEP]` | Turn the volume up by STEP percent, 5 by default (1 to 100) |
 | `volume-down [STEP]` | Turn the volume down by STEP percent, 5 by default (1 to 100) |
-| `cmd [-w] <COMMAND>…` | Run any command of the `:` command line, with its arguments; `-w` shows the window first |
+| `cmd [-w] <COMMAND>…` | Run a [player command](commands.md) without the leading `:`. Use `-w` to show the window first. |
 | `commands` | List every command `cmd` accepts |
+| `api METHOD [PARAMS]` | Call the [local JSON API](api.md). Try `honeyamp api player.state` or use `honeyamp api -` to read one request from standard input. |
 | `completions <FORMAT>` | Print a Bash, Zsh or Fish completion script, or a Fig JSON spec for Lig |
 | `default-config` | Print a config file with every setting at its default, explained |
 | `quit` | Quit the running player |
@@ -35,8 +43,8 @@ honeyamp [OPTIONS] [COMMAND]
 `--demo`, `--null-audio`, `--no-autohide` and `--background` only matter when the command starts the player.
 
 To preview a [development build](getting-started.md#development-builds), quit honeyamp and run the new
-executable with `--demo`. For example, in the extracted Linux folder, check `./honeyamp --version`, then
-run `./honeyamp --demo`. The demo uses temporary settings, leaves the desktop search shortcut free and
+executable with `--demo`. In the folder containing the Linux executable, check `./honeyamp --version`,
+then run `./honeyamp --demo`. The demo uses temporary settings, leaves the desktop search shortcut free and
 cannot change launch at login. Quit the demo and reopen your old version to keep using it.
 [Back up your files](getting-started.md#where-honeyamp-keeps-its-files) before running the new version without
 `--demo`. That first regular launch upgrades the database.
@@ -113,8 +121,7 @@ honeyamp cmd build-caches
 honeyamp cmd build-caches start
 ```
 
-When honeyamp is not running, `honeyamp` and `honeyamp show` start it. `quit` reports that it is already closed and
-succeeds. `default-config` and `commands` print without opening the player. Other commands that need the player exit
+When honeyamp is not running, `honeyamp` and `honeyamp show` start it. `honeyamp quit` reports that it is already closed and succeeds. `default-config` and `commands` print without opening the player. Other commands that need the player exit
 with 1 and print why they could not run. Invalid arguments exit with 2.
 
 ## Binding keys in the desktop

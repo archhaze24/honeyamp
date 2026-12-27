@@ -8,29 +8,43 @@
 //!
 //! Both files live in the per-user runtime folder: `$XDG_RUNTIME_DIR` when it is set
 //! (Linux), else `$TMPDIR` on macOS (a private per-user folder there), else the cache
-//! folder of [`honeyamp_core::paths`].
+//! folder of [`honeyamp_core::paths`]. On Linux an abstract socket for the user's
+//! data folder identifies the player across different runtime folders.
 //!
 //! Windows has no socket file: the lock file is in the cache folder, and the instance
 //! listens on a named pipe whose name follows from that folder (`pipe`).
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(windows)]
 mod pipe;
 pub mod protocol;
 
 use std::ffi::OsString;
-#[cfg(unix)]
+#[cfg(not(target_os = "linux"))]
+use std::fs::OpenOptions;
+#[cfg(all(unix, not(target_os = "linux")))]
 use std::fs::Permissions;
-use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{DirBuilder, File, TryLockError};
 use std::io::{self, BufRead, BufReader, Read, Write};
 #[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
+#[cfg(all(unix, not(target_os = "linux")))]
+use std::os::unix::fs::PermissionsExt;
 #[cfg(unix)]
-use std::os::unix::net::{UnixListener, UnixStream};
-#[cfg(unix)]
+use std::os::unix::net::UnixListener;
+#[cfg(all(unix, any(test, not(target_os = "linux"))))]
+use std::os::unix::net::UnixStream;
+#[cfg(all(unix, any(test, not(target_os = "linux"))))]
 use std::path::Path;
 use std::path::PathBuf;
 #[cfg(unix)]
 use std::time::Duration;
+
+#[cfg(target_os = "linux")]
+use linux::Socket;
+#[cfg(not(target_os = "linux"))]
+type Socket = PathBuf;
 
 pub use protocol::{ProtocolError, Reply, Request};
 
@@ -125,6 +139,8 @@ fn runtime_dir(xdg_runtime_dir: Option<OsString>, tmpdir: Option<OsString>, cach
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoint {
     dir: PathBuf,
+    #[cfg(target_os = "linux")]
+    profile: Option<linux::Profile>,
 }
 
 /// The outcome of [`Endpoint::claim`].
@@ -145,12 +161,20 @@ impl Endpoint {
             honeyamp_core::paths::cache_dir(),
         )
         .ok_or(InstanceError::NoRuntimeDir)?;
-        Ok(Endpoint { dir })
+        Ok(Endpoint {
+            #[cfg(target_os = "linux")]
+            profile: linux::Profile::locate(&dir),
+            dir,
+        })
     }
 
     /// An endpoint in the given folder.
     pub fn in_dir(dir: impl Into<PathBuf>) -> Endpoint {
-        Endpoint { dir: dir.into() }
+        Endpoint {
+            dir: dir.into(),
+            #[cfg(target_os = "linux")]
+            profile: None,
+        }
     }
 
     /// The socket file (on Windows, the name of the pipe).
@@ -188,7 +212,11 @@ impl Endpoint {
             return Ok(Reply::Error(REQUEST_TOO_LONG.into()));
         }
         let path = self.socket_path();
-        let stream = match connect(&path) {
+        #[cfg(target_os = "linux")]
+        let connection = linux::connect_instance(&path, self.profile.as_ref());
+        #[cfg(not(target_os = "linux"))]
+        let connection = connect(&path);
+        let stream = match connection {
             Ok(stream) => stream,
             // No socket, or a socket nobody listens on any more.
             Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {
@@ -219,6 +247,13 @@ impl Endpoint {
 
     /// Becomes the instance if no other process is, taking the lock and the socket.
     pub fn claim(&self) -> Result<Claim, InstanceError> {
+        #[cfg(target_os = "linux")]
+        let profile_lock = if let Some(profile) = &self.profile {
+            let Some(lock) = profile.claim()? else { return Ok(Claim::Running) };
+            Some(lock)
+        } else {
+            None
+        };
         let mut folder = DirBuilder::new();
         folder.recursive(true);
         #[cfg(unix)]
@@ -226,7 +261,11 @@ impl Endpoint {
         folder.create(&self.dir).map_err(|source| InstanceError::CreateDir { path: self.dir.clone(), source })?;
         let lock_path = self.lock_path();
         let lock_error = |source| InstanceError::Lock { path: lock_path.clone(), source };
+        #[cfg(target_os = "linux")]
+        let (directory, lock) = linux::open_lock(&self.dir).map_err(lock_error)?;
+        #[cfg(not(target_os = "linux"))]
         let lock = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&lock_path);
+        #[cfg(not(target_os = "linux"))]
         let lock = lock.map_err(lock_error)?;
         match lock.try_lock() {
             Ok(()) => {}
@@ -234,11 +273,14 @@ impl Endpoint {
             Err(TryLockError::Error(source)) => return Err(lock_error(source)),
         }
 
+        let lock = InstanceLock(lock);
         let socket = self.socket_path();
         let listen_error = |source| InstanceError::Listen { path: socket.clone(), source };
         #[cfg(windows)]
         let listener = pipe::Listener::bind(&socket).map_err(listen_error)?;
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
+        let (listener, socket) = linux::bind(&socket, directory, profile_lock).map_err(listen_error)?;
+        #[cfg(all(unix, not(target_os = "linux")))]
         let listener = {
             // Holding the lock, any socket file is a leftover of an instance that is gone.
             match std::fs::remove_file(&socket) {
@@ -255,13 +297,24 @@ impl Endpoint {
 }
 
 /// A connection to the instance: the socket, or the pipe on Windows.
-#[cfg(unix)]
+#[cfg(all(unix, any(test, not(target_os = "linux"))))]
 fn connect(path: &Path) -> io::Result<UnixStream> {
     UnixStream::connect(path)
 }
 
 #[cfg(windows)]
 use pipe::connect;
+
+/// A subprocess can inherit the descriptor between fork and exec. Closing
+/// our copy alone can keep the lock alive even after a failed startup.
+#[derive(Debug)]
+struct InstanceLock(File);
+
+impl Drop for InstanceLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 /// The lock and the socket of the instance, not answering yet.
 #[derive(Debug)]
@@ -270,9 +323,10 @@ pub struct Primary {
     listener: UnixListener,
     #[cfg(windows)]
     listener: pipe::Listener,
-    lock: File,
     #[cfg_attr(windows, allow(dead_code, reason = "a pipe is no file to remove"))]
-    socket: PathBuf,
+    socket: Socket,
+    // Release the endpoint before another process can take its lock.
+    lock: InstanceLock,
 }
 
 impl Primary {
@@ -288,6 +342,10 @@ impl Primary {
                     match stream {
                         // A client that misbehaves only loses its own connection.
                         Ok(stream) => {
+                            #[cfg(target_os = "linux")]
+                            if linux::check_peer(&stream).is_err() {
+                                continue;
+                            }
                             let timeouts = stream
                                 .set_read_timeout(Some(REQUEST_TIMEOUT))
                                 .and_then(|()| stream.set_write_timeout(Some(REQUEST_TIMEOUT)));
@@ -351,9 +409,9 @@ pub struct Guard {
     /// Stops before the lock goes.
     #[cfg(windows)]
     server: pipe::Server,
-    _lock: File,
     #[cfg(unix)]
-    socket: PathBuf,
+    socket: Socket,
+    _lock: InstanceLock,
 }
 
 impl Guard {
@@ -367,7 +425,7 @@ impl Guard {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 impl Drop for Guard {
     fn drop(&mut self) {
         remove_socket(&self.socket);
@@ -375,9 +433,12 @@ impl Drop for Guard {
 }
 
 #[cfg(unix)]
-fn remove_socket(path: &Path) {
+fn remove_socket(socket: &Socket) {
     // Already gone is as good as removed.
-    let _ = std::fs::remove_file(path);
+    #[cfg(target_os = "linux")]
+    socket.remove();
+    #[cfg(not(target_os = "linux"))]
+    let _ = std::fs::remove_file(socket);
 }
 
 #[cfg(test)]

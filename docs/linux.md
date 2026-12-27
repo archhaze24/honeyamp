@@ -23,8 +23,26 @@ or in black on KDE Plasma with a light colour scheme.
   of a [development build](getting-started.md#development-builds). Whether the menu shows depends on the tray: KDE
   Plasma and waybar show it, swaybar does not. Without it, the same actions are in the panel and in the window.
 
-If your desktop has no tray, launch honeyamp again to show its window. Use `honeyamp quit` to stop it.
-For Flatpak, use `flatpak run io.github.archhaze24.honeyamp` to show the window and add `quit` to stop the player.
+If your desktop has no tray, launch honeyamp again to show its window.
+
+## Controlling the desktop player
+
+Use the [command line](cli.md) under the account that started honeyamp. The terminal can find the player
+even if the desktop and terminal use different runtime folders or the terminal has no `XDG_RUNTIME_DIR`.
+Both must use the same [data folder](getting-started.md#where-honeyamp-keeps-its-files).
+If you still have 0.4.0 running, quit it from the tray or press Ctrl+Q in its window before starting a new build.
+
+To check what is playing and then quit, run the commands for your installation.
+
+```sh
+# Flatpak
+flatpak run io.github.archhaze24.honeyamp api player.state
+flatpak run io.github.archhaze24.honeyamp quit
+
+# Other builds
+honeyamp api player.state
+honeyamp quit
+```
 
 ## Launch at login
 

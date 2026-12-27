@@ -72,7 +72,7 @@
 
 ### [cli / binding keys in the desktop](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop)
 
-[X05 · System shortcut](automation.md#x05) · [X06 · Quit from the terminal](automation.md#x06)
+[X05 · System shortcut](automation.md#x05)
 
 ### [cli / command line](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line)
 
@@ -80,7 +80,7 @@
 
 ### [cli / running commands](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands)
 
-[X03 · Navigate on open](automation.md#x03)
+[X03 · Navigate on open](automation.md#x03) · [X06 · Quit from the terminal](automation.md#x06)
 
 ### [cli / tab completion](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion)
 

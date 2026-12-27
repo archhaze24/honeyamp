@@ -17,10 +17,9 @@ const ABOUT: &str = "honeyamp, an album-centric, keyboard-first music player";
 const LONG_ABOUT: &str = "\
 honeyamp, an album-centric, keyboard-first music player.
 
-Run without a command, `honeyamp` starts the player. Only one player runs per user: when one \
-is already running, `honeyamp` brings its window to the front instead, and the commands \
-below control it. Closing the window keeps the player running in the menu bar (macOS) or \
-the system tray (Linux, Windows); quit it from there or with `honeyamp quit`.";
+Run `honeyamp` to start the player or show its window. Closing the window keeps the player \
+running in the menu bar on macOS or the system tray on Linux and Windows. Quit it from there \
+or run `honeyamp quit`.";
 
 const AFTER_HELP: &str = "\
 Examples:
@@ -30,6 +29,7 @@ Examples:
   honeyamp cmd seek +30     skip 30 seconds ahead
   honeyamp cmd -w goto-playing
                             show the window at the playing album
+  honeyamp ./plugin.hamp    review a local plugin before installing it
   honeyamp commands         list every command `cmd` accepts
   honeyamp api player.state print the running player's state as JSON
 
@@ -46,7 +46,11 @@ one with every setting explained.";
 
 /// The arguments of `honeyamp`.
 #[derive(Debug, Parser)]
-#[command(name = "honeyamp", bin_name = "honeyamp", version = crate::build_info::VERSION, about = ABOUT, long_about = LONG_ABOUT, after_long_help = AFTER_HELP)]
+#[command(
+    name = "honeyamp", bin_name = "honeyamp", version = crate::build_info::VERSION,
+    about = ABOUT, long_about = LONG_ABOUT, after_long_help = AFTER_HELP,
+    override_usage = "honeyamp [OPTIONS] [COMMAND]\n       honeyamp [OPTIONS] PACKAGE.hamp",
+)]
 pub struct Cli {
     /// Keep the search popup open when it loses the keyboard focus; for testing. Only
     /// has an effect when this command starts the player.
@@ -68,7 +72,7 @@ pub struct Cli {
     #[arg(long)]
     background: bool,
 
-    /// Open a local .hamp plugin package for review.
+    /// Open a local .hamp plugin package for review. Omit --background.
     #[arg(value_name = "PACKAGE.hamp", conflicts_with = "background", value_parser = package_path)]
     package: Option<std::path::PathBuf>,
 
@@ -79,6 +83,9 @@ pub struct Cli {
 fn package_path(value: &str) -> Result<std::path::PathBuf, String> {
     let path = Path::new(value);
     if !crate::app::is_package(path) {
+        if path.components().count() == 1 && path.extension().is_none() {
+            return Err("Unknown command.".into());
+        }
         return Err("Expected a .hamp plugin package.".into());
     }
     std::path::absolute(path).map_err(|e| e.to_string())
@@ -175,6 +182,9 @@ pub enum CliError {
     /// The merge path cannot be represented in the command protocol.
     #[error("the merge file path cannot be sent to the running player")]
     InvalidMergePath,
+    /// A package was combined with a command that cannot review it.
+    #[error("Open the .hamp file and run the command separately.")]
+    PackageWithCommand,
     /// A JSON API error envelope for standard output.
     #[error("{0}")]
     Api(Value),
@@ -228,6 +238,9 @@ impl Cli {
     }
 
     fn invocation_with_token(self, activation_token: Option<String>) -> Result<Invocation, CliError> {
+        if self.package.is_some() && !matches!(self.command, None | Some(CliCommand::Show)) {
+            return Err(CliError::PackageWithCommand);
+        }
         let options = StartOptions { autohide: !self.no_autohide, background: self.background, package: self.package };
         let send = |text: String| Invocation::Send(Request::Command(text));
         Ok(match self.command {
@@ -318,6 +331,23 @@ mod tests {
         assert_eq!(oversized.limit(), MAX_REQUEST - 1);
         let wire_overflow = format!("\"{}\"", "x".repeat(MAX_REQUEST as usize - 2));
         assert!(api_request("-", None, wire_overflow.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn a_package_never_turns_into_a_different_command() {
+        for command in ["quit", "next", "commands"] {
+            let cli = Cli::try_parse_from(["honeyamp", "file.hamp", command]).unwrap();
+            assert!(cli.invocation().is_err());
+        }
+        let Invocation::Start { options, .. } = invocation(&["file.hamp", "show"]) else { panic!() };
+        assert!(options.package.unwrap().ends_with("file.hamp"));
+    }
+
+    #[test]
+    fn a_mistyped_command_does_not_ask_for_a_plugin() {
+        let message = Cli::try_parse_from(["honeyamp", "previos"]).unwrap_err().to_string();
+        assert!(message.contains("Unknown command"), "{message}");
+        assert!(package_path("song.mp3").unwrap_err().contains(".hamp"));
     }
 
     #[test]

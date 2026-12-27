@@ -315,7 +315,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Open a package at startup\n\nOpen a `.hamp` file with honeyamp in the file manager or run `honeyamp ./plugin.hamp`.\n\n**Response** The review waits for setup to close and takes priority over opening a catalog. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-startup.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758)"
+      "text": "### Open a package at startup\n\nOpen a `.hamp` file with honeyamp in the file manager, or run `honeyamp ./plugin.hamp` with the window open or closed.\n\n**Response** The review waits for setup to close and takes priority over opening a catalog. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-startup.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758)"
     },
     {
       "id": "P24",

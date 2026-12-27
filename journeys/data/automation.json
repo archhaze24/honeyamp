@@ -37,7 +37,7 @@
       "trigger": "The user runs `honeyamp` or `honeyamp show`.",
       "state": "Terminal.",
       "response": "The main window opens. If the player is already running, that instance comes to the front.",
-      "check": "The `--background` flag starts without a window. Launching again creates no second player.",
+      "check": "`--background` starts without a window. On Linux, run `env -u XDG_RUNTIME_DIR honeyamp show` to bring back the same player.",
       "commands": [
         "show-window"
       ],
@@ -123,7 +123,7 @@
       "commands": [
         "quit"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands",
       "see": [
         "playback"
       ]
@@ -259,7 +259,7 @@
       "trigger": "The client receives a method error.",
       "state": "API failure.",
       "response": "The client uses `error.code` and the exit code to decide whether to retry.",
-      "check": "Exit code 1 indicates a connection or player failure. Code 2 means the CLI rejected the request. The client checks state before retrying.",
+      "check": "Exit 1 indicates a connection or player failure. Exit 2 means invalid arguments. Check the player state before retrying.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#errors-and-limits"
     },
     {

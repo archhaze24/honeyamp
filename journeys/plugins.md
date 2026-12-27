@@ -395,11 +395,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Desktop.
 
-**Event** Open a `.hamp` file with honeyamp in the file manager or run `honeyamp ./plugin.hamp`.
+**Event** Open a `.hamp` file with honeyamp in the file manager, or run `honeyamp ./plugin.hamp` with the window open or closed.
 
 **Response** The review waits for setup to close and takes priority over opening a catalog. Cancel has focus.
 
-**Check** Even when the installed list loads late, an update shows Update and a new package shows Install. Esc cancels the review. Reopen a new package and install with Allow and enable cleared. The plugin page opens with Enable focused.
+**Check** Esc cancels. Reopen the file. Clear the Allow and enable checkbox and choose Install. The plugin stays disabled without permissions. Its page opens with Enable focused. An update shows Update.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758)
 
