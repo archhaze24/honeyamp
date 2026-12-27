@@ -246,7 +246,8 @@ impl MainWindow {
                 }
                 loc.focused_item(cx).is_some_and(|item| {
                     (matches!(item.kind, Kind::Track | Kind::Album)
-                        || item.kind == Kind::Playlist && loc.native.grid.is_some())
+                        || item.kind == Kind::Playlist && loc.native.grid.is_some()
+                        || item.kind == Kind::Artist && loc.native.navigation.is_none())
                         && playback.supports(item, command)
                 })
             }),

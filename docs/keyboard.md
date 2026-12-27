@@ -113,6 +113,13 @@ In Yandex Music, use `go` for Home, `gf` for Liked tracks, `ga` for Albums, `gr`
 A track appears in Recently played once playback starts. If the service refuses to play it, the list stays as it was.
 Press `g` to see which destinations are available. Press Shift+A in a section marked **Show All** to see the full list.
 
+Select an artist with the arrow keys in a service grid, a list or catalog search results.
+Enter opens the profile. To play without leaving the page, press Shift+Enter or `p`,
+or right-click and choose **Play artist**. The playable songs shown on the profile before
+you choose **Show All** replace the queue. The first song starts immediately.
+If none can play, the queue stays as it was.
+**Play artist** is unavailable when a service controls another player, such as Spotify Connect.
+
 In a [service track list](browsing.md#track-lists-in-music-services), use the arrows or
 `h` (left), `j` (down), `k` (up) and `l` (right). Left and right stop at the edge of the row, even
 when only one column fits. Press `o` to open the selected track's page if the service offers one.

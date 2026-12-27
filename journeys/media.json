@@ -1611,6 +1611,12 @@
     "sha256": "8c9c67461aa33c80e4264fa1d8ceb15ff72d04d6e76806f36bddbacf0935940b",
     "size": [666, 411]
   },
+  "svc-artist-quick.gif": {
+    "caption": "Play artist starts Sky song 03 and queues Sky song 01 without leaving Artists",
+    "revision": "332953c89ae96d3819fae1a6ff7c450cf4906dd7",
+    "sha256": "23d7457505d9051e89b8181c2a5bf3bc2c63ca17a446c6d6f08a1cd7cabdda2d",
+    "size": [978, 371]
+  },
   "svc-artist.gif": {
     "caption": "The artist link opens the artist page and Back restores the track",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1808,6 +1814,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "dcc4a927b3ac121dc50f028df0292d3cc2b62f016e4e28fa3212e0499f2449ee",
     "size": [768, 530]
+  },
+  "svc-recent-tracks.gif": {
+    "caption": "Four recent tracks fade in below My Wave when Home loads",
+    "revision": "332953c89ae96d3819fae1a6ff7c450cf4906dd7",
+    "sha256": "dfbcb2c0a7eee4888b18c911a0d6a4dad527e7943108c9b5ab4c68084b0ff800",
+    "size": [660, 388]
   },
   "svc-related.gif": {
     "caption": "The gcr shortcut opens the selected track's artist and Esc returns to the list",

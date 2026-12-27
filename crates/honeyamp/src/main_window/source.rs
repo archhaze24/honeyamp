@@ -329,8 +329,7 @@ impl Browser {
                     || tab.current.native.panel.is_some()
                     || page.next_cursor.is_some()
                     || page.items.first().is_none_or(|i| i.kind != Kind::Station))
-                && page.items.get(1).filter(|i| i.kind == Kind::Track).map(|i| &i.id)
-                    != self.listened.items.first().map(|i| &i.id);
+                && tab.current.recent_tracks().first().map(|i| &i.id) != self.listened.items.first().map(|i| &i.id);
             if !changed && tab.left.elapsed() < FRESH_FOR {
                 self.current = Some(tab.current);
                 self.history = tab.history;
@@ -1154,7 +1153,7 @@ impl MainWindow {
                             }
                         }
                         Ok(Reply::Page(mut page)) => {
-                            stream_likes::add_recent(&mut page, &this.source.listened.items);
+                            let recent_count = stream_likes::add_recent(&mut page, &this.source.listened.items);
                             if let Some((artist, album)) = this.source.release.take() {
                                 let Some(index) = release_index(&page, &album) else {
                                     this.fetch_source(Request::Detail { id: album, cursor: None }, cx);
@@ -1166,6 +1165,7 @@ impl MainWindow {
                                 this.accept_source_page(
                                     Request::Detail { id: artist, cursor: None },
                                     *page,
+                                    recent_count,
                                     action,
                                     window,
                                     cx,
@@ -1180,7 +1180,7 @@ impl MainWindow {
                             } else {
                                 let play_rows = matches!(action, Some(Command::PlayAlbum))
                                     && this.source.current.as_ref().is_some_and(|loc| loc.native.grid.is_none());
-                                this.accept_source_page(req, *page, action, window, cx);
+                                this.accept_source_page(req, *page, recent_count, action, window, cx);
                                 if play_rows
                                     && let Some(loc) = &this.source.current
                                     && let Some(index) =
@@ -1794,7 +1794,9 @@ impl MainWindow {
                 add("app-play-next", Command::PlayNext);
             }
         }
-        if item.play && (item.kind == Kind::Station || playback.supports(item, &Command::Activate)) {
+        if item.kind == Kind::Artist && playback.supports(item, &Command::PlaySelection) {
+            add("app-play-artist", Command::PlaySelection);
+        } else if item.play && (item.kind == Kind::Station || playback.supports(item, &Command::Activate)) {
             // Enter opens a track tile's details. The grid's play command works even
             // when the tile can also open, and has its own keyboard/controller hint.
             let play = if item.kind == Kind::Track && context == honeyamp_core::keymap::Context::Grid {
@@ -1921,6 +1923,19 @@ impl MainWindow {
             && self.source.retry.is_some()
         {
             self.retry_source(cx);
+            return true;
+        }
+        // Use the same featured tracks as artist results in global search.
+        // Leave the grid or list open while the profile loads.
+        if *cmd == Command::PlayAlbum
+            && let Some(loc) = &self.source.current
+            && loc.native.navigation.is_none()
+            && let Some(item) = loc.focused_item(cx).filter(|i| i.kind == Kind::Artist && i.open)
+            && let Some(source) = self.source.selected.clone()
+        {
+            let artist = item.clone();
+            self.source.cancel_requests();
+            api::play_service_hit(source, artist, None, cx);
             return true;
         }
         if self.form_command(cmd, window, cx)
@@ -2393,7 +2408,12 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 cx.stop_propagation();
             };
             let appended = loc.native.appended.filter(|(_, fade)| !fade.done(frame.now));
-            if appended.is_some() {
+            let recent = loc
+                .native
+                .recent
+                .as_ref()
+                .and_then(|reveal| reveal.amount(Clock::global(cx), frame.now).map(|amount| (reveal, amount)));
+            if appended.is_some() || recent.is_some() {
                 honeyamp_ui::debug::animate(window, cx, "source rows");
             }
             let subject_row = loc.subject_row();
@@ -2429,6 +2449,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     .when_some(appended.filter(|(first, _)| i >= *first), |row, (_, fade)| {
                         row.opacity(fade.value(frame.now))
                     })
+                    .when_some(recent.filter(|(reveal, _)| reveal.includes(i)), |row, (_, amount)| row.opacity(amount))
                     .bg(p.white(0.06 * hover))
                     .active(|style| style.opacity(0.8))
                     .on_mouse_down(MouseButton::Right, move |event, window, cx| {
@@ -2619,6 +2640,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .px_3()
                                 .py_1()
                                 .h(px(SECTION_HEADER))
+                                .when_some(recent.filter(|(reveal, _)| i == 1 && reveal.header), |bar, (_, amount)| {
+                                    bar.opacity(amount)
+                                })
                                 .child(
                                     div()
                                         .flex_1()

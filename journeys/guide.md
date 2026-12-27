@@ -184,7 +184,7 @@
 
 ### [keyboard / going places g](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g)
 
-[U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U05 · Find the playing album](service.md#u05) · [U06 · Find the playing track](service.md#u06)
+[U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U05 · Find the playing album](service.md#u05) · [U06 · Find the playing track](service.md#u06) · [U68 · Play an artist from a list](service.md#u68)
 
 ### [keyboard / keyboard](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard)
 

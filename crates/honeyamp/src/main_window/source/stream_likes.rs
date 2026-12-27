@@ -1,12 +1,13 @@
 //! A queue click names the displayed occurrence. Never use the browser cursor
 //! to choose a track for a provider action.
-use super::{Item, Kind, MainWindow, PlayerRequest, Remote, api, player};
+use super::{Clock, Item, Kind, MainWindow, Motion, Page, PlayerRequest, Remote, Tween, api, player};
 use gpui::Context;
 use honeyamp_core::{
     player::{PlayerState, StreamEvent, StreamPhase},
     queue::EntryId,
 };
 use honeyamp_plugins::source::ItemState;
+use honeyamp_ui::motion::{Easing, Time};
 
 pub(super) fn subject(remote: &Remote) -> Item {
     Item {
@@ -32,20 +33,58 @@ pub(super) fn subject(remote: &Remote) -> Item {
     }
 }
 
+const RECENT_LIMIT: usize = 5;
+
+impl super::Location {
+    // A provider can put another track list immediately after history, even
+    // under the same title. Only replace rows that the host inserted.
+    pub(super) fn recent_tracks(&self) -> &[Item] {
+        self.page.items.get(1..1 + self.native.recent_count).unwrap_or_default()
+    }
+}
+
+pub(super) struct RecentReveal {
+    pub header: bool,
+    rows: [bool; RECENT_LIMIT],
+    fade: std::cell::OnceCell<Tween>,
+}
+
+impl RecentReveal {
+    pub(super) fn between(previous: &[Item], current: &[Item]) -> Option<Self> {
+        let rows = std::array::from_fn(|i| {
+            current.get(i).is_some_and(|row| previous.get(i).is_none_or(|old| old.id != row.id))
+        });
+        rows.contains(&true).then(|| Self { header: previous.is_empty(), rows, fade: Default::default() })
+    }
+
+    pub(super) fn includes(&self, index: usize) -> bool {
+        index.checked_sub(1).and_then(|i| self.rows.get(i)).copied().unwrap_or(false)
+    }
+
+    pub(super) fn amount(&self, clock: &Clock, now: Time) -> Option<f32> {
+        // The tab animation can already be over when a slow reply reaches the screen.
+        let fade = self.fade.get_or_init(|| {
+            let from = if self.header { 0. } else { 0.45 };
+            clock.tween_at(now, from, 1., Motion { seconds: 0.24, easing: Easing::InOutCubic, moves: true })
+        });
+        (!fade.done(now)).then(|| fade.value(now))
+    }
+}
+
 /// Insert history only on an opted-in station landing page. Keep
 /// cached previews and the provider's pagination offsets unchanged.
-pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
-    let Some(title) = page.recent_title.clone() else { return };
+pub(super) fn add_recent(page: &mut Page, recent: &[Item]) -> usize {
+    let Some(title) = page.recent_title.clone() else { return 0 };
     if page.items.first().is_none_or(|i| i.kind != Kind::Station)
         || page.sections.first().is_none_or(|s| s.start != 0)
         || page.sections.get(1).is_some_and(|s| s.start != 1)
         || page.next_cursor.is_some()
     {
-        return;
+        return 0;
     }
-    let count = recent.len().min(5);
+    let count = recent.len().min(RECENT_LIMIT);
     if count == 0 {
-        return;
+        return 0;
     }
     if recent.len() > count {
         page.links.push(honeyamp_plugins::source::Tab { id: super::history::ALL.into(), title: title.clone() });
@@ -58,6 +97,7 @@ pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
         honeyamp_plugins::source::Section { title, start: 1, layout: super::Layout::Rows, liked_collection: false },
     );
     page.items.splice(1..1, recent[..count].iter().cloned());
+    count
 }
 
 // A song can occur both in history and in a later section. Preserve the occurrence.
@@ -93,36 +133,40 @@ impl MainWindow {
         self.source.refresh_history();
         let Some(loc) = self.source.current.as_mut() else { return };
         let recent = &self.source.listened.items;
+        let old = loc.recent_tracks();
         if loc.page.recent_title.is_none()
             || loc.native.panel.is_some()
             || recent.is_empty()
             || loc.page.next_cursor.is_some()
             || loc.page.items.first().is_none_or(|i| i.kind != Kind::Station)
-            || loc.page.items[1..]
+            || old
                 .iter()
-                .take(5)
-                .take_while(|row| row.kind == Kind::Track)
                 .map(|row| (&row.id, &row.artwork))
-                .eq(recent.iter().take(5).map(|row| (&row.id, &row.artwork)))
+                .eq(recent.iter().take(RECENT_LIMIT).map(|row| (&row.id, &row.artwork)))
         {
             return;
         }
         let previous_count = loc.page.items.len();
-        let mut old_end = 1;
-        if loc.page.sections.get(1).is_some_and(|s| Some(&s.title) == loc.page.recent_title.as_ref() && s.start == 1) {
-            let end = loc.page.sections.get(2).map_or(loc.page.items.len(), |s| s.start);
-            old_end = end;
-            loc.page.items.drain(1..end);
+        let old_end = 1 + old.len();
+        let reveal = RecentReveal::between(old, recent);
+        if old_end > 1 {
+            loc.page.items.drain(1..old_end);
             loc.page.sections.remove(1);
             for section in loc.page.sections.iter_mut().skip(1) {
-                section.start -= end - 1;
+                section.start -= old_end - 1;
             }
             loc.page.links.retain(|l| l.id != super::history::ALL);
         }
-        add_recent(&mut loc.page, recent);
+        loc.native.recent_count = add_recent(&mut loc.page, recent);
+        if loc.native.recent_count == 0 {
+            return;
+        }
+        if reveal.is_some() {
+            loc.native.recent = reveal;
+        }
         // A full history shifts covers without changing the visible range.
         self.source.artwork.invalidate_rows();
-        loc.cursor = history_cursor(loc.cursor, old_end, 1 + recent.len().min(5));
+        loc.cursor = history_cursor(loc.cursor, old_end, 1 + loc.native.recent_count);
         if loc.page.items.len() == previous_count {
             return;
         }

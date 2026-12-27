@@ -429,6 +429,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Right click`   [U65 · Open the artist menu](service.md#u65)
 - `:sync`   [U66 · Refresh the collection](service.md#u66)
 - `Shift+F10 · Esc`   [U67 · Choose a track view](service.md#u67)
+- `Shift+Enter · p`   [U68 · Play an artist from a list](service.md#u68)
 
 ## Yandex Music
 
@@ -447,7 +448,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `go`   [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17)
 - `Shift+A · Esc`   [Y18 · Expand a section](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y18)
 - `ga`   [Y19 · Browse liked albums](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y19)
-- `gr`   [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20)
+- `gr · Enter · Shift+Enter · p`   [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20)
 - `gf`   [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21)
 - `/ · ↑ ↓ · Enter · Tab · Esc`   [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)
 - `gs`   [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23)

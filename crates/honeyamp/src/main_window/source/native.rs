@@ -40,6 +40,8 @@ pub(super) struct View {
     column: Option<usize>,
     pub revision: u64,
     pub reveal: Option<Tween>,
+    pub recent_count: usize,
+    pub recent: Option<stream_likes::RecentReveal>,
     pub grid: Option<Entity<AlbumGrid>>,
     pub scroll: ScrollHandle,
     pub reveal_after_layout: std::cell::Cell<bool>,
@@ -311,9 +313,7 @@ impl Location {
         use honeyamp_core::net::playback::CollectionArt;
         let current = self.page.sections.iter().rev().find(|s| s.start <= index);
         let section = current.map(|s| s.title.clone());
-        let collection = if self.is_history()
-            || current.is_some_and(|s| s.start == 1 && Some(&s.title) == self.page.recent_title.as_ref())
-        {
+        let collection = if self.is_history() || (1..=self.native.recent_count).contains(&index) {
             Some(CollectionArt::History)
         } else if self.page.liked_collection || current.is_some_and(|s| s.liked_collection) {
             Some(CollectionArt::Likes)
@@ -419,7 +419,7 @@ impl Location {
         }
         let section = page.sections.partition_point(|s| s.start <= index).checked_sub(1)?;
         let rows = &page.sections[section];
-        let recent = section == 1 && rows.start == 1 && page.recent_title.as_ref() == Some(&rows.title);
+        let recent = (1..=self.native.recent_count).contains(&index);
         if !(matches!(self.request, Request::Detail { .. })
             || matches!(self.request, Request::Browse { .. }) && (rows.liked_collection || recent))
         {
@@ -578,6 +578,7 @@ impl MainWindow {
         &mut self,
         req: Request,
         mut page: Page,
+        recent_count: usize,
         action: Option<Command>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -679,8 +680,16 @@ impl MainWindow {
             && !matches!(req, Request::Browse { .. })
             && s.current.as_ref().is_none_or(|old| old.request != req))
         .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
+        let recent = if recent_count > 0 {
+            let old = s.current.as_ref().filter(|loc| loc.request == req);
+            let previous = old.map_or(&[][..], Location::recent_tracks);
+            stream_likes::RecentReveal::between(previous, &page.items[1..=recent_count])
+        } else {
+            None
+        };
         s.leave_page(&req);
-        let mut native = View { revision: s.generation, artist, origin, reveal, ..Default::default() };
+        let mut native =
+            View { revision: s.generation, artist, origin, reveal, recent_count, recent, ..Default::default() };
         if let Some(form) = &page.form {
             native.fields = super::form::inputs(form, window, cx);
         }

@@ -241,6 +241,9 @@
       "keys": "go",
       "commands": [
         "view"
+      ],
+      "clips": [
+        "svc-recent-tracks.gif"
       ]
     },
     {
@@ -306,9 +309,16 @@
     {
       "id": "Y20",
       "title": "Browse liked artists",
-      "keys": "gr",
+      "keys": "gr · Enter · Shift+Enter · p",
       "commands": [
-        "view"
+        "view",
+        "activate",
+        "play-selection",
+        "play-album",
+        "context-menu"
+      ],
+      "clips": [
+        "svc-artist-quick.gif"
       ]
     },
     {

@@ -412,6 +412,61 @@ mod tests {
     }
 
     #[test]
+    fn recent_tracks_start_on_first_paint_and_skip_unchanged_rows() {
+        use super::super::stream_likes::RecentReveal;
+        use honeyamp_ui::motion::{Clock, Time};
+
+        let mut clock = Clock::new();
+        let tracks = [track(1), track(2), track(3)];
+        let reveal = RecentReveal::between(&[], &tracks).unwrap();
+        assert!(reveal.header);
+        assert!(!reveal.includes(0));
+        assert!(reveal.includes(1) && reveal.includes(3));
+        assert!(!reveal.includes(4));
+        assert_eq!(reveal.amount(&clock, Time(5.)), Some(0.));
+        let mid = reveal.amount(&clock, Time(5.12)).unwrap();
+        assert!((mid - 0.5).abs() < 0.01);
+        assert_eq!(reveal.amount(&clock, Time(5.25)), None);
+
+        let mut next = tracks.clone();
+        next[1].artwork = None;
+        assert!(RecentReveal::between(&tracks, &next).is_none());
+        next.swap(0, 1);
+        let moved = RecentReveal::between(&tracks, &next).unwrap();
+        assert!(!moved.header);
+        assert!(moved.includes(1) && moved.includes(2));
+        assert!(!moved.includes(3));
+        clock.set_reduce_motion(true);
+        assert_eq!(moved.amount(&clock, Time(9.)), None);
+    }
+
+    #[test]
+    fn provider_rows_can_share_the_name_and_tracks_of_the_history_section() {
+        let mut page: Page = serde_json::from_value(json!({"recent_title":"Recent","items":[]})).unwrap();
+        let mut station = track(0);
+        station.kind = Kind::Station;
+        page.items = vec![station, track(2)];
+        for (start, title) in ["Radio", "Recent"].into_iter().enumerate() {
+            page.sections.push(Section { title: title.into(), start, layout: Layout::Rows, liked_collection: false });
+        }
+        let mut loc = super::super::Location {
+            request: Request::Browse { tab: "home".into(), cursor: None },
+            page,
+            cursor: 1,
+            native: Default::default(),
+        };
+        assert!(loc.recent_tracks().is_empty());
+        assert!(loc.track_list(1).is_none());
+        let recent = [track(1), track(2)];
+        loc.native.recent_count = super::super::stream_likes::add_recent(&mut loc.page, &recent);
+        assert_eq!(loc.recent_tracks(), &recent);
+        assert_eq!(loc.track_list(2), Some(1..3));
+        assert!(loc.track_list(3).is_none());
+        assert!(loc.queue_list(Some(1), 2).unwrap().collection.is_some());
+        assert!(loc.queue_list(Some(1), 3).unwrap().collection.is_none());
+    }
+
+    #[test]
     fn home_shows_five_and_all_opens_the_bounded_list() {
         let mut history = History::default();
         for i in 0..110 {
@@ -424,21 +479,24 @@ mod tests {
         for (start, title) in ["Radio", "Albums"].into_iter().enumerate() {
             home.sections.push(Section { title: title.into(), start, layout: Layout::Rows, liked_collection: false });
         }
-        super::super::stream_likes::add_recent(&mut home, &history.items);
+        let count = super::super::stream_likes::add_recent(&mut home, &history.items);
+        assert_eq!(count, 5);
         assert_eq!(home.sections[2].start, 6);
         assert_eq!(home.items[1].id, "track:109");
         let req = Request::Detail { id: home.links[0].id.clone(), cursor: None };
         let Some(Reply::Page(all)) = history.page(&req, Some(&home)) else { panic!() };
         assert_eq!(all.items.len(), LIMIT);
         assert_eq!(all.items.last().unwrap().id, "track:10");
-        let loc = super::super::Location {
+        let mut loc = super::super::Location {
             request: Request::Browse { tab: "home".into(), cursor: None },
             page: home,
             cursor: 3,
             native: Default::default(),
         };
+        loc.native.recent_count = count;
+        assert_eq!(loc.recent_tracks(), &history.items[..5]);
         assert_eq!(loc.track_list(3), Some(1..6));
-        let full = super::super::Location { request: req, page: *all, ..loc };
+        let full = super::super::Location { request: req, page: *all, cursor: 3, native: Default::default() };
         assert_eq!(full.track_list(3), Some(0..LIMIT));
     }
 }
