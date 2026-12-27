@@ -346,8 +346,9 @@ Going to the library with `gp`, `/`, a library tab or **Open in window** also cl
 
 ### Lyrics from LRCLIB
 
-Automatic mode is the default. In this mode, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
-lyrics, when the [network](configuration.md#network) is on and you have allowed LRCLIB in Settings → Plugins → Installed.
+Automatic mode is the default. To use [LRCLIB](https://lrclib.net), a free and open database of synced
+lyrics, turn on [Network access](configuration.md#network) in **Settings → Network**. In
+**Plugins → Installed**, select **LRCLIB** under **Built in**. If disabled, press `p` and choose **Allow and enable**.
 For local files, it checks the current and next track even if you have a synced `.lrc` file. For streaming services, it looks up only the
 current track. Requests include the artist, title, album and duration. To prevent all requests, select LRCLIB
 under **Built in**, press `p` and choose **Revoke and disable** before playback. Cached lyrics can still appear for local files.
@@ -366,15 +367,21 @@ before it says it has no lyrics.
   voices overlap. The active word rises slightly and settles back. If the last word falls far into the outro,
   honeyamp estimates its timing from repeats or the preceding words. If the timing is unclear, the final line lights up as a whole. Lines without word timings use the same transitions as a local `.lrc` file.
 - If no synced lyrics are available, honeyamp prefers a Lyricsfile, then local plain text, then plain text from LRCLIB.
-- A track matches when its title and artist agree with LRCLIB's, ignoring case, punctuation and different Unicode
-  spellings of the same letter, and its length is within two seconds. For "A feat. B" (or "A & B") the first artist
-  is enough, and is searched for alone when the whole credit finds nothing. Search prefers Lyricsfiles with word timings,
-  then line timings, then synced LRC. For equal formats, the closest length wins and the album breaks ties.
+- Title and artist comparisons ignore case, punctuation and different Unicode spellings of the same letter.
+  When the length is known, it must match within two seconds. A guest listed in the title as "feat. B" can
+  appear in the artist credit instead if both names and the track length match. A different main artist
+  still rules out a match. If only one artist credit includes a guest, honeyamp can use the main artist alone
+  when the titles agree.
+- Search prefers full credits. For a guest listed differently, the closest length wins and the album breaks ties.
+  If that still leaves several possible recordings, honeyamp skips the match. For the same credits, word timings
+  take precedence over line timings and synced LRC.
 - The answers stay in [the cache](library.md#the-cache), outside your music folders. For an LRC cached by an older
   version, honeyamp automatically checks once for a Lyricsfile when lookups are allowed. It keeps synced lyrics
   and retries "nothing found" and plain-only answers after a week, instrumental tracks
   after three months, and a request that got no answer (no connection) after a quarter of an hour.
 - LRCLIB is asked at most once a second.
-- `:lyrics-fetch` asks again for the playing track in automatic mode, even when it found nothing before; `:lyrics-fetch album` asks
-  for every track of the selected album without local synced lyrics, and a note says how many were found.
+- To retry now, type `:lyrics-fetch` in the main window and press Enter. In automatic mode this skips the wait
+  after a failed request or an empty result. If you [marked the track as instrumental](#lyrics),
+  press `,i` again first.
+- `:lyrics-fetch album` checks tracks on the selected album without local synced lyrics and reports how many it found.
 - The search popup and filter use local lyrics only.

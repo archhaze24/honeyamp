@@ -113,6 +113,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- [LRCLIB](docs/playback.md#lyrics-from-lrclib) can now recognise the same guest in the title or the artist credit. A reply without timed lyrics no longer displaces a synced copy. To retry in Auto mode, type `:lyrics-fetch` in the main window and press Enter.
+- On [Linux](docs/getting-started.md#linux), you can review `.hamp` plugins with **Open with** in your file manager. The Nix package now registers this file type too.
 - The player bar keeps the bit depth with the codec and leaves room for high sample rates. Press Shift+I to show the format, including in demo mode.
 - Quick file copies no longer flash a progress message. The library scan result waits until it can appear above the **Copy ZIP** button without covering an error.
 - The Linux Flatpak build can show its tray icon on supported desktops and ask the desktop to start honeyamp at login. The tray and Settings show the last confirmed choice.

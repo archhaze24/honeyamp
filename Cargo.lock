@@ -2809,7 +2809,7 @@ dependencies = [
 [[package]]
 name = "honeyamp-artist-pictures"
 version = "1.0.1"
-source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a#eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=b6f672c8dee89f5b49f35b800967fdbed345321b#b6f672c8dee89f5b49f35b800967fdbed345321b"
 dependencies = [
  "honeyamp-plugin-sdk",
  "provider-support",
@@ -2919,8 +2919,8 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-lrclib"
-version = "1.0.1"
-source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a#eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a"
+version = "1.0.2"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=b6f672c8dee89f5b49f35b800967fdbed345321b#b6f672c8dee89f5b49f35b800967fdbed345321b"
 dependencies = [
  "honeyamp-lrc",
  "honeyamp-plugin-sdk",
@@ -5043,7 +5043,7 @@ dependencies = [
 [[package]]
 name = "provider-support"
 version = "0.1.0"
-source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a#eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=b6f672c8dee89f5b49f35b800967fdbed345321b#b6f672c8dee89f5b49f35b800967fdbed345321b"
 dependencies = [
  "percent-encoding",
  "serde_json",

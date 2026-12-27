@@ -147,11 +147,12 @@ impl LyricsCache {
                         .validated()
                         .filter(|f| !f.lines.is_empty() && f.lines.iter().all(|l| l.words.is_empty()))
                         .map(|f| LineEdition::File(Box::new(f))),
+                    Some(LineEdition::Lrc(text)) if !lrclib::usable_lrc(&text) => None,
                     other => other,
                 };
                 Found::Lyricsfile(Box::new(file))
             }
-            (Outcome::Synced, Some(text), _) => Found::Synced(text),
+            (Outcome::Synced, Some(text), _) if lrclib::usable_lrc(&text) => Found::Synced(text),
             (Outcome::Plain, _, Some(text)) => Found::Plain(text),
             (Outcome::Instrumental, _, _) => Found::Instrumental,
             (Outcome::Nothing, _, _) => Found::Nothing,
@@ -531,6 +532,46 @@ mod tests {
             album: "Quiet Water".into(),
             duration_s: Some(200),
         }
+    }
+
+    #[test]
+    fn malformed_synced_cache_entries_allow_a_fresh_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = LyricsCache::new(dir.path());
+        for text in ["Untimed", "[00:01]"] {
+            cache.store(&key(1), &Found::Synced(text.into()), 1000).unwrap();
+            assert!(cache.read(&key(1)).is_none());
+            assert!(cache.needs_lyricsfile(&key(1), 1001));
+        }
+    }
+
+    #[test]
+    fn a_bad_refresh_keeps_the_old_lrc_and_manual_retry_skips_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixtures = Arc::new(Fixtures::default());
+        let get = "https://lrclib.net/api/get?artist_name=The%20Tin%20Foxes&track_name=";
+        fixtures.answer(&format!("{get}Broken"), 200, r#"{"syncedLyrics":"[00:02]"}"#);
+        fixtures.answer(get, 200, r#"{"syncedLyrics":"[00:01] New"}"#);
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true));
+        let (sender, answers) = mpsc::channel();
+        let mut online = OnlineLyrics::start(gate, dir.path(), move |done| {
+            let _ = sender.send(done);
+        })
+        .unwrap();
+        let track = key(1);
+        let old = Found::Synced("[00:01] Old".into());
+        online.cache.write(&track, &old, 1000).unwrap();
+        assert!(online.refetch(track, query("Broken")));
+        let failed = answers.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(failed.synced, None);
+        online.done(&failed);
+        assert_eq!(online.cached(&track).unwrap().found, old);
+        assert!(online.refetch(track, query("Fixed")));
+        let ok = answers.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(ok.synced, Some(true));
+        online.done(&ok);
+        assert_eq!(online.cached(&track).unwrap().found, Found::Synced("[00:01] New".into()));
+        assert_eq!(fixtures.asked().len(), 2);
     }
 
     #[test]

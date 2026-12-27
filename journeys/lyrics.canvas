@@ -178,7 +178,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nThe user enters :lyrics-fetch.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1201)"
+      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nAfter a miss or a change to the artist or title, run `:lyrics-fetch`.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1201)"
     },
     {
       "id": "T49",

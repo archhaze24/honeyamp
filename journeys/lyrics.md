@@ -791,7 +791,7 @@ Motion without a recording · Track change
 
 **Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.
 
-**Check** Wait for the reply before showing No lyrics. A device must report a track ID for lookup.
+**Check** Wait for the reply before showing No lyrics. A device must report a track ID. With matching length and artists, a guest can move between artist and title.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1110) · [Settings](settings.md) · [Route 07](routes.md#route-07)
 
@@ -842,11 +842,11 @@ Motion without a recording · Track change
 
 **Start** Lyrics lookup.
 
-**Event** The user enters :lyrics-fetch.
+**Event** After a miss or a change to the artist or title, run `:lyrics-fetch`.
 
 **Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.
 
-**Check** A failed request pauses automatic retries for 15 minutes. Changing network permission resets the wait.
+**Check** Manual retry skips the wait of 15 minutes after a network error or one week after a miss. The player keeps timed lyrics if the reply has none.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1201) · [lyrics-fetch](commands.md#lyrics-fetch)
 

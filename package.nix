@@ -1,6 +1,5 @@
 # honeyamp for Nix, in the style of nixpkgs: `pkgs.callPackage ./package.nix { }`.
-# default.nix, shell.nix and flake.nix build on this file. It needs a nixpkgs with Rust 1.92
-# or newer (NixOS 26.05 or nixos-unstable).
+# default.nix, shell.nix and flake.nix use this file. The locked dependencies require Rust 1.95 or newer.
 {
   lib,
   rustPlatform,
@@ -17,6 +16,9 @@
 }:
 
 let
+  # All three Git dependencies use the same revision of honeyamp-plugins.
+  pluginsHash = "sha256-BkUAfK8F64gkBjosNFEDtIffBiwGQXSfy28f7cmBdSs=";
+
   # Loaded with dlopen at run time, so the linker does not record them.
   runtimeLibraries = [
     vulkan-loader
@@ -38,7 +40,14 @@ rustPlatform.buildRustPackage {
     ];
   };
 
-  cargoLock.lockFile = ./Cargo.lock;
+  cargoLock = {
+    lockFile = ./Cargo.lock;
+    outputHashes = {
+      "honeyamp-artist-pictures-1.0.1" = pluginsHash;
+      "honeyamp-lrclib-1.0.2" = pluginsHash;
+      "provider-support-0.1.0" = pluginsHash;
+    };
+  };
 
   cargoBuildFlags = [
     "--package"
@@ -71,6 +80,8 @@ rustPlatform.buildRustPackage {
   postInstall = ''
     install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.desktop \
       -t $out/share/applications
+    install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.xml \
+      -t $out/share/mime/packages
     mkdir -p $out/share/icons
     cp -r packaging/linux/icons/hicolor $out/share/icons/
   '';

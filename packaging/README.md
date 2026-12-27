@@ -34,12 +34,19 @@ allow it with Open Anyway in System Settings, Privacy & Security.
 
 ## Linux
 
+For a local install, put `~/.local/bin` on your `PATH` and install the
+[build and desktop tools](../docs/getting-started.md#building-on-linux). The last two commands register
+`.hamp` plugin packages with the file manager.
+
 ```sh
 cargo build --release -p honeyamp
 install -Dm755 target/release/honeyamp ~/.local/bin/honeyamp
 install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.desktop ~/.local/share/applications/io.github.archhaze24.honeyamp.desktop
+install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.xml -t ~/.local/share/mime/packages
 mkdir -p ~/.local/share/icons
 cp -r packaging/linux/icons/hicolor ~/.local/share/icons/
+update-mime-database ~/.local/share/mime
+update-desktop-database ~/.local/share/applications
 ```
 
 Use `/usr/local` (with `sudo`) instead of `~/.local` to install for every user. The desktop file puts honeyamp in the application menu, gives its window the icon, and lets the desktop portal recognise the app when it asks for global shortcuts on Wayland.
@@ -53,7 +60,7 @@ sh packaging/linux/package.sh
 
 This builds honeyamp for release and packages it for the machine's architecture in `target/dist/` (or the folder
 given as an argument): a `.deb`, an `.rpm` and a `.tar.gz` laid out like `/usr/local`. Each holds the binary, the
-desktop entry, the icons, the license and `THIRD-PARTY.txt`, the licenses of the libraries built in. It runs on Debian or Ubuntu, because the `.deb`'s dependencies come from
+desktop entry, the `.hamp` file type, the icons, the license and `THIRD-PARTY.txt`, the licenses of the libraries built in. It runs on Debian or Ubuntu, because the `.deb`'s dependencies come from
 `dpkg-shlibdeps` (package `dpkg-dev`). The packages need the glibc they were built with or a newer one, so the
 release packages are built on Ubuntu 22.04 (glibc 2.35).
 
@@ -88,7 +95,7 @@ Windows 10 and later. The release zip holds `honeyamp.exe`, `LICENSE`, `README.m
 ## Nix
 
 `package.nix` at the top of the repository builds honeyamp with `rustPlatform.buildRustPackage` and installs the
-desktop entry and the icons; `default.nix`, `shell.nix` and `flake.nix` use it. The Vulkan loader and the Wayland
+desktop entry, the `.hamp` file type and the icons. `default.nix`, `shell.nix` and `flake.nix` use it. The Vulkan loader and the Wayland
 client library are added to the binary's library path, since honeyamp loads them at run time. Installing is in
 [Getting started](../docs/getting-started.md#nix).
 

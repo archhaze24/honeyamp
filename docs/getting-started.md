@@ -2,6 +2,12 @@
 
 ## Install
 
+Upgrading from 0.4.0? Before you install a new build, quit honeyamp and
+[back up your config file and data folder](#where-honeyamp-keeps-its-files). Read the [upgrade notes](../CHANGELOG.md#unreleased) before opening the new version.
+Version 0.4.0 cannot open `.hamp` plugins. For plugin support, build the current source for
+[macOS](#building-on-macos), [Linux](#building-on-linux) or [Windows](#building-on-windows),
+or use [Nix](#nix).
+
 ### macOS
 
 macOS 12 or later, on Apple silicon or Intel. With [Homebrew](https://brew.sh):
@@ -50,11 +56,11 @@ own Mac opens normally. [packaging/README.md](../packaging/README.md) has the de
 
 ### Linux
 
-Linux support is [experimental](linux.md).
+Linux support is [experimental](linux.md). For plugin support before 0.5.0, use [Nix](#nix) or [build from source](#building-on-linux).
 
 The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has packages for x86_64 and arm64
-(also called aarch64). You need a Vulkan driver, which Mesa provides for most graphics cards. The native packages
-also need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later).
+(also called aarch64). You need a Vulkan driver, which Mesa provides for most graphics cards. The `.deb`, `.rpm` and
+`.tar.gz` packages also need glibc 2.35 or newer, available on Ubuntu 22.04, Debian 12 and Fedora 36 or later.
 
 - **Flatpak:** choose the `.flatpak` file matching the output of `uname -m`. In the download folder, with only one matching
   file, run the following commands. Flatpak may download the Freedesktop runtime on the first install.
@@ -69,16 +75,24 @@ also need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later).
 - **Debian and Ubuntu:** `sudo apt install ./honeyamp_*_amd64.deb` (`arm64` on ARM).
 - **Fedora:** `sudo dnf install ./honeyamp-*.x86_64.rpm` (`aarch64` on ARM).
 - **Other systems:** the `.tar.gz` is laid out like `/usr/local`, with `bin/` and `share/`. To install it for your
-  user (with `~/.local/bin` on your `PATH`), start in a folder containing only the new archive:
+  user, put `~/.local/bin` on your `PATH`. Install `shared-mime-info` and `desktop-file-utils` to register
+  plugin packages with your file manager. Start in a folder containing only the new archive.
 
   ```sh
   tar -xzf honeyamp-*-linux-"$(uname -m)".tar.gz
   mkdir -p ~/.local
   cp -r honeyamp-*-linux-"$(uname -m)"/bin honeyamp-*-linux-"$(uname -m)"/share ~/.local/
+  if test -f ~/.local/share/mime/packages/io.github.archhaze24.honeyamp.xml; then
+    update-mime-database ~/.local/share/mime
+    update-desktop-database ~/.local/share/applications
+  fi
   ```
 
-Each of them installs the desktop entry and the icons. The desktop entry matters on Wayland: without it the desktop
-portal does not recognise honeyamp when it asks for the global hotkey. See [Linux](linux.md).
+Each package installs the desktop entry and icons. Wayland uses the entry for
+[global hotkeys](linux.md#global-hotkeys).
+
+With a build that supports plugins, choose **Open with** in your file manager or use
+[Settings → Plugins → Install from file…](plugins.md#open-a-plugin) to review a `.hamp` file before installing it.
 
 #### Nix
 
@@ -91,20 +105,20 @@ nix-shell          # a shell for working on honeyamp
 ```
 
 On NixOS, add `(pkgs.callPackage /path/to/the/clone/package.nix { })` to `environment.systemPackages`. This needs a nixpkgs with
-Rust 1.92 or newer, such as nixos-unstable; `nix-instantiate --eval -E '(import <nixpkgs> {}).rustc.version'` shows
+Rust 1.95 or newer, such as nixos-unstable. `nix-instantiate --eval -E '(import <nixpkgs> {}).rustc.version'` shows
 yours. With flakes, `nix run github:archhaze24/honeyamp` starts it
 and `nix profile add github:archhaze24/honeyamp` installs it; the flake also has `overlays.default`.
 
 #### Building on Linux
 
-You need [Rust](https://rustup.rs) and CMake. On Debian or Ubuntu, install the build dependencies:
+You need [Rust](https://rustup.rs) 1.95 or newer and CMake. On Debian or Ubuntu, install the build and desktop tools.
 
 ```sh
 sudo apt install cmake clang pkg-config libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-  libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev
+  libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev shared-mime-info desktop-file-utils
 ```
 
-Then build and install for your user, with the desktop entry and icons:
+Keep `~/.local/bin` on your `PATH` so the desktop launcher can start honeyamp. Then build and install for your user.
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
@@ -112,9 +126,15 @@ cd honeyamp
 cargo build --release -p honeyamp
 install -Dm755 target/release/honeyamp ~/.local/bin/honeyamp
 install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.desktop ~/.local/share/applications/io.github.archhaze24.honeyamp.desktop
+install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.xml -t ~/.local/share/mime/packages
 mkdir -p ~/.local/share/icons
 cp -r packaging/linux/icons/hicolor ~/.local/share/icons/
+update-mime-database ~/.local/share/mime
+update-desktop-database ~/.local/share/applications
 ```
+
+If you have more than one version installed, quit honeyamp and run `~/.local/bin/honeyamp` to open this copy.
+Use **Settings → Plugins → Install from file…** there to avoid launching the older version.
 
 `sh packaging/linux/package.sh` builds the `.deb`, `.rpm` and `.tar.gz` instead: see
 [packaging/README.md](../packaging/README.md).
@@ -193,7 +213,7 @@ and, if you have a saved queue, run `:resume-library` to play it.
 To try again, open **Settings → General → Reopen setup…**. Use Command+, on macOS or Ctrl+, on Windows and Linux.
 On a return visit, **Close** keeps the language and network choices you had before reopening setup.
 
-Upgrading from 0.4.0? You only get the permissions step. [Back up your profile before upgrading](../CHANGELOG.md#unreleased).
+When you upgrade from 0.4.0, you only get the permissions step.
 
 To add more folders, choose **⋯ → Add music folder…**. You can also type
 `:` in the main window to open the [command palette](commands.md) and enter
@@ -243,6 +263,10 @@ it from there, with Command+Q in the window (Control+Q on Linux and Windows), or
 
 On every system the config file honours `$XDG_CONFIG_HOME` when it is set. On Linux the data and cache folders
 follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
+
+[Flatpak](https://docs.flatpak.org/en/latest/conventions.html) keeps a separate profile in
+`~/.var/app/io.github.archhaze24.honeyamp/`. Back up `config/honeyamp/config.toml` and `data/honeyamp/`
+inside that folder. A regular Linux install will not pick up this profile automatically.
 
 Save any [crash reports](commands.md#crash-reports) you need before deleting the cache.
 Honeyamp rebuilds the library index, covers and waveforms as it needs them. To rebuild them all

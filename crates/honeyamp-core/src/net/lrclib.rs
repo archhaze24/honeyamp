@@ -248,6 +248,12 @@ pub(crate) fn fetch(gate: &Gate, query: &Query) -> Result<Found, HttpError> {
     decode(reply)
 }
 
+/// Empty timed lines can mark rests, but a document made entirely of rests
+/// should not displace a cached recording with lyrics.
+pub(super) fn usable_lrc(text: &str) -> bool {
+    honeyamp_library::lrc::parse(text).lines.iter().any(|line| !line.text.is_empty())
+}
+
 fn decode(reply: serde_json::Value) -> Result<Found, HttpError> {
     let alternatives = reply["alternatives"].as_array().into_iter().flatten();
     let mut words = None;
@@ -266,9 +272,7 @@ fn decode(reply: serde_json::Value) -> Result<Found, HttpError> {
             break;
         }
     }
-    let synced = || {
-        reply["text"].as_str().filter(|lrc| reply["kind"] == "synced" && honeyamp_library::lrc::parse(lrc).is_synced())
-    };
+    let synced = || reply["text"].as_str().filter(|lrc| reply["kind"] == "synced" && usable_lrc(lrc));
     if let Some(mut file) = words {
         file.line_edition =
             lines.map(|f| LineEdition::File(Box::new(f))).or_else(|| synced().map(|s| LineEdition::Lrc(s.to_owned())));
@@ -290,7 +294,9 @@ fn decode(reply: serde_json::Value) -> Result<Found, HttpError> {
             .ok_or_else(|| HttpError::Transport("missing lyrics text".into()))
     };
     match reply["kind"].as_str() {
-        Some("synced") => Ok(Found::Synced(text()?)),
+        Some("synced") => synced()
+            .map(|s| Found::Synced(s.to_owned()))
+            .ok_or_else(|| HttpError::Transport("missing timed lyrics".into())),
         Some("plain") => Ok(Found::Plain(text()?)),
         Some("nothing") => Ok(Found::Nothing),
         Some("instrumental") => Ok(Found::Instrumental),
@@ -397,6 +403,34 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_in_the_title_matches_a_stream_only_with_the_same_credits_and_timing() {
+        let fixtures = Arc::new(Fixtures::default());
+        let search = "https://lrclib.net/api/search?track_name=Lanterns&artist_name=";
+        for artist in ["The%20Tin%20Foxes", "The%20Tin"] {
+            fixtures.answer(
+                &format!("{search}{artist}"),
+                200,
+                json!([{
+                    "trackName":"Lanterns", "artistName":"The Tin Foxes feat. Mira", "duration":201,
+                    "syncedLyrics":"[00:02] Two"
+                }])
+                .to_string(),
+            );
+        }
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true));
+        let lookup = |artist, title, millis| {
+            let query = Query::from_display(artist, title, "Quiet Water", millis).unwrap();
+            fetch(&gate, &query)
+        };
+        let title = "Lanterns (ft. Mira)";
+        assert_eq!(lookup("The Tin Foxes", title, 201_000), Ok(Found::Synced("[00:02] Two".into())));
+        assert_eq!(fixtures.asked().len(), 3);
+        assert_eq!(lookup("The Tin", title, 201_000), Ok(Found::Nothing));
+        assert_eq!(lookup("The Tin Foxes", title, 206_000), Ok(Found::Nothing));
+        assert_eq!(lookup("The Tin Foxes", "Lanterns (ft. Ray)", 201_000), Ok(Found::Nothing));
+    }
+
+    #[test]
     fn plain_lyrics_from_get_wait_for_a_search_with_synced_ones() {
         let fixtures = Fixtures::default();
         fixtures.answer("https://lrclib.net/api/get?", 200, r#"{"plainLyrics":"Just words"}"#);
@@ -443,6 +477,16 @@ mod tests {
         assert!(
             matches!(answer, Found::Lyricsfile(f) if f.lines[0].words.len() == 1 && matches!(f.line_edition, Some(LineEdition::File(_))))
         );
+    }
+
+    #[test]
+    fn synced_answers_need_at_least_one_timed_line_of_text() {
+        for text in ["", "Untimed", "[ar:Example]", "[00:01]\n[00:02] "] {
+            assert!(matches!(decode(json!({"kind":"synced","text":text})), Err(HttpError::Transport(_))));
+        }
+        let text = "[00:01]\n[00:02] Example";
+        assert_eq!(decode(json!({"kind":"synced","text":text})), Ok(Found::Synced(text.into())));
+        assert_eq!(decode(json!({"kind":"plain","text":"Untimed"})), Ok(Found::Plain("Untimed".into())));
     }
 
     #[test]

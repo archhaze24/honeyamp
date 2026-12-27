@@ -219,7 +219,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Install on Linux\n\nThe user installs the Flatpak or extracts the archive.\n\n**Response** The player starts from the application menu or terminal.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
+      "text": "### Install on Linux\n\nInstall the Flatpak, use Nix or unpack the archive.\n\n**Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
     },
     {
       "id": "A10",
@@ -3076,7 +3076,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nThe user enters :lyrics-fetch.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1201)"
+      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nAfter a miss or a change to the artist or title, run `:lyrics-fetch`.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1201)"
     },
     {
       "id": "T49",
@@ -5272,7 +5272,7 @@
       "y": 13484,
       "width": 452,
       "height": 358,
-      "text": "### Open a package at startup\n\nLaunch honeyamp with a `.hamp` file.\n\n**Response** The review waits for setup to close and takes priority over opening a catalog. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-startup.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758)"
+      "text": "### Open a package at startup\n\nOpen a `.hamp` file with honeyamp in the file manager or run `honeyamp ./plugin.hamp`.\n\n**Response** The review waits for setup to close and takes priority over opening a catalog. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-startup.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758)"
     },
     {
       "id": "P24",

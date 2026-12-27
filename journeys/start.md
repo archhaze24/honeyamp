@@ -150,9 +150,9 @@ Installation, setup, permissions and the first track.
 
 **Start** Linux.
 
-**Event** The user installs the Flatpak or extracts the archive.
+**Event** Install the Flatpak, use Nix or unpack the archive.
 
-**Response** The player starts from the application menu or terminal.
+**Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.
 
 **Check** The player requires Vulkan. If Flatpak misses changes, the user runs `:rescan-library`.
 
