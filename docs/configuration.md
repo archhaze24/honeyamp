@@ -78,8 +78,13 @@ into the file.
 |---|---|---|---|
 | `enabled` | boolean | `true` if omitted | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
-| `stream_analysis` | boolean | `true` | When `audio_cache_gib` is above zero and the track fits the limit, load it in full to draw the waveform and scale the spectrum. Turn this off to save data if you often skip tracks. |
-| `data_saver` | boolean | `false` | Skip preloading album track lists, paused tracks and upcoming music. Wait longer before searching a service as you type. The current track can still download in full for its waveform. To prevent that, set `stream_analysis` to `false`. |
+| `stream_analysis` | boolean | `true` | Load the current track in full to draw the waveform and scale the spectrum if the track fits in the audio cache. This can happen even on pause. |
+| `data_saver` | boolean | `false` | Skip preloading album track lists, paused tracks and upcoming music. Wait longer before searching a service as you type. Full track analysis still works. |
+
+To avoid downloading music in advance, turn on **Data Saver** and turn off **Analyse full streamed tracks**
+in **Settings → Network**. Together these settings prevent preloading a new track while paused.
+Turning off analysis alone still allows preloading paused and upcoming tracks.
+Pausing playback can leave a request in progress. Data Saver does not turn off automatic lyrics or artist pictures.
 
 If a stream supports seeking, honeyamp can reuse audio when you replay the track or jump to another point.
 Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.
@@ -90,7 +95,12 @@ Open Settings → Network to see how much space each cache uses or to clear it.
 In the main window, type `:network off` and press Enter to suspend streaming and block new network requests.
 Requests already sent may finish.
 This setting survives restarts. Cached lyrics and artist pictures still appear.
-Use `:network on` to reconnect. Plugins with existing permissions can resume requests without asking again.
+After `:network off`, run `:network on` to allow network requests again. Plugins with existing permissions can resume requests without asking again.
+Playback stays paused. If you only lost your internet connection, leave network access on and wait for the connection to return.
+
+If the same song is still paused, press Play to resume at the saved position.
+Streams that don't let you jump to another point in the song start over.
+Playing the track again from its service page also starts it over.
 
 First launch starts offline. Leaving the switch off or choosing **Skip setup** writes `enabled = false`. That choice survives a restart. The file default applies if you remove the setting.
 LRCLIB and Artist Pictures each need your permission even when `enabled` is `true`.

@@ -825,12 +825,13 @@
       "id": "S49",
       "box": [-1280, 5400, 452, 358],
       "title": "Stream analysis",
-      "trigger": "The user enables stream analysis.",
-      "state": "Network section.",
-      "response": "The player can download the entire current track for the waveform and spectrum if the cache has room.",
-      "check": "Analysis requires an active cache with enough space. Turning it off reduces traffic.",
+      "trigger": "Turn on Analyse full streamed tracks.",
+      "state": "Settings → Network. The audio cache has room for a streamed track.",
+      "response": "The player can download the whole current track for the waveform and spectrum, even on pause.",
+      "check": "Turn on Data Saver and restart with a paused queue. Stay paused. Skip to a new track and look for the waveform in the player bar. Turn analysis off and skip to another track you haven't played. No waveform appears.",
       "keys": "Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33"
     },
     {
       "id": "S50",
@@ -838,8 +839,8 @@
       "title": "Data saver",
       "trigger": "The user enables data saver.",
       "state": "Network section.",
-      "response": "The player stops preloading upcoming audio. Playlist pages and liked tracks load as you scroll. The delay before service searches increases from 180 to 550 ms.",
-      "check": "The player can still download the current track for the waveform. Stream analysis controls this separately.",
+      "response": "The player skips preloading album track lists, paused tracks and upcoming music. It waits longer to search while you type.",
+      "check": "Playlist pages and liked tracks load as you scroll. Search waits 550 ms instead of 180 ms. To prevent downloads for waveforms while paused, also turn off Analyse full streamed tracks.",
       "keys": "Enter",
       "commands": [
         "data-saver"

@@ -831,15 +831,15 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Network section.
+**Start** Settings → Network. The audio cache has room for a streamed track.
 
-**Event** The user enables stream analysis.
+**Event** Turn on Analyse full streamed tracks.
 
-**Response** The player can download the entire current track for the waveform and spectrum if the cache has room.
+**Response** The player can download the whole current track for the waveform and spectrum, even on pause.
 
-**Check** Analysis requires an active cache with enough space. Turning it off reduces traffic.
+**Check** Turn on Data Saver and restart with a paused queue. Stay paused. Skip to a new track and look for the waveform in the player bar. Turn analysis off and skip to another track you haven't played. No waveform appears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)
 
 ### S50
 
@@ -851,9 +851,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user enables data saver.
 
-**Response** The player stops preloading upcoming audio. Playlist pages and liked tracks load as you scroll. The delay before service searches increases from 180 to 550 ms.
+**Response** The player skips preloading album track lists, paused tracks and upcoming music. It waits longer to search while you type.
 
-**Check** The player can still download the current track for the waveform. Stream analysis controls this separately.
+**Check** Playlist pages and liked tracks load as you scroll. Search waits 550 ms instead of 180 ms. To prevent downloads for waveforms while paused, also turn off Analyse full streamed tracks.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [data-saver](commands.md#data-saver)
 

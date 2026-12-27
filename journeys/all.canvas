@@ -2886,7 +2886,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle revoked access\n\n`:resume-library`\n\nA service loses streaming permission.\n\n**Response** The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759)"
+      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nRun `:network off`. Try to resume the queue with `:resume-library` while offline.\n\n**Response** Playback pauses. The player reports the access error and keeps both tracks in order.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759)"
     },
     {
       "id": "R27",
@@ -4609,7 +4609,7 @@
       "y": 16724,
       "width": 452,
       "height": 358,
-      "text": "### Stream analysis\n\n`Enter`\n\nThe user enables stream analysis.\n\n**Response** The player can download the entire current track for the waveform and spectrum if the cache has room.\n\n[[settings#S49|S49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)"
+      "text": "### Stream analysis\n\n`Enter`\n\nTurn on Analyse full streamed tracks.\n\n**Response** The player can download the whole current track for the waveform and spectrum, even on pause.\n\n[[settings#S49|S49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)"
     },
     {
       "id": "S50",
@@ -4618,7 +4618,7 @@
       "y": 16724,
       "width": 452,
       "height": 358,
-      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player stops preloading upcoming audio. Playlist pages and liked tracks load as you scroll. The delay before service searches increases from 180 to 550 ms.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)"
+      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player skips preloading album track lists, paused tracks and upcoming music. It waits longer to search while you type.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)"
     },
     {
       "id": "S51",

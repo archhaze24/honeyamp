@@ -599,7 +599,7 @@
       "y": 5400,
       "width": 452,
       "height": 358,
-      "text": "### Stream analysis\n\n`Enter`\n\nThe user enables stream analysis.\n\n**Response** The player can download the entire current track for the waveform and spectrum if the cache has room.\n\n[[settings#S49|S49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)"
+      "text": "### Stream analysis\n\n`Enter`\n\nTurn on Analyse full streamed tracks.\n\n**Response** The player can download the whole current track for the waveform and spectrum, even on pause.\n\n[[settings#S49|S49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)"
     },
     {
       "id": "S50",
@@ -608,7 +608,7 @@
       "y": 5400,
       "width": 452,
       "height": 358,
-      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player stops preloading upcoming audio. Playlist pages and liked tracks load as you scroll. The delay before service searches increases from 180 to 550 ms.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)"
+      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player skips preloading album track lists, paused tracks and upcoming music. It waits longer to search while you type.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)"
     },
     {
       "id": "S51",

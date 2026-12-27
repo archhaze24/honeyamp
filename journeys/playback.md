@@ -445,17 +445,17 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Handle revoked access**
 
-`:resume-library`
+`:network off · :resume-library · :network on`
 
-**Start** Library queue requested.
+**Start** You can seek in the current stream. A second track is queued.
 
-**Event** A service loses streaming permission.
+**Event** Run `:network off`. Try to resume the queue with `:resume-library` while offline.
 
-**Response** The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.
+**Response** Playback pauses. The player reports the access error and keeps both tracks in order.
 
-**Check** Start a two-song stream queue. Run :network off, then :resume-library. Playback stays paused. Run :network on and select the song again.
+**Check** Run `:network on`. Playback stays paused. Press Play to resume where you stopped. Start the song from its service page to hear the beginning. Disable and enable the plugin while online. Press Play and check the queue and position again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759) · [network](commands.md#network) · [resume-library](commands.md#resume-library)
 
 ### R27
 

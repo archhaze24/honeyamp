@@ -406,7 +406,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle revoked access\n\n`:resume-library`\n\nA service loses streaming permission.\n\n**Response** The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759)"
+      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nRun `:network off`. Try to resume the queue with `:resume-library` while offline.\n\n**Response** Playback pauses. The player reports the access error and keeps both tracks in order.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759)"
     },
     {
       "id": "R27",

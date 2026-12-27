@@ -136,7 +136,7 @@
 
 ### [configuration / network](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
 
-[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [S47 · Network access](settings.md#s47) · [S48 · Audio cache limit](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached audio](settings.md#s52) · [S53 · Clear cached metadata](settings.md#s53)
+[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S48 · Audio cache limit](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached audio](settings.md#s52) · [S53 · Clear cached metadata](settings.md#s53)
 
 ### [configuration / playback](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
 
@@ -280,7 +280,7 @@
 
 ### [playback / playing and the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue)
 
-[Q19 · Restore the queue](queue.md#q19) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R26 · Handle revoked access](playback.md#r26) · [R27 · Stop playback on another device](playback.md#r27) · [T23 · Skip a track with Up next visible](lyrics.md#t23)
+[Q19 · Restore the queue](queue.md#q19) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R27 · Stop playback on another device](playback.md#r27) · [T23 · Skip a track with Up next visible](lyrics.md#t23)
 
 ### [playback / sync listening history](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)
 

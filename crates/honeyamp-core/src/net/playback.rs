@@ -956,7 +956,7 @@ mod tests {
             .collect();
         let mut queue = Queue::new();
         queue.play_album(tracks, Some(0)).unwrap();
-        for (data_saver, analysis) in [(true, false), (true, true), (false, true)] {
+        for (data_saver, analysis) in [(true, false), (true, true), (false, false), (false, true)] {
             // Start cold for each policy. Clearing a shared cache after startup
             // races trimming and can hide a premature download.
             let profile = tmp.path().join(format!("saver-{data_saver}-analysis-{analysis}"));
@@ -995,10 +995,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(750));
             assert_eq!(cache.usage().unwrap().audio_bytes, 0);
             player.command(Command::Next).unwrap();
-            if !analysis {
-                std::thread::sleep(Duration::from_millis(750));
-                assert_eq!(cache.usage().unwrap().audio_bytes, 0);
-            } else {
+            if analysis {
                 // Measure the command separately from restoring the session.
                 let until = Instant::now() + Duration::from_secs(10);
                 let mut last_wave = None;
@@ -1017,27 +1014,26 @@ mod tests {
                         _ => (),
                     }
                 }
-                if data_saver {
-                    std::thread::sleep(Duration::from_millis(750));
-                    assert_eq!(cache.usage().unwrap().audio_bytes, 960_044 + 1024 * 12);
-                    player.shutdown();
-                    continue;
-                }
-                // The three successors run serially after the waveform, each
-                // with a debounce and several durable commits. Give this stage
-                // its own deadline and keep the reader off the writer's path.
-                let expected = 4 * 960_044 + 1024 * 12;
+            }
+            // Preloading paused audio is independent of analysis. Data Saver
+            // suppresses preloads, but still allows an explicit waveform request.
+            let tracks = if data_saver { u64::from(analysis) } else { 4 };
+            let expected = tracks * 960_044 + if analysis { 1024 * 12 } else { 0 };
+            if data_saver {
+                std::thread::sleep(Duration::from_millis(750));
+            } else {
+                // Each successor has a debounce and several durable commits.
                 let deadline = Instant::now() + Duration::from_secs(30);
                 loop {
                     std::thread::sleep(Duration::from_millis(250));
                     let bytes = cache.usage().unwrap().audio_bytes;
                     if bytes >= expected {
-                        assert_eq!(bytes, expected);
                         break;
                     }
                     assert!(Instant::now() < deadline, "preloaded {bytes} of {expected} bytes");
                 }
             }
+            assert_eq!(cache.usage().unwrap().audio_bytes, expected);
             player.shutdown();
         }
     }
@@ -1093,6 +1089,7 @@ mod tests {
                         let pulled = renderer.pull(remaining);
                         remaining = &mut remaining[pulled.frames * 2..];
                         if remaining.is_empty() {
+                            assert!(samples.iter().any(|s| s.abs() > 0.01), "the stream produced only silence");
                             return;
                         }
                         last = Some(pulled.state);
@@ -1289,6 +1286,27 @@ mod tests {
             matches!(update, Update::Event(PlayerEvent::Error(message))
                 if message == honeyamp_i18n::tr("plugins-stream-unavailable"))
         });
+        // Restoring access leaves the queue paused. Play keeps the saved position.
+        registry.approve("music", digest).unwrap();
+        let restored = registry.session_epoch("music", digest).unwrap();
+        player.send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, restored))]));
+        assert!(player.sync_playback(TIMEOUT));
+        assert_eq!(player.position().map(|(_, time)| time), Some(resumed));
+        for update in updates.try_iter() {
+            if let Update::State(state) = update {
+                assert_eq!(state.playback, State::Paused);
+                assert_eq!(state.queue.track_count, 2);
+                assert_eq!(state.position, resumed);
+            }
+        }
+        player.command(Command::Play).unwrap();
+        output.advance(&player);
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed + STEP));
+
+        // Starting the same track from its service page plays it from the beginning.
+        player.send(Request::Stream(Arc::new((*item).clone().in_session(restored)), None));
+        output.advance(&player);
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == STEP));
         player.shutdown();
     }
 

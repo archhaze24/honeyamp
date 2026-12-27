@@ -576,15 +576,16 @@
       "box": [-640, 540, 452, 358],
       "color": "2",
       "title": "Handle revoked access",
-      "trigger": "A service loses streaming permission.",
-      "state": "Library queue requested.",
-      "response": "The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.",
-      "check": "Start a two-song stream queue. Run :network off, then :resume-library. Playback stays paused. Run :network on and select the song again.",
-      "keys": ":resume-library",
+      "trigger": "Run `:network off`. Try to resume the queue with `:resume-library` while offline.",
+      "state": "You can seek in the current stream. A second track is queued.",
+      "response": "Playback pauses. The player reports the access error and keeps both tracks in order.",
+      "check": "Run `:network on`. Playback stays paused. Press Play to resume where you stopped. Start the song from its service page to hear the beginning. Disable and enable the plugin while online. Press Play and check the queue and position again.",
+      "keys": ":network off · :resume-library · :network on",
       "commands": [
+        "network",
         "resume-library"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759"
     },
     {
