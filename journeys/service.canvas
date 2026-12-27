@@ -208,7 +208,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Move between sections\n\n`↑ ↓ ← →`\n\nUse ↑ and ↓ between sections and ← and → between covers in the same row.\n\n**Response** The focus outline resizes and stays in view.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sections.gif) · [[service#U08|U08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1240)"
+      "text": "### Move between sections\n\n`↑ ↓ ← →`\n\nUse ↑ and ↓ between sections and ← and → between covers in the same row.\n\n**Response** The focus outline resizes and stays in view.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sections.gif) · [[service#U08|U08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1245)"
     },
     {
       "id": "U63",
@@ -304,7 +304,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Load more rows\n\nThe user opens a playlist or Liked tracks, or scrolls near the end of another list.\n\n**Response** Playlists, liked tracks and Home sections load in pages without scrolling unless Data Saver is on. New rows fade in over 180 ms in standard lists.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-pagination.gif) · [[service#U15|U15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L544)"
+      "text": "### Load more rows\n\nThe user opens a playlist or Liked tracks, or scrolls near the end of another list.\n\n**Response** Scroll near the end to see more with Data Saver on in Settings → Network. New rows fade in. Playback loads tracks on its own.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-pagination.gif) · [[service#U15|U15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L544)"
     },
     {
       "id": "service-list",
@@ -541,7 +541,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a filtered track\n\n`Shift+Enter · Enter`\n\nPress Shift+Enter in the field or Enter on a track in the filtered list.\n\n**Response** If the same occurrence from this list is already queued, playback follows the edited queue. Otherwise the original list replaces the queue.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a15096b29d8c86b0a11866d856e9db8f92ae612d/clips/svc-filter-play.gif) · [[service#U30|U30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L405) · [[queue.canvas|Queue]] · [[routes#Route 12|↗12]] · [[routes#Route 19|↗19]]"
+      "text": "### Play a filtered track\n\n`Shift+Enter · Enter`\n\nPress Shift+Enter in the field or Enter on a track in the filtered list.\n\n**Response** If the same copy of a stream from the original list is still queued, playback follows the edited queue. Otherwise the list replaces the queue.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a15096b29d8c86b0a11866d856e9db8f92ae612d/clips/svc-filter-play.gif) · [[service#U30|U30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L405) · [[queue.canvas|Queue]] · [[routes#Route 12|↗12]] · [[routes#Route 19|↗19]]"
     },
     {
       "id": "U31",

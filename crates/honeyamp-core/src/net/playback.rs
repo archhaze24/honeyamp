@@ -43,6 +43,18 @@ pub enum CollectionArt {
     History,
 }
 
+/// The source of a growing queue, even when some or all of its tracks resolve
+/// to library files. Each playback gets a fresh handle, never saved to disk.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QueueCollection {
+    /// Plugin ID and the approved package that supplied the list.
+    pub source: (String, [u8; 32]),
+    /// Original list and account session.
+    pub list: Arc<QueueList>,
+    /// Display metadata shared by this insertion.
+    pub context: Arc<QueueContext>,
+}
+
 /// A provider list within one account session. Pagination does not change its identity.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct QueueList {

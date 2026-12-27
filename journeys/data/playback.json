@@ -50,7 +50,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2638",
       "clips": [
         "bar-bass.gif",
         "bar-hover.gif"
@@ -92,7 +92,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2889",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2920",
       "clips": [
         "bar-change.gif",
         "grid-playing-skip.gif",
@@ -120,7 +120,7 @@
         "previous-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2916",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2947",
       "see": [
         "queue"
       ],
@@ -142,7 +142,7 @@
         "stop"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1715"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1716"
     },
     {
       "id": "R06",
@@ -158,7 +158,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3889",
       "see": [
         "service"
       ]
@@ -205,7 +205,7 @@
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3019",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3050",
       "clips": [
         "bar-seek.gif"
       ]
@@ -332,7 +332,7 @@
         "volume"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2638",
       "clips": [
         "bar-slider.gif",
         "bar-toast.gif",
@@ -353,7 +353,7 @@
         "mute"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2638",
       "clips": [
         "bar-volume.gif",
         "bar-slider.gif"
@@ -373,7 +373,7 @@
         "shuffle"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1149",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1164",
       "see": [
         "queue"
       ],
@@ -395,7 +395,7 @@
         "repeat"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2638",
       "clips": [
         "bar-modes.gif"
       ]
@@ -413,7 +413,7 @@
         "stop"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2127",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2128",
       "see": [
         "settings"
       ]
@@ -428,7 +428,7 @@
       "response": "Automatic mode selects album or track gain.",
       "check": "Changing gain in settings leaves files unchanged.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1596",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1597",
       "see": [
         "settings"
       ]
@@ -447,7 +447,7 @@
         "output-delay"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3111",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3142",
       "see": [
         "settings"
       ]
@@ -481,7 +481,7 @@
         "fps"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2638",
       "see": [
         "settings"
       ]
@@ -543,7 +543,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3889"
     },
     {
       "id": "R24",
@@ -559,7 +559,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3889"
     },
     {
       "id": "R25",
@@ -575,7 +575,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3889"
     },
     {
       "id": "R26",
@@ -592,7 +592,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3889"
     },
     {
       "id": "R27",

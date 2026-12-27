@@ -1,5 +1,5 @@
 use super::*;
-use honeyamp_core::net::playback::{QueueContext as Launch, QueueList};
+use honeyamp_core::net::playback::{QueueCollection, QueueContext as Launch, QueueList};
 use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumTrack, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PanelLayout, TrackSource, fallback_colors,
 };
@@ -1222,13 +1222,18 @@ impl MainWindow {
                 }
                 let Some(choice) = this.source.playback.take() else { return };
                 choice.accepted();
-                if let (Some(group), Some(remaining)) = (&context, remaining) {
-                    super::collection::schedule(group.clone(), remaining, cx);
-                }
-                player::with(cx, |p, _| {
-                    let name = context.map(|c| c.name.clone());
-                    p.source_request(PlayerRequest::SourceTracks(id.0, name, tracks, start, placement))
-                });
+                let request = match (context, list, remaining) {
+                    (Some(context), Some(list), Some(ids)) if !ids.is_empty() => {
+                        let collection = Arc::new(QueueCollection { source: id, list, context });
+                        super::collection::schedule(collection.clone(), ids, cx);
+                        PlayerRequest::PlayCollection { collection, tracks, start }
+                    }
+                    (context, _, _) => {
+                        let name = context.map(|c| c.name.clone());
+                        PlayerRequest::SourceTracks(id.0, name, tracks, start, placement)
+                    }
+                };
+                player::with(cx, |p, _| p.source_request(request));
                 if let Some(place) = placement {
                     this.show_feedback(super::super::feedback::queued(place, None), cx);
                 }

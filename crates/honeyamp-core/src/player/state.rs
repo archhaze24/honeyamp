@@ -267,6 +267,8 @@ pub struct OutputDelayInfo {
 /// The queue for the queue panel: runs of tracks of one album as one block.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QueueView {
+    /// Source allowed to extend the last block of this queue.
+    pub tail_collection: Option<Arc<crate::net::playback::QueueCollection>>,
     /// The blocks in list order.
     pub albums: Vec<QueueAlbum>,
     /// The current entry.
@@ -419,6 +421,7 @@ impl QueueView {
     pub(crate) fn new(queue: &Queue, catalog: &Catalog, current: Option<usize>) -> QueueView {
         let library = catalog.library();
         let mut view = QueueView {
+            tail_collection: queue.tail_collection().cloned(),
             current: current.and_then(|index| queue.entry_id(index)),
             track_count: queue.len(),
             ..QueueView::default()

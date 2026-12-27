@@ -1135,6 +1135,7 @@ mod tests {
             current: Some(EntryId(2)),
             track_count: 3,
             duration: Duration::from_secs(360),
+            ..QueueView::default()
         };
         let mut rows = QueueRows::default();
         let (albums, playing, time) = queue(&view, &[EntryId(3)], &mut rows);

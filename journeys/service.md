@@ -142,7 +142,7 @@ Motion without a recording · Tab moves
 
 **Check** Returning takes the grid column into account.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1240) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1245) · [move](commands.md#move)
 
 - Demo · [The outline moves from the artist portrait to the list and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sections.gif)
 
@@ -260,13 +260,13 @@ Motion without a recording · Tab moves
 
 **Load more rows**
 
-**Start** Full list.
+**Start** Unfiltered list.
 
 **Event** The user opens a playlist or Liked tracks, or scrolls near the end of another list.
 
-**Response** Playlists, liked tracks and Home sections load in pages without scrolling unless Data Saver is on. New rows fade in over 180 ms in standard lists.
+**Response** Scroll near the end to see more with Data Saver on in Settings → Network. New rows fade in. Playback loads tracks on its own.
 
-**Check** New tracks fill the last row first. Check that existing tracks stay put. Press End and Enter to check the queue order. Change tabs while loading. Do late results stay out of the new list?
+**Check** Play a long list of liked tracks with shuffle off. Switch tabs. Does playback follow the order of your likes without scrolling? No new rows should appear in the other tab.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L544)
 
@@ -517,7 +517,7 @@ Motion without a recording · Tab moves
 
 **Response** Focus moves to the selected track. You can now move between columns with the arrows. Press / to return to the field with the same words.
 
-**Check** Find a track that appears twice. Select its second entry. The first Enter leaves the queue alone. Does the next play that entry?
+**Check** In A B A C, filter for A and select the second match. Enter leaves the queue alone. Press Enter again. With shuffle off and a new queue, C follows.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L157) · [filter-next](commands.md#filter-next) · [filter-previous](commands.md#filter-previous) · [focus](commands.md#focus) · [Route 12](routes.md#route-12)
 
@@ -534,9 +534,9 @@ Motion without a recording · Tab moves
 
 **Event** Press Shift+Enter in the field or Enter on a track in the filtered list.
 
-**Response** If the same occurrence from this list is already queued, playback follows the edited queue. Otherwise the original list replaces the queue.
+**Response** If the same copy of a stream from the original list is still queued, playback follows the edited queue. Otherwise the list replaces the queue.
 
-**Check** Select the second copy of a track. Does it play from there? Shift+Enter leaves the queue alone in catalog mode or with no match.
+**Check** With shuffle off, move the second A in A B A C down one row. Press Ctrl+J and play the second A from the service list. Does gq show the last row playing in A B C A?
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L405) · [activate](commands.md#activate) · [open](commands.md#open) · [play-selection](commands.md#play-selection) · [Queue](queue.md) · [Route 12](routes.md#route-12) · [Route 19](routes.md#route-19)
 

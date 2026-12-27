@@ -270,7 +270,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1240",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1245",
       "clips": [
         "svc-sections.gif"
       ],
@@ -471,9 +471,9 @@
       "box": [0, 3240, 452, 358],
       "title": "Load more rows",
       "trigger": "The user opens a playlist or Liked tracks, or scrolls near the end of another list.",
-      "state": "Full list.",
-      "response": "Playlists, liked tracks and Home sections load in pages without scrolling unless Data Saver is on. New rows fade in over 180 ms in standard lists.",
-      "check": "New tracks fill the last row first. Check that existing tracks stay put. Press End and Enter to check the queue order. Change tabs while loading. Do late results stay out of the new list?",
+      "state": "Unfiltered list.",
+      "response": "Scroll near the end to see more with Data Saver on in Settings → Network. New rows fade in. Playback loads tracks on its own.",
+      "check": "Play a long list of liked tracks with shuffle off. Switch tabs. Does playback follow the order of your likes without scrolling? No new rows should appear in the other tab.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L544",
       "clips": [
@@ -934,7 +934,7 @@
       "trigger": "The user selects a match with the arrows and presses Enter to browse.",
       "state": "List matches.",
       "response": "Focus moves to the selected track. You can now move between columns with the arrows. Press / to return to the field with the same words.",
-      "check": "Find a track that appears twice. Select its second entry. The first Enter leaves the queue alone. Does the next play that entry?",
+      "check": "In A B A C, filter for A and select the second match. Enter leaves the queue alone. Press Enter again. With shuffle off and a new queue, C follows.",
       "keys": "↑ ↓ · Enter",
       "commands": [
         "filter-next",
@@ -956,8 +956,8 @@
       "title": "Play a filtered track",
       "trigger": "Press Shift+Enter in the field or Enter on a track in the filtered list.",
       "state": "Filtered list.",
-      "response": "If the same occurrence from this list is already queued, playback follows the edited queue. Otherwise the original list replaces the queue.",
-      "check": "Select the second copy of a track. Does it play from there? Shift+Enter leaves the queue alone in catalog mode or with no match.",
+      "response": "If the same copy of a stream from the original list is still queued, playback follows the edited queue. Otherwise the list replaces the queue.",
+      "check": "With shuffle off, move the second A in A B A C down one row. Press Ctrl+J and play the second A from the service list. Does gq show the last row playing in A B C A?",
       "keys": "Shift+Enter · Enter",
       "commands": [
         "activate",

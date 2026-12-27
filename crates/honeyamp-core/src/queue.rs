@@ -23,7 +23,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::gain::{GainMode, GainSetting, choose_gain_mode};
-use crate::net::playback::Remote;
+use crate::net::playback::{QueueCollection, Remote};
 
 /// What to play again at a natural track boundary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -346,6 +346,9 @@ struct Entry {
 #[derive(Clone, Debug)]
 pub struct Queue {
     entries: Vec<Entry>,
+    // Only the active insertion may request more tracks, including after a
+    // Play Next split. Neither snapshots nor a new queue inherit this handle.
+    collection: Option<(u64, Arc<QueueCollection>)>,
     /// The play order: a permutation of the indices of `entries`, the identity when shuffle
     /// is off.
     order: Vec<usize>,
@@ -379,6 +382,7 @@ impl Queue {
     pub fn with_rng(rng: fastrand::Rng) -> Queue {
         Queue {
             entries: Vec::new(),
+            collection: None,
             order: Vec::new(),
             cursor: Cursor::Gap(0),
             shuffle: Shuffle::Off,
@@ -586,6 +590,7 @@ impl Queue {
             return Err(QueueError::OutOfRange { index, len: tracks.len() });
         }
         let group = Some(self.new_group(tracks.len()));
+        self.collection = None;
         self.entries = tracks.into_iter().map(|track| self.new_entry(track, group)).collect();
         self.broken.clear();
         self.order = (0..self.entries.len()).collect();
@@ -680,8 +685,8 @@ impl Queue {
         self.insert(vec![entry], placement, self.shuffle).start
     }
 
-    /// A refill continues the same station insertion across album boundaries.
-    pub(crate) fn append_radio(&mut self, tracks: impl Iterator<Item = Track>) {
+    /// New station or collection tracks belong to the same insertion, even across albums.
+    pub(crate) fn append_batch(&mut self, tracks: impl Iterator<Item = Track>) {
         let group = self.entries.last().and_then(|entry| entry.playlist.clone());
         let entries = tracks
             .map(|track| {
@@ -1135,8 +1140,18 @@ impl Queue {
         current_removed
     }
 
+    pub(crate) fn bind_collection(&mut self, source: Arc<QueueCollection>) {
+        self.collection = self.entries.last().and_then(|row| row.playlist.as_ref()).map(|group| (group.id, source));
+    }
+
+    pub(crate) fn tail_collection(&self) -> Option<&Arc<QueueCollection>> {
+        let (insertion, source) = self.collection.as_ref()?;
+        (self.entries.last()?.playlist.as_ref()?.id == *insertion).then_some(source)
+    }
+
     /// Empties the queue. The shuffle mode stays.
     pub fn clear(&mut self) {
+        self.collection = None;
         self.entries.clear();
         self.order.clear();
         self.broken.clear();
@@ -1345,6 +1360,7 @@ impl Queue {
             .collect();
         Ok(Queue {
             next_entry: entries.len() as u64,
+            collection: None,
             entries,
             order: snapshot.order,
             cursor: snapshot.cursor,
@@ -2050,8 +2066,8 @@ mod tests {
                 vec![Selection::Playlist("Wave".into(), vec![(None, single("one", "a"))])],
                 Some(Placement::End),
             );
-            q.append_radio([single("two", "b"), single("three", "c")].into_iter());
-            q.append_radio(std::iter::once(single("four", "d")));
+            q.append_batch([single("two", "b"), single("three", "c")].into_iter());
+            q.append_batch(std::iter::once(single("four", "d")));
         }
         assert!(q.same_block(0, 3));
         assert!(!q.same_block(3, 4));

@@ -237,6 +237,24 @@ pub enum Request {
     /// Play or enqueue a source selection without requiring saved playlists.
     /// The zero-based start selects an occurrence when replacing the queue.
     SourceTracks(String, Option<String>, Vec<crate::store::PlaylistTrack>, usize, Option<Placement>),
+    /// Play one page of a collection that can grow as playback approaches the end.
+    PlayCollection {
+        /// Approved source, list and unique insertion.
+        collection: Arc<crate::net::playback::QueueCollection>,
+        /// Locally resolved and streamed tracks in list order.
+        tracks: Vec<crate::store::PlaylistTrack>,
+        /// Zero-based index of the selected occurrence.
+        start: usize,
+    },
+    /// Extend the same collection if its account, insertion and last entry still match.
+    ContinueCollection {
+        /// The exact handle supplied to PlayCollection.
+        collection: Arc<crate::net::playback::QueueCollection>,
+        /// Last entry when the request started.
+        tail: EntryId,
+        /// One to twenty tracks in playback order.
+        tracks: Vec<crate::store::PlaylistTrack>,
+    },
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
     /// Append a radio batch only while this provider's queue is still playing

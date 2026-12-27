@@ -33,6 +33,7 @@ use crate::history::Play;
 use crate::history_sync::{Report, Worker};
 use crate::net::lrclib::Query as LyricsQuery;
 use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
+use crate::net::playback::QueueCollection;
 use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
 use crate::queue::{
@@ -2237,6 +2238,7 @@ impl Core {
                 | Request::SavedPlaylist(..)
                 | Request::LibraryPlaylist(..)
                 | Request::SourceTracks(..)
+                | Request::PlayCollection { .. }
                 | Request::Stream(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
@@ -2365,7 +2367,36 @@ impl Core {
             }
             Request::ResumeLibrary(library) => self.resume_library(library.unwrap_or_default()),
             Request::ContinueLibrary { tracks, .. } => {
-                self.queue.append_radio(tracks.into_iter().map(|item| item.queued()));
+                self.queue.append_batch(tracks.into_iter().map(|item| item.queued()));
+                self.sync_engine();
+            }
+            Request::PlayCollection { collection, tracks, start } => {
+                if start >= tracks.len() {
+                    return self.error("the selected track is no longer available".into());
+                }
+                let rows = match self.resolve_collection(&collection, tracks) {
+                    Ok(rows) => rows,
+                    Err(error) => return self.error(error),
+                };
+                let group =
+                    Selection::Playlist(collection.context.name.clone(), rows.into_iter().map(|t| (None, t)).collect());
+                self.apply_selection(&collection.source.0, vec![group], start, None);
+                self.queue.bind_collection(collection);
+            }
+            Request::ContinueCollection { collection, tail, tracks } => {
+                if self.external_session.is_some()
+                    || self.playing_library != collection.source.0
+                    || self.queue.current_index().is_none()
+                    || self.queue.tail_collection().is_none_or(|active| !Arc::ptr_eq(active, &collection))
+                    || self.queue.entry_id(self.queue.len().saturating_sub(1)) != Some(tail)
+                    || !(1..=20).contains(&tracks.len())
+                {
+                    return;
+                }
+                let Ok(rows) = self.resolve_collection(&collection, tracks) else {
+                    return;
+                };
+                self.queue.append_batch(rows.into_iter());
                 self.sync_engine();
             }
             Request::SourceTracks(provider, name, tracks, start, placement) => {
@@ -3383,6 +3414,47 @@ impl Core {
         self.apply_tracks(library, name, tracks, 0, placement)
     }
 
+    // A local key no longer identifies the plugin that resolved it. Keep the
+    // grant check at the batch boundary, even for an entirely local window.
+    fn resolve_collection(
+        &self,
+        collection: &QueueCollection,
+        tracks: Vec<crate::store::PlaylistTrack>,
+    ) -> Result<Vec<Track>, String> {
+        let (provider, digest) = &collection.source;
+        let grant = self.stream_grants.as_ref().and_then(|grants| grants.get(provider));
+        if provider.is_empty() || grant.is_none_or(|g| g.digest != *digest || g.session != collection.list.session) {
+            return Err(tr("plugins-stream-unavailable").into());
+        }
+        tracks
+            .into_iter()
+            .map(|item| {
+                if let crate::store::PlaylistTrack::Stream(remote) = &item
+                    && remote.provider != *provider
+                {
+                    return Err(tr("plugins-stream-unavailable").into());
+                }
+                self.resolve_queue_track(item)
+            })
+            .collect()
+    }
+
+    fn resolve_queue_track(&self, item: crate::store::PlaylistTrack) -> Result<Track, String> {
+        use crate::store::PlaylistTrack;
+        let key = match item {
+            PlaylistTrack::Local(key) => key,
+            PlaylistTrack::Stream(remote) if self.stream_enabled(&remote) => return Ok(remote.queued()),
+            _ => return Err(tr("plugins-stream-unavailable").into()),
+        };
+        let Some(track) = self.catalog.playlist_track(key).and_then(|id| self.catalog.queue_track(id)) else {
+            return Err(format!("{key} is not in the library"));
+        };
+        if !self.catalog.is_reachable(&track.path) {
+            return Err(format!("{key} is offline"));
+        }
+        Ok(track)
+    }
+
     fn apply_tracks(
         &mut self,
         library: Option<String>,
@@ -3391,7 +3463,6 @@ impl Core {
         start: usize,
         placement: Option<Placement>,
     ) {
-        use crate::store::PlaylistTrack;
         if tracks.len() == 0 {
             return self.error("the playlist is empty".into());
         }
@@ -3400,21 +3471,10 @@ impl Core {
         }
         let mut selection = Vec::with_capacity(tracks.len());
         for (origin, item) in tracks {
-            let key = match item {
-                PlaylistTrack::Local(key) => key,
-                PlaylistTrack::Stream(remote) if self.stream_enabled(&remote) => {
-                    selection.push((origin, remote.queued()));
-                    continue;
-                }
-                _ => return self.error(tr("plugins-stream-unavailable").into()),
-            };
-            let Some(track) = self.catalog.playlist_track(key).and_then(|id| self.catalog.queue_track(id)) else {
-                return self.error(format!("{key} is not in the library"));
-            };
-            if !self.catalog.is_reachable(&track.path) {
-                return self.error(format!("{key} is offline"));
+            match self.resolve_queue_track(item) {
+                Ok(track) => selection.push((origin, track)),
+                Err(error) => return self.error(error),
             }
-            selection.push((origin, track));
         }
         let selection = match name {
             Some(name) => vec![Selection::Playlist(name, selection)],

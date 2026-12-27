@@ -298,10 +298,21 @@ Esc closes the menu. If playback is unavailable, Shift+Enter leaves the filter a
 
 Playing a whole album or playlist replaces the queue with its tracks. Choosing an artist
 replaces it with the tracks the service features on the artist's page.
-When you play a track in an album, playlist or liked tracks, honeyamp checks the queue.
-If it finds the same occurrence from that list, it jumps there and follows your edited
-queue. Otherwise it replaces the queue with the original list, including tracks the
-filter hid. An external device manages its own queue.
+You can play a match while the list loads. Honeyamp normally replaces the queue with
+the album, playlist or liked tracks in the original order, including tracks the filter hid.
+If the service supplies the full order up front, more liked tracks join the queue as
+you listen. Otherwise honeyamp loads the rest before starting. Neither case requires
+you to scroll, even with Data Saver on.
+
+Honeyamp keeps queue edits if you pick a stream already queued from that list.
+For example, with shuffle off, move the second A in A B A C down one row with
+Shift+Down. Playing the second A from the original list now starts at the end of
+A B C A. This shortcut to a queued copy works only for streams. Playing a local file
+from the list starts a new queue.
+
+The queue doesn't label identical copies. To choose by what plays next, press Enter
+to leave the field, then `gq`. In [the queue](#the-queue), select the row before the song
+you want next and press Enter. An external device manages its own queue.
 
 Press Enter to move to the results without playing anything. Use the arrows to move
 between rows and columns. Press Enter again to play the selected track. Press `/` to edit

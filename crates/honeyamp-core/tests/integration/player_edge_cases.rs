@@ -86,6 +86,80 @@ fn source_shuffle_starts_at_the_pick_and_shuffles_the_remaining_occurrences() {
 }
 
 #[test]
+fn collection_refill_belongs_to_one_insertion_and_one_grant_even_for_local_tracks() {
+    use honeyamp_core::net::playback::{QueueCollection, QueueContext, QueueList, Remote};
+    use honeyamp_core::store::PlaylistTrack;
+    use std::sync::Arc;
+
+    require_encoders!();
+    let fixture = Fixture::new(4_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let collection = Arc::new(QueueCollection {
+        source: ("music".into(), [1; 32]),
+        list: Arc::new(QueueList { session: 4, id: "likes".into(), tab: true, section: None, collection: None }),
+        context: Arc::new(QueueContext { name: "Likes".into(), subtitle: None, portrait: None }),
+    });
+    let grant = |digest, session| Request::StreamGrants(vec![("music".into(), StreamGrant::new(digest, session))]);
+    let first = PlaylistTrack::Local(h.track("Alpha 1"));
+    let last = PlaylistTrack::Local(h.track("Alpha 2"));
+    let start =
+        |collection| Request::PlayCollection { collection, tracks: vec![first.clone(), last.clone()], start: 1 };
+    let more = |collection, tail, tracks| Request::ContinueCollection { collection, tail, tracks };
+    h.player.send(grant([1; 32], 4));
+    let old = Arc::new((*collection).clone());
+    h.player.send(start(old.clone()));
+    audio.advance(&mut h, 100);
+    let prior = h.entry("Alpha 2");
+    h.player.send(start(collection.clone()));
+    audio.advance(&mut h, 100);
+    let tail = h.entry("Alpha 2");
+    assert_ne!(prior, tail);
+    assert!(Arc::ptr_eq(h.state.queue.tail_collection.as_ref().unwrap(), &collection));
+    assert_eq!(h.state.queue.current, Some(tail));
+    let stream = Remote::from_metadata(
+        "music".into(),
+        [1; 32],
+        "x".into(),
+        serde_json::from_value(serde_json::json!({
+            "artist":"A","album":"B","title":"T","extension":"mp3","duration_ms":1000
+        }))
+        .unwrap(),
+    )
+    .in_session(4);
+    for invalid in [
+        more(old, tail, vec![first.clone()]),
+        more(collection.clone(), prior, vec![first.clone()]),
+        more(collection.clone(), tail, vec![first.clone(); 21]),
+        more(collection.clone(), tail, vec![first.clone(), PlaylistTrack::Stream(stream.into())]),
+    ] {
+        h.player.send(invalid);
+    }
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 2, "stale and offline batches are atomic");
+    h.player.send(more(collection.clone(), tail, vec![first.clone(), last.clone()]));
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 4);
+    assert_eq!(h.state.queue.albums.len(), 1);
+    assert_eq!(h.state.queue.current, Some(tail));
+    let new_tail = h.state.queue.albums[0].tracks[3].entry;
+    for (digest, epoch) in [([1; 32], 5), ([2; 32], 4)] {
+        h.player.send(grant(digest, epoch));
+        h.player.send(more(collection.clone(), new_tail, vec![first.clone()]));
+        h.player.send(start(collection.clone()));
+        h.sync_playback();
+        assert_eq!(h.state.queue.track_count, 4);
+    }
+    h.player.send(grant([1; 32], 4));
+    h.player.send(Request::SourceTracks("music".into(), Some("Likes".into()), vec![last.clone()], 0, None));
+    audio.advance(&mut h, 100);
+    assert!(h.state.queue.tail_collection.is_none());
+    h.player.send(more(collection, h.entry("Alpha 2"), vec![first]));
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 1);
+}
+
+#[test]
 fn radio_continuations_only_extend_the_requested_playing_queue() {
     use honeyamp_core::net::{Http, HttpError, HttpResponse, playback::Remote};
     use std::sync::Arc;
