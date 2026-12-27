@@ -375,7 +375,7 @@ fn exchange(child: &mut Child, request: Vec<u8>, start: Instant, timeout: Durati
     // Either pipe can fill first. A descendant can also hold a pipe open after
     // the plugin exits, so only join workers that have finished.
     let mut stdin = child.stdin.take().expect("piped stdin");
-    let stdout = child.stdout.take().expect("piped stdout");
+    let mut stdout = child.stdout.take().expect("piped stdout");
     let writer = thread::Builder::new()
         .name("ha-plugin-write".into())
         .spawn(move || stdin.write_all(&request))
@@ -384,14 +384,10 @@ fn exchange(child: &mut Child, request: Vec<u8>, start: Instant, timeout: Durati
         .name("ha-plugin-read".into())
         .spawn(move || {
             let mut bytes = Vec::new();
-            stdout
-                .take(MAX_MESSAGE as u64 + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| format!("cannot read native plugin response: {e}"))?;
-            if bytes.len() > MAX_MESSAGE {
-                return Err("native plugin response too large".to_owned());
-            }
-            Ok(bytes)
+            let read = stdout.by_ref().take(MAX_MESSAGE as u64 + 1).read_to_end(&mut bytes);
+            // Closing the pipe here can make a noisy child exit with SIGPIPE
+            // before the polling thread sees why we stopped reading.
+            (stdout, read.map(|_| bytes))
         })
         .map_err(|e| e.to_string())?;
 
@@ -399,7 +395,12 @@ fn exchange(child: &mut Child, request: Vec<u8>, start: Instant, timeout: Durati
     let mut response = None;
     loop {
         if reader.as_ref().is_some_and(thread::JoinHandle::is_finished) {
-            response = Some(reader.take().unwrap().join().map_err(|_| "native plugin reader panicked")??);
+            let (_pipe, result) = reader.take().unwrap().join().map_err(|_| "native plugin reader panicked")?;
+            let bytes = result.map_err(|e| format!("cannot read native plugin response: {e}"))?;
+            if bytes.len() > MAX_MESSAGE {
+                return Err("native plugin response too large".into());
+            }
+            response = Some(bytes);
         }
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             if !status.success() {
