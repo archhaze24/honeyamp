@@ -44,6 +44,7 @@ honeyamp remembers the view and where you were in it for the next start.
 ## The grid and open albums
 
 Use the arrows or `h`, `j`, `k` and `l` to move left, down, up and right.
+The grid scrolls when the next cover or its caption would go past the edge.
 Hold `j` or `k` to scroll through rows. Type `5j` to move down five rows.
 Press `gg` or `G` for the first or last tile. Ctrl+D and Ctrl+U move half a page down or up.
 If the grid is sorted by album title, artist or genre, click a letter beside it to jump to that letter.

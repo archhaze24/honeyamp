@@ -1888,15 +1888,17 @@ impl AlbumGrid {
         };
         let clock = Clock::global(cx);
         if target != self.cursor_target {
-            self.morph = match (self.cursor_target, target, last_shape) {
-                (Some(from), Some(to), Some(shape)) => cursor::Morph::retarget(self.morph, from, to, shape, clock, now),
+            self.morph = match (self.cursor_target, target, last_shape, self.model.track_ring) {
+                (Some(cursor::Target::Track(a, _)), Some(cursor::Target::Track(b, _)), Some(shape), Some(ring))
+                    if a == b =>
+                {
+                    Some(cursor::Morph::along_rows(self.morph, shape, ring, now))
+                }
+                (Some(from), Some(to), Some(shape), _) => {
+                    cursor::Morph::retarget(self.morph, from, to, shape, clock, now)
+                }
                 _ => None,
             };
-            if let Some(morph) = &mut self.morph
-                && let (Some(cursor::Target::Track(..)), Some(cursor::Target::Track(..))) = (self.cursor_target, target)
-            {
-                morph.track_ring = self.model.track_ring;
-            }
             self.cursor_target = target;
         }
         // A reordered track already carries its outline along its own path.
@@ -2038,11 +2040,16 @@ impl AlbumGrid {
             // Round once after subtracting the scroll. Rounding both positions
             // independently makes a stationary outline flicker by a pixel.
             let top = if offset_y != 0. && model.reflow.done(now) {
-                layout.row_top(layout.row_of(selected), false) - prepared.scroll
+                let goal = model.scroll.target();
+                let remaining = (goal - prepared.scroll) + offset_y;
+                let target = layout.row_top(layout.row_of(selected), false) - goal;
+                // At the edge the two springs cancel. Their rounding errors
+                // can still alternate sides of a half pixel on every frame.
+                if remaining.abs() * scale < 0.25 { target } else { target + remaining }
             } else {
-                place.top
+                place.top + offset_y
             };
-            let top = snap_y(top + offset_y) - outset;
+            let top = snap_y(top) - outset;
             let side = place.side + 2.0 * outset;
             // Bright while the keyboard is on the tile, dim while it is elsewhere, and
             // gone while the cursor is inside a panel: one cursor on screen.

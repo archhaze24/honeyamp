@@ -253,13 +253,11 @@ impl GridLayout {
     /// The scroll offset that brings a row fully into view from `current`, or `None`
     /// if it already is. Answers for the state at rest.
     pub fn scroll_to_reveal(&self, row: usize, current: f32) -> Option<f32> {
-        // The cursor keeps a little room from the edges, so that what lies beyond
-        // shows before it gets there (vim's `scrolloff`).
-        let margin = self.metrics.pad_top + self.scrolloff();
+        let margin = self.scrolloff();
         let top = self.row_top(row, true) - margin;
         let bottom = self.row_top(row, true) + self.cell_height() + margin;
         let clear = self.clear_height();
-        let goal = if top < current {
+        let goal = if top < current || self.cell_height() > clear {
             top
         } else if bottom > current + clear {
             bottom - clear
@@ -276,12 +274,11 @@ impl GridLayout {
         (self.height - self.metrics.bottom_inset).max(self.height / 2.0)
     }
 
-    /// The room a cursor moved step by step keeps from the edges of the view: half a
-    /// row, where the view has room for it beside a row. A whole row would scroll at
-    /// every step in a view three rows high.
+    /// Keep the grid padding around a keyboard selection when it fits.
+    /// Reserving a fraction of a row here centres the cursor in short windows.
     pub fn scrolloff(&self) -> f32 {
-        let room = (self.clear_height() - self.cell_height()) / 2.0 - self.metrics.pad_top;
-        (SCROLLOFF_ROWS * self.row_pitch()).min(room.max(0.0))
+        let room = (self.clear_height() - self.cell_height()) / 2.0;
+        self.metrics.pad_top.min(room.max(0.0))
     }
 
     /// Where a jump to `row` puts the view (`gp`, a link, a search result shown in the
@@ -324,9 +321,6 @@ impl GridLayout {
     }
 }
 
-/// The share of a row the cursor keeps from the edges when it moves step by step
-/// ([`GridLayout::scrolloff`]).
-const SCROLLOFF_ROWS: f32 = 0.5;
 /// How far below the top edge a jump puts a row whose panel is open, in rows.
 const JUMP_TOP_ROWS: f32 = 0.25;
 
@@ -526,14 +520,32 @@ mod tests {
         assert_eq!(grid.scroll_to_reveal(0, 0.0), None);
         assert_eq!(grid.scroll_to_reveal(0, 300.0), Some(0.0));
         let goal = grid.scroll_to_reveal(5, 0.0).expect("row 5 is below the viewport");
-        // With half a row of room below it.
-        assert!((grid.scrolloff() - grid.row_pitch() / 2.0).abs() < 1e-3);
-        let margin = 6.0 + grid.scrolloff();
+        let margin = grid.metrics.pad_top;
         assert!((goal + grid.height - (grid.row_top(5, true) + grid.cell_height() + margin)).abs() < 1e-3);
         let last = grid.scroll_to_reveal(9, 0.0).expect("the last row is below the viewport");
         assert!(last <= grid.max_scroll(true));
         assert_eq!(grid.visible_rows(last).end, 10);
         assert_eq!(grid.scroll_to_reveal(9, 1.0e9), Some(grid.max_scroll(true)), "the goal never exceeds the content");
+    }
+
+    #[test]
+    fn a_keyboard_step_moves_the_grid_only_at_the_edge() {
+        let mut grid = layout(&[]);
+        let pitch = grid.row_pitch();
+        let padding = grid.metrics.pad_top;
+        for rows in [2., 2.6, 3.2, 4.1] {
+            grid.height = rows * pitch + grid.metrics.bottom_inset;
+            let first = grid.row_top(2, true) - padding;
+            assert_eq!(grid.scroll_to_reveal(3, first), None);
+            let next = grid.scroll_to_reveal(7, first).unwrap();
+            let last = grid.row_top(7, true) + grid.cell_height() - next;
+            assert!((last + padding - grid.clear_height()).abs() < 0.01);
+            assert_eq!(grid.scroll_to_reveal(6, next), None);
+            assert_eq!(grid.scroll_to_reveal(2, next), Some(first));
+        }
+        grid.height = grid.cover * 0.9;
+        let top = grid.scroll_to_reveal(2, 0.0).unwrap();
+        assert_eq!(grid.scroll_to_reveal(2, top), None);
     }
 
     #[test]

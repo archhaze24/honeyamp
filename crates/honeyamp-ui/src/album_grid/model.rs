@@ -2367,6 +2367,11 @@ impl Model {
     }
 
     fn spring_scroll_with(&mut self, goal: f32, clock: &Clock, now: Time, stiffness: f32) {
+        // Keep fractional row pitches from rounding the final cover
+        // to a different pixel than the outline in flight.
+        if self.focus() == GridFocus::Tiles {
+            self.scroll_origin = goal;
+        }
         let mut spring = match &self.scroll {
             ScrollMotion::Spring(spring) => *spring,
             ScrollMotion::Tween(tween) => Spring::rest(tween.value(now)),
@@ -3111,7 +3116,7 @@ impl Model {
         // A small pitch change accumulates over every preceding row. Keep the
         // cursor at the same relative height as the covers grow or shrink.
         let cursor_room = |layout: &GridLayout| {
-            let margin = layout.metrics.pad_top + layout.scrolloff();
+            let margin = layout.scrolloff();
             (margin, (layout.clear_height() - layout.cell_height() - 2.0 * margin).max(0.0))
         };
         // A one-pixel resize can move a deep row by many pixels as every
@@ -3202,8 +3207,9 @@ impl Model {
         if let Some(y) = line_anchor {
             let layout = self.layout_for(now, width, height, cols);
             if let Some((top, height)) = resize_band(self, &layout) {
-                let goal =
-                    (top - y.clamp(0.0, (layout.clear_height() - height).max(0.0))).clamp(0.0, layout.max_scroll(true));
+                let margin = if self.focus() == GridFocus::Tiles { layout.scrolloff() } else { 0.0 };
+                let bottom = (layout.clear_height() - height - margin).max(margin);
+                let goal = (top - y.clamp(margin, bottom)).clamp(0.0, layout.max_scroll(true));
                 match &mut self.scroll {
                     ScrollMotion::Spring(spring) => spring.shift(goal - spring.target()),
                     ScrollMotion::Tween(_) => self.scroll = ScrollMotion::Spring(Spring::rest(goal)),
@@ -3797,7 +3803,7 @@ mod tests {
         let initial = model.prepare(Time(1.0), WIDTH, HEIGHT, WIDTH, &clock).layout;
         let row = initial.row_of(31);
         let fraction = |layout: &GridLayout, scroll: f32| {
-            let margin = layout.metrics.pad_top + layout.scrolloff();
+            let margin = layout.scrolloff();
             (layout.row_top(row, true) - scroll - margin)
                 / (layout.clear_height() - layout.cell_height() - 2.0 * margin)
         };
@@ -4152,6 +4158,8 @@ mod tests {
         let mut model = Model::new(albums(0..600));
         model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
         model.select(402, &clock, Time(0.1));
+        // A jump leaves room for the cover to grow in either direction.
+        model.land(false, &clock, Time(0.1));
         let before = model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
         let y = before.layout.row_top(before.layout.row_of(402), true) - before.scroll;
         for (frame, delta) in (0..220).chain((0..220).rev()).enumerate() {
@@ -4164,6 +4172,24 @@ mod tests {
                     next.layout.row_top(next.layout.row_of(402), true) - model.device_scroll(next.scroll, scale);
                 assert_eq!((drawn * scale).round(), (y * scale).round(), "frame {frame}");
             }
+        }
+    }
+
+    #[test]
+    fn resizing_at_the_bottom_moves_only_enough_to_keep_the_caption_visible() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..600));
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.select(402, &clock, Time(0.1));
+        let before = model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        let mut y = before.layout.row_top(before.layout.row_of(402), true) - before.scroll;
+        for (frame, delta) in (0..220).chain((0..220).rev()).enumerate() {
+            let now = Time(2.0 + frame as f64 / 60.0);
+            let next = model.prepare(now, WIDTH - delta as f32, HEIGHT, 0.0, &clock);
+            let top = next.layout.row_top(next.layout.row_of(402), true) - next.scroll;
+            y = y.min(HEIGHT - next.layout.cell_height() - next.layout.metrics.pad_top);
+            assert!((top - y).abs() < 0.1, "frame {frame}: {top} instead of {y}");
+            assert!(top + next.layout.cell_height() <= HEIGHT);
         }
     }
 

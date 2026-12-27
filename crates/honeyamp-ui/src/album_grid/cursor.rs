@@ -181,6 +181,18 @@ impl Morph {
         Some(Self { from, progress: clock.tween_at(now, 0.0, 1.0, motion), track_ring: None })
     }
 
+    /// A step while the outline is still leaving a cover changes where it
+    /// lands. Keep the original flight and move its destination with the rows.
+    pub fn along_rows(previous: Option<Self>, row: Shape, ring: Spring, now: Time) -> Self {
+        let mut next = previous.filter(|m| m.moving(now)).unwrap_or(Self {
+            from: row,
+            progress: Tween::fixed(1.0),
+            track_ring: None,
+        });
+        next.track_ring = Some(ring);
+        next
+    }
+
     /// Whether it is still on its way at `now`.
     pub fn moving(&self, now: Time) -> bool {
         !self.progress.done(now) || self.track_ring.is_some_and(|ring| !ring.settled(now))
@@ -188,11 +200,11 @@ impl Morph {
 
     /// The stand-in at `now`, on its way to `to`.
     pub fn at(&self, to: &Shape, now: Time) -> Shape {
-        let mut shape = self.from.towards(to, self.progress.value(now));
+        let mut destination = *to;
         if let Some(ring) = self.track_ring {
-            shape.bounds.origin.y = to.bounds.origin.y + px(ring.value(now));
+            destination.bounds.origin.y += px(ring.value(now));
         }
-        shape
+        self.from.towards(&destination, self.progress.value(now))
     }
 }
 
@@ -251,6 +263,31 @@ mod tests {
         let down = Morph::retarget(Some(up), track, Target::Tiles, row, &clock, early).unwrap();
         assert_eq!(down.at(&tile, early), frame);
         assert_eq!(down.at(&tile, early.after(1.)), tile);
+    }
+
+    #[test]
+    fn a_second_step_during_entry_moves_the_destination_without_skipping_the_flight() {
+        let clock = Clock::new();
+        let start = Time(0.);
+        let tile = Shape::ring(Bounds::new(point(px(800.), px(20.)), size(px(160.), px(160.))), 14., 2., 1., 0.3);
+        let row = |y| Shape::ring(Bounds::new(point(px(300.), px(y)), size(px(540.), px(28.))), 6., 1., 0.72, 0.);
+        let track = Target::Track(AlbumKey(9), 0);
+        let enter = Morph::retarget(None, Target::Tiles, track, tile, &clock, start).unwrap();
+        for delay in [0.0, 0.016, 0.055, 0.105, 0.2, 0.4] {
+            let now = start.after(delay);
+            let mut ring = Spring::rest(0.);
+            ring.displace(now, -28., Spring::RING);
+            let down = Morph::along_rows(Some(enter), row(340.), ring, now);
+            assert_eq!(down.at(&row(368.), now), enter.at(&row(340.), now));
+            let next = now.after(0.03);
+            ring.displace(next, 28., Spring::RING);
+            let up = Morph::along_rows(Some(down), row(368.), ring, next);
+            let before = down.at(&row(368.), next);
+            let after = up.at(&row(340.), next);
+            assert!((before.bounds.top() - after.bounds.top()).abs() < px(0.001));
+            assert_eq!(before.bounds.size, after.bounds.size);
+            assert_eq!(up.at(&row(340.), now.after(1.0)), row(340.));
+        }
     }
 
     #[test]

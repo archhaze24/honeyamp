@@ -39,6 +39,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 ## Library
 
 - [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-clear.gif) · [B05 · Jump by letter](library.md#b05) · [B26 · Clear the filter](library.md#b26)
+- [With the album open, press j twice on its cover to reach the second track. Press k three times to return via the first track and the album links.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4d8ea70edd250f8c675dc1ec48e49e635cf69259/clips/grid-double-step.gif) · [B10 · Start at a track](library.md#b10)
 - [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-exclude.gif) · [B08 · Open an album](library.md#b08) · [B21 · Filter a tab](library.md#b21) · [B26 · Clear the filter](library.md#b26)
 - [The cover outline pulses when Enter confirms the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [B21 · Filter a tab](library.md#b21) · [B23 · Apply the filter](library.md#b23)
 - [Hold j to move down the rows of albums by one artist](https://raw.githubusercontent.com/archhaze24/honeyamp-media/38ca783a26c7cdd9dc5181771e4358264ea14903/clips/grid-group-repeat.gif) · [B12 · Expand a group](library.md#b12)
@@ -62,7 +63,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Clicking Song 06 moves the outline and fades the highlight from Song 01 to Song 06](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [B10 · Start at a track](library.md#b10)
 - [The highlight crosses between Song 06 and Song 07 while the cursor stays on Song 06](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-columns.gif) · [B10 · Start at a track](library.md#b10) · [R03 · Change tracks](playback.md#r03)
 - [The grid locates the playing album and selects the current track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-playing.gif) · [B19 · Find the playing source](library.md#b19)
-- [Hold j to scroll through albums, then k to go back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/38ca783a26c7cdd9dc5181771e4358264ea14903/clips/grid-repeat.gif) · [B03 · Move the grid cursor](library.md#b03)
+- [Hold j to scroll through albums, then hold k to go back.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4d8ea70edd250f8c675dc1ec48e49e635cf69259/clips/grid-repeat.gif) · [B03 · Move the grid cursor](library.md#b03)
 - [Enter opens the track list for a filtered album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif) · [B21 · Filter a tab](library.md#b21) · [B23 · Apply the filter](library.md#b23) · [B25 · Inspect a match](library.md#b25)
 - [The grid switches between albums, artists and years](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tabs.gif) · [B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02)
 - [Hold j to move past disc headings in the first column](https://raw.githubusercontent.com/archhaze24/honeyamp-media/38ca783a26c7cdd9dc5181771e4358264ea14903/clips/grid-track-repeat.gif) · [B10 · Start at a track](library.md#b10)
@@ -76,7 +77,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Press gv in Years and choose Albums with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-list.gif) · [B01 · Switch tabs](library.md#b01) · [W25 · Choose from all tabs](window.md#w25)
 - [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif) · [B07 · Resize covers](library.md#b07)
 - No clip · Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Reversing midway turns the outline back from its current position. · [B03 · Move the grid cursor](library.md#b03)
-- No clip · Hold j or k to move down or up the column. The outline passes disc headings without stopping on them. · [B10 · Start at a track](library.md#b10)
+- No clip · Press j twice on the cover of the open album to reach the second track. With two quick presses, the outline travels there in one motion. Hold j or k to move through a column. The outline skips disc headings. · [B10 · Start at a track](library.md#b10)
 
 ## Search and commands
 

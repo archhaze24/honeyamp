@@ -155,8 +155,8 @@
       "title": "Move the grid cursor",
       "trigger": "Use the arrow keys or h, j, k and l to move. Type a count first to move several tiles.",
       "state": "Library grid.",
-      "response": "The outline shows the selected cover. Hold j or k to scroll through rows.",
-      "check": "Release j while scrolling. The outline should stop without bouncing back.",
+      "response": "The outline moves to the next cover. The grid scrolls only far enough to show the cover and its caption.",
+      "check": "Hold j, release it and press k. The outline stays near the bottom until you change direction.",
       "motion": "Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Reversing midway turns the outline back from its current position.",
       "keys": "← ↓ ↑ → · h j k l",
       "commands": [
@@ -241,7 +241,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2977",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2982",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -292,7 +292,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3704",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3710",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",
@@ -305,7 +305,7 @@
       "color": "4",
       "title": "Start at a track",
       "trigger": "Press Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.",
-      "state": "Press Esc until any marks disappear. Select a cover and press Enter.",
+      "state": "Press Esc until the selection marks disappear. Select a cover and press Enter.",
       "response": "The album replaces the queue and starts at that track. A filled background shows which song is playing.",
       "check": "Press u to restore the queue. With marks, Enter closes the album. A click clears the marks and starts the album at that track.",
       "keys": "← ↓ ↑ → · Enter",
@@ -323,9 +323,10 @@
         "grid-playing-click.gif",
         "grid-playing-columns.gif",
         "grid-tracks.gif",
-        "grid-track-repeat.gif"
+        "grid-track-repeat.gif",
+        "grid-double-step.gif"
       ],
-      "motion": "Hold j or k to move down or up the column. The outline passes disc headings without stopping on them."
+      "motion": "Press j twice on the cover of the open album to reach the second track. With two quick presses, the outline travels there in one motion. Hold j or k to move through a column. The outline skips disc headings."
     },
     {
       "id": "B11",
