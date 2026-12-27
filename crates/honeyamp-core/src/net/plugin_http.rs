@@ -86,7 +86,7 @@ pub(super) enum AudioProbe {
 pub(super) enum ProbeError {
     Denied,
     Http(u16),
-    InvalidRange,
+    Framing(super::stream::Framing),
     RedirectDenied,
     InvalidRedirect,
     Timeout,

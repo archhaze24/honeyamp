@@ -1,15 +1,12 @@
 //! A single response for servers that cannot guarantee stable random access.
-use super::{Access, Allowed, RANGE_TIMEOUT, follow, header, invalid, plugin_http};
+use super::{Access, Allowed, RANGE_TIMEOUT, follow, framing::content_length, invalid, plugin_http};
 use honeyamp_audio::MediaSource;
 use std::{
     io::{self, ErrorKind, Read, Seek, SeekFrom},
     sync::{Arc, Mutex, atomic::AtomicBool},
     time::Instant,
 };
-use ureq::{
-    Body,
-    http::{HeaderMap, Response},
-};
+use ureq::{Body, http::Response};
 
 pub(in crate::net) fn open(
     url: &str,
@@ -59,25 +56,6 @@ impl Reader {
         let remaining = content_length(response.headers())?;
         Ok(Self { access, body: Mutex::new(Box::new(response.into_body().into_reader())), remaining })
     }
-}
-
-pub(super) fn content_length(headers: &HeaderMap) -> io::Result<Option<u64>> {
-    if headers.contains_key("content-range")
-        || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
-        || (headers.contains_key("transfer-encoding")
-            && (headers.contains_key("content-length")
-                || !header(headers, "transfer-encoding")?.eq_ignore_ascii_case("chunked")))
-    {
-        return Err(invalid());
-    }
-    if !headers.contains_key("content-length") {
-        return Ok(None);
-    }
-    let value = header(headers, "content-length")?;
-    if !value.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(invalid());
-    }
-    value.parse::<u64>().ok().filter(|n| *n > 0).map(Some).ok_or_else(invalid)
 }
 
 impl Read for Reader {

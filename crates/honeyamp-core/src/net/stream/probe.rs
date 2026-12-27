@@ -1,8 +1,8 @@
 //! Check the same byte ranges used by the decoder without opening a track or filling its cache.
 
 use super::{
-    CHUNK, RANGE_TIMEOUT, RedirectError, Targets, check_status, follow_checked, plugin_http, range_size, sequential,
-    strong_etag,
+    CHUNK, Framing, RANGE_TIMEOUT, RedirectError, Targets, check_status, follow_checked, framing::content_length,
+    plugin_http, range_size, strong_etag,
 };
 use plugin_http::{AudioProbe, ProbeError};
 use std::io::{ErrorKind, Read};
@@ -76,25 +76,27 @@ fn probe(
         .map_err(|_| ProbeError::Http(response.status().as_u16()))?;
     if response.status() == 200 {
         // The server ignored Range. Validate the framing and drop the full body unread.
-        sequential::content_length(response.headers()).map_err(|_| ProbeError::InvalidRange)?;
+        content_length(response.headers()).map_err(ProbeError::Framing)?;
         remaining()?;
         return Ok(AudioProbe::RangeIgnored);
     }
-    let (total, _) = range_size(&response, 0, 0).map_err(|_| ProbeError::InvalidRange)?;
-    let seekable = total <= CHUNK || strong_etag(response.headers()).map_err(|_| ProbeError::InvalidRange)?.is_some();
+    let (total, _) = range_size(&response, 0, 0).map_err(ProbeError::Framing)?;
+    let seekable = total <= CHUNK || strong_etag(response.headers()).map_err(ProbeError::Framing)?.is_some();
     // A second byte is enough to detect an oversized response.
     let mut body = response.into_body().into_reader().take(2);
     let mut read = || {
         let count = body.read(&mut [0; 2]);
         remaining()?;
         count.map_err(|error| match error.kind() {
-            ErrorKind::UnexpectedEof => ProbeError::InvalidRange,
+            ErrorKind::UnexpectedEof => ProbeError::Framing(Framing::ShortBody),
             _ => transport_error(error.into()),
         })
     };
     remaining()?;
-    if read()? != 1 || read()? != 0 {
-        return Err(ProbeError::InvalidRange);
+    match read()? {
+        0 => return Err(ProbeError::Framing(Framing::ShortBody)),
+        1 if read()? == 0 => {}
+        _ => return Err(ProbeError::Framing(Framing::LongBody)),
     }
     Ok(if seekable { AudioProbe::Seekable } else { AudioProbe::NoStrongEtag })
 }
@@ -151,34 +153,68 @@ mod tests {
         assert_eq!(classify(full), Ok(AudioProbe::RangeIgnored));
         let chunked = Response::builder().header("transfer-encoding", "chunked").body(Body::builder().data(b"abc"));
         assert_eq!(classify(chunked.unwrap()), Ok(AudioProbe::RangeIgnored));
-        for builder in [
-            Response::builder().header("content-length", "0"),
-            Response::builder().header("content-encoding", "gzip"),
-            Response::builder().header("content-range", "bytes 0-0/2"),
+        let full = Response::builder;
+        for (builder, reason) in [
+            (full().header("content-length", "0"), Framing::FullLength),
+            (full().header("content-length", "+2"), Framing::FullLength),
+            (full().header("content-encoding", "gzip"), Framing::FullEncoding),
+            (full().header("content-range", "bytes 0-0/2"), Framing::FullRange),
+            (full().header("transfer-encoding", "gzip"), Framing::FullTransfer),
+            (full().header("content-length", "5").header("transfer-encoding", "chunked"), Framing::FullConflict),
+            (full().header("content-length", "5").header("content-length", "5"), Framing::DuplicateLength),
+            (
+                full().header("transfer-encoding", "chunked").header("transfer-encoding", "chunked"),
+                Framing::DuplicateTransfer,
+            ),
+            (
+                full().header("content-encoding", "identity").header("content-encoding", "identity"),
+                Framing::DuplicateEncoding,
+            ),
         ] {
-            assert_eq!(classify(builder.body(Body::builder().data(b"a")).unwrap()), Err(ProbeError::InvalidRange));
+            assert_eq!(classify(builder.body(Body::builder().data(b"a")).unwrap()), Err(ProbeError::Framing(reason)));
         }
     }
 
     #[test]
-    fn ambiguous_truncated_or_oversized_ranges_are_errors() {
-        let mut missing = partial("bytes 0-0/2", b"a");
-        missing.headers_mut().remove("content-length");
-        let mut duplicate = partial("bytes 0-0/900000", b"a");
+    fn ambiguous_truncated_or_oversized_ranges_report_the_failed_check() {
+        let response = || partial("bytes 0-0/900000", b"a");
+        let mut no_length = response();
+        no_length.headers_mut().remove("content-length");
+        let mut no_range = response();
+        no_range.headers_mut().remove("content-range");
+        let mut wrong_length = response();
+        wrong_length.headers_mut().insert("content-length", "2".parse().unwrap());
+        let mut duplicate = response();
         for tag in ["\"one\"", "\"two\""] {
             duplicate.headers_mut().append("etag", tag.parse().unwrap());
         }
-        for response in [
-            missing,
-            duplicate,
-            partial("bytes 0-0/0", b"a"),
-            partial("bytes 0-0/*", b"a"),
-            partial("bytes 1-1/2", b"a"),
-            partial("bytes 0-1/2", b"a"),
-            partial("bytes 0-0/2", b""),
-            partial("bytes 0-0/2", b"ab"),
+        let mut unexpected = response();
+        *unexpected.status_mut() = ureq::http::StatusCode::NO_CONTENT;
+        for (reply, reason) in [
+            (unexpected, Framing::Status),
+            (no_length, Framing::MissingLength),
+            (no_range, Framing::MissingRange),
+            (wrong_length, Framing::RangeLength),
+            (duplicate, Framing::DuplicateEtag),
+            (partial("bytes 0-0/0", b"a"), Framing::InvalidTotal),
+            (partial("bytes 0-0/*", b"a"), Framing::InvalidTotal),
+            (partial("bytes 1-1/2", b"a"), Framing::Bounds),
+            (partial("bytes 0-1/2", b"a"), Framing::Bounds),
+            (partial("bytes 0-0/2", b""), Framing::ShortBody),
+            (partial("bytes 0-0/2", b"ab"), Framing::LongBody),
         ] {
-            assert_eq!(classify(response), Err(ProbeError::InvalidRange));
+            assert_eq!(classify(reply), Err(ProbeError::Framing(reason)));
+        }
+        for (name, value, reason) in [
+            ("content-length", "1", Framing::DuplicateLength),
+            ("content-range", "bytes 0-0/900000", Framing::DuplicateRange),
+            ("content-encoding", "gzip", Framing::RangeEncoding),
+            ("transfer-encoding", "chunked", Framing::RangeTransfer),
+            ("etag", "unquoted", Framing::Etag),
+        ] {
+            let mut reply = response();
+            reply.headers_mut().append(name, value.parse().unwrap());
+            assert_eq!(classify(reply), Err(ProbeError::Framing(reason)));
         }
     }
 

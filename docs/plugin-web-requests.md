@@ -188,7 +188,7 @@ Choose trusted hosts. The plugin can read anything a server sends back.
 ## Check whether audio supports seeking
 
 Version 0.4.0 has no probe. Until 0.5.0 ships, [build the player](getting-started.md#install)
-from the latest `main`. Early builds of the probe return `host_error` for every failure.
+from the latest `main`.
 
 A [music source](plugins.md#music-sources) with `honeyamp.playback` can check a URL before
 returning it to the player. Declare `network` for the audio host. Both the probe and the
@@ -219,24 +219,52 @@ A failed probe does not tell you whether another playback mode would work. With
 | Code | What to check |
 | --- | --- |
 | `audio_http_403` or another `audio_http_` code | The last three digits are the HTTP status, from 400 to 599. Check access for 403. For 429, wait before retrying. |
-| `audio_range_invalid` | Check the status, range, response length, encoding and ETag against the [audio requirements](plugins.md#stream-a-track). |
+| `audio_range_status` | Expected HTTP 206 for a byte range or 200 for a complete file. |
+| `audio_206_no_range` or `audio_206_no_length` | The partial response lacks `Content-Range` or `Content-Length`, respectively. |
+| `audio_206_total` or `audio_206_bounds` | Expect `Content-Range: bytes 0-0/12345`. Replace 12345 with the file size in bytes. Check the total after the slash or the range before it. |
+| `audio_206_length` | Expected `Content-Length: 1`. |
+| `audio_206_short_body` or `audio_206_long_body` | The probe received fewer or more than one byte. |
+| `audio_206_etag` | The ETag is malformed. A missing or valid weak tag on a large file gives `no_strong_etag` instead. |
+| `audio_200_content_range` or `audio_200_length` | A full response must omit `Content-Range`. If present, `Content-Length` must be a positive decimal integer. |
+| `audio_200_transfer_length` | The server sent both `Transfer-Encoding` and `Content-Length`. |
+| `audio_200_transfer` or `audio_206_transfer` | A full response can use `Transfer-Encoding: chunked`. A partial response must omit `Transfer-Encoding`. |
+| `audio_200_encoding` or `audio_206_encoding` | Omit `Content-Encoding` or use `identity`. |
+| `audio_duplicate_length`, `audio_duplicate_range`, `audio_duplicate_etag`, `audio_duplicate_encoding` or `audio_duplicate_transfer` | The server repeated `Content-Length`, `Content-Range`, `ETag`, `Content-Encoding` or `Transfer-Encoding`. Each must appear at most once. |
+| `audio_range_invalid` | Earlier builds grouped [range and full response errors](plugins.md#stream-a-track) under this code. Update the player and run the probe again. |
 | `audio_redirect_denied` | Check the destination against the plugin's approved hosts. |
 | `audio_redirect_invalid` | Check for a missing or invalid HTTPS destination, a loop or more than three redirects. |
 | `audio_timeout` or `audio_network` | The request timed out or the connection failed. |
 | `host_error` | The cause is unknown or the player predates these codes. |
 
-Diagnostics omit the URL, headers and response body. Keep temporary playback links out of logs.
+The player reports the first failed check. The error omits the URL, headers and response body.
+Keep temporary playback links out of logs.
 
-The probe checks the first byte only. For a later seek, the player can request a fresh
-URL once after HTTP 403 or 410. It does not send seek errors to the plugin. To test
-a later block on a file over 512 KiB, repeat the GET in an HTTP client with
-`Range: bytes=262144-524287` and `If-Match` set to the first response's quoted ETag.
-Expect HTTP 206, the same ETag and `Content-Range: bytes 262144-524287/` followed by
-the full size in bytes.
+The probe checks the first byte only. During playback, honeyamp can call `resolve`
+again after HTTP 403 or 410. A new `resolve` call alone doesn't tell you why.
+The player doesn't report later seek errors to the plugin or keep a request log.
+To identify the request for a particular seek, use a test server you control.
+Record just the requested range and response status as you seek. The decoder
+can read several blocks, so a timestamp alone doesn't identify the block.
+
+To check a later block, use an HTTP client and a test file over 256 KiB. If several
+requests returned 206, repeat the check for each recorded range. The plugin can't
+identify which reply failed validation.
+
+1. Repeat the probe's GET yourself. Copy the quoted ETag and read the total size
+   from `Content-Range`. The plugin receives neither header.
+2. Send another GET to the same URL with `Accept-Encoding: identity`, `If-Match` set
+   to that ETag and the recorded `Range`, for example `Range: bytes=262144-524287`.
+3. Expect HTTP 206 and the same ETag. For a 300000-byte file, expect
+   `Content-Range: bytes 262144-299999/300000` and `Content-Length: 37856`.
+   For files of at least 512 KiB, the range ends at 524287. For HTTP 412,
+   check whether the file changed or the server rejected the ETag.
+4. For any requested range, keep its start and cap its end at the file size minus one.
+   Check both offsets and the total size in `Content-Range`. Both `Content-Length` and
+   the actual byte count must equal `end - start + 1`.
 
 Keep `stream.sequential` the same in `metadata`, radio `next` and `resolve` replies.
 The player rejects a track if the mode changes. Web Music uses its service's `seekable`
 flag in batch replies. If you only know the mode after probing each audio URL, declare
-`"honeyamp.playback":"1.0.0"` and handle `resolve` for each track. This skips batch metadata
+`"honeyamp.playback":"1.0.0"` and handle `resolve` for each track. This skips [batch lookups](plugins.md#playlist-metadata)
 and still accepts `sequential`. Opening a large playlist takes more requests.
 For radio, choose the mode before returning each track in `next`.

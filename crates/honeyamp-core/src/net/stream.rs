@@ -1,8 +1,11 @@
 //! HTTPS audio. Use stable ranges unless the provider explicitly selects a single response.
 
+mod framing;
 mod probe;
 pub(super) mod sequential;
 
+pub(super) use framing::Framing;
+use framing::{range_size, strong_etag};
 pub(super) use probe::probe_seekable;
 
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
@@ -153,13 +156,18 @@ impl Access {
     }
 }
 
-fn header<'a>(headers: &'a HeaderMap, name: &str) -> io::Result<&'a str> {
+enum HeaderError {
+    Repeated,
+    Invalid,
+}
+
+fn header<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, HeaderError> {
     let mut values = headers.get_all(name).iter();
-    let value = values.next().ok_or_else(invalid)?;
+    let Some(value) = values.next() else { return Ok(None) };
     if values.next().is_some() {
-        return Err(invalid());
+        return Err(HeaderError::Repeated);
     }
-    value.to_str().map_err(|_| invalid())
+    value.to_str().map(Some).map_err(|_| HeaderError::Invalid)
 }
 
 fn check_status(response: &Response<Body>, rate_limited: impl FnOnce(Option<Duration>) -> io::Error) -> io::Result<()> {
@@ -176,41 +184,6 @@ fn check_status(response: &Response<Body>, rate_limited: impl FnOnce(Option<Dura
         return Err(super::playback::http_error("plugins-stream-audio", response.status().as_u16().into()));
     }
     Ok(())
-}
-
-fn range_size(response: &Response<Body>, start: u64, last: u64) -> io::Result<(u64, usize)> {
-    let headers = response.headers();
-    if response.status() != 206
-        || headers.contains_key("transfer-encoding")
-        || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
-    {
-        return Err(invalid());
-    }
-    let range = header(headers, "content-range")?;
-    let total = range.rsplit_once('/').and_then(|(_, n)| n.parse::<u64>().ok()).ok_or_else(invalid)?;
-    if total <= start {
-        return Err(invalid());
-    }
-    let end = last.min(total - 1);
-    let count = usize::try_from(end - start + 1).map_err(|_| invalid())?;
-    // Require explicit framing. The client also strips Content-Length on automatic decompression.
-    if range != format!("bytes {start}-{end}/{total}") || header(headers, "content-length")? != count.to_string() {
-        return Err(invalid());
-    }
-    Ok((total, count))
-}
-
-fn strong_etag(headers: &HeaderMap) -> io::Result<Option<&str>> {
-    if !headers.contains_key("etag") {
-        return Ok(None);
-    }
-    let tag = header(headers, "etag")?;
-    let weak = tag.strip_prefix("W/");
-    let opaque = weak.unwrap_or(tag).strip_prefix('"').and_then(|s| s.strip_suffix('"')).ok_or_else(invalid)?;
-    if opaque.bytes().any(|b| b <= b' ' || b == b'"') {
-        return Err(invalid());
-    }
-    Ok(weak.is_none().then_some(tag))
 }
 
 fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) -> io::Result<Chunk> {
@@ -312,7 +285,7 @@ fn follow_checked<E>(
         if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             return Ok(response);
         }
-        let location = header(response.headers(), "location").map_err(|_| malformed())?;
+        let location = header(response.headers(), "location").ok().flatten().ok_or_else(malformed)?;
         if seen.len() > 3 || location.len() > 8192 {
             return Err(malformed());
         }

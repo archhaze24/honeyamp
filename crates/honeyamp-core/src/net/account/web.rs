@@ -148,7 +148,7 @@ fn with_session<T>(
 fn probe_reply(url: &str, result: std::result::Result<AudioProbe, ProbeError>) -> Result<Value> {
     let outcome = result.map_err(|error| match error {
         ProbeError::Http(status @ 400..=599) => format!("audio_http_{status}"),
-        ProbeError::InvalidRange => "audio_range_invalid".into(),
+        ProbeError::Framing(reason) => reason.code().into(),
         ProbeError::RedirectDenied => "audio_redirect_denied".into(),
         ProbeError::InvalidRedirect => "audio_redirect_invalid".into(),
         ProbeError::Timeout => "audio_timeout".into(),
@@ -229,6 +229,7 @@ pub fn call(
 
 #[test]
 fn audio_probe_resumes_wasm_with_only_the_requested_url_or_a_safe_failure() {
+    use crate::net::stream::Framing;
     use honeyamp_plugins::{Host, Manifest, Package, Registry};
 
     const URL: &str = "https://music.example.org/song?query=private";
@@ -287,7 +288,27 @@ fn audio_probe_resumes_wasm_with_only_the_requested_url_or_a_safe_failure() {
         (ProbeError::Http(429), "audio_http_429"),
         (ProbeError::Http(503), "audio_http_503"),
         (ProbeError::Http(900), "host_error"),
-        (ProbeError::InvalidRange, "audio_range_invalid"),
+        (ProbeError::Framing(Framing::Status), "audio_range_status"),
+        (ProbeError::Framing(Framing::FullRange), "audio_200_content_range"),
+        (ProbeError::Framing(Framing::FullEncoding), "audio_200_encoding"),
+        (ProbeError::Framing(Framing::FullTransfer), "audio_200_transfer"),
+        (ProbeError::Framing(Framing::FullConflict), "audio_200_transfer_length"),
+        (ProbeError::Framing(Framing::FullLength), "audio_200_length"),
+        (ProbeError::Framing(Framing::RangeEncoding), "audio_206_encoding"),
+        (ProbeError::Framing(Framing::RangeTransfer), "audio_206_transfer"),
+        (ProbeError::Framing(Framing::MissingRange), "audio_206_no_range"),
+        (ProbeError::Framing(Framing::InvalidTotal), "audio_206_total"),
+        (ProbeError::Framing(Framing::Bounds), "audio_206_bounds"),
+        (ProbeError::Framing(Framing::MissingLength), "audio_206_no_length"),
+        (ProbeError::Framing(Framing::RangeLength), "audio_206_length"),
+        (ProbeError::Framing(Framing::Etag), "audio_206_etag"),
+        (ProbeError::Framing(Framing::ShortBody), "audio_206_short_body"),
+        (ProbeError::Framing(Framing::LongBody), "audio_206_long_body"),
+        (ProbeError::Framing(Framing::DuplicateLength), "audio_duplicate_length"),
+        (ProbeError::Framing(Framing::DuplicateRange), "audio_duplicate_range"),
+        (ProbeError::Framing(Framing::DuplicateEncoding), "audio_duplicate_encoding"),
+        (ProbeError::Framing(Framing::DuplicateTransfer), "audio_duplicate_transfer"),
+        (ProbeError::Framing(Framing::DuplicateEtag), "audio_duplicate_etag"),
         (ProbeError::RedirectDenied, "audio_redirect_denied"),
         (ProbeError::InvalidRedirect, "audio_redirect_invalid"),
         (ProbeError::Timeout, "audio_timeout"),
@@ -299,7 +320,15 @@ fn audio_probe_resumes_wasm_with_only_the_requested_url_or_a_safe_failure() {
         assert_eq!(resume, json!({"state":7,"error":{"code":code,"message":FAILED}}));
     }
     assert_eq!(invoke(URL, false, probe_reply(URL, Err(ProbeError::Http(403)))).unwrap_err(), FAILED);
-    for message in [URL, "audio_http_403?private", "audio_network private", "private account details"] {
+    for message in [
+        URL,
+        "audio_http_403?private",
+        "audio_206_length?private",
+        "audio_200_unrecognized",
+        "audio_duplicate_token",
+        "audio_network private",
+        "private account details",
+    ] {
         let resume = invoke(URL, true, Err(message.into())).unwrap();
         assert_eq!(resume, json!({"state":7,"error":{"code":"host_error","message":FAILED}}));
         assert_eq!(invoke(URL, false, Err(message.into())).unwrap_err(), FAILED);
