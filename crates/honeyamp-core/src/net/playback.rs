@@ -1313,6 +1313,16 @@ mod tests {
             }
             heard && measured && bitrate && started
         });
+        if buffered {
+            // The waveform only proves the body reached memory. Shutting down
+            // before the cache writer commits can cancel the optional write.
+            let cache = player.media_cache();
+            let until = Instant::now() + TIMEOUT;
+            while cache.usage().unwrap().audio_bytes == 0 {
+                assert!(Instant::now() < until, "buffered track never reached the disk cache");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
         player.command(Command::Pause).unwrap();
         wait(&updates, |u| matches!(u, Update::State(state) if state.playback == State::Paused));
         player.command(Command::Seek(Change::To(SEEK.into()))).unwrap();
