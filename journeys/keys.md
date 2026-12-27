@@ -386,9 +386,9 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter · Esc`   [U10 · Expand an album](service.md#u10)
 - `Enter`   [U11 · Play from a track](service.md#u11)
 - `p · Shift+Enter`   [U12 · Play the whole album](service.md#u12)
-- `j k · ↑ ↓ · PgUp/Dn · Home · End`   [U13 · Select a row](service.md#u13)
+- `h j k l · ← ↑ ↓ → · PgUp/Dn · Home · End`   [U13 · Select a track](service.md#u13)
 - `Shift+F10 · Right click`   [U16 · Open an item menu](service.md#u16)
-- `l · → · Esc`   [U17 · Open a track page](service.md#u17)
+- `o · Esc · gb`   [U17 · Open a track page](service.md#u17)
 - `↑ then ← or →`   [U18 · Focus track controls](service.md#u18)
 - `Enter · Esc`   [U20 · Open an artist profile](service.md#u20)
 - `i`   [U21 · Play next](service.md#u21)
@@ -428,6 +428,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `↓ then ↑`   [U63 · Focus a station](service.md#u63)
 - `Right click`   [U65 · Open the artist menu](service.md#u65)
 - `:sync`   [U66 · Refresh the collection](service.md#u66)
+- `Shift+F10 · Esc`   [U67 · Choose a track view](service.md#u67)
 
 ## Yandex Music
 

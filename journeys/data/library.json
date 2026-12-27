@@ -95,7 +95,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2930",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2932",
       "clips": [
         "grid-group.gif",
         "grid-nested.gif"
@@ -265,7 +265,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2930",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2932",
       "clips": [
         "grid-open.gif",
         "replay-pointer-albums.gif",
@@ -310,7 +310,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2880",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2882",
       "see": [
         "playback"
       ],
@@ -335,7 +335,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2880",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2882",
       "see": [
         "playback"
       ],
@@ -379,7 +379,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L546",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L547",
       "see": [
         "queue"
       ],
@@ -523,7 +523,7 @@
         "focus"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3231",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3233",
       "clips": [
         "grid-result.gif",
         "grid-filter.gif"
@@ -579,7 +579,7 @@
         "filter-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3246",
       "clips": [
         "grid-clear.gif",
         "grid-exclude.gif",

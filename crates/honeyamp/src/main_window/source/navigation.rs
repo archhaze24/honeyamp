@@ -321,7 +321,7 @@ impl MainWindow {
         let Some(loc) = self.source.current.as_ref() else { return false };
         if loc.native.navigation.is_none()
             && (!matches!(cmd, Command::Move(Direction::Up))
-                || (loc.native.grid.is_none() && loc.cursor != 0)
+                || (loc.native.grid.is_none() && loc.row(loc.cursor) != 0)
                 || (!loc.page.sections.is_empty() && loc.scroll_index() != 0))
         {
             return false;

@@ -229,7 +229,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The menu closes on a track change. A device track without local lyrics never offers another song's local file.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L700)
 
 - GIF · [The line menu opens the lyrics timing controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif)
 - GIF · [Ctrl+C copies the line at the top of the menu and shows a confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-key.gif)
@@ -319,7 +319,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Esc closes the list of names. After you follow a library link, press g then b to return to the previous grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2968) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2970) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
 
 - GIF · [Enter opens the artist. Pressing g then b returns to the album grid](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/focus-lyric-jump.gif)
 - GIF · [Clicking +1 opens all four names. Choosing the orchestra filters the library](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cb131dfefdc707ed549506ca57ea14da876aeab7/clips/artist-list.gif)
@@ -729,7 +729,7 @@ Motion without a recording · Track change
 
 **Check** Run :lyrics-offset +0.5. Try > in the grid. Repeat in honeyamp while controlling a device. The paused local song keeps its own timing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3217) · [lyrics-offset](commands.md#lyrics-offset)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3221) · [lyrics-offset](commands.md#lyrics-offset)
 
 - GIF · [The lyrics offset changes and resets to zero](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif)
 
@@ -747,7 +747,7 @@ Motion without a recording · Track change
 
 **Check** Reset one song, then reopen it. Its offset stays at zero. The offset of a different track in the paused queue stays unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3217) · [lyrics-offset](commands.md#lyrics-offset)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3221) · [lyrics-offset](commands.md#lyrics-offset)
 
 - GIF · [The lyrics offset changes and resets to zero](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif)
 
@@ -765,7 +765,7 @@ Motion without a recording · Track change
 
 **Check** The :output-delay reset command restores the system value. A fixed output_delay takes priority.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3066) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3070) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
 
 ### T44
 
@@ -809,7 +809,7 @@ Motion without a recording · Track change
 
 **Check** A request already sent continues. On a local track without lyrics, the player declines the change and keeps automatic lookup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3180) · [lyrics-source](commands.md#lyrics-source) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3184) · [lyrics-source](commands.md#lyrics-source) · [Route 07](routes.md#route-07)
 
 - GIF · [The LRCLIB credit fades and returns before a track change](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif)
 - GIF · [The line menu switches to local lyrics and back to automatic selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)
@@ -828,7 +828,7 @@ Motion without a recording · Track change
 
 **Check** Switch back midfade. Local lines should not flash. On a device, online lyrics return for the same track. Local files can use cached lyrics offline.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3180) · [lyrics-source](commands.md#lyrics-source) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3184) · [lyrics-source](commands.md#lyrics-source) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
 
 - GIF · [The line menu switches to local lyrics and back to automatic selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)
 - GIF · [The LRCLIB credit fades and returns before a track change](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif)
@@ -992,6 +992,6 @@ Motion without a recording · Track change
 
 **Check** Mark the track during a lookup. Does the player ignore the late answer? Restart and press ,i again. The previous source returns. Files stay unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3144) · [force-instrumental](commands.md#force-instrumental) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3148) · [force-instrumental](commands.md#force-instrumental) · [Route 07](routes.md#route-07)
 
 Motion without a recording · The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.

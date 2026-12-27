@@ -34,6 +34,9 @@ impl From<Keymap> for ServiceKeys {
 }
 
 fn label(command: &Command, service: Option<&ServiceKeys>) -> String {
+    if command == &Command::Open && service.is_some() {
+        return honeyamp_i18n::tr("ui-open").to_owned();
+    }
     if let Command::View(name) = command
         && let Some(title) = service.and_then(|s| s.titles.get(name))
     {

@@ -66,9 +66,13 @@
 
 [Q01 · Append to the queue](queue.md#q01) · [Q02 · Insert after the current track](queue.md#q02) · [Q03 · Add a random album](queue.md#q03) · [Q04 · Focus the queue](queue.md#q04) · [Q05 · Leave an empty queue](queue.md#q05) · [Q06 · Resize a block](queue.md#q06) · [Q07 · Jump to a track](queue.md#q07) · [Q08 · Follow a queue link](queue.md#q08) · [Q13 · Drag a queue item](queue.md#q13) · [Q14 · Open a selection menu](queue.md#q14) · [Q15 · Remove queue items](queue.md#q15) · [Q16 · Reveal a hidden row](queue.md#q16) · [Q17 · Clear the queue](queue.md#q17) · [Q18 · Undo a queue change](queue.md#q18)
 
+### [browsing / track lists in music services](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services)
+
+[U13 · Select a track](service.md#u13) · [U14 · Scroll a list](service.md#u14) · [U15 · Load more rows](service.md#u15) · [U16 · Open an item menu](service.md#u16) · [U17 · Open a track page](service.md#u17) · [U67 · Choose a track view](service.md#u67)
+
 ### [browsing / views](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views)
 
-[B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [U08 · Move between sections](service.md#u08) · [U09 · Show the full list](service.md#u09) · [U10 · Expand an album](service.md#u10) · [U11 · Play from a track](service.md#u11) · [U12 · Play the whole album](service.md#u12) · [U13 · Select a row](service.md#u13) · [U14 · Scroll a list](service.md#u14) · [U15 · Load more rows](service.md#u15) · [U16 · Open an item menu](service.md#u16) · [U17 · Open a track page](service.md#u17) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U20 · Open an artist profile](service.md#u20) · [U21 · Play next](service.md#u21) · [U22 · Append to the queue](service.md#u22) · [U23 · Choose a playlist](service.md#u23) · [U24 · Open a related page](service.md#u24) · [U25 · Return to an item](service.md#u25)
+[B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [U08 · Move between sections](service.md#u08) · [U09 · Show the full list](service.md#u09) · [U10 · Expand an album](service.md#u10) · [U11 · Play from a track](service.md#u11) · [U12 · Play the whole album](service.md#u12) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U20 · Open an artist profile](service.md#u20) · [U21 · Play next](service.md#u21) · [U22 · Append to the queue](service.md#u22) · [U23 · Choose a playlist](service.md#u23) · [U24 · Open a related page](service.md#u24) · [U25 · Return to an item](service.md#u25)
 
 ### [cli / binding keys in the desktop](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop)
 

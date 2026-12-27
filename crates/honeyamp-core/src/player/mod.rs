@@ -268,6 +268,8 @@ pub enum Request {
     SaveBrowseState(BrowseState),
     /// Last source tab and position, without search text or provider URLs.
     SaveSourcePlace(String),
+    /// Remember the track list layout for one music service, independently of its account.
+    SaveTrackView { provider: String, view: &'static str },
     /// Remember how often and how lately each command was run from a command palette,
     /// for its suggestions at the next start ([`PlayerState::command_usage`]).
     SaveCommandUsage(crate::command::CommandUsage),

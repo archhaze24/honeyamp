@@ -278,6 +278,7 @@ impl MainWindow {
             command(honeyamp_i18n::tr("app-full"), Command::ToggleLyricsFullscreen)
                 .disabled(self.playing_album.is_none()),
         ]);
+        items.extend(self.track_view_item(position, cx));
         if cfg!(target_os = "macos") {
             let label = if window.is_simple_fullscreen() || window.is_fullscreen() {
                 honeyamp_i18n::tr("app-exit")

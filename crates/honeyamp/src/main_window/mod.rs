@@ -2749,7 +2749,8 @@ impl MainWindow {
             }
             Step::Run(resolved) => {
                 cx.stop_propagation();
-                for resolved in resolved {
+                for mut resolved in resolved {
+                    self.source.track_key(context, &mut resolved.command, cx);
                     if !self.source_shortcut_allowed(context, &resolved.command, cx) {
                         continue;
                     }
@@ -2812,7 +2813,8 @@ impl MainWindow {
                 cx.background_executor().timer(SEQUENCE_TIMEOUT).await;
                 this.update_in(cx, |this, window, cx| {
                     let _work = honeyamp_ui::debug::ui_work(cx, "timer: main key sequence");
-                    for resolved in this.keys.sequence.timeout() {
+                    for mut resolved in this.keys.sequence.timeout() {
+                        this.source.track_key(context, &mut resolved.command, cx);
                         if !this.source_shortcut_allowed(context, &resolved.command, cx) {
                             continue;
                         }

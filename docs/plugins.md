@@ -629,7 +629,9 @@ When `context.selection.actions` is present, a successful `action.run` can retur
 For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
 If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known value for a subject and rows with the same kind and ID. An explicit `false` means the item has no like.
 
-Declare one `honeyamp.music-source` version under `provides`. Version `1.3.0` includes the earlier 1.x features, including localized tabs and item actions.
+Declare one `honeyamp.music-source` version under `provides`. Hosts that support music sources
+accept stable 1.x versions of this interface. A single package can declare `1.3.0` and check
+the request flags to work on hosts with fewer features. Honeyamp 0.4.0 has no music sources.
 Starting with `1.1.0`, the player supplies the interface language in
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
@@ -676,9 +678,26 @@ Handle `interface.call` with these methods. You can [try them from the command l
   Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
   Set `open` to let the user request details. Include a string `next_cursor` for another page.
   The player requests more items as the listener approaches the end. Each request includes the previous
-  `next_cursor` in `cursor`. Omit `next_cursor` on the last page.
+  `next_cursor` in `cursor`. On the last page, omit `next_cursor` or set it to `null`.
   Use `"layout":"grid"` on the page for cards. Each item can include an HTTPS `artwork` URL
   for a JPEG or PNG up to 2 MiB. Request network permission for the exact image host.
+- For a [standalone track list](browsing.md#track-lists-in-music-services), you can suggest compact columns.
+  With `honeyamp.music-source` 1.3.0, check `params.track_columns` on `browse`, `detail` and
+  `search`. If true, return `"track_columns":true` on the page. Otherwise omit the field.
+  Older hosts omit the flag and show one column. The host asks only on the first page and
+  keeps that choice when loading more tracks. The listener can override it for this service.
+
+  Put only tracks in `items`, in playback order including repeats. On `browse` and `detail`
+  with `params.links: true`, you can include a heading. Omit it on `search`.
+  The hint has no effect on grids, pages with sections or album pages. On an album page,
+  include an album `subject` or give the tracks an `album_id` that matches the requested ID.
+  In the Rust SDK, pass a reference to `request.params.params` as `params`.
+
+  ```rust
+  let mut page = source::Page::rows(items);
+  page.track_columns(params);
+  page.finish(next_cursor)
+  ```
 - For an album or playlist in a grid, return tracks in playing order from `detail`.
   Optional `disc` and `number` start at 1. Use `artist_id` and `album_id` for IDs accepted by
   `detail`. Set `liked` to report the current state. Use an item action to change it.

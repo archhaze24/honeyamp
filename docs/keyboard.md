@@ -111,10 +111,16 @@ With Ctrl as the app modifier, use `gp` for the playing playlist or album. Ctrl+
 In Yandex Music, use `go` for Home, `gf` for Liked tracks, `ga` for Albums, `gr` for Artists,
 `gs` for My playlists, `gu` for Public playlists and `gh` for Recently played.
 A track appears in Recently played once playback starts. If the service refuses to play it, the list stays as it was.
-Press `g` to see which destinations are available. In a track list, press `l` to open a track page.
-Press Shift+A in a section marked **Show All** to see the full list.
+Press `g` to see which destinations are available. Press Shift+A in a section marked **Show All** to see the full list.
 
-In a service list, Enter plays the selected track. On a track cover in a grid, Enter opens its page
+In a [service track list](browsing.md#track-lists-in-music-services), use the arrows or
+`h` (left), `j` (down), `k` (up) and `l` (right). Left and right stop at the edge of the row, even
+when only one column fits. Press `o` to open the selected track's page if the service offers one.
+This uses your `open-folder` binding. In the local library it still opens a folder.
+Press Esc or `gb` to go back. Both clear an active filter first.
+
+In a service list, Enter plays the selected track. If you scrolled it out of view, the first Enter
+brings it back into view. On a track cover in a grid, Enter opens its page
 if available and otherwise plays it. On a standalone track cover, `p` starts a new queue with just that track.
 After opening an album, press ↓ until a track is highlighted. Enter plays the album from that track.
 
@@ -122,8 +128,9 @@ Press Shift+F10 or right-click for the actions available on a track. With playba
 to play it next, `a` to add it to the queue or `P` to save it to a local playlist. If you use an external
 player such as Spotify Connect, `a` adds to that device's queue in the right sidebar. Play next is unavailable.
 
-From the first row, press ↑ to reach the buttons above the list. On a track page, `i`, `a` and `P` now
-act on the track at the top. Press ↓ or Esc to return to the list.
+On a track page, press ↑ from the first row to reach the buttons above the list. Select **Play**
+and press Enter to play the track at the top. With focus on a button, `i`, `a` and `P` also act
+on that track. Press ↓ or Esc to return to the list.
 
 When a service track is playing, `gp` opens its album or the track itself if it has no album.
 If this switches sources, Esc takes you back. Use `gP` to open the track directly.

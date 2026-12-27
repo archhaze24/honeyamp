@@ -1,3 +1,4 @@
+use super::columns::{Anchor, TrackView};
 use super::*;
 use honeyamp_core::{paths, store::UserStore};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ pub(super) struct Position {
     pub local: bool,
     pub cursor: usize,
     pub scroll: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_anchor: Option<Anchor>,
 }
 
 impl Position {
@@ -42,9 +45,14 @@ impl Position {
             .and_then(|key| loc.page.items.get(key.0 as usize))
             .filter(|item| matches!(item.kind, Kind::Album | Kind::Playlist) && !item.id.contains("://"))
             .map(|item| item.id.clone());
+        let scroll = loc.native.restore_offset.get().unwrap_or_else(|| loc.scroll_offset(cx));
+        let track_anchor = loc.native.track_rows.then(|| {
+            Anchor::capture(scroll, f32::from(loc.native.scroll.bounds().size.height), loc.cursor, loc.columns())
+        });
         Self {
             cursor: loc.cursor,
-            scroll: loc.native.restore_offset.get().unwrap_or_else(|| loc.scroll_offset(cx)),
+            scroll,
+            track_anchor,
             focus: loc.page.items.get(loc.cursor).filter(|i| !i.id.contains("://")).map(|i| i.id.clone()),
             expanded,
             track: grid.filter(|g| g.in_tracks()).and_then(|g| g.track_cursor()).map(|(_, row)| row),
@@ -58,10 +66,15 @@ impl Position {
             && descriptor.tabs.iter().any(|t| t.id == self.tab)
     }
 
-    pub fn load() -> Option<Self> {
-        let db =
-            UserStore::open_with_patience(&paths::user_store_file()?, std::time::Duration::from_millis(250)).ok()?;
-        serde_json::from_str(&db.setting("ui.source_place").ok()??).ok()
+    pub(super) fn load(provider: &str) -> (Option<Self>, Option<TrackView>) {
+        let Some(db) = paths::user_store_file()
+            .and_then(|path| UserStore::open_with_patience(&path, std::time::Duration::from_millis(250)).ok())
+        else {
+            return (None, None);
+        };
+        let view = db.setting(&format!("ui.track_view.{provider}")).ok().flatten();
+        let position = db.setting("ui.source_place").ok().flatten().and_then(|s| serde_json::from_str(&s).ok());
+        (position, view.as_deref().map(TrackView::parse))
     }
 }
 
@@ -149,6 +162,9 @@ impl Browser {
             return Some(next);
         }
         loc.cursor = pos.index(&loc.page.items);
+        if loc.native.track_rows {
+            loc.native.track_anchor = pos.track_anchor;
+        }
         loc.native.set_section(loc.cursor, cx);
         if let Some(grid) = &loc.native.grid {
             if let Some(id) = pos.expanded.take()

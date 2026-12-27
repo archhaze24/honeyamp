@@ -89,18 +89,30 @@ pub struct Page {
     subject: Option<Value>,
     action_labels: serde_json::Map<String, Value>,
     liked_collection: bool,
+    track_columns: bool,
     categories: Vec<Value>,
     selected_category: Option<String>,
 }
 
 impl Page {
+    /// Build a list without sections. Keep repeated items in playback order.
+    pub fn rows(items: impl IntoIterator<Item = Value>) -> Self {
+        Self { items: items.into_iter().collect(), ..Self::default() }
+    }
+
+    /// Suggest compact columns on the first page of a standalone track list.
+    /// Pass the browse, detail or search method parameters. Older hosts get ordinary rows.
+    pub fn track_columns(&mut self, params: &Value) {
+        self.track_columns = params["track_columns"] == true;
+    }
+
     /// Build an unsectioned playlist grid. Pass the saved playlists link on the first page.
     pub fn playlist_grid(
         items: impl IntoIterator<Item = Value>,
         saved: Option<(&str, &str)>,
         next_cursor: Option<&str>,
     ) -> Value {
-        let mut page = Self { items: items.into_iter().collect(), ..Self::default() };
+        let mut page = Self::rows(items);
         if let Some((id, title)) = saved {
             page.link(id, title);
         }
@@ -168,6 +180,9 @@ impl Page {
         if self.liked_collection {
             page["liked_collection"] = json!(true);
         }
+        if self.track_columns {
+            page["track_columns"] = json!(true);
+        }
         if let Some(heading) = self.heading {
             page["heading"] = heading;
         }
@@ -202,6 +217,24 @@ pub fn form(id: &str, title: &str, fields: &[(&str, &str)], submit: &str) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_columns_keep_the_list_intact_and_require_host_support() {
+        let track = json!({"kind":"track","id":"one","title":"One"});
+        let items = [track.clone(), json!({"kind":"track","id":"two","title":"Two"}), track];
+        let mut expected = json!({"items":items,"sections":[],"next_cursor":"next"});
+        assert_eq!(Page::rows(items.clone()).finish(Some("next")), expected);
+        for params in [json!({}), json!({"track_columns":false}), json!({"track_columns":"true"})] {
+            let mut page = Page::rows(items.clone());
+            page.track_columns(&params);
+            assert_eq!(page.finish(Some("next")), expected);
+        }
+        let mut page = Page::rows(items);
+        page.track_columns(&json!({"track_columns":true}));
+        expected["track_columns"] = json!(true);
+        assert_eq!(page.finish(Some("next")), expected);
+    }
+
     #[test]
     fn playlist_grid_keeps_the_saved_link_outside_the_items() {
         let playlist = json!({"id":"one","kind":"playlist","title":"One","open":true});

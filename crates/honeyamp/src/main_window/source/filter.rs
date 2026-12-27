@@ -207,6 +207,7 @@ impl MainWindow {
             selected_category: None,
             action_labels: page.action_labels.clone(),
             liked_collection: false,
+            track_columns: page.track_columns,
             prefetch_albums: false,
             queue_ids: Vec::new(),
             form: None,
@@ -214,6 +215,7 @@ impl MainWindow {
         hit.extend(page, &mut results.items);
         let mut native = native::View::default();
         native.revision = original.native.revision;
+        native.track_rows = original.native.track_rows && !hit.panel;
         native.filter = Some(Box::new(hit));
         let mut loc = Location { request: original.request.clone(), page: results, cursor: 0, native };
         loc.sync_grids(&self.grid, window, cx);
@@ -290,6 +292,7 @@ impl MainWindow {
                             original.sync_grids(&main.grid, window, cx);
                             let first = loc.page.items.len();
                             hit.extend(&original.page, &mut loc.page.items);
+                            loc.native.track_rows = original.native.track_rows;
                             loc.fade_appended_rows(first, Clock::global(cx));
                             loc.sync_grids(&main.grid, window, cx);
                             main.center.update(cx, |_, cx| cx.notify());
@@ -363,6 +366,7 @@ impl MainWindow {
                     if turn == 127 && more {
                         hit.failed = true;
                     }
+                    loc.native.track_rows = original.native.track_rows && !hit.panel;
                     loc.fade_appended_rows(first, Clock::global(cx));
                     loc.sync_grids(&main.grid, window, cx);
                     main.center.update(cx, |_, cx| cx.notify());
@@ -391,7 +395,7 @@ impl MainWindow {
             self.play_source_row(original, Command::Activate, cx);
         } else {
             loc.select_item(original, cx);
-            let y = (original as f32 + 0.5) * artwork::ROW_HEIGHT;
+            let y = (loc.row(original) as f32 + 0.5) * artwork::ROW_HEIGHT;
             let height = f32::from(loc.native.scroll.bounds().size.height);
             loc.native.glide.set(None);
             loc.native.restore_offset.set(Some((y - height * 0.5).max(0.)));

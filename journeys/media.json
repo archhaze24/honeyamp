@@ -1629,6 +1629,12 @@
     "sha256": "a4fecf423b5cf5f7da4e2329507d6cf0c446be53f2d037a410ae8d3b9dece5c9",
     "size": [792, 362]
   },
+  "svc-columns.gif": {
+    "caption": "The selection moves between tracks in two columns",
+    "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
+    "sha256": "3654b58807f83c499505a3524b646681affcef677c6110e404fd2ae4ae47c61f",
+    "size": [820, 290]
+  },
   "svc-copy-playlist.gif": {
     "caption": "The playlist ZIP is ready. The confirmation still counts one skipped track.",
     "revision": "0fe20bfffe33efbb8858078744f95becf6f8495d",
@@ -1659,6 +1665,12 @@
     "sha256": "e38c64f6b493738bfe2d5f61fee569842241ce304defc4f981a90dd7f2cdeb76",
     "size": [770, 530]
   },
+  "svc-filter-columns.gif": {
+    "caption": "The listener filters a track list, moves across the results and clears the filter",
+    "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
+    "sha256": "eb2a540ec4cb956380b08ad4a9f86589344fdab1dcab1264330bf83bc4c5bff1",
+    "size": [820, 356]
+  },
   "svc-filter.gif": {
     "caption": "Matches fade in as the list loads. Down selects a track and Esc clears the filter.",
     "revision": "830f3640c50bc27f74a40e4fe25ea1903d3ffde1",
@@ -1684,10 +1696,10 @@
     "size": [263, 112]
   },
   "svc-menu.gif": {
-    "caption": "The item menu opens and the selection moves before cancellation",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f2afb32ba2d03ee7e4f6ca792614c0bdd4e00055dff70646a38cf437e668aeb6",
-    "size": [660, 460]
+    "caption": "The track menu opens and the highlight moves before Esc closes it",
+    "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
+    "sha256": "dbe845bdb94ebbf9f49e23a103f07e8bc9a3532c4995cdf0187c875e6e747d6a",
+    "size": [820, 430]
   },
   "svc-missing.gif": {
     "caption": "The queue stays unchanged when the sample album lacks a track",
@@ -1922,6 +1934,18 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "60f65ceab48ce11331dae9f20ce80947e52689275bb086cb48d562f71eeb2575",
     "size": [667, 240]
+  },
+  "svc-track-page.gif": {
+    "caption": "A track opens from the right column and Esc returns to the same entry",
+    "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
+    "sha256": "d77fe0702c5fbc97c1c7f19eee5e696a915b10a5955e31d4d6990e0891347778",
+    "size": [820, 532]
+  },
+  "svc-track-view.gif": {
+    "caption": "The listener switches a service list to columns without losing the selected track",
+    "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
+    "sha256": "9edac34716d44b6f67240b78adc7e52b9929d3ff3bb354172e6e2beb0ec30381",
+    "size": [820, 430]
   },
   "svc-track.gif": {
     "caption": "The list returns and the third track reopens",

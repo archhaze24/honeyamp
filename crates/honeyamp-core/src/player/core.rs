@@ -2246,6 +2246,9 @@ impl Core {
         let request = match request {
             Request::SaveWindowFrame(frame) => return self.save_setting(WINDOW_FRAME_SETTING, frame.to_setting()),
             Request::SaveSourcePlace(place) => return self.save_setting("ui.source_place", place),
+            Request::SaveTrackView { provider, view } => {
+                return self.save_setting(&format!("ui.track_view.{provider}"), view.into());
+            }
             Request::SaveBrowseState(state) => {
                 self.save_setting(BROWSE_STATE_SETTING, state.to_setting());
                 self.browse = Some(Arc::new(state));
@@ -2394,6 +2397,7 @@ impl Core {
             Request::PlayFromLine(target) => self.play_target(target, true),
             Request::SaveWindowFrame(_)
             | Request::SaveSourcePlace(_)
+            | Request::SaveTrackView { .. }
             | Request::SaveBrowseState(_)
             | Request::SaveCommandUsage(_)
             | Request::SearchPicked { .. } => {}

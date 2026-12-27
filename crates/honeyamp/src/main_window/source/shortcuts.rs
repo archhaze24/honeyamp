@@ -95,6 +95,21 @@ impl Browser {
         Some((self.selected.as_ref()?, item))
     }
 
+    /// A track's service page replaces the local folder action. Resolve the
+    /// focused row, including a track inside an expanded album or playlist.
+    pub(in crate::main_window) fn track_key(&self, context: Keys, command: &mut Command, cx: &App) {
+        if *command == Command::OpenFolder
+            && matches!(context, Keys::Grid | Keys::Album)
+            && self.active
+            && self.preview.is_none()
+            && let Some(loc) = self.current.as_ref()
+            && loc.native.navigation.is_none()
+            && loc.focused_item(cx).is_some_and(|item| item.kind == Kind::Track && item.open)
+        {
+            *command = Command::Open;
+        }
+    }
+
     pub(in crate::main_window) fn can_search(&self) -> bool {
         self.descriptor.as_ref().is_some_and(|d| d.search)
     }
@@ -145,7 +160,9 @@ impl MainWindow {
                 keys.titles.insert(name.clone(), title.to_owned());
                 return true;
             }
-            self.source_shortcut_allowed(if area == Keys::Global { context } else { area }, command, cx)
+            let context = if area == Keys::Global { context } else { area };
+            self.source.track_key(context, command, cx);
+            self.source_shortcut_allowed(context, command, cx)
         });
         keys
     }

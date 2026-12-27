@@ -247,6 +247,24 @@ or to its artist, year or genre. Use `gca`, `gcr`, `gcy` and `gcn` for the item 
 open album or the queue, `gcr` follows the first artist listed for that track. To pick another guest on the playing
 track, use the links above the lyrics.
 
+## Track lists in music services
+
+If a service lists only tracks, right-click a track or press Shift+F10. Select **Track view**,
+then **Columns**. With the keyboard, use ↑ or ↓ and press Enter for each choice.
+You can also click **…** in the top bar and choose **Track view**. Honeyamp remembers your
+choice for that service. Choose **List** for one column or **Follow plugin** to let the
+service suggest a view. If it has no preference, you get a list.
+
+The number of columns depends on the space between the sidebars. A narrow list still has
+one column. With two or three columns, read across each row from left to right. New tracks
+appear at the bottom. Changing the view keeps your selection and the order of the queue.
+Album pages, cover grids, lists with other items and pages with sections keep their own layout.
+
+Use the [arrow keys](keyboard.md#going-places-g) to select a track. Left and right stop at the
+edges of a row. If the last row is short, ↓ lands on the last track in place of a missing cell.
+Press Enter to play a track. If the track has its own page, the Shift+F10 menu includes **Open**.
+Press `o` to open that page directly. Press Esc or `gb` to go back.
+
 ## The live filter
 
 In a music service, press `/`, Command+F on macOS or Ctrl+F on Windows and Linux.
@@ -259,8 +277,10 @@ The number beside the match count shows how many tracks honeyamp has checked. Wh
 the match count remains, the search is complete. **Try again** means results are incomplete.
 **No results** means the search finished without a match.
 
-Use Up and Down to select a match. Press Enter to move to the results, then Enter again to
-play the selected track. In an album, playlist or liked tracks, playback continues in the
+While typing, use Down for the next match in reading order and Up for the previous one.
+Press Enter to move to the results. The arrows now move between rows and columns.
+Press Enter again to play the selected track.
+In an album, playlist or liked tracks, playback continues in the
 original order, including tracks the filter hid. Press `/` in the results to edit the same
 filter. Esc clears it and returns you to your place in the list.
 

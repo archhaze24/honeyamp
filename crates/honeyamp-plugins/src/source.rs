@@ -120,6 +120,9 @@ pub struct Page {
     /// Omit this on existing pages to keep the original list presentation.
     #[serde(default, skip_serializing_if = "Layout::is_rows")]
     pub layout: Layout,
+    /// Suggest compact columns for a standalone track list. The listener can override this.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub track_columns: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -620,6 +623,9 @@ impl Request {
             params["subject"] = json!(true);
         }
         if minor >= 3 && matches!(self, Self::Search { .. } | Self::Browse { .. } | Self::Detail { .. }) {
+            if self.cursor().is_none() {
+                params["track_columns"] = json!(true);
+            }
             params["rank"] = json!(true);
             params["explicit"] = json!(true);
             params["cache_reads"] = json!(true);
@@ -735,6 +741,7 @@ impl Request {
                 let page: Page = serde_json::from_value(value).map_err(|_| error)?;
                 let mut ids = BTreeSet::new();
                 if page.links.len() > 8
+                    || (page.track_columns && matches!(self, Self::Submit { .. }))
                     || (page.prefetch_albums && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
                     || page
                         .recent_title
@@ -1151,6 +1158,48 @@ mod tests {
             page["sections"] = invalid;
             assert!(request.reply(page.clone()).is_err());
         }
+    }
+
+    #[test]
+    fn track_columns_are_offered_only_on_the_first_page_since_1_3() {
+        for request in [
+            Request::Browse { tab: "tracks".into(), cursor: None },
+            Request::Detail { id: "list".into(), cursor: None },
+            Request::Search { query: "piano".into(), cursor: None },
+        ] {
+            assert!(request.localized_params(2, None).unwrap().get("track_columns").is_none());
+            assert_eq!(request.localized_params(3, None).unwrap()["track_columns"], true);
+        }
+        for request in [
+            Request::Browse { tab: "tracks".into(), cursor: Some("next".into()) },
+            Request::Detail { id: "list".into(), cursor: Some("next".into()) },
+            Request::Search { query: "piano".into(), cursor: Some("next".into()) },
+            Request::Describe,
+            Request::Submit { id: "find".into(), fields: [("q".into(), "song".into())].into(), cursor: None },
+            Request::Resolve { id: "song".into() },
+        ] {
+            assert!(request.localized_params(3, None).unwrap().get("track_columns").is_none());
+        }
+    }
+
+    #[test]
+    fn track_columns_are_an_optional_boolean_on_the_page_only() {
+        let request = Request::Browse { tab: "tracks".into(), cursor: None };
+        let track = json!({"kind":"track","id":"a","title":"A"});
+        let mut page = json!({"items":[track,track],"next_cursor":"next"});
+        let mut expected = request.reply(page.clone()).unwrap().into_value();
+        assert!(expected.get("track_columns").is_none());
+        page["track_columns"] = json!(false);
+        assert_eq!(request.reply(page.clone()).unwrap().into_value(), expected);
+        page["track_columns"] = json!(true);
+        expected["track_columns"] = json!(true);
+        assert_eq!(request.reply(page.clone()).unwrap().into_value(), expected);
+        let submit = Request::Submit { id: "find".into(), fields: [("q".into(), "song".into())].into(), cursor: None };
+        assert!(submit.reply(page.clone()).is_err());
+        page["track_columns"] = json!(3);
+        assert!(request.reply(page).is_err());
+        let section = json!({"title":"Tracks","start":0,"layout":"rows","track_columns":true});
+        assert!(request.reply(json!({"items":[track],"sections":[section]})).is_err());
     }
 
     #[test]

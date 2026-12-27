@@ -28,6 +28,9 @@ impl FocusTarget {
 #[derive(Default)]
 pub(super) struct View {
     pub navigation: Option<usize>,
+    pub track_rows: bool,
+    pub track_columns: usize,
+    pub track_anchor: Option<super::columns::Anchor>,
     pub(super) filter: Option<Box<super::filter::Matches>>,
     pub header_mark: cursor::Mark,
     pub outline: cursor::Mark,
@@ -52,7 +55,7 @@ pub(super) struct View {
     playlists: Option<Playlists>,
     pub(super) after_load: Option<(usize, Command)>,
     pub panel: Option<(AlbumKey, Page)>,
-    playlist: bool,
+    origin: Option<Kind>,
     artist: Option<Launch>,
 }
 
@@ -406,7 +409,7 @@ impl Location {
         // A standalone album may have no heading. Its tracks still link back to its ID.
         if page.sections.is_empty() {
             let Request::Detail { id, .. } = &self.request else { return None };
-            return (self.native.playlist && page.subject.is_none()
+            return (self.native.origin == Some(Kind::Playlist) && page.subject.is_none()
                 || item.album_id.as_ref() == Some(id)
                 || page
                     .subject
@@ -438,7 +441,7 @@ impl Location {
             && self.page.layout == Layout::Rows
             && self.page.items.first().is_some_and(|row| row.kind == Kind::Track)
             && (self.page.liked_collection
-                || self.native.playlist
+                || self.native.origin == Some(Kind::Playlist)
                 || self.page.subject.as_ref().is_some_and(|item| item.kind == Kind::Playlist))
     }
 
@@ -461,6 +464,9 @@ impl Location {
     ) {
         let page = &self.page;
         let native = &mut self.native;
+        if native.filter.is_none() {
+            native.track_rows = super::columns::standalone(page, &self.request, native.origin);
+        }
         let metrics = source_metrics(library.read(cx).metrics(), page);
         let make_grid = |range: Range<usize>, cx: &mut Context<MainWindow>| {
             let grid = cx.new(|cx| {
@@ -649,11 +655,14 @@ impl MainWindow {
                 return;
             }
         }
-        // Providers can omit the subject on a playlist opened from a row.
-        let playlist = s.current.as_ref().is_some_and(|loc| {
-            matches!(&req, Request::Detail { id, .. } if
-                (loc.request == req && loc.native.playlist)
-                || loc.page.items.iter().any(|i| i.kind == Kind::Playlist && i.id == *id))
+        // A detail page can omit its subject and album IDs. Keep the kind of
+        // the item that opened it, including across a refresh of the same page.
+        let origin = s.current.as_ref().and_then(|loc| {
+            let Request::Detail { id, .. } = &req else { return None };
+            if loc.request == req {
+                return loc.native.origin;
+            }
+            loc.page.items.iter().find(|item| item.id == *id).map(|item| item.kind)
         });
         // A provider can link to a paged list without repeating the artist heading.
         let artist = s.current.as_ref().and_then(|loc| {
@@ -671,7 +680,7 @@ impl MainWindow {
             && s.current.as_ref().is_none_or(|old| old.request != req))
         .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
         s.leave_page(&req);
-        let mut native = View { revision: s.generation, artist, playlist, reveal, ..Default::default() };
+        let mut native = View { revision: s.generation, artist, origin, reveal, ..Default::default() };
         if let Some(form) = &page.form {
             native.fields = super::form::inputs(form, window, cx);
         }
@@ -789,7 +798,7 @@ impl MainWindow {
             }
         } else {
             let bottom = f32::from(loc.native.scroll.bounds().size.height) - f32::from(loc.native.scroll.offset().y);
-            loc.cursor + 5 >= count || bottom >= count.saturating_sub(5) as f32 * artwork::ROW_HEIGHT
+            loc.row(loc.cursor) + 5 >= loc.rows() || bottom >= loc.rows().saturating_sub(5) as f32 * artwork::ROW_HEIGHT
         };
         let data_saver = app::state(cx).config.network.data_saver;
         let more_shelves = !data_saver
@@ -1601,7 +1610,7 @@ mod tests {
         loc.page.subject = None;
         assert!(!loc.eager_rows(false));
         assert_eq!(loc.track_list(0), None);
-        loc.native.playlist = true;
+        loc.native.origin = Some(super::Kind::Playlist);
         assert!(loc.eager_rows(false));
         assert_eq!(loc.track_list(0), Some(0..1));
         let Reply::Page(next) = loc

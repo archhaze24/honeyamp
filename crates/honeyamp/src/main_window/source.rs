@@ -2,6 +2,7 @@
 //! request can replace the queue, even if an old guest replies after a switch.
 pub(crate) mod artwork;
 pub(crate) mod collection;
+mod columns;
 mod filter;
 mod form;
 mod history;
@@ -177,6 +178,7 @@ pub(super) struct Browser {
     listened: history::History,
     selected: Option<api::SourceId>,
     position: Option<position::Position>,
+    track_views: HashMap<String, columns::TrackView>,
     descriptor: Option<Descriptor>,
     // Only the explicit release request may redirect to its album on a miss.
     release: Option<(String, String)>,
@@ -648,7 +650,7 @@ impl Location {
                 (top, bottom, (self.cursor != section.start).then_some(row_height(self.cursor)))
             }
         } else {
-            let top = self.cursor as f32 * artwork::ROW_HEIGHT;
+            let top = self.row(self.cursor) as f32 * artwork::ROW_HEIGHT;
             (top, top + artwork::ROW_HEIGHT, Some(artwork::ROW_HEIGHT))
         })
     }
@@ -686,6 +688,16 @@ impl Location {
         let (margin, stiffness) = pitch.map_or((0., Spring::SCROLL), |pitch| Spring::list_follow(pitch, top - lower));
         let next = spring.target().max(lower + margin).min(top - margin);
         let next = next.clamp(0., f32::from(scroll.max_offset().y).max(0.));
+        // A follow margin should not leave half a title or a sliver of Show All
+        // above the list. Keep the whole header when the selection still fits.
+        let next = if !self.page.sections.is_empty()
+            && let Some(bounds) = scroll.bounds_for_item(self.scroll_index())
+        {
+            let header = f32::from(bounds.top() - scroll.bounds().top());
+            if lower <= header && next > header && next < header + SECTION_HEADER { header } else { next }
+        } else {
+            next
+        };
         let clock = Clock::global(cx);
         if next != spring.target() {
             clock.spring_to(&mut spring, next, stiffness);
@@ -1050,8 +1062,9 @@ impl MainWindow {
             self.source.prefetch_page = Some((req.clone(), receive));
             send
         });
+        let provider = describe.then(|| id.0.clone());
         if let Err(e) = std::thread::Builder::new().name("music-source".into()).spawn(move || {
-            let position = describe.then(position::Position::load).flatten();
+            let position = provider.as_deref().map(position::Position::load).unwrap_or_default();
             let result = local.map_or_else(job, Ok);
             let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
         }) {
@@ -1066,7 +1079,8 @@ impl MainWindow {
         }
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
-            let (result, position, history) = rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), None, None));
+            let (result, (position, view), history) =
+                rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), Default::default(), None));
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.busy = false;
@@ -1105,6 +1119,9 @@ impl MainWindow {
                         // Remember a page only under the sign-in that opened it.
                         // A busy user store can prevent a recent-history read.
                         this.source.listened.restore(history.unwrap_or((session, Vec::new())), Some(session));
+                        if let Some(view) = view {
+                            this.source.track_views.entry(id.0.clone()).or_insert(view);
+                        }
                     }
                     match result {
                         Ok(Reply::Descriptor(d)) if this.source.descriptor.is_some() => {
@@ -1749,16 +1766,14 @@ impl MainWindow {
             })
             .collect();
         let mut add = |label, command: Command| {
+            let hint = if command == Command::Open && item.kind == Kind::Track {
+                Command::OpenFolder
+            } else {
+                command.clone()
+            };
             items.insert(
                 0,
-                super::mouse::menu_action(
-                    tr(label),
-                    context,
-                    Some(command.clone()),
-                    Action::Command(command),
-                    Origin::Window,
-                    cx,
-                ),
+                super::mouse::menu_action(tr(label), context, Some(hint), Action::Command(command), Origin::Window, cx),
             )
         };
         if item.kind != Kind::Artist && shortcuts::related(item, Facet::Artist).is_some() {
@@ -1806,6 +1821,12 @@ impl MainWindow {
             items.push(honeyamp_ui::context_menu::MenuItem::new(tr("platform-show-all"), hint, move |w, cx| {
                 let _ = owner.update(cx, |m, cx| m.show_section(section, w, cx));
             }));
+        }
+        if let Some(view) = self.track_view_item(position, cx) {
+            if !items.is_empty() {
+                items.push(honeyamp_ui::context_menu::MenuItem::separator());
+            }
+            items.push(view);
         }
         if items.is_empty() {
             return;
@@ -1908,6 +1929,15 @@ impl MainWindow {
         {
             return true;
         }
+        if let Some(loc) = &mut self.source.current
+            && let Some(index) = loc.step_track(cmd)
+        {
+            loc.select_item(index, cx);
+            loc.reveal_selection(cx);
+            self.schedule_save(cx);
+            self.center.update(cx, |_, cx| cx.notify());
+            return true;
+        }
         match cmd {
             Command::ContextMenu => {
                 if let Some(loc) = &self.source.current {
@@ -1946,7 +1976,7 @@ impl MainWindow {
                     }
                 }
             }
-            Command::Open | Command::Activate | Command::Move(Direction::Right) => {
+            Command::Open | Command::Activate => {
                 if let Some(loc) = &self.source.current {
                     if !matches!(cmd, Command::Activate)
                         && let Some(item) = loc.page.items.get(loc.cursor).filter(|i| i.open)
@@ -1954,31 +1984,13 @@ impl MainWindow {
                         if !self.source.busy || self.source.prefetch {
                             self.fetch_source(Request::Detail { id: item.id.clone(), cursor: None }, cx);
                         }
-                    } else if !matches!(cmd, Command::Move(Direction::Right)) {
+                    } else {
                         self.source_pick(loc.cursor, window, cx);
                     }
                 }
             }
-            Command::Move(Direction::Left) => self.source_back(window, cx),
-            Command::Move(_) | Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) => {
-                if let Some(loc) = &mut self.source.current {
-                    let delta = match cmd {
-                        Command::Top => -isize::MAX,
-                        Command::Bottom => isize::MAX,
-                        Command::Move(Direction::Up) => -1,
-                        Command::Move(_) => 1,
-                        Command::Page(Vertical::Up) => -10,
-                        Command::HalfPage(Vertical::Up) => -5,
-                        Command::Page(_) => 10,
-                        _ => 5,
-                    };
-                    let count = loc.page.items.len();
-                    loc.select_item(loc.cursor.saturating_add_signed(delta).min(count.saturating_sub(1)), cx);
-                    loc.reveal_selection(cx);
-                    self.schedule_save(cx);
-                    self.center.update(cx, |_, cx| cx.notify());
-                }
-            }
+            // Horizontal moves stop at the edge, including in single-column lists.
+            Command::Move(Direction::Left | Direction::Right) => {}
             Command::GotoCursor(facet) => {
                 let id = self
                     .source
@@ -2092,6 +2104,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
     let frame = Frame::begin(window, cx);
     let p = frame.palette;
     owner.update(cx, |main, cx| {
+        main.source.arrange_tracks(main.shell.read(cx).center_width(), Clock::global(cx), frame.now);
         if let Some(loc) = main.source.preview.as_ref().or(main.source.current.as_ref()) {
             loc.advance_scroll(window, cx);
         }
@@ -2291,6 +2304,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let body = div().relative().flex_1().min_h_0();
             let mut list = body.id("source-items").overflow_y_scroll().track_scroll(&loc.native.scroll);
             let count = loc.page.items.len();
+            let columns = loc.columns();
+            let fraction = 1. / columns as f32;
+            let inset = if columns > 1 { 4. } else { 0. };
             let artwork = loc.page.items.iter().any(|item| item.artwork.is_some() || item.kind == Kind::Track);
             let ranked = loc.page.items.iter().any(|item| item.rank.is_some());
             if count == 0 {
@@ -2311,23 +2327,36 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 && loc.native.navigation.is_none()
                 && !(count == 1 && loc.page.items[0].kind == Kind::Station)
             {
-                let top = loc.cursor as f32 * artwork::ROW_HEIGHT;
-                let y = super::playlists::glide(("source-ring", loc.native.revision).into(), top, window, cx);
+                let top = loc.row(loc.cursor) as f32 * artwork::ROW_HEIGHT;
+                // Start at the selected cell after a reflow, even near the end of a long list.
+                let key = loc.native.revision.wrapping_mul(3).wrapping_add(columns as u64);
+                let y = super::playlists::glide(("source-ring", key).into(), top, window, cx);
+                let x = if columns == 1 {
+                    0.
+                } else {
+                    let left = (loc.cursor % columns) as f32 * fraction;
+                    super::playlists::glide(("source-ring-x", key).into(), left * 1000., window, cx) / 1000.
+                };
+                let marker = div()
+                    .relative()
+                    .size_full()
+                    .child(cursor::marker(&destination, {
+                        let mut shape = cursor::Shape::ring(Default::default(), 8., 1., p.text_2.a, 0.);
+                        shape.fill_alpha = 0.08;
+                        shape
+                    }))
+                    .when(transition.is_none(), |row| {
+                        row.rounded_lg().bg(p.white(0.08)).border_1().border_color(p.text_2)
+                    });
                 list = list.child(
                     div()
                         .absolute()
                         .top(px(y))
-                        .left_0()
-                        .right_0()
+                        .left(relative(x))
+                        .w(relative(fraction))
                         .h(px(artwork::ROW_HEIGHT))
-                        .child(cursor::marker(&destination, {
-                            let mut shape = cursor::Shape::ring(Default::default(), 8., 1., p.text_2.a, 0.);
-                            shape.fill_alpha = 0.08;
-                            shape
-                        }))
-                        .when(transition.is_none(), |row| {
-                            row.rounded_lg().bg(p.white(0.08)).border_1().border_color(p.text_2)
-                        }),
+                        .px(px(inset))
+                        .child(marker),
                 );
             }
             use honeyamp_core::keymap::Context::{Album, Grid};
@@ -2414,6 +2443,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     .gap_3()
                     .h(px(if featured { ARTIST_HEIGHT } else { artwork::ROW_HEIGHT }))
                     .px_3()
+                    .when(columns > 1, |row| row.gap_2().px_2().w_full())
                     .rounded_lg()
                     .cursor_pointer();
                 if let Some(item) = item {
@@ -2559,11 +2589,20 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             if loc.page.sections.is_empty() {
                 let scroll = &loc.native.scroll;
                 let visible =
-                    visible_rows(count, -f32::from(scroll.offset().y), f32::from(scroll.bounds().size.height));
+                    visible_rows(loc.rows(), -f32::from(scroll.offset().y), f32::from(scroll.bounds().size.height));
                 let spacer = |n: usize| div().h(px(n as f32 * artwork::ROW_HEIGHT));
-                let rows =
-                    div().id("source-visible-rows").w_full().children(visible.clone().map(row_at)).on_scroll(wheel);
-                list = list.child(spacer(visible.start)).child(rows).child(spacer(count - visible.end));
+                let rows = div().id("source-visible-rows").w_full().on_scroll(wheel);
+                let rows = if columns == 1 {
+                    rows.children(visible.clone().map(row_at))
+                } else {
+                    rows.children(visible.clone().map(|r| {
+                        div().w_full().flex().h(px(artwork::ROW_HEIGHT)).children(
+                            loc.row_items(r..r + 1)
+                                .map(|i| div().flex_none().w(relative(fraction)).px(px(inset)).child(row_at(i))),
+                        )
+                    }))
+                };
+                list = list.child(spacer(visible.start)).child(rows).child(spacer(loc.rows() - visible.end));
                 root = root.child(list);
             } else {
                 let mut blocks = Vec::new();
@@ -2795,6 +2834,7 @@ mod tests {
                 subject: None,
                 action_labels: Default::default(),
                 liked_collection: false,
+                track_columns: false,
                 queue_ids: Vec::new(),
                 prefetch_albums: false,
                 recent_title: None,

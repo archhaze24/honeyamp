@@ -218,7 +218,7 @@ impl Artwork {
         let scroll = &loc.native.scroll;
         let offset = -f32::from(scroll.offset().y);
         let height = f32::from(scroll.bounds().size.height);
-        let rows = grid.unwrap_or_else(|| nearby(offset, height, page.items.len()));
+        let rows = grid.unwrap_or_else(|| loc.row_items(nearby(offset, height, loc.rows())));
         // Expanded playlists can change track artwork without moving the grid.
         let viewport = tracks.is_empty().then(|| (loc.native.revision, rows.clone()));
         let unchanged = viewport.is_some() && self.viewport == viewport;
@@ -246,7 +246,7 @@ impl Artwork {
             // The first filter frame paints more rows than we request before
             // layout. Reuse decoded covers there without widening the fetch.
             if !self.grid && height <= 0. && !self.recent.is_empty() {
-                let painted = super::visible_rows(page.items.len(), offset, height);
+                let painted = loc.row_items(super::visible_rows(loc.rows(), offset, height));
                 self.restore_available(page.items[painted].iter().filter_map(|row| row.artwork.as_ref()), heading);
             }
         }

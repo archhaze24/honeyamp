@@ -225,6 +225,7 @@ impl History {
             links: Vec::new(),
             action_labels: Default::default(),
             liked_collection: false,
+            track_columns: false,
             prefetch_albums: false,
             categories: Vec::new(),
             selected_category: None,
