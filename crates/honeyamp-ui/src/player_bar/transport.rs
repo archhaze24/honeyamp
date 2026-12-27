@@ -45,6 +45,7 @@ pub(crate) struct Compact {
     pub palette: Palette,
     pub on_event: Handler,
     pub layout: RowLayout,
+    pub motion: Option<Rc<PlayMotion>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,7 +56,7 @@ pub(crate) struct RowLayout {
 
 impl RowLayout {
     pub const COMPACT: Self = Self { amount: 1.0, skip: 40.0 };
-    const BAR: Self = Self { amount: 0.0, skip: 40.0 };
+    pub(super) const BAR: Self = Self { amount: 0.0, skip: 40.0 };
     pub const BAR_PLAY: f32 = 54.0;
     const ROW_PLAY: f32 = 44.0;
 
@@ -65,6 +66,10 @@ impl RowLayout {
 
     fn play(self) -> f32 {
         lerp(Self::BAR_PLAY, Self::ROW_PLAY, self.amount)
+    }
+
+    fn glow(self, progress: f32, active: f32) -> f32 {
+        progress * active * (1.0 - self.amount)
     }
 
     fn moving(width: f32, amount: f32) -> Self {
@@ -101,10 +106,15 @@ impl Compact {
 
 impl RenderOnce for Compact {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The small desktop panel has its own transport in a separate window.
+        let motion = self.motion.unwrap_or_else(|| {
+            window.use_keyed_state("row-motion", cx, |_, _| Rc::new(PlayMotion::default())).read(cx).clone()
+        });
         let mut control = |id, glyph, event| {
             let on_event = self.on_event.clone();
             let enabled = self.available.allows(glyph);
-            button(id, glyph, Style::Row(self.layout), enabled, &self.palette, window, cx)
+            let style = Style { motion: &motion, layout: self.layout, restoring: false };
+            button(id, glyph, style, enabled, &self.palette, window, cx)
                 .when(enabled, |button| button.on_click(move |_, window, cx| on_event(event, window, cx)))
         };
         let toggle = if self.playing { Icon::Pause } else { Icon::Play };
@@ -115,6 +125,7 @@ impl RenderOnce for Compact {
             .flex()
             .flex_none()
             .items_center()
+            .when(self.layout.amount < 1.0, |row| row.child(motion.layer()))
             .child(slot().when(opacity > 0.0, |row| {
                 row.child(control("row-previous", Icon::Previous, PlayerBarEvent::Previous))
             }))
@@ -137,18 +148,11 @@ struct Feedback {
     enabled: Tween,
     hover: Tween,
     press: Tween,
-    /// Progress from a single triangle to two pause bars.
-    toggle: Tween,
 }
 
 impl Feedback {
-    fn new(glyph: Icon, enabled: bool) -> Self {
-        Self {
-            enabled: Tween::fixed(f32::from(enabled)),
-            hover: Tween::fixed(0.0),
-            press: Tween::fixed(0.0),
-            toggle: Tween::fixed(f32::from(glyph == Icon::Pause)),
-        }
+    fn new(enabled: bool) -> Self {
+        Self { enabled: Tween::fixed(f32::from(enabled)), hover: Tween::fixed(0.0), press: Tween::fixed(0.0) }
     }
 
     fn set_enabled(&mut self, enabled: bool, clock: &Clock, now: Time) {
@@ -176,16 +180,8 @@ impl Feedback {
         true
     }
 
-    fn progress(&mut self, glyph: Icon, clock: &Clock, now: Time) -> f32 {
-        let target = f32::from(glyph == Icon::Pause);
-        if self.toggle.target() != target {
-            self.toggle = transition(self.toggle.value(now), target, clock, now);
-        }
-        self.toggle.value(now)
-    }
-
     fn animating(&self, now: Time) -> bool {
-        !self.enabled.done(now) || !self.hover.done(now) || !self.press.done(now) || !self.toggle.done(now)
+        !self.enabled.done(now) || !self.hover.done(now) || !self.press.done(now)
     }
 }
 
@@ -234,17 +230,31 @@ fn pointer(state: &Entity<Feedback>, event: Pointer, cx: &mut App) {
     });
 }
 
-/// The button records its position during layout. Paint the moving light
-/// behind the cached player bar without rebuilding the controls on each beat.
+/// The same play symbol and light follow the disc between the bar and lyrics.
 #[derive(Default)]
-pub(super) struct PlayGlow {
+pub(crate) struct PlayMotion {
+    toggle: Cell<Option<Tween>>,
     tick: power::PlayingTick,
     disc: Cell<Option<(gpui::Bounds<gpui::Pixels>, Rgba)>>,
     last: Cell<Option<Time>>,
     light: Cell<MusicLight>,
 }
 
-impl PlayGlow {
+impl PlayMotion {
+    fn symbol(&self, playing: bool, restoring: bool, clock: &Clock, now: Time) -> Tween {
+        let target = f32::from(playing);
+        let tween = match self.toggle.get() {
+            None => Tween::fixed(target),
+            Some(_) if restoring || clock.reduce_motion() => Tween::fixed(target),
+            Some(tween) if tween.target() != target => transition(tween.value(now), target, clock, now),
+            Some(tween) => tween,
+        };
+        self.toggle.set(Some(tween));
+        tween
+    }
+
+    // The disc records its bounds during layout. Paint behind the cached bar
+    // or the moving buttons without rebuilding the controls on each beat.
     pub(super) fn layer(self: &Rc<Self>) -> impl IntoElement + use<> {
         let glow = self.clone();
         canvas(
@@ -273,9 +283,10 @@ impl PlayGlow {
     }
 }
 
-pub(super) enum Style<'a> {
-    Bar { glow: &'a Rc<PlayGlow>, restoring: bool },
-    Row(RowLayout),
+pub(super) struct Style<'a> {
+    pub motion: &'a Rc<PlayMotion>,
+    pub layout: RowLayout,
+    pub restoring: bool,
 }
 
 pub(super) fn button(
@@ -287,30 +298,29 @@ pub(super) fn button(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
-    let state = window.use_keyed_state(id, cx, |_, _| Feedback::new(glyph, enabled));
+    let Style { motion, layout, restoring } = style;
+    let state = window.use_keyed_state(id, cx, |_, _| Feedback::new(enabled));
     let now = Clock::global(cx).now();
-    let progress = state.update(cx, |feedback, cx| {
+    let play = matches!(glyph, Icon::Play | Icon::Pause);
+    let symbol =
+        if play { motion.symbol(glyph == Icon::Pause, restoring, Clock::global(cx), now) } else { Tween::fixed(0.0) };
+    let progress = symbol.value(now);
+    state.update(cx, |feedback, cx| {
         // GPUI measures a new window before it receives the player's snapshot.
         // Never animate the placeholder controls from that first layout.
-        if matches!(style, Style::Bar { restoring: true, .. }) {
-            *feedback = Feedback::new(glyph, enabled);
+        if restoring {
+            *feedback = Feedback::new(enabled);
         }
         // A release in another application may never reach this button.
         if !window.is_window_active() {
             feedback.press = Tween::fixed(0.0);
         }
         feedback.set_enabled(enabled, Clock::global(cx), now);
-        feedback.progress(glyph, Clock::global(cx), now)
     });
     let feedback = state.read(cx);
-    if feedback.animating(now) {
+    if !symbol.done(now) || feedback.animating(now) {
         crate::debug::animate(window, cx, "transport");
     }
-    let play = matches!(glyph, Icon::Play | Icon::Pause);
-    let (glow, layout) = match style {
-        Style::Bar { glow, .. } => (Some(glow), RowLayout::BAR),
-        Style::Row(layout) => (None, layout),
-    };
     let active = feedback.enabled.value(now);
     let pressed = feedback.press.value(now);
     let hover = feedback.hover.value(now).max(pressed);
@@ -340,13 +350,13 @@ pub(super) fn button(
         .justify_center()
         .rounded_full()
         .bg(background)
-        .when_some(glow.filter(|_| play), |button, glow| {
-            let strength = progress * active;
+        .when(play && layout.amount < 1.0, |button| {
+            let strength = layout.glow(progress, active);
             if strength == 0.0 {
-                glow.disc.set(None);
+                motion.disc.set(None);
                 return button;
             }
-            let glow = glow.clone();
+            let glow = motion.clone();
             let tint = palette.accent_wash(strength);
             button.shadow(theme::glow(palette.accent_wash(0.55 * strength), 30.0, -2.0)).child(
                 canvas(move |bounds, _, _| glow.disc.set(Some((bounds, tint))), |_, _, _, _| {}).absolute().inset_0(),
@@ -382,6 +392,27 @@ mod tests {
             assert_eq!(mid.play(), 49.0);
             assert_eq!(mid.width(), (width + 124.0) * 0.5);
         }
+    }
+
+    #[test]
+    fn glow_follows_the_play_symbol_and_the_moving_disc_in_both_directions() {
+        let clock = Clock::new();
+        let play = PlayMotion::default();
+        let now = Time(0.0);
+        play.symbol(false, false, &clock, now);
+        let started = play.symbol(true, false, &clock, now);
+        let halfway = now.after(0.095);
+        let progress = play.symbol(true, false, &clock, halfway).value(halfway);
+        assert_eq!(progress, started.value(halfway));
+        let base = RowLayout::BAR.glow(progress, 0.75);
+        assert!(base > 0.);
+        for amount in [0.0, 0.3, 0.7, 1.0, 0.7, 0.3, 0.0] {
+            let row = RowLayout::moving(114., amount);
+            assert_eq!(row.glow(progress, 0.75), base * (1. - amount));
+            assert_eq!(row.glow(0., 1.), 0.);
+            assert_eq!(row.glow(1., 0.), 0.);
+        }
+        assert_eq!(play.symbol(true, true, &clock, halfway).value(halfway), 1.0);
     }
 
     #[test]
@@ -432,7 +463,7 @@ mod tests {
     fn disabled_transport_releases_a_pressed_button_and_can_reverse_in_place() {
         let clock = Clock::new();
         let start = Time(0.0);
-        let mut feedback = Feedback::new(Icon::Next, true);
+        let mut feedback = Feedback::new(true);
         feedback.pointer(Pointer::Hover(true), &clock, start);
         feedback.pointer(Pointer::Press, &clock, start);
         let now = start.after(0.2);
@@ -451,22 +482,24 @@ mod tests {
     fn a_reversal_keeps_the_current_shape() {
         let clock = Clock::new();
         for seconds in [0.03, 0.09] {
-            let mut feedback = Feedback::new(Icon::Play, true);
+            let play = PlayMotion::default();
             let start = Time(0.0);
-            assert_eq!(feedback.progress(Icon::Pause, &clock, start), 0.0);
+            let symbol = |playing, now| play.symbol(playing, false, &clock, now);
+            assert_eq!(symbol(false, start).value(start), 0.0);
+            assert_eq!(symbol(true, start).value(start), 0.0);
             let now = start.after(seconds);
-            let before = feedback.progress(Icon::Pause, &clock, now);
+            let before = symbol(true, now).value(now);
             assert!(before > 0.0 && before < 1.0);
-            assert_eq!(feedback.progress(Icon::Play, &clock, now), before);
+            assert_eq!(symbol(false, now).value(now), before);
             let end = now.after(0.2);
-            assert_eq!(feedback.progress(Icon::Play, &clock, end), 0.0);
-            assert!(!feedback.animating(end));
+            assert_eq!(symbol(false, end).value(end), 0.0);
+            assert!(symbol(false, end).done(end));
         }
     }
 
     #[test]
     fn a_short_press_releases_from_the_drawn_level() {
-        let mut feedback = Feedback::new(Icon::Next, true);
+        let mut feedback = Feedback::new(true);
         let clock = Clock::new();
         let now = Time(0.0);
         assert!(feedback.pointer(Pointer::Press, &clock, now));
@@ -483,11 +516,13 @@ mod tests {
     fn reduced_motion_shows_the_target_immediately() {
         let mut clock = Clock::new();
         clock.set_reduce_motion(true);
-        let mut feedback = Feedback::new(Icon::Pause, true);
+        let mut feedback = Feedback::new(true);
         let now = Time(0.0);
         feedback.pointer(Pointer::Hover(true), &clock, now);
         feedback.pointer(Pointer::Press, &clock, now);
-        assert_eq!(feedback.progress(Icon::Play, &clock, now), 0.0);
+        let play = PlayMotion::default();
+        play.symbol(true, false, &clock, now);
+        assert_eq!(play.symbol(false, false, &clock, now).value(now), 0.0);
         assert!(!feedback.animating(now));
     }
 }

@@ -63,15 +63,18 @@
       "title": "Follow the music",
       "trigger": "The bass or overall loudness changes.",
       "state": "Track playing.",
-      "response": "The glow around Play expands and brightens as the music gets louder. Even with lyric fill, updates stay within 30 per second.",
-      "motion": "Start or resume during a steady note. The glow should build without a flash. After a quiet passage, hold a loud chord. The glow expands and stays wide beyond the first two seconds. It fades gradually when the music quiets.",
-      "check": "Reduced motion and saver mode disable the pulse and keep the light steady during playback.",
+      "response": "The light around Play/Pause expands as the music gets louder. It updates at most 30 times per second.",
+      "motion": "Press f during playback. The glow fades out as Play/Pause moves into full screen. Press f again to bring it back. Reverse the move halfway and check for flashes.",
+      "check": "Resume during a loud note lasting over two seconds. The glow builds without flashing, stays wide and fades as the note quiets. Reduced motion and saver mode keep it steady.",
       "commands": [
-        "play-pause"
+        "play-pause",
+        "toggle-lyrics-fullscreen"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
       "clips": [
-        "bar-bass.gif"
+        "bar-bass.gif",
+        "bar-play-flight.gif",
+        "bar-play-turn.gif"
       ]
     },
     {
@@ -218,7 +221,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L540",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L538",
       "clips": [
         "bar-wave.gif"
       ]
@@ -236,7 +239,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L545",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L543",
       "clips": [
         "bar-spectrum.gif"
       ]
@@ -274,7 +277,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L691",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L689",
       "see": [
         "lyrics"
       ],
@@ -297,7 +300,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L596",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L594",
       "see": [
         "library",
         "lyrics"

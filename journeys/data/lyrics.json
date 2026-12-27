@@ -568,7 +568,7 @@
       "response": "The cover darkens. A border and a hint appear. Click to open full-screen lyrics.",
       "check": "The hint disappears when the pointer leaves.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L691",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L689",
       "clips": [
         "focus-lyric-cover.gif"
       ]
@@ -580,7 +580,7 @@
       "title": "Open full-screen lyrics",
       "trigger": "The user presses f or clicks the cover in the player bar.",
       "state": "A track is loaded.",
-      "response": "Lyrics fill the window. Click Back or press f or Esc to close them. Esc leaves track links first.",
+      "response": "Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.",
       "check": "In a narrow window, press f while the queue covers the grid. Close lyrics to return to the queue. Press Enter to play the highlighted track.",
       "keys": "f",
       "commands": [
@@ -593,7 +593,8 @@
         "focus-lyric-full.gif",
         "focus-full-back.gif",
         "focus-full-wide.gif",
-        "focus-full-queue.gif"
+        "focus-full-queue.gif",
+        "bar-play-flight.gif"
       ],
       "see": [
         "queue",
@@ -639,7 +640,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1213",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1214",
       "see": [
         "queue"
       ],

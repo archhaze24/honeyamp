@@ -430,7 +430,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### toggle-lyrics-fullscreen
 
-[R12 · Open lyrics from the cover](playback.md#r12) · [T21 · Open full-screen lyrics](lyrics.md#t21)
+[R02 · Follow the music](playback.md#r02) · [R12 · Open lyrics from the cover](playback.md#r12) · [T21 · Open full-screen lyrics](lyrics.md#t21)
 
 ### toggle-panel
 

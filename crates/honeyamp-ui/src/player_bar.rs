@@ -9,7 +9,7 @@ mod modes;
 mod transport;
 pub use modes::{RepeatMode, ShuffleMode};
 pub use transport::TransportAvailability;
-pub(crate) use transport::{Compact, RowLayout};
+pub(crate) use transport::{Compact, PlayMotion, RowLayout};
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -150,7 +150,6 @@ pub struct PlayerBar {
     muted: Tween,
     waveform: Entity<Waveform>,
     spectrum: Entity<Spectrum>,
-    play_glow: Rc<transport::PlayGlow>,
     meter_bounds: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
     spectrum_enabled: bool,
     external: Option<DeviceControls>,
@@ -338,7 +337,6 @@ impl PlayerBar {
             muted: Tween::fixed(0.0),
             waveform,
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
-            play_glow: Rc::default(),
             meter_bounds: None,
             spectrum_enabled: true,
             external: None,
@@ -551,7 +549,7 @@ impl PlayerBar {
 
     /// Paint the bass response beneath the cached controls.
     pub fn play_glow(&self) -> impl Fn() -> AnyElement + use<> {
-        let glow = self.play_glow.clone();
+        let glow = self.flight.play.clone();
         move || glow.layer().into_any_element()
     }
 
@@ -871,7 +869,7 @@ impl PlayerBar {
         let restoring = std::mem::take(&mut self.restoring);
         let control = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
             let enabled = self.available.allows(glyph);
-            let style = transport::Style::Bar { glow: &self.play_glow, restoring };
+            let style = transport::Style { motion: &self.flight.play, layout: RowLayout::BAR, restoring };
             transport::button(id, glyph, style, enabled, &palette, window, cx)
                 .when(enabled, |button| button.on_click(cx.listener(move |_, _, _, cx| cx.emit(event))))
         };
@@ -1198,6 +1196,7 @@ pub fn transport_row(
 ) -> impl IntoElement {
     Compact {
         layout: RowLayout::COMPACT,
+        motion: None,
         playing,
         available,
         palette: crate::controls::palette(window, cx),

@@ -560,6 +560,7 @@ pub(crate) struct CoverFlight {
     pub bar: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
     pub progress: Rc<Cell<Option<f32>>>,
     pub transport: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    pub play: Rc<crate::player_bar::PlayMotion>,
     pub controls: Rc<Cell<Option<ControlTransition>>>,
 }
 

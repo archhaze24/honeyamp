@@ -71,6 +71,18 @@
     "sha256": "229e9e87f8bd1e697465b1572919440cffe431901196cdcc91f831bc8a1762d4",
     "size": [267, 96]
   },
+  "bar-play-flight.gif": {
+    "caption": "Press f during playback and press f again to watch the light move with Pause",
+    "revision": "c735ca828fd27e1de690350b59f57da4a44d9c7f",
+    "sha256": "696fde72108a3da66f137b8c7e09615764adfc6464d0882c8926ab97dbe60031",
+    "size": [592, 152]
+  },
+  "bar-play-turn.gif": {
+    "caption": "Press f again as the button moves to reverse the transition",
+    "revision": "c735ca828fd27e1de690350b59f57da4a44d9c7f",
+    "sha256": "f1790941bfc746e1b82160bb64b912a1a526f399133e7a4324ccadb62641222a",
+    "size": [592, 152]
+  },
   "bar-seek.gif": {
     "caption": "Dragging the waveform seeks forward. Pressing w goes back ten seconds",
     "revision": "045ca20059b9fa5d07713730c3b44e433bbeea00",

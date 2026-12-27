@@ -33,13 +33,15 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The bass or overall loudness changes.
 
-**Response** The glow around Play expands and brightens as the music gets louder. Even with lyric fill, updates stay within 30 per second.
+**Response** The light around Play/Pause expands as the music gets louder. It updates at most 30 times per second.
 
-**Check** Reduced motion and saver mode disable the pulse and keep the light steady during playback.
+**Check** Resume during a loud note lasting over two seconds. The glow builds without flashing, stays wide and fades as the note quiets. Reduced motion and saver mode keep it steady.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [play-pause](commands.md#play-pause)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [play-pause](commands.md#play-pause) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen)
 
 - GIF · [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif)
+- GIF · [Press f during playback and press f again to watch the light move with Pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c735ca828fd27e1de690350b59f57da4a44d9c7f/clips/bar-play-flight.gif)
+- GIF · [Press f again as the button moves to reverse the transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c735ca828fd27e1de690350b59f57da4a44d9c7f/clips/bar-play-turn.gif)
 
 ### R03
 
@@ -168,7 +170,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Dots grow into the waveform as peaks arrive. Only external playback uses a solid bar. Check the rounded edge after seeking.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L540) · [toggle-waveform](commands.md#toggle-waveform)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L538) · [toggle-waveform](commands.md#toggle-waveform)
 
 - GIF · [The waveform switches to dots and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif)
 
@@ -186,7 +188,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** The user widens the window if necessary. A second press restores the previous mode.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L545) · [toggle-spectrum](commands.md#toggle-spectrum)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L543) · [toggle-spectrum](commands.md#toggle-spectrum)
 
 - GIF · [The spectrum hides, returns and stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif)
 
@@ -222,7 +224,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Esc returns. Track details appear if lyrics are missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L691) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L689) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [The cover shows a hint. A click opens full-screen lyrics and Esc closes them](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cover.gif)
 
@@ -240,7 +242,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Press g then b to return, or g then P to find the original playlist row. Click the count beside the artist to see all names.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L596) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L594) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [Clicking the playing title opens the album with the song selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-title.gif)
 

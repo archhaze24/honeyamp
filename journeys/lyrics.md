@@ -352,7 +352,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The hint disappears when the pointer leaves.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L691)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L689)
 
 - GIF · [A tooltip appears over the thumbnail in the player bar](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-cover.gif)
 
@@ -366,7 +366,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Event** The user presses f or clicks the cover in the player bar.
 
-**Response** Lyrics fill the window. Click Back or press f or Esc to close them. Esc leaves track links first.
+**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.
 
 **Check** In a narrow window, press f while the queue covers the grid. Close lyrics to return to the queue. Press Enter to play the highlighted track.
 
@@ -376,6 +376,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 - GIF · [Esc closes full-screen lyrics in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-back.gif)
 - GIF · [Esc returns from full-screen lyrics and Up next to the album grid](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-wide.gif)
 - GIF · [Esc reveals the queue and Enter plays the highlighted track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-queue.gif)
+- GIF · [Press f during playback and press f again to watch the light move with Pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c735ca828fd27e1de690350b59f57da4a44d9c7f/clips/bar-play-flight.gif)
 
 ### T22
 
@@ -407,7 +408,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Reverse a skip before the slide ends. The list stays readable. With reduced motion the rows change in place. The column hides when no tracks follow.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1213) · [next](commands.md#next) · [previous](commands.md#previous) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1214) · [next](commands.md#next) · [previous](commands.md#previous) · [Queue](queue.md)
 
 - GIF · [Esc returns from full-screen lyrics and Up next to the album grid](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-wide.gif)
 - GIF · [Up next follows two skips and a quick change of direction](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/focus-full-upnext.gif)

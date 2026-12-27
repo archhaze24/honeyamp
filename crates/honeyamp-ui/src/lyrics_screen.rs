@@ -1187,6 +1187,7 @@ impl LyricsScreen {
     fn transport(&self, entity: Entity<Self>, palette: Palette) -> Compact {
         Compact {
             layout: RowLayout::COMPACT,
+            motion: Some(self.flight.play.clone()),
             playing: self.playing,
             available: self.available,
             palette,
