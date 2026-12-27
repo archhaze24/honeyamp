@@ -566,6 +566,24 @@ mod tests {
     }
 
     #[test]
+    fn a_reused_title_can_be_added_alongside_the_retagged_song() {
+        use crate::testlib::{AlbumSpec, library};
+
+        let mut store = UserStore::open(":memory:").unwrap();
+        let both = library(&[AlbumSpec::new("Night", "Juniper", 2001).tracks(&["Lullaby", "Berceuse"])]);
+        let old = both.library().tracks[0].key;
+        let new = both.library().tracks[1].key;
+        let id = store.playlists(true).create_with_tracks("Mix", &[Local(old)]).unwrap().summary.id;
+        store.move_keys(&KeyMoves { tracks: vec![(old, new)], ..Default::default() }).unwrap();
+        store.reclaim_keys(&both).unwrap();
+        let mut lists = store.playlists(true);
+        let revision = lists.get(id).unwrap().summary.revision;
+        let result = lists.append(id, revision, &[Local(old)]).unwrap();
+        assert_eq!(result.entries[0].track, Local(new));
+        assert_eq!(result.entries[1].track, Local(old));
+    }
+
+    #[test]
     fn importing_a_rescanned_key_preserves_occurrences_and_ignores_past_moves() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("lists.sqlite");

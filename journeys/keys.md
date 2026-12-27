@@ -32,6 +32,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:history-sync off`   [D20 · Pause history sync](files.md#d20)
 - `:merge-data`   [D21 · Merge history](files.md#d21)
 - `⌘/Ctrl+Shift+D`   [D22 · Download to the library](files.md#d22)
+- `,R`   [D23 · Correct a FLAC title](files.md#d23)
 
 ## Library
 

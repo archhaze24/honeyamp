@@ -80,8 +80,9 @@ pub(crate) enum Write {
         device: String,
         correction_ms: i32,
     },
-    /// Keys that gained MusicBrainz IDs: their data moves to the new keys.
+    /// Follow confirmed retags, then stop redirecting any names in use again.
     MoveKeys(honeyamp_library::KeyMoves),
+    ReclaimKeys(Arc<crate::catalog::Catalog>),
     Merge {
         path: PathBuf,
         input: Sender<Input>,
@@ -311,6 +312,7 @@ impl UserData {
             | Write::SyncedPlay { .. }
             | Write::Session { .. }
             | Write::SearchPick(_)
+            | Write::ReclaimKeys(_)
             | Write::Merge { .. } => {}
         }
         match &mut self.backend {
@@ -385,6 +387,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, St
             store.set_output_delay_correction(device, *correction_ms)
         }
         Write::MoveKeys(moves) => store.move_keys(moves),
+        Write::ReclaimKeys(catalog) => store.reclaim_keys(catalog),
         Write::Merge { path, .. } => return store.merge_from(path).map(Some),
     }
     .map(|()| None)
@@ -425,6 +428,7 @@ impl Backlog {
             Write::SearchPick(pick) => self.0.retain(|queued| {
                 !matches!(queued, Write::SearchPick(old) if old.query == pick.query && old.target == pick.target)
             }),
+            Write::ReclaimKeys(_) => self.0.retain(|queued| !matches!(queued, Write::ReclaimKeys(_))),
             Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
                 !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
@@ -550,6 +554,7 @@ fn describe(write: &Write) -> &'static str {
         Write::SearchPick(_) => "a pick from the search results",
         Write::OutputDelayCorrection { .. } => "the output delay correction",
         Write::MoveKeys(_) => "the move of retagged tracks' data to their new keys",
+        Write::ReclaimKeys(_) => "the removal of old track and album names",
         Write::Merge { .. } => "the user data merge",
     }
 }

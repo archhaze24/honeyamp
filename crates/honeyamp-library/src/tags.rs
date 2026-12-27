@@ -38,7 +38,7 @@ mod wavpack;
 /// Version of what is read from a file. Raise it whenever reading gives other results for
 /// the same file (a tag that is read now and was not before, a value parsed differently):
 /// the next scan rereads reachable files and keeps offline tracks until they return.
-pub(crate) const READER_VERSION: u32 = 5;
+pub(crate) const READER_VERSION: u32 = 6;
 
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
 const OPUS_SAMPLE_RATE: u32 = 48_000;
@@ -85,6 +85,7 @@ pub(crate) struct FileTags {
     pub genres: Vec<String>,
     pub loudness: Loudness,
     pub audio: AudioInfo,
+    pub flac_signature: Option<[u8; 16]>,
     pub duration_ms: u32,
     pub picture: EmbeddedPicture,
     pub embedded_lyrics: EmbeddedLyrics,
@@ -115,6 +116,7 @@ impl FileTags {
             genres: Vec::new(),
             loudness: Loudness::default(),
             audio,
+            flac_signature: None,
             duration_ms: 0,
             picture: EmbeddedPicture::Unknown,
             embedded_lyrics: EmbeddedLyrics::None,
@@ -765,6 +767,8 @@ fn parse_open(file: File, format: FileFormat, read_pictures: bool) -> Result<Par
                 channels: properties.channels(),
             };
             let mut set = TagSet::new(audio);
+            let signature = properties.signature();
+            set.tags.flac_signature = (signature != 0).then(|| signature.to_be_bytes());
             let mut pictures: Vec<Picture> = file.pictures().iter().map(|(picture, _)| picture.clone()).collect();
             if let Some(comments) = file.vorbis_comments() {
                 set.push_vorbis(comments);

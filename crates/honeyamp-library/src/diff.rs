@@ -10,6 +10,7 @@ use std::path::Path;
 
 use crate::ids::{AlbumKey, TrackKey, fold_name};
 use crate::model::{Album, AlbumId, Library, Track, TrackId, index_u32};
+use crate::versions::{keyed_by_ids, samples};
 
 /// The difference between the library before and after a rescan.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,9 +41,8 @@ impl Changes {
     }
 }
 
-/// Stable keys that changed because the tags gained MusicBrainz IDs: a track or album
-/// keyed by its names before a rescan is keyed by its IDs after it. Whoever keeps data
-/// under the keys (plays, lyric offsets) moves it from the old key to the new one.
+/// A rescan matched the same music under new keys. Move local user data
+/// such as plays and lyric offsets along with the queue.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyMoves {
     /// `(old key, new key)` of tracks.
@@ -58,78 +58,114 @@ impl KeyMoves {
     }
 }
 
-/// Whether a track's key comes from MusicBrainz IDs (as the model builds it): the
-/// release-track ID, or the release and recording IDs.
-fn keyed_by_ids(library: &Library, track: &Track) -> bool {
-    track.release_track_mbid.is_some()
-        || (track.recording_mbid.is_some() && library.album(track.album).is_some_and(|album| album.mbid.is_some()))
-}
-
-/// A split into different releases cannot assign existing plays to one of
-/// them. Multiple copies of the same destination need just one move.
-fn unique_destinations<K: Copy + Eq + std::hash::Hash>(moves: &mut Vec<(K, K)>) {
+/// Move only one-to-one pairs. Never move a key that is still in use, or
+/// overwrite an existing track's history when two names happen to converge.
+fn unambiguous<K: Copy + Eq + std::hash::Hash>(
+    moves: &mut Vec<(K, K)>,
+    old: impl Iterator<Item = K>,
+    new: impl Iterator<Item = K>,
+) {
+    if moves.is_empty() {
+        return;
+    }
+    let mut seen = HashSet::new();
+    moves.retain(|pair| seen.insert(*pair));
+    let mut origins = HashMap::new();
     let mut destinations = HashMap::new();
     for &(from, to) in moves.iter() {
-        let known = destinations.entry(from).or_insert(Some(to));
-        if *known != Some(to) {
-            *known = None;
-        }
+        *origins.entry(from).or_insert(0_u32) += 1;
+        *destinations.entry(to).or_insert(0_u32) += 1;
     }
-    moves.retain(|(from, to)| destinations.remove(from) == Some(Some(*to)));
+    for key in old {
+        destinations.remove(&key);
+    }
+    for key in new {
+        origins.remove(&key);
+    }
+    moves.retain(|(from, to)| origins.get(from) == Some(&1) && destinations.get(to) == Some(&1));
 }
 
 type TrackPlace = (String, String, u16, Option<u16>, String);
 
-/// Where a track sits by its names, to find it again after its file was renamed.
 fn place_of(library: &Library, track: &Track) -> Option<TrackPlace> {
     let album = library.album(track.album)?;
     Some((fold_name(&album.artist), fold_name(&album.title), track.disc, track.number, fold_name(&track.title)))
 }
 
+fn conflict<T: Eq>(before: Option<T>, after: Option<T>) -> bool {
+    matches!((before, after), (Some(a), Some(b)) if a != b)
+}
+
 impl Changes {
-    /// The keys that moved from names to MusicBrainz IDs between `old` (the library these
-    /// changes were made from) and `new`.
-    ///
-    /// A track counts when its file was keyed by names before and by IDs now; a file
-    /// renamed at the same time is matched by album artist, album title, disc,
-    /// track number and track title if they identify one removed track. The
-    /// album moves when it gains a release ID. A key with competing destinations
-    /// stays put.
+    /// Match retagged tracks even when the file moved in the same scan.
+    /// Without audio evidence, only adopt MusicBrainz IDs at the same track
+    /// position and with matching names. A path alone can be reused.
     pub fn key_moves(&self, old: &Library, new: &Library) -> KeyMoves {
         let mut moves = KeyMoves::default();
-        let mut pair = |old_track: &Track, new_track: &Track| {
-            if old_track.key != new_track.key && !keyed_by_ids(old, old_track) && keyed_by_ids(new, new_track) {
-                moves.tracks.push((old_track.key, new_track.key));
+        let mut pair = |before: &Track, after: &Track| {
+            let (Some(a), Some(b)) = (old.album(before.album), new.album(after.album)) else { return };
+            if before.key == after.key && a.key == b.key {
+                return;
             }
-            if let (Some(old_album), Some(new_album)) = (old.album(old_track.album), new.album(new_track.album))
-                && old_album.mbid.is_none()
-                && new_album.mbid.is_some()
-                && old_album.key != new_album.key
+            if conflict(a.mbid, b.mbid)
+                || conflict(before.recording_mbid, after.recording_mbid)
+                || conflict(before.release_track_mbid, after.release_track_mbid)
             {
-                moves.albums.push((old_album.key, new_album.key));
+                return;
+            }
+            let same_audio = match (samples(before), samples(after)) {
+                (Some(left), Some(right)) if left != right => return,
+                // Silence and short interludes can have identical samples on
+                // unrelated releases. Require some of the old tags as well.
+                (Some(_), Some(_)) => {
+                    let album = a.key == b.key || fold_name(&a.title) == fold_name(&b.title);
+                    let artist = a.key == b.key || fold_name(&a.artist) == fold_name(&b.artist);
+                    let title = fold_name(&before.title) == fold_name(&after.title);
+                    if [album, artist, title].into_iter().filter(|same| *same).count() < 2 {
+                        return;
+                    }
+                    true
+                }
+                _ if place_of(old, before) == place_of(new, after) => false,
+                _ => return,
+            };
+            if before.key != after.key
+                && !keyed_by_ids(&old.albums, before)
+                && (same_audio || keyed_by_ids(&new.albums, after))
+            {
+                moves.tracks.push((before.key, after.key));
+            }
+            if a.key != b.key && a.mbid.is_none() && (same_audio || b.mbid.is_some()) {
+                moves.albums.push((a.key, b.key));
             }
         };
-        for (old_id, new_id) in &self.tracks_changed {
-            if let (Some(old_track), Some(new_track)) = (old.track(*old_id), new.track(*new_id)) {
-                pair(old_track, new_track);
+        for &(from, to) in &self.tracks_changed {
+            if let (Some(before), Some(after)) = (old.track(from), new.track(to)) {
+                pair(before, after);
             }
         }
         if !self.tracks_added.is_empty() && !self.tracks_removed.is_empty() {
-            // The tracks that went, by their places; a place two of them shared is no clue.
-            let mut gone: HashMap<TrackPlace, Option<&Track>> = HashMap::new();
+            let mut locations = HashMap::new();
+            let mut audio = HashMap::new();
             for track in self.tracks_removed.iter().filter_map(|id| old.track(*id)) {
                 if let Some(place) = place_of(old, track) {
-                    gone.entry(place).and_modify(|seen| *seen = None).or_insert(Some(track));
+                    locations.entry(place).and_modify(|seen| *seen = None).or_insert(Some(track));
+                }
+                if let Some(key) = samples(track) {
+                    audio.entry(key).and_modify(|seen| *seen = None).or_insert(Some(track));
                 }
             }
-            for new_track in self.tracks_added.iter().filter_map(|id| new.track(*id)) {
-                if let Some(Some(old_track)) = place_of(new, new_track).and_then(|place| gone.get(&place)) {
-                    pair(old_track, new_track);
+            for track in self.tracks_added.iter().filter_map(|id| new.track(*id)) {
+                if let Some(before) = samples(track)
+                    .and_then(|key| audio.get(&key).copied().flatten())
+                    .or_else(|| place_of(new, track).and_then(|place| locations.get(&place).copied().flatten()))
+                {
+                    pair(before, track);
                 }
             }
         }
-        unique_destinations(&mut moves.tracks);
-        unique_destinations(&mut moves.albums);
+        unambiguous(&mut moves.tracks, old.tracks.iter().map(|t| t.key), new.tracks.iter().map(|t| t.key));
+        unambiguous(&mut moves.albums, old.albums.iter().map(|a| a.key), new.albums.iter().map(|a| a.key));
         moves
     }
 }
@@ -163,6 +199,7 @@ fn same_track(old_library: &Library, old: &Track, new_library: &Library, new: &T
         && old.number == new.number
         && old.duration_ms == new.duration_ms
         && old.audio == new.audio
+        && old.flac_signature == new.flac_signature
         && old.recording_mbid == new.recording_mbid
         && old.release_track_mbid == new.release_track_mbid
         && old.loudness == new.loudness
@@ -273,7 +310,97 @@ pub(crate) fn diff(old: &Library, new: &Library) -> Changes {
 mod tests {
     use super::*;
     use crate::assemble::tests::{build, record};
-    use crate::model::EmbeddedLyrics;
+    use crate::ids::Mbid;
+    use crate::model::{Codec, EmbeddedLyrics};
+
+    fn flac(dir: &str, name: &str, title: &str, signature: u8) -> crate::assemble::FileRecord {
+        record(dir, name, |tags| {
+            tags.album = Some("Night".into());
+            tags.artist = Some("Juniper".into());
+            tags.title = Some(title.into());
+            tags.track_number = Some(1);
+            tags.audio.codec = Codec::Flac;
+            tags.audio.bit_depth = Some(16);
+            tags.flac_signature = (signature != 0).then_some([signature; 16]);
+        })
+    }
+
+    fn moves(old: &Library, new: &Library) -> KeyMoves {
+        diff(old, new).key_moves(old, new)
+    }
+
+    #[test]
+    fn a_retag_can_also_rename_the_file_and_its_folder() {
+        let old = build(vec![flac("A", "1.flac", "Lullaby", 1)]);
+        for (dir, file) in [("A", "1.flac"), ("Elsewhere", "Track.flac")] {
+            let new = build(vec![flac(dir, file, "Berceuse", 1)]);
+            assert_eq!(moves(&old, &new).tracks, [(old.tracks[0].key, new.tracks[0].key)]);
+            assert_eq!(moves(&new, &old).tracks, [(new.tracks[0].key, old.tracks[0].key)]);
+        }
+    }
+
+    #[test]
+    fn a_replacement_does_not_inherit_the_previous_plays() {
+        let old = build(vec![flac("A", "1.flac", "Lullaby", 1)]);
+        for file in ["1.flac", "renamed.flac"] {
+            for (signature, title) in [(2, "Lullaby"), (2, "Other"), (0, "Other")] {
+                let mut new = build(vec![flac("A", file, title, signature)]);
+                new.tracks[0].release_track_mbid = Some(Mbid([1; 16]));
+                new.tracks[0].key = TrackKey::from_mbid(Mbid([1; 16]));
+                new.albums[0].mbid = Some(Mbid([2; 16]));
+                new.albums[0].key = AlbumKey::from_mbid(Mbid([2; 16]));
+                assert!(moves(&old, &new).is_empty(), "{file} {signature} {title}");
+            }
+        }
+        let mut changed_rate = build(vec![flac("A", "1.flac", "Berceuse", 1)]);
+        changed_rate.tracks[0].audio.sample_rate = 96_000;
+        assert!(moves(&old, &changed_rate).is_empty());
+    }
+
+    #[test]
+    fn identical_audio_on_two_tracks_can_still_gain_ids_by_position() {
+        let old = build(vec![flac("A", "1.flac", "Intro", 1), flac("A", "2.flac", "Outro", 1)]);
+        let mut new = build(vec![flac("B", "Intro.flac", "Intro", 1), flac("B", "Outro.flac", "Outro", 1)]);
+        for (i, track) in new.tracks.iter_mut().enumerate() {
+            let id = Mbid([if i == 0 { 1 } else { 2 }; 16]);
+            track.release_track_mbid = Some(id);
+            track.key = TrackKey::from_mbid(id);
+        }
+        let moved = moves(&old, &new);
+        assert_eq!(moved.tracks.len(), 2);
+        for track in &old.tracks {
+            let identified = new.tracks.iter().find(|other| other.title == track.title).unwrap();
+            assert!(moved.tracks.contains(&(track.key, identified.key)));
+        }
+    }
+
+    #[test]
+    fn identical_audio_without_shared_tags_does_not_move_history() {
+        let old = build(vec![flac("A", "1.flac", "Intro", 1)]);
+        let mut replacement = flac("B", "New.flac", "Pause", 1);
+        let tags = replacement.content.as_mut().unwrap();
+        tags.album = Some("Other".into());
+        tags.artist = Some("Another".into());
+        let new = build(vec![replacement]);
+        assert!(moves(&old, &new).is_empty());
+    }
+
+    #[test]
+    fn a_matching_checksum_is_not_enough_when_the_keys_overlap() {
+        let original = || flac("A", "1.flac", "Lullaby", 1);
+        let another = || flac("B", "2.flac", "Lullaby", 1);
+        let other_track = || flac("B", "2.flac", "Different", 2);
+        let renamed = || flac("A", "1.flac", "Different", 1);
+        let old = build(vec![original(), another()]);
+        let split = build(vec![renamed(), another()]);
+        assert!(moves(&old, &split).is_empty(), "the old key still exists");
+        let before = build(vec![original(), other_track()]);
+        let after = build(vec![renamed(), other_track()]);
+        assert!(moves(&before, &after).is_empty(), "another track already owns the new key");
+        let ambiguous = build(vec![flac("D", "3.flac", "Another", 1), flac("E", "4.flac", "More", 1)]);
+        assert!(moves(&old, &ambiguous).is_empty(), "several possible destinations");
+        assert!(moves(&ambiguous, &old).is_empty(), "several possible sources");
+    }
 
     #[test]
     fn embedded_lyrics_can_change_without_a_new_file_stamp() {

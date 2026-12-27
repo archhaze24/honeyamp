@@ -149,8 +149,8 @@ How the lyrics are shown, and how to shift them when they are early or late, is 
 
 ## Scanning
 
-honeyamp opens the library from its cache in a moment, then scans the folders in the background: only new files
-and files whose size or modification time changed are read again.
+honeyamp opens the saved index first and scans your folders in the background.
+It reads new and changed files. After an update that changes how honeyamp reads tags, it also checks older files.
 
 While it runs, honeyamp watches the folders and rescans what changed once the changes have stopped for about two
 seconds. A folder that appears later or is mounted again (an external drive) is noticed within a few seconds. To
@@ -161,12 +161,33 @@ scan everything again, press `,` then Shift+R, or choose **Command palette** fro
 Files that cannot be read are skipped and listed in the log (standard error) after each scan: the first 20 with
 the reason, then how many more. A folder that cannot be listed keeps what was known about it.
 
-When files move or are re-encoded, your play counts and lyric offsets stay with the music: they are stored under the
-MusicBrainz IDs, or, without IDs, under the names of the album, its artist and the track.
+### Correct a title or move a track
 
-When you tag such an album with MusicBrainz later, the next scan notices that its tracks gained IDs and moves their
-plays, lyric offsets and search history from the names to the IDs by itself, also when the tagger renamed the files
-on the way (as long as the album title, disc, number and title still match one track that went).
+If you rename a file or move an album, keep its tags. A scan follows `MUSICBRAINZ_RELEASETRACKID`
+or the combination of `MUSICBRAINZ_ALBUMID`, `MUSICBRAINZ_TRACKID` and disc and track numbers.
+Without those tags it matches the album artist, album title, disc and track numbers, and track title.
+If your tag editor adds MusicBrainz IDs, keep those names and numbers intact for the first scan.
+
+To correct a FLAC title without a MusicBrainz ID, let the first scan finish before editing the file.
+Leave the [cache](#the-cache) in place so honeyamp can compare the old and new tags.
+
+1. With the track playing, type `:lyrics-offset` to see its current timing. Press Esc.
+2. Change just the title in your tag editor. If you rename the file, rename its `.lrc` to match.
+   Save, then press `,` and Shift+R in honeyamp.
+3. Check both the queue and your saved playlist for the new title. Try `:lyrics-offset` again.
+   Your [listening history](playback.md#play-counts) follows the song. Recently played shows the album.
+
+honeyamp compares the audio checksums stored in both versions of the FLAC file. If you have the FLAC tools,
+`metaflac --show-md5sum "song.flac"` prints that checksum. All zeros mean the file has none.
+If the checksum is missing or another copy still uses the old title, the playlist, play count and
+lyrics offset stay with that title. The playlist can still play a matching copy, even an Opus file.
+If no copy remains, the entry is unavailable. Restore the original tags and rescan to get it back.
+
+Two FLAC recordings with identical names and numbers can sound different. If their audio checksums
+differ and neither has a MusicBrainz track ID, honeyamp remembers which one you queued. Even if the
+other copy appears on the [album tile](#the-same-album-in-two-library-folders), it won't take over the first
+recording's plays. If you remove the original, its playlist entry stays unavailable until you reconnect
+its drive or put the file back and rescan.
 
 ## Yandex Music
 

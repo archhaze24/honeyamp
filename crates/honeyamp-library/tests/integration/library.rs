@@ -632,6 +632,31 @@ fn the_cache_brings_the_library_back() {
 }
 
 #[test]
+fn upgrading_from_040_only_rereads_flac_files_for_their_audio_checksums() {
+    require_tools!("flac");
+    let fixture = Fixture::new();
+    common::write_wav(&fixture.root.join("Local.wav"), 44_100);
+    fixture.flac("New.flac", &[("TITLE".into(), "New".into())]);
+    let mut store = fixture.store();
+    rescan(&mut store);
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();
+    let db = rusqlite::Connection::open(fixture.cache.join("library.sqlite")).unwrap();
+    db.execute_batch("ALTER TABLE files DROP COLUMN flac_signature; UPDATE files SET unsettled = 0;").unwrap();
+    db.pragma_update(None, "user_version", (3 << 16) | 5).unwrap();
+    drop(db);
+
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("upgrade");
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(store.library().tracks.len(), 2);
+    assert!(store.library().tracks.iter().all(|track| track.flac_signature.is_none()));
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 1);
+    assert!(track(&outcome.library, "New").1.flac_signature.is_some());
+    assert_eq!(rescan(&mut store).stats.files_read, 0);
+}
+
+#[test]
 fn upgrading_the_reader_keeps_offline_tracks_until_they_can_be_reread() {
     let fixture = Fixture::new();
     common::write_wav(&fixture.root.join("Local.wav"), 44_100);
@@ -648,7 +673,9 @@ fn upgrading_the_reader_keeps_offline_tracks_until_they_can_be_reread() {
 
     // Both cache files advertise the reader version shipped with 0.1.3.
     let database = rusqlite::Connection::open(fixture.cache.join("library.sqlite")).expect("open database");
-    database.execute_batch("ALTER TABLE files DROP COLUMN embedded_lyrics").expect("old schema");
+    database
+        .execute_batch("ALTER TABLE files DROP COLUMN flac_signature; ALTER TABLE files DROP COLUMN embedded_lyrics")
+        .expect("old schema");
     database.pragma_update(None, "user_version", (2 << 16) | 1).expect("set old database version");
     drop(database);
     let snapshot_path = fixture.cache.join("library.snapshot");
@@ -1570,6 +1597,42 @@ fn nothing_is_written_into_the_library() {
     let mut after = Vec::new();
     listing(&fixture.root, &mut after);
     assert_eq!(before, after, "the library folder is exactly as it was");
+}
+
+#[test]
+fn the_cached_flac_samples_identify_a_track_after_a_title_and_path_change() {
+    require_tools!("flac");
+    let fixture = Fixture::new();
+    let tags = |title: &str| {
+        [
+            ("TITLE".into(), title.into()),
+            ("ARTIST".into(), "Juniper".into()),
+            ("ALBUM".into(), "Night".into()),
+            ("TRACKNUMBER".into(), "1".into()),
+        ]
+    };
+    let path = fixture.flac("Juniper/Night/1.flac", &tags("Lullaby"));
+    fixture.text("Juniper/Night/1.lrc", "[00:02.30]first\n");
+    let mut store = fixture.store();
+    let original = rescan(&mut store).library;
+    let checksum = original.tracks[0].flac_signature.expect("STREAMINFO checksum");
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("reopen");
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(store.library().tracks[0].flac_signature, Some(checksum));
+    let (lyrics, _) = LyricsStore::load(store.library(), &fixture.cache);
+    assert_eq!(lyrics_of(&lyrics, store.library(), "Lullaby").unwrap().line(0).unwrap().time_ms, 2300);
+    fs::rename(path.with_extension("lrc"), path.with_file_name("01 - Berceuse.lrc")).unwrap();
+    fs::remove_file(path).unwrap();
+    fixture.flac("Juniper/Night/01 - Berceuse.flac", &tags("Berceuse"));
+    let outcome = rescan(&mut store);
+    let moves = outcome.changes.key_moves(&outcome.previous, &outcome.library);
+    assert_eq!(moves.tracks, [(original.tracks[0].key, outcome.library.tracks[0].key)]);
+    assert!(moves.albums.is_empty());
+    let (lyrics, _) = lyrics.refresh(&outcome.library, &fixture.cache);
+    assert_eq!(lyrics_of(&lyrics, &outcome.library, "Berceuse").unwrap().line(0).unwrap().time_ms, 2300);
+    assert!(rescan(&mut store).stats.unchanged);
 }
 
 #[test]

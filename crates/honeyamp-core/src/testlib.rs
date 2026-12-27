@@ -157,6 +157,7 @@ pub(crate) fn library(specs: &[AlbumSpec]) -> Arc<Catalog> {
                 genres: genres.clone(),
                 recording_mbid: None,
                 release_track_mbid: None,
+                flac_signature: None,
                 loudness: Loudness::default(),
                 file_name: format!("{number:02}.flac"),
                 stamp: FileStamp::default(),

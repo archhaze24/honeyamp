@@ -145,9 +145,9 @@
       "color": "6",
       "title": "Read library entries",
       "trigger": "The client calls `library.albums`, `library.tracks` or `queue.list`.",
-      "state": "Library client.",
+      "state": "The queue contains two copies of the playing track.",
       "response": "The player returns a page of entries. The next request specifies an offset.",
-      "check": "The client distinguishes duplicate queue entries by `entry_id`. The limit in `api.info` caps page size.",
+      "check": "Match current.entry_id in player.state to one queue.list row. A FLAC title edit can change the track ID. Both rows keep their entry IDs. Check the page limit in api.info.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library",
       "see": [
         "library"

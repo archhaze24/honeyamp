@@ -218,6 +218,10 @@
 
 [W14 · Full screen](window.md#w14) · [W16 · Close the window](window.md#w16) · [W22 · Quit and restore playback](window.md#w22) · [W23 · Return from the background](window.md#w23)
 
+### [library / correct a title or move a track](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)
+
+[D23 · Correct a FLAC title](files.md#d23)
+
 ### [library / files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)
 
 [D05 · Album art](files.md#d05)

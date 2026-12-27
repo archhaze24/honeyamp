@@ -358,7 +358,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### rescan-library
 
-[A09 · Install on Linux](start.md#a09) · [D03 · Rescan the library](files.md#d03) · [D05 · Album art](files.md#d05)
+[A09 · Install on Linux](start.md#a09) · [D03 · Rescan the library](files.md#d03) · [D05 · Album art](files.md#d05) · [D23 · Correct a FLAC title](files.md#d23)
 
 ### resume-library
 

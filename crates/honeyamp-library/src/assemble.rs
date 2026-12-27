@@ -744,6 +744,7 @@ impl Builder<'_> {
                 number,
                 duration_ms: tags.duration_ms,
                 audio: tags.audio,
+                flac_signature: tags.flac_signature,
                 genres: track_genres,
                 recording_mbid: tags.recording_mbid,
                 release_track_mbid: tags.release_track_mbid,

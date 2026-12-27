@@ -108,13 +108,13 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Read library entries**
 
-**Start** Library client.
+**Start** The queue contains two copies of the playing track.
 
 **Event** The client calls `library.albums`, `library.tracks` or `queue.list`.
 
 **Response** The player returns a page of entries. The next request specifies an offset.
 
-**Check** The client distinguishes duplicate queue entries by `entry_id`. The limit in `api.info` caps page size.
+**Check** Match current.entry_id in player.state to one queue.list row. A FLAC title edit can change the track ID. Both rows keep their entry IDs. Check the page limit in api.info.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library) · [Library](library.md) · [Route 15](routes.md#route-15)
 

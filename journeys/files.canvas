@@ -87,6 +87,16 @@
       "text": "### Duplicate releases\n\n`Shift+P · :reload-config · Shift+I`\n\nAdd the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.\n\n**Response** The tile shows FLAC. Rename the Opus bonus file without changing its tags and rescan. The saved playlist still plays it, even after you clear the queue.\n\n[[files#D04|D04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [[settings.canvas|Settings]]"
     },
     {
+      "id": "D23",
+      "type": "text",
+      "x": -1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Correct a FLAC title\n\n`,R`\n\nNote :lyrics-offset. Edit the title, rename the FLAC and its .lrc, then press comma and Shift+R.\n\n**Response** The queue and saved playlist each show the new title twice. Playback continues.\n\n[[files#D23|D23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)"
+    },
+    {
       "id": "D05",
       "type": "text",
       "x": -640,
@@ -404,6 +414,15 @@
       "toSide": "right",
       "label": "Duplicate",
       "color": "4"
+    },
+    {
+      "id": "e-D04-D23",
+      "fromNode": "D04",
+      "toNode": "D23",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Retag"
     },
     {
       "id": "e-D03-D06",

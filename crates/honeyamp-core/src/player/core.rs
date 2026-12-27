@@ -80,6 +80,7 @@ const USER_DATA_PATIENCE: Duration = Duration::from_secs(5);
 const KEEP_PLAYED: usize = 500;
 
 /// The keys of the settings kept in the user data.
+const TRACK_VERSIONS: &str = "library.flac_versions.v1";
 const VOLUME_SETTING: &str = "volume";
 const MUTED_SETTING: &str = "muted";
 const REPEAT_SETTING: &str = "repeat";
@@ -107,6 +108,7 @@ pub(crate) type PositionSlot = Arc<Mutex<Option<super::PlaybackProgress>>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
+    pub(crate) versions: Sender<honeyamp_library::TrackVersions>,
     pub(crate) media_cache: crate::media_cache::MediaCache,
     pub(crate) profile: Option<crate::net::NetworkPermissions>,
     pub(crate) search: SearchHandle,
@@ -147,6 +149,7 @@ pub(crate) fn run(setup: CoreSetup, inputs: &Receiver<Input>) {
         Err(error) => {
             // Not even a store in memory: SQLite cannot work at all, so neither can the player.
             (setup.publish)(Update::Event(PlayerEvent::Error(format!("the player cannot run: {error}"))));
+            drop(setup.versions);
             setup.library_thread.stop(&setup.jobs, LIBRARY_PATIENCE);
             return;
         }
@@ -447,6 +450,9 @@ fn local_transport(request: &Request) -> bool {
 
 impl Core {
     fn new(setup: CoreSetup, mut data: UserData) -> Core {
+        // A rebuilt index must choose the same original before publishing any track keys.
+        let versions = data.setting(TRACK_VERSIONS).and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+        let _ = setup.versions.send(versions);
         let publish = setup.publish;
         let mut config = setup.config;
         if config.views.is_empty() {
@@ -3570,10 +3576,36 @@ impl Core {
                     self.restore_session();
                 }
             }
+            LibraryMessage::Versions(versions) => {
+                // A scan can finish while the profile is locked. The snapshot
+                // keeps its choices until we can merge them on a later start.
+                let Some(saved) = self.data.persistent_reader().and_then(|store| store.setting(TRACK_VERSIONS).ok())
+                else {
+                    return;
+                };
+                let Ok(mut profile) =
+                    saved.as_deref().map(serde_json::from_str::<honeyamp_library::TrackVersions>).transpose()
+                else {
+                    self.error("could not read the saved FLAC versions".into());
+                    return;
+                };
+                let profile = profile.get_or_insert_default();
+                if profile.include_cached(&versions) {
+                    match serde_json::to_string(profile) {
+                        Ok(value) => self.save_setting(TRACK_VERSIONS, value),
+                        Err(error) => self.error(format!("could not save the FLAC versions: {error}")),
+                    }
+                }
+            }
             LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
             LibraryMessage::Rescanned { catalog, summary, moves } => {
                 if !moves.is_empty() {
                     self.move_keys(moves);
+                }
+                if (catalog.library().generation() != self.catalog.library().generation() || !self.restore_ready)
+                    && let Err(error) = self.data.write(Write::ReclaimKeys(catalog.clone()))
+                {
+                    self.error(format!("could not update the names of retagged tracks: {error}"));
                 }
                 // A drive may have come back since the worker last checked its journal.
                 if let Some(worker) = &self.history_worker {
@@ -3622,8 +3654,7 @@ impl Core {
         }
     }
 
-    /// Keys that gained MusicBrainz IDs: the queue and the user data follow them, so that
-    /// the plays, lyric offsets and picks of a track tagged later stay its own.
+    /// Follow confirmed tag corrections in live queues and saved user data.
     fn move_keys(&mut self, moves: honeyamp_library::KeyMoves) {
         let tracks: HashMap<String, String> =
             moves.tracks.iter().map(|(old, new)| (old.to_string(), new.to_string())).collect();

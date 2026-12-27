@@ -25,8 +25,8 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 - `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
   `null`), `position_ms`, `volume`, `muted`, `shuffle`, `repeat` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
-  At the top level, `play_id` identifies a listen within the running player. A repeat or restart gets a
-  new ID. Seeking preserves it. `played_ms` counts playback time and excludes skipped time
+  At the top level, `play_id` identifies a listen within the running player. Playing the same queue
+  entry again starts a new `play_id`. Seeking preserves it. `played_ms` counts playback time and excludes skipped time
   and pauses. Both fields are `null` when the player has no listening data for the current entry.
   Hide seek controls when `current.seekable` is false. For streams, `current.format` starts as `""`.
   Once the decoder identifies the audio it shows a string such as `"FLAC · 16 bit · 44.1 kHz"`.
@@ -34,10 +34,14 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
   While a plugin controls an external player, `player.state.external` reports its
   `playing`, `title`, `artist`, `album`, `position_ms`, `duration_ms` and `id`.
   Duration and track ID may be null. Without a session, `external` is absent. Top-level playback fields still describe the local queue.
-- `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
+- `queue.list` returns tracks in queue order. If you add the same track twice, each copy has its own
+  `entry_id`. Match it to `current.entry_id` in `player.state` to find the playing copy. Repeating that
+  entry keeps its `entry_id`.
   In both `player.state` and `queue.list`, a streamed track has `"source":"provider"`, the plugin ID in `provider` and the provider’s track ID in `id`.
 - `library.albums` and `library.tracks` return local albums and tracks. Use the track's string `id`
   when adding it to a playlist. Pass an album's `id` as `album_id` to `library.tracks` to read only that album.
+  After [editing tags](library.md#correct-a-title-or-move-a-track), read the IDs again. A track's `id` can
+  change while both occurrences in the live queue keep their own `entry_id`.
 - `command.run` runs a [command](commands.md) with the same authority as `honeyamp cmd`. Only pass
   trusted commands. For example, `honeyamp api command.run '{"command":"volume 30"}'` sets the
   volume to 30%. Use `honeyamp cmd` directly for `merge-data` and `build-caches` estimates.

@@ -780,16 +780,47 @@ impl UserStore {
         Ok(())
     }
 
+    /// A tag edit can free a name for another recording. Redirect old imports
+    /// only while the original key is absent from the local library.
+    pub(crate) fn reclaim_keys(&mut self, catalog: &crate::catalog::Catalog) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        let mut active = Vec::new();
+        {
+            let mut query = tx.prepare("SELECT kind, old_key FROM key_moves")?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                let kind: String = row.get(0)?;
+                let key: String = row.get(1)?;
+                let present = match kind.as_str() {
+                    "track" => key.parse().ok().and_then(|k| catalog.playlist_track(k)).is_some(),
+                    "album" => key.parse().ok().and_then(|k| catalog.album(k)).is_some(),
+                    _ => false,
+                };
+                if present {
+                    active.push([kind, key]);
+                }
+            }
+        }
+        if !active.is_empty() {
+            let mut remove = tx.prepare("DELETE FROM key_moves WHERE kind = ?1 AND old_key = ?2")?;
+            for keys in active {
+                remove.execute(keys)?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Moves everything kept under the old keys to the new ones, in one transaction: the
     /// plays, lyric offsets and sources, the saved session and the search picks. For a track that
-    /// has a lyric offset under both keys, the one under the new key stays. What the
-    /// library reports when tags gain MusicBrainz IDs ([`KeyMoves`]).
+    /// has a lyric offset under both keys, the one under the new key stays.
     pub fn move_keys(&mut self, moves: &KeyMoves) -> Result<(), StoreError> {
         self.saved_queue = None;
         let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        remember_key_moves(&transaction, "track", &moves.tracks)?;
+        remember_key_moves(&transaction, "album", &moves.albums)?;
         for (old, new) in &moves.tracks {
             let (old, new) = (old.to_string(), new.to_string());
-            remember_key_move(&transaction, "track", &old, &new)?;
             playlists::move_track(&transaction, &old, &new)?;
             // Only legacy plays use the track and timestamp as their identity.
             transaction.execute(
@@ -817,7 +848,6 @@ impl UserStore {
         }
         for (old, new) in &moves.albums {
             let (old, new) = (old.to_string(), new.to_string());
-            remember_key_move(&transaction, "album", &old, &new)?;
             transaction.execute("UPDATE plays SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
             transaction.execute("UPDATE session_entries SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
             move_pick_target(&transaction, &format!("album:{old}"), &format!("album:{new}"))?;
@@ -1099,8 +1129,30 @@ impl UserStore {
     }
 }
 
-fn remember_key_move(conn: &Connection, kind: &str, old: &str, new: &str) -> Result<(), StoreError> {
-    conn.execute("INSERT OR IGNORE INTO key_moves(kind, old_key, new_key) VALUES (?1, ?2, ?3)", [kind, old, new])?;
+/// Imports and late playlist writes look up an old key only once. Redirect
+/// earlier names in the same transaction, including when a rename is undone.
+fn remember_key_moves<K: ToString>(conn: &Connection, kind: &str, moves: &[(K, K)]) -> Result<(), StoreError> {
+    if moves.is_empty() {
+        return Ok(());
+    }
+    let mut redirect: HashMap<_, _> = moves.iter().map(|(old, new)| (old.to_string(), new.to_string())).collect();
+    let mut remove = conn.prepare("DELETE FROM key_moves WHERE kind = ?1 AND old_key = ?2")?;
+    for new in redirect.values() {
+        remove.execute([kind, new])?;
+    }
+    // Scan the existing rows once per batch, even when retagging a whole library.
+    let mut aliases = conn.prepare("SELECT old_key, new_key FROM key_moves WHERE kind = ?1")?;
+    let mut rows = aliases.query([kind])?;
+    while let Some(row) = rows.next()? {
+        if let Some(new) = redirect.get(&row.get::<_, String>(1)?) {
+            let new = new.clone();
+            redirect.entry(row.get(0)?).or_insert(new);
+        }
+    }
+    let mut insert = conn.prepare("INSERT OR REPLACE INTO key_moves(kind, old_key, new_key) VALUES (?1, ?2, ?3)")?;
+    for (old, new) in redirect {
+        insert.execute([kind, &old, &new])?;
+    }
     Ok(())
 }
 
@@ -1386,6 +1438,35 @@ mod tests {
         // Moving again finds nothing to move.
         store.move_keys(&moves).expect("moved");
         assert_eq!(store.track_play_count(&nt).expect("count"), 2);
+    }
+
+    #[test]
+    fn imported_tracks_follow_multiple_corrections_and_undoing_a_rename() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).expect("opens");
+        let key = |title| TrackKey::from_names("Juniper", "Night", 1, Some(1), title);
+        let (a, b, c) = (key("Lullaby"), key("Berceuse"), key("Voci"));
+        let target = |store: &UserStore, from: TrackKey| {
+            store
+                .conn
+                .query_row(
+                    "SELECT new_key FROM key_moves WHERE kind = 'track' AND old_key = ?1",
+                    [from.to_string()],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .expect("lookup")
+        };
+        for (old, new) in [(a, b), (b, c), (c, a), (a, c)] {
+            store.move_keys(&KeyMoves { tracks: vec![(old, new)], albums: vec![] }).expect("move");
+            assert_eq!(target(&store, new), None);
+            assert_eq!(target(&store, old), Some(new.to_string()));
+            if old != a {
+                for key in [a, b, c].into_iter().filter(|&key| key != new) {
+                    assert_eq!(target(&store, key), Some(new.to_string()));
+                }
+            }
+        }
     }
 
     #[test]

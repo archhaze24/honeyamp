@@ -97,6 +97,21 @@
       ]
     },
     {
+      "id": "D23",
+      "box": [-1280, 0, 452, 358],
+      "color": "5",
+      "title": "Correct a FLAC title",
+      "trigger": "Note :lyrics-offset. Edit the title, rename the FLAC and its .lrc, then press comma and Shift+R.",
+      "state": "One FLAC, no copies or MusicBrainz ID, with an audio checksum. It plays and appears twice in each list.",
+      "response": "The queue and saved playlist each show the new title twice. Playback continues.",
+      "check": "Check the lyrics and offset. A different recording at the same path must not inherit the plays.",
+      "keys": ",R",
+      "commands": [
+        "rescan-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track"
+    },
+    {
       "id": "D05",
       "box": [-640, 1080, 452, 358],
       "color": "6",
@@ -423,7 +438,7 @@
       "trigger": "The user passes the path to a database copy to `:merge-data`.",
       "state": "Data from another computer.",
       "response": "The player reports the history merge and updates to lyrics settings.",
-      "check": "The player rejects incompatible formats and newer versions. Merging the same copy again creates no duplicates.",
+      "check": "Reject foreign databases and newer schemas. After two title edits, import an older copy twice. Plays appear once under the current title.",
       "keys": ":merge-data",
       "commands": [
         "merge-data"
@@ -515,6 +530,15 @@
       "toSide": "right",
       "label": "Duplicate",
       "color": "4"
+    },
+    {
+      "id": "e-D04-D23",
+      "fromNode": "D04",
+      "toNode": "D23",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Retag"
     },
     {
       "id": "e-D03-D06",

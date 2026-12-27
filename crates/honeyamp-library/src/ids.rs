@@ -293,6 +293,12 @@ impl TrackKey {
         TrackKey(StableKey::hash("track-mb", &[&release.to_string(), &recording.to_string(), &position]))
     }
 
+    /// A different FLAC master at the same named track position.
+    pub(crate) fn for_master(self, signature: [u8; 16], rate: u32, bits: Option<u8>, channels: u8, ms: u32) -> Self {
+        let version = format!("{:032x}/{rate}/{}/{channels}/{ms}", u128::from_be_bytes(signature), bits.unwrap_or(0));
+        Self(StableKey::hash("track-flac", &[&self.to_string(), &version]))
+    }
+
     /// The key of a track without MusicBrainz IDs.
     pub fn from_names(album_artist: &str, album: &str, disc: u16, number: Option<u16>, title: &str) -> TrackKey {
         let position = position_text(disc, number);

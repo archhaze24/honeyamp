@@ -51,12 +51,14 @@ pub(crate) enum LibraryJob {
 pub(crate) enum LibraryMessage {
     /// The library as it was at the last run, read from the cache.
     Opened(Arc<Catalog>),
+    /// A named track has more than one FLAC master.
+    Versions(honeyamp_library::TrackVersions),
     /// The library cache cannot be used at all; the player has no library.
     Failed(String),
     /// Files that can still be opened for this resume request.
     SessionFiles { request: Arc<str>, files: HashSet<PathBuf> },
     /// A rescan finished.
-    /// `moves` are the keys that gained MusicBrainz IDs in it.
+    /// `moves` follow tag corrections and new MusicBrainz IDs.
     Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: honeyamp_library::KeyMoves },
     /// The same library with cover colours filled in.
     Coloured(Arc<Catalog>),
@@ -141,6 +143,7 @@ impl ScanSummary {
 
 /// How the library thread starts.
 pub(crate) struct LibrarySetup {
+    pub(crate) versions: Receiver<honeyamp_library::TrackVersions>,
     pub(crate) cache_dir: PathBuf,
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) rescan: bool,
@@ -197,18 +200,22 @@ pub(crate) fn run(
         // The player may be gone when a scan outlived its shutdown: nothing to tell then.
         let _ = player.send(Input::Library(message));
     };
-    let mut store = match LibraryStore::open(&setup.cache_dir) {
-        Ok((store, report)) => {
-            for note in report.notes {
-                send(LibraryMessage::Notice(note));
+    let mut store =
+        match LibraryStore::open_with_versions(&setup.cache_dir, || setup.versions.recv().unwrap_or_default()) {
+            Ok((store, report)) => {
+                for note in report.notes {
+                    send(LibraryMessage::Notice(note));
+                }
+                store
             }
-            store
-        }
-        Err(error) => {
-            send(LibraryMessage::Failed(error.to_string()));
-            return;
-        }
-    };
+            Err(error) => {
+                send(LibraryMessage::Failed(error.to_string()));
+                return;
+            }
+        };
+    if let Some(versions) = store.take_version_changes() {
+        send(LibraryMessage::Versions(versions));
+    }
     if !setup.roots.is_empty()
         && store.roots() != setup.roots.as_slice()
         && let Err(error) = store.set_roots(setup.roots.clone())
@@ -466,6 +473,9 @@ impl Worker {
         for error in &outcome.cache_errors {
             send(LibraryMessage::Notice(error.clone()));
         }
+        if let Some(versions) = self.store.take_version_changes() {
+            send(LibraryMessage::Versions(versions));
+        }
         // A rescan looks at the roots anyway: what it found is what can be reached.
         self.available = available_roots(&outcome.library).into();
         // Without changes the library value is the same and the player keeps what it has,
@@ -567,6 +577,7 @@ mod tests {
         let send = |message| send_message.send(message).expect("library message");
         let (player, _input) = mpsc::channel();
         let setup = LibrarySetup {
+            versions: mpsc::channel().1,
             cache_dir,
             roots,
             rescan: false,

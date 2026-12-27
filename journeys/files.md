@@ -356,7 +356,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** The player reports the history merge and updates to lyrics settings.
 
-**Check** The player rejects incompatible formats and newer versions. Merging the same copy again creates no duplicates.
+**Check** Reject foreign databases and newer schemas. After two title edits, import an older copy twice. Plays appear once under the current title.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [merge-data](commands.md#merge-data)
 
@@ -375,3 +375,19 @@ Library scans, tags, archives, caches and listening history.
 **Check** Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L279) · [download](commands.md#download) · [Music services](service.md)
+
+### D23
+
+**Correct a FLAC title**
+
+`,R`
+
+**Start** One FLAC, no copies or MusicBrainz ID, with an audio checksum. It plays and appears twice in each list.
+
+**Event** Note :lyrics-offset. Edit the title, rename the FLAC and its .lrc, then press comma and Shift+R.
+
+**Response** The queue and saved playlist each show the new title twice. Playback continues.
+
+**Check** Check the lyrics and offset. A different recording at the same path must not inherit the plays.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track) · [rescan-library](commands.md#rescan-library)

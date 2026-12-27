@@ -25,9 +25,9 @@ use crate::model::{
 };
 use crate::tags::{self, FileTags};
 
-/// Version of the schema below. Change it whenever the schema or the meaning of a column
-/// changes; databases of any other version are rebuilt.
-const SCHEMA_VERSION: i64 = 3;
+/// Change this when the schema or the meaning of a column changes.
+/// Migrate known layouts and rebuild unsupported ones.
+const SCHEMA_VERSION: i64 = 4;
 
 /// What `PRAGMA user_version` holds: the schema and the tag reader that filled the rows.
 const DATABASE_VERSION: i64 = (SCHEMA_VERSION << 16) | tags::READER_VERSION as i64;
@@ -92,6 +92,7 @@ CREATE TABLE files(
     r128_track_gain INTEGER,
     r128_album_gain INTEGER,
     opus_header_gain INTEGER,
+    flac_signature BLOB,
     UNIQUE(root, dir, name));
 CREATE TABLE covers(
     root INTEGER NOT NULL,
@@ -112,11 +113,11 @@ const FILE_COLUMNS: &str = "root, dir, name, size, mtime_ns, ctime_ns, unsettled
     picture, embedded_lyrics, title, artist, artists, artist_mbids, artist_sort, album, album_artist, album_artist_mbids, \
     album_artist_sort, album_mbid, release_group_mbid, recording_mbid, release_track_mbid, track_number, \
     disc_number, disc_total, date, original_date, genres, rg_track_gain, rg_track_peak, rg_album_gain, \
-    rg_album_peak, r128_track_gain, r128_album_gain, opus_header_gain";
+    rg_album_peak, r128_track_gain, r128_album_gain, opus_header_gain, flac_signature";
 
 const FILE_PLACEHOLDERS: &str = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, \
     ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, \
-    ?42, ?43, ?44, ?45, ?46";
+    ?42, ?43, ?44, ?45, ?46, ?47";
 
 /// Everything the database holds.
 #[derive(Debug, Default)]
@@ -357,6 +358,7 @@ fn record_from_row(row: &Row<'_>, root_positions: &HashMap<i64, u32>) -> rusqlit
                     r128_album_gain_q8: columns.number()?,
                     opus_header_gain_q8: columns.number()?,
                 },
+                flac_signature: columns.blob()?.and_then(|bytes| bytes.try_into().ok()),
             })
         }
     };
@@ -421,6 +423,7 @@ fn insert_record(statement: &mut rusqlite::Statement<'_>, root_id: i64, record: 
         loudness.r128_track_gain_q8,
         loudness.r128_album_gain_q8,
         loudness.opus_header_gain_q8,
+        tags.and_then(|tags| tags.flac_signature.as_ref()).map(|bytes| bytes.as_slice()),
     ])?;
     Ok(())
 }
@@ -462,15 +465,29 @@ impl Db {
         let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
         if version == 0 && tables == 0 {
             conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {DATABASE_VERSION}; COMMIT;"))?;
-        } else if ((SCHEMA_VERSION << 16) + 1..DATABASE_VERSION).contains(&version) || version >> 16 == 2 {
-            let upgrade = if version >> 16 == 2 { "ALTER TABLE files ADD COLUMN embedded_lyrics INTEGER;" } else { "" };
+        } else if ((2 << 16)..DATABASE_VERSION).contains(&version) {
+            let upgrade = match version >> 16 {
+                2 => {
+                    "ALTER TABLE files ADD COLUMN embedded_lyrics INTEGER;
+                      ALTER TABLE files ADD COLUMN flac_signature BLOB;"
+                }
+                3 => "ALTER TABLE files ADD COLUMN flac_signature BLOB;",
+                _ => "",
+            };
+            // Only FLAC tags changed since 0.4.0. Leave the other formats
+            // alone, including any pending rereads for files still being copied.
+            let affected = if version == (3 << 16) | 5 && tags::READER_VERSION == 6 {
+                format!("WHERE codec = {}", codec_to_int(Codec::Flac))
+            } else {
+                String::new()
+            };
             // Keep the playable rows, including files the next scan cannot reach.
             // Unreadable rows have no tags or track key to preserve and must be tried again.
             conn.execute_batch(&format!(
                 "BEGIN IMMEDIATE;
                  {upgrade}
                  DELETE FROM files WHERE error IS NOT NULL;
-                 UPDATE files SET unsettled = 1;
+                 UPDATE files SET unsettled = 1 {affected};
                  PRAGMA user_version = {DATABASE_VERSION};
                  COMMIT;"
             ))?;
@@ -744,6 +761,7 @@ mod tests {
                     bitrate_kbps: 912,
                     channels: 2,
                 },
+                flac_signature: Some([18; 16]),
                 duration_ms: 215_000,
                 picture: EmbeddedPicture::Present,
                 embedded_lyrics: EmbeddedLyrics::Synced,

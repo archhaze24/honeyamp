@@ -778,7 +778,9 @@ impl Player {
 
         let (jobs, job_receiver) = mpsc::channel();
         let stopping = Arc::new(AtomicBool::new(false));
+        let (version_sender, version_receiver) = mpsc::channel();
         let setup = library::LibrarySetup {
+            versions: version_receiver,
             cache_dir: options.cache_dir.join("library"),
             roots: options.config.library.resolved_roots(),
             rescan: options.rescan_on_start,
@@ -797,6 +799,7 @@ impl Player {
         let library_thread = library::LibraryThread { handle, done: done_receiver, stopping };
 
         let core_setup = core::CoreSetup {
+            versions: version_sender,
             media_cache: media_cache.clone(),
             profile,
             search: search.handle().clone(),

@@ -573,6 +573,8 @@ pub struct Track {
     pub duration_ms: u32,
     /// Codec, sample rate, bit depth, bitrate, channels.
     pub audio: AudioInfo,
+    /// FLAC's checksum of the uncompressed samples, when the encoder provided one.
+    pub flac_signature: Option<[u8; 16]>,
     /// Genres (`GENRE`, possibly several).
     pub genres: Vec<GenreId>,
     /// MusicBrainz recording ID (`MUSICBRAINZ_TRACKID`).

@@ -27,6 +27,7 @@ use crate::model::{CoverKey, Library, Rgb, index_u32};
 use crate::problem::{Problem, ProblemKind};
 use crate::scan::{self, ScanOptions, ScanProgress, ScanStats, Scope};
 use crate::snapshot::{self, Format, SnapshotError};
+use crate::versions::TrackVersions;
 
 /// The most threads a scan starts when the caller does not say how many.
 const MAX_SCAN_THREADS: usize = 32;
@@ -36,7 +37,7 @@ const SNAPSHOT_FILE: &str = "library.snapshot";
 
 /// Layout of the library snapshot: raised with every change to the model's types. A test
 /// pins the encoding so that such a change cannot go unnoticed.
-const SNAPSHOT_LAYOUT: u32 = 4;
+const SNAPSHOT_LAYOUT: u32 = 5;
 
 /// The library snapshot's format. Its version combines the layout with the versions of
 /// the rules that build the model and of the tag reader (each below 256), so that a
@@ -97,6 +98,8 @@ pub struct ScanOutcome {
 /// explicitly and reports errors.
 pub struct LibraryStore {
     cache_dir: PathBuf,
+    versions: TrackVersions,
+    versions_changed: bool,
     /// The roots to scan. They differ from the library's roots between a call to
     /// [`LibraryStore::set_roots`] and the next rescan.
     roots: Vec<PathBuf>,
@@ -125,11 +128,26 @@ impl LibraryStore {
     /// and the database cannot be used (created, or read while another connection holds
     /// it locked). Missing, damaged and outdated cache files are rebuilt.
     pub fn open(cache_dir: impl Into<PathBuf>) -> Result<(LibraryStore, OpenReport)> {
+        Self::open_with_versions(cache_dir, TrackVersions::default)
+    }
+
+    /// Like [`Self::open`], preserving the original FLAC masters if the
+    /// index has to be rebuilt. Load the snapshot in parallel with the profile.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::open`].
+    pub fn open_with_versions(
+        cache_dir: impl Into<PathBuf>,
+        versions: impl FnOnce() -> TrackVersions,
+    ) -> Result<(LibraryStore, OpenReport)> {
         let started = Instant::now();
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(|source| Error::CacheDir { path: cache_dir.clone(), source })?;
         let mut store = LibraryStore {
             cache_dir,
+            versions: TrackVersions::default(),
+            versions_changed: false,
             roots: Vec::new(),
             library: Arc::default(),
             db: None,
@@ -138,13 +156,21 @@ impl LibraryStore {
         };
         let mut notes = Vec::new();
 
-        let source = match snapshot::read::<Library>(&store.snapshot_path(), SNAPSHOT_FORMAT) {
-            Ok(library) => {
+        let snapshot = snapshot::read::<(Library, TrackVersions)>(&store.snapshot_path(), SNAPSHOT_FORMAT);
+        let mut profile = versions();
+        if let Ok((_, cached)) = &snapshot {
+            store.versions_changed = profile.include_cached(cached);
+        }
+        store.versions = profile;
+        let source = match snapshot {
+            Ok((library, cached)) if cached == store.versions => {
                 store.library = Arc::new(library);
                 OpenSource::Snapshot
             }
-            Err(error) => {
-                if !matches!(error, SnapshotError::Missing) {
+            other => {
+                if let Err(error) = other
+                    && !matches!(error, SnapshotError::Missing)
+                {
                     notes.push(format!("the library snapshot was not used: {error}"));
                 }
                 let stored = store.load_stored(&mut notes)?;
@@ -152,7 +178,9 @@ impl LibraryStore {
                     OpenSource::Empty
                 } else {
                     let Stored { roots, files, covers, colours } = stored;
-                    store.library = Arc::new(assemble(roots, files, &covers, &colours));
+                    let mut library = assemble(roots, files, &covers, &colours);
+                    store.versions_changed |= store.versions.assign(&store.library, &mut library);
+                    store.library = Arc::new(library);
                     if let Err(error) = store.write_snapshot() {
                         notes.push(error.to_string());
                     }
@@ -162,6 +190,12 @@ impl LibraryStore {
         };
         store.roots = store.library.roots.clone();
         Ok((store, OpenReport { source, notes, elapsed: started.elapsed() }))
+    }
+
+    /// Save these choices with the profile, separately from the rebuildable index.
+    /// Returns a value only once per batch of new conflicts.
+    pub fn take_version_changes(&mut self) -> Option<TrackVersions> {
+        std::mem::take(&mut self.versions_changed).then(|| self.versions.clone())
     }
 
     /// The library as of the last rescan (or as loaded from the cache).
@@ -293,7 +327,7 @@ impl LibraryStore {
 
     fn write_snapshot(&mut self) -> Result<u64> {
         let path = self.snapshot_path();
-        let size = snapshot::write(&path, SNAPSHOT_FORMAT, self.library.as_ref())
+        let size = snapshot::write(&path, SNAPSHOT_FORMAT, &(self.library.as_ref(), &self.versions))
             .map_err(|source| Error::Write { path, source })?;
         self.snapshot_stale = false;
         Ok(size)
@@ -465,7 +499,8 @@ impl LibraryStore {
             let mut records: Vec<FileRecord> = plan.unchanged;
             records.extend(plan.updated);
             records.extend(read);
-            let library = assemble(roots, records, &plan.covers, &colours);
+            let mut library = assemble(roots, records, &plan.covers, &colours);
+            self.versions_changed |= self.versions.assign(&previous, &mut library);
             self.forget_stale_colours(&library, &colours);
             self.library = Arc::new(library);
             stats.build_time = phase.elapsed();
@@ -703,13 +738,14 @@ mod tests {
         assert!(library.albums.iter().any(|album| album.cover.as_ref().is_some_and(|cover| cover.colour.is_some())));
         assert!(!library.tag_notes.is_empty(), "the loose track has tag notes");
 
-        let bytes = postcard::to_stdvec(&library).expect("encode");
-        assert_eq!(postcard::from_bytes::<Library>(&bytes).expect("decode"), library);
+        let cached = (library, TrackVersions::default());
+        let bytes = postcard::to_stdvec(&cached).expect("encode");
+        assert_eq!(postcard::from_bytes::<(Library, TrackVersions)>(&bytes).expect("decode"), cached);
         // The cover's key hashes its path, which Windows joins with its own separator.
         if cfg!(unix) {
             assert_eq!(
                 (SNAPSHOT_LAYOUT, xxhash_rust::xxh3::xxh3_64(&bytes)),
-                (4, 3_124_362_545_167_556_411),
+                (5, 787_120_568_016_559_133),
                 "the encoding of the model changed: raise SNAPSHOT_LAYOUT, then update both values here"
             );
         }
