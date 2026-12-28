@@ -669,8 +669,9 @@ pub(crate) enum Input {
     Library(library::LibraryMessage),
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),
+    /// A file or stream finished analysis. Check the request before publishing it.
+    WaveformReady(Arc<AtomicBool>, Arc<Waveform>),
     Preloaded(Arc<AtomicBool>, Arc<Waveform>),
-    StreamWave(Arc<AtomicBool>, Arc<Waveform>),
     /// The cache build ended.
     CacheBuilt(cache_build::BuildReport),
     /// LRCLIB answered for a track, or did not.
@@ -751,20 +752,12 @@ impl Player {
         let search_shared = Arc::new(search::SearchShared::new(options.search_threads)?);
         let search = search::SearchClient::start(search_shared.clone(), publish.clone())?;
         let waveform_dir = options.cache_dir.join("waveforms");
-        let peak_input = input.clone();
         let decoding_waveform = Arc::new(AtomicBool::new(false));
         let waveforms = waveform::WaveformWorker::start(
             waveform_dir.clone(),
             options.waveform_buckets,
             decoding_waveform.clone(),
-            {
-                let publish = publish.clone();
-                move |update| publish(update)
-            },
-            move |path, peak| {
-                // The player thread outlives the worker.
-                let _ = peak_input.send(Input::Peak(path, peak));
-            },
+            input.clone(),
         )?;
 
         // Off until the player thread has read the setting.

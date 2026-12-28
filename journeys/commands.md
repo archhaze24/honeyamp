@@ -442,7 +442,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### toggle-waveform
 
-[R09 · Change the timeline](playback.md#r09) · [S30 · Track waveform](settings.md#s30)
+[R09 · Show or hide the waveform](playback.md#r09) · [S30 · Track waveform](settings.md#s30)
 
 ### top
 

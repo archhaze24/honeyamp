@@ -540,7 +540,7 @@ impl Source {
                     drop(live);
                     // A paused player has no position ticks. Wake it once when
                     // the waveform is ready instead of polling in the background.
-                    let _ = input.send(crate::player::Input::StreamWave(cancel, Arc::new(wave)));
+                    let _ = input.send(crate::player::Input::WaveformReady(cancel, Arc::new(wave)));
                 }
             });
         }

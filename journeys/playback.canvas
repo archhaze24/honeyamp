@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2667) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R02",
@@ -84,7 +84,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change tracks\n\n`] · [`\n\nPress ] for Next or [ for Previous, or click the corresponding button.\n\n**Response** In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R03|R03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2940) · [[routes#Route 02|↗02]] · [[routes#Route 08|↗08]]"
+      "text": "### Change tracks\n\n`] · [`\n\nPress ] for Next or [ for Previous, or click the corresponding button.\n\n**Response** In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R03|R03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2952) · [[routes#Route 02|↗02]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "R04",
@@ -94,7 +94,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change albums\n\n`} · {`\n\nThe user selects the previous or next album.\n\n**Response** The player jumps to a queue block boundary based on the current song position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R04|R04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2967) · [[queue.canvas|Queue]]"
+      "text": "### Change albums\n\n`} · {`\n\nThe user selects the previous or next album.\n\n**Response** The player jumps to a queue block boundary based on the current song position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R04|R04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2979) · [[queue.canvas|Queue]]"
     },
     {
       "id": "R05",
@@ -104,7 +104,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Stop playback\n\n`,x · :stop`\n\nThe user invokes Stop.\n\n**Response** Playback stops and the position resets to zero. The queue stays intact.\n\n[[playback#R05|R05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1729)"
+      "text": "### Stop playback\n\n`,x · :stop`\n\nThe user invokes Stop.\n\n**Response** Playback stops and the position resets to zero. The queue stays intact.\n\n[[playback#R05|R05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1736)"
     },
     {
       "id": "R06",
@@ -114,7 +114,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user invokes :resume-library after switching sources.\n\n**Response** The active queue resumes immediately. To test a saved queue after P38, play a song from another source, switch back and run :resume-library. The original track resumes at its saved position.\n\n[[playback#R06|R06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3939) · [[service.canvas|Music services]]"
+      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user invokes :resume-library after switching sources.\n\n**Response** The active queue resumes immediately. To test a saved queue after P38, play a song from another source, switch back and run :resume-library. The original track resumes at its saved position.\n\n[[playback#R06|R06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951) · [[service.canvas|Music services]]"
     },
     {
       "id": "playback-time",
@@ -144,7 +144,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Seek by steps\n\n`w · e · Shift+← · Shift+→`\n\nPress w to go back or e to go forward. Shift+Left and Shift+Right do the same.\n\n**Response** Each step moves ten seconds within the available audio.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3070) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Seek by steps\n\n`w · e · Shift+← · Shift+→`\n\nPress w to go back or e to go forward. Shift+Left and Shift+Right do the same.\n\n**Response** Each step moves ten seconds within the available audio.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3082) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R09",
@@ -152,8 +152,8 @@
       "x": 1920,
       "y": 540,
       "width": 452,
-      "height": 358,
-      "text": "### Change the timeline\n\n`,w`\n\nThe user presses ,w.\n\n**Response** Dots replace the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L538)"
+      "height": 414,
+      "text": "### Show or hide the waveform\n\n`,w`\n\nPress `,` then `w`.\n\n**Response** Dots replace the bars. Repeat to restore them. Hover to preview a time or drag to seek.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L538)"
     },
     {
       "id": "R10",
@@ -211,7 +211,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust volume\n\n`+ · = · −`\n\nThe user drags the slider or presses a volume key.\n\n**Response** The slider follows the pointer. Device volume changes only when supported. Each keypress changes volume by five points.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif) · [[playback#R14|R14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654)"
+      "text": "### Adjust volume\n\n`+ · = · −`\n\nThe user drags the slider or presses a volume key.\n\n**Response** The slider follows the pointer. Device volume changes only when supported. Each keypress changes volume by five points.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif) · [[playback#R14|R14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2667)"
     },
     {
       "id": "R15",
@@ -221,7 +221,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Mute playback\n\n`m`\n\nThe user presses m or clicks the speaker.\n\n**Response** Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif) · [[playback#R15|R15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654)"
+      "text": "### Mute playback\n\n`m`\n\nThe user presses m or clicks the speaker.\n\n**Response** Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif) · [[playback#R15|R15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2667)"
     },
     {
       "id": "R16",
@@ -241,7 +241,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change repeat mode\n\n`R`\n\nThe user presses R or clicks Repeat.\n\n**Response** Repeat cycles through the whole queue, a block and a track, then turns off. External players skip block repeat.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif) · [[playback#R17|R17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654)"
+      "text": "### Change repeat mode\n\n`R`\n\nThe user presses R or clicks Repeat.\n\n**Response** Repeat cycles through the whole queue, a block and a track, then turns off. External players skip block repeat.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif) · [[playback#R17|R17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2667)"
     },
     {
       "id": "R18",
@@ -251,7 +251,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reach the queue end\n\nThe last track finishes with repeat off.\n\n**Response** The player stops or chooses more music according to queue_end.\n\n[[playback#R18|R18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2144) · [[settings.canvas|Settings]]"
+      "text": "### Reach the queue end\n\nThe last track finishes with repeat off.\n\n**Response** The player stops or chooses more music according to queue_end.\n\n[[playback#R18|R18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2155) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R19",
@@ -261,7 +261,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Normalize volume\n\nThe user plays an album or individual tracks with gain tags.\n\n**Response** Automatic mode selects album or track gain.\n\n[[playback#R19|R19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1610) · [[settings.canvas|Settings]]"
+      "text": "### Normalize volume\n\nThe user plays an album or individual tracks with gain tags.\n\n**Response** Automatic mode selects album or track gain.\n\n[[playback#R19|R19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1615) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R20",
@@ -271,7 +271,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust output delay\n\n`:output-delay +20`\n\nThe user switches system outputs and sets a delay correction.\n\n**Response** Playback position, lyrics and spectrum shift together. Outputs with the same ALSA name share a correction.\n\n[[playback#R20|R20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3162) · [[settings.canvas|Settings]]"
+      "text": "### Adjust output delay\n\n`:output-delay +20`\n\nThe user switches system outputs and sets a delay correction.\n\n**Response** Playback position, lyrics and spectrum shift together. Outputs with the same ALSA name share a correction.\n\n[[playback#R20|R20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3174) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R21",
@@ -291,7 +291,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Set animation frequency\n\n`:fps · :fps markers 15 · :fps marquee 30`\n\nThe user sets the animation rate in the palette.\n\n**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Pulse and Strings follow the visual rate, 60 fps by default.\n\n[[playback#R22|R22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654) · [[settings.canvas|Settings]]"
+      "text": "### Set animation frequency\n\n`:fps · :fps markers 15 · :fps marquee 30`\n\nThe user sets the animation rate in the palette.\n\n**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Pulse and Strings follow the visual rate, 60 fps by default.\n\n[[playback#R22|R22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2667) · [[settings.canvas|Settings]]"
     },
     {
       "id": "playback-order",
@@ -376,7 +376,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle a missing queue\n\n`:resume-library`\n\nSelect Local with :source, then run :resume-library.\n\n**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.\n\n[[playback#R23|R23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3939)"
+      "text": "### Handle a missing queue\n\n`:resume-library`\n\nSelect Local with :source, then run :resume-library.\n\n**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.\n\n[[playback#R23|R23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951)"
     },
     {
       "id": "R24",
@@ -386,7 +386,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Restore a partial queue\n\n`:resume-library`\n\nStart a service track. Move Three out of the library, select Local and run :resume-library.\n\n**Response** Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.\n\n[[playback#R24|R24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3939)"
+      "text": "### Restore a partial queue\n\n`:resume-library`\n\nStart a service track. Move Three out of the library, select Local and run :resume-library.\n\n**Response** Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.\n\n[[playback#R24|R24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951)"
     },
     {
       "id": "R25",
@@ -396,7 +396,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Retry a failed restore\n\n`:resume-library`\n\nSwitch to Local and run :resume-library just after disconnecting the drive.\n\n**Response** The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.\n\n[[playback#R25|R25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3939)"
+      "text": "### Retry a failed restore\n\n`:resume-library`\n\nSwitch to Local and run :resume-library just after disconnecting the drive.\n\n**Response** The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.\n\n[[playback#R25|R25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951)"
     },
     {
       "id": "R26",
@@ -406,7 +406,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3939) · [[routes#Route 18|↗18]]"
+      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R27",

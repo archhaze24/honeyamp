@@ -24,7 +24,7 @@ use honeyamp_audio::waveform_peaks;
 
 use crate::queue::EntryId;
 
-use super::Update;
+use super::Input;
 
 /// The min/max peaks and the loudness of a whole track, evenly spaced over its length.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,22 +124,18 @@ pub(crate) struct WaveformWorker {
 }
 
 impl WaveformWorker {
-    /// Starts the worker on the waveform cache folder `dir`. Waveforms go to `publish`, and
-    /// the sample peak of every track whose waveform was read or computed goes to `peak`,
-    /// also when the request was cancelled meanwhile: the work is done and kept in the cache
-    /// either way. Failures are dropped silently, since a seek bar without a waveform still
-    /// works.
+    /// The player thread decides whether the result still belongs on the seek bar.
+    /// A completed measurement remains useful for gain even after a skip.
     pub(crate) fn start(
         dir: PathBuf,
         buckets: usize,
         decoding: Arc<AtomicBool>,
-        publish: impl Fn(Update) + Send + 'static,
-        peak: impl Fn(PathBuf, f32) + Send + 'static,
+        input: Sender<Input>,
     ) -> io::Result<WaveformWorker> {
         let (jobs, receiver) = mpsc::channel::<Job>();
         let thread = thread::Builder::new()
             .name("ha-waveform".into())
-            .spawn(move || run(&receiver, &dir, buckets.max(1), &decoding, &publish, &peak))?;
+            .spawn(move || run(&receiver, &dir, buckets.max(1), &decoding, &input))?;
         Ok(WaveformWorker { jobs: Some(jobs), current: None, thread: Some(thread) })
     }
 
@@ -172,14 +168,7 @@ impl Drop for WaveformWorker {
     }
 }
 
-fn run(
-    jobs: &Receiver<Job>,
-    dir: &Path,
-    buckets: usize,
-    decoding: &AtomicBool,
-    publish: &dyn Fn(Update),
-    peak: &dyn Fn(PathBuf, f32),
-) {
+fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, decoding: &AtomicBool, input: &Sender<Input>) {
     while let Ok(mut job) = jobs.recv() {
         // Only the newest request matters.
         while let Ok(newer) = jobs.try_recv() {
@@ -192,6 +181,7 @@ fn run(
         let cached = cache_file.as_deref().and_then(|file| read_cache(file, buckets));
         let columns = match cached {
             Some(columns) => columns,
+            None if job.cancel.load(Ordering::Relaxed) => continue,
             None => {
                 decoding.store(true, Ordering::Relaxed);
                 let result = waveform_peaks(&job.path, buckets, &job.cancel);
@@ -206,10 +196,11 @@ fn run(
                 columns
             }
         };
-        peak(job.path.clone(), peak_of(&columns.min, &columns.max));
+        let _ = input.send(Input::Peak(job.path.clone(), peak_of(&columns.min, &columns.max)));
         if !job.cancel.load(Ordering::Relaxed) {
             let Columns { min, max, rms } = columns;
-            publish(Update::Waveform(Arc::new(Waveform { entry: job.entry, path: job.path, min, max, rms })));
+            let wave = Waveform { entry: job.entry, path: job.path, min, max, rms };
+            let _ = input.send(Input::WaveformReady(job.cancel, Arc::new(wave)));
         }
     }
 }

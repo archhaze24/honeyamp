@@ -158,7 +158,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:resume-library`   [R06 · Resume a library queue](playback.md#r06)
 - `Click or drag`   [R07 · Seek with the pointer](playback.md#r07)
 - `w · e · Shift+← · Shift+→`   [R08 · Seek by steps](playback.md#r08)
-- `,w`   [R09 · Change the timeline](playback.md#r09)
+- `,w`   [R09 · Show or hide the waveform](playback.md#r09)
 - `,v`   [R10 · Toggle the spectrum](playback.md#r10)
 - `I · ,m`   [R11 · Show track details](playback.md#r11)
 - `f`   [R12 · Open lyrics from the cover](playback.md#r12)

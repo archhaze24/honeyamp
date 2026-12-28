@@ -56,6 +56,8 @@ use honeyamp_library::covers::{CoverCache, CoverOptions};
 
 mod preferences;
 mod restore;
+#[cfg(test)]
+mod waveform_tests;
 use super::stream_events::{Run, StreamPhase, decoded_format};
 use restore::Restore;
 
@@ -712,7 +714,9 @@ impl Core {
                             self.send(Update::Waveform(wave));
                         }
                     }
-                    Input::StreamWave(cancel, wave) => {
+                    // A request can finish before a skip but reach us after it.
+                    // Check its token even when playback returns to the same entry.
+                    Input::WaveformReady(cancel, wave) => {
                         if !cancel.load(std::sync::atomic::Ordering::Acquire)
                             && self.engine_active
                             && self.shown_entry() == Some(wave.entry)
@@ -1460,6 +1464,7 @@ impl Core {
                 self.follow_output_latency();
                 if let Some(listen) = &self.listening
                     && listen.stream.is_some()
+                    && self.shown_entry() == Some(listen.entry)
                     && let Some(source) = self.streams.borrow().get(&listen.entry)
                     && let Some(waveform) =
                         source.waveform(listen.entry, self.config.network.stream_analysis, &self.input)
@@ -1686,6 +1691,8 @@ impl Core {
             return;
         }
         self.deferred_start = None;
+        // A manual selection is shown immediately, even while the next decoder opens.
+        self.waveforms.cancel();
         self.streams.get_mut().clear();
         let gains = self.gains.get_mut();
         if !self.engine_active {
@@ -1730,6 +1737,7 @@ impl Core {
         // A saved position must not survive Stop, even if the queue stays intact.
         self.session_dirty |= self.engine_active || self.deferred_start.is_some();
         self.preload.cancel();
+        self.waveforms.cancel();
         self.close_stream(StreamPhase::Stopped);
         self.deferred_start = None;
         self.streams.get_mut().clear();
@@ -2054,6 +2062,9 @@ impl Core {
             }
             if track.remote.is_none() {
                 self.waveforms.request(entry, track.path.clone());
+            } else {
+                // A gapless transition keeps the previous track visible until now.
+                self.waveforms.cancel();
             }
         }
         let gain = self.engine_track(index).map(|track| track.gain);
@@ -2148,6 +2159,9 @@ impl Core {
         }
         self.engine_active = false;
         self.start_deadline = None;
+        self.waveforms.cancel();
+        // A stream that failed before TrackStarted has no listen to release its reader.
+        self.streams.get_mut().clear();
         if self.repeat != Repeat::Off {
             // A very short track can finish before the next one is buffered.
             // Keep the failed set across this fallback so it always terminates
@@ -2569,7 +2583,6 @@ impl Core {
             self.start_current(undo.position, undo.playback == Playback::Paused);
         } else {
             self.stop_engine();
-            self.waveforms.cancel();
             self.queue_changed();
             self.publish_lyrics();
         }
@@ -2722,7 +2735,6 @@ impl Core {
                 self.restore = None;
                 self.queue.clear();
                 self.stop_engine();
-                self.waveforms.cancel();
                 self.queue_changed();
                 self.publish_lyrics();
             }
