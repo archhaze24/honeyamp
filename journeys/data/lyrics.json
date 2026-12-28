@@ -747,7 +747,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L342",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L370",
       "see": [
         "library"
       ]

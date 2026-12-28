@@ -185,12 +185,17 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 
 ## App
 
+Choose **Local library** with `:source` to add or remove folders, rescan, start a cache build,
+sync listening history or merge a database.
+
 | Command | Aliases | What it does |
 |---|---|---|
 | `command-palette` | `command-line` | Open the command palette |
+| `sync` | | Refresh the collection in the selected music service |
+| `data-saver [on\|off\|toggle]` | | [Reduce streaming and search traffic](configuration.md#reduce-data-use). Omit the argument to toggle. |
 | `about` | | Show the app version, project links and credits |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp in the background at login. Omit the argument to toggle. In Flatpak, a pending reply means you still need to check **Settings → General** for the result. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
-| `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. Updates `network.enabled` in the config. See [The network](configuration.md#network) |
+| `network [on\|off\|toggle]` | | Allow or block network access for honeyamp and its sandboxed plugins. [External plugins](configuration.md#go-offline) can still go online. Omit the argument to toggle. |
 | `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide warnings about missing MusicBrainz IDs. Without an argument, switch. Updates `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |
 | `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. Updates `appearance.artist_pictures` in the config |
 | `help [COMMAND]` | | Find shortcuts in the window, list commands in a terminal, or see how to run a specific command |
@@ -213,7 +218,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `open-config` | `config` | Open the config file in the system's editor, writing the default file first when there is none |
 | `reload-config` | `reload` | Reload settings and shortcuts from the config file |
 | `rescan-library` | `rescan` | Scan music folders for new, changed or removed files |
-| `build-caches [start\|pictures\|lyrics\|stop]` | `cache-build` | Prepare waveforms and covers, and look up pictures and lyrics when online. `start` skips the estimate, `pictures` and `lyrics` fetch only that kind, and `stop` stops the build. [Building the caches](#building-the-caches) |
+| `build-caches [start\|pictures\|lyrics\|stop]` | `cache-build` | Check the estimate or progress. `start` skips the estimate, `pictures` and `lyrics` fetch only that kind, and `stop` stops the build. [Building the caches](#building-the-caches) |
 | `library-add <PATH>` | | Add a folder to the library in the config file and scan it |
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
 | `history-sync [off]` | | Set up or check [listening history sync](playback.md#sync-listening-history). Use `off` to pause it on this computer |
@@ -224,44 +229,46 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 
 ## Building the caches
 
-In the main window, press `:`, type `build-caches` and press Enter to see the estimate.
+Run `:build-caches` in **Local library** for a new estimate. During a build the same command
+shows progress, even after you switch to a service.
 
 honeyamp makes the waveform of a track when the track first plays, and the thumbnails and colours of a cover when the
 cover first shows (see [The cache](library.md#the-cache)). `:build-caches` makes all of them ahead of time, for the
-whole local library, so that every seek bar shows its waveform at once and every album plays at its exact
-[loudness](playback.md#loudness) from the first time.
-It does not download streaming albums. For reliable offline playback, use local audio files.
+whole local library after you confirm the estimate. It also measures [loudness](playback.md#loudness).
+It does not download streaming albums.
 
-With the [network](configuration.md#network) on, the same build also looks up the missing
-[artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRCLIB](playback.md#lyrics-from-lrclib).
+With [network access](configuration.md#network) and the corresponding plugins enabled, the build also looks up
+missing [artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRCLIB](playback.md#lyrics-from-lrclib).
 The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.
 The build leaves your files alone and skips tracks with a synced Lyricsfile in the cache.
-A Lyricsfile without timestamps can supply plain text immediately, even offline after the build.
+If **Synced lyrics only** is off, a Lyricsfile without timestamps can supply plain text offline.
 It never replaces synced lyrics. If LRCLIB sends only LRC or plain text outside a Lyricsfile,
 the player skips that result during the build but can still fetch it during playback.
-For lyrics, enable LRCLIB under **Built in** in Settings → Plugins → Installed. The build sends LRCLIB at most one request every two seconds,
+Enable **LRCLIB** or **Artist Pictures** in **Settings → Plugins → Installed → Built in**. The build sends LRCLIB at most one request every two seconds,
 so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build
 leaves the pictures out of the estimate and the cache build.
 
-The estimate counts lookups. The build does not list tracks left without lyrics. To try other formats for one
+The build does not list tracks left without lyrics. To try other formats for one
 album, select it and run `:lyrics-fetch album`. This also accepts LRC and plain text for tracks without local
 synced lyrics. The result counts only synced lyrics. To check a track, play it with `:network off`
 and look at the lyrics panel. Use `:network on` to reconnect.
 
 The card above the player bar lists the missing waveforms and covers, their estimated size and where they go.
-To estimate the time, honeyamp builds the first missing waveform and cover and keeps them even if you cancel.
-With the network on, the card also shows how many artists and tracks it will look up. The two estimates
-overlap because the lookups run alongside the local build. The space estimate covers only the local build.
+For an estimate in the window or terminal, honeyamp caches a sample waveform and cover if available.
+Canceling leaves those files in the cache.
+With the network on, the card also shows how many artists and tracks it will look up. Online lookups
+run alongside local work. Their times overlap. The space estimate covers only the local build.
 
 Press Enter or click Start to begin. To skip online lookups, press Esc or click Cancel, run `:network off`
 and open `:build-caches` again. The network stays off until you run `:network on`.
 When nothing is missing, a message says so instead.
 
-The build gives playback and the window priority and slows down on battery or in saver mode. It uses the
+The build gives playback and the window priority. It slows down when [power saving](playback.md#frame-rates-and-battery) is active. It uses the
 copies of the albums that play now (see
 [the same album in two folders](library.md#the-same-album-in-two-library-folders)). While it runs, a chip in the
 player bar says how far it is and about how long it still takes; the menu bar (or tray) panel says the same beside
-"Up next", and the palette shows it beside `build-caches`. A click on the chip or `:build-caches stop` stops it.
+"Up next", and the palette shows it beside `build-caches`. To stop, click the chip or run `:build-caches stop`.
+Both work even after you switch to a music service.
 The chip and palette show online progress separately. Turning the network off stops the online lookups for that
 build while the waveforms and covers continue. The next build skips work already cached. A message says when
 the build is done.

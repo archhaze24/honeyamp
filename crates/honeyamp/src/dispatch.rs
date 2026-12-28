@@ -267,6 +267,34 @@ pub(crate) fn local_library_command(name: &str) -> bool {
     )
 }
 
+/// A cache build belongs to the local library, but the task and its stop
+/// button stay visible after switching sources.
+pub(crate) fn needs_local_library(command: &Command, building: bool) -> bool {
+    match command {
+        Command::CacheBuild(CacheBuildAction::Stop) => false,
+        Command::CacheBuild(CacheBuildAction::Ask) => !building,
+        _ => local_library_command(command.name()),
+    }
+}
+
+fn source_requirement(command: &Command, streaming: bool, building: bool) -> Result<(), DispatchError> {
+    if streaming && needs_local_library(command, building) {
+        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-choose-library")));
+    }
+    if !streaming && *command == Command::Sync {
+        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-choose-service")));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_source(command: &Command, cx: &mut App) -> Result<(), DispatchError> {
+    let streaming = crate::api::active_library(cx).is_some();
+    let building = streaming
+        && matches!(command, Command::CacheBuild(CacheBuildAction::Ask))
+        && player::with(cx, |player, cx| player.task(honeyamp_core::task::TaskKind::CacheBuild, cx)).is_some();
+    source_requirement(command, streaming, building)
+}
+
 pub(crate) fn validate_view(command: &Command, cx: &App) -> Result<(), DispatchError> {
     if let Command::View(name) = command
         && crate::api::active_library(cx).is_none()
@@ -696,23 +724,23 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         {
             return Err(DispatchError::NotHere(honeyamp_i18n::tr("welcome-command-blocked")));
         }
-        let streaming = crate::api::active_library(cx).is_some();
-        if (streaming && local_library_command(command.name())) || (!streaming && *command == Command::Sync) {
-            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+        if changes_view(command) {
+            let streaming = crate::api::active_library(cx).is_some();
+            if (origin == Origin::Remote || streaming) && !app::main_window_open(cx) {
+                return Err(DispatchError::NoWindow);
+            }
+            if let Some(main) = app::main_window(cx)
+                && main.update(cx, |main, w, cx| main.source_view(command, steps, w, cx)).unwrap_or(false)
+            {
+                return Ok(None);
+            }
+            if streaming {
+                return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view")));
+            }
+            validate_view(command, cx)?;
+        } else {
+            validate_source(command, cx)?;
         }
-        if changes_view(command) && (origin == Origin::Remote || streaming) && !app::main_window_open(cx) {
-            return Err(DispatchError::NoWindow);
-        }
-        if changes_view(command)
-            && let Some(main) = app::main_window(cx)
-            && main.update(cx, |main, w, cx| main.source_view(command, steps, w, cx)).unwrap_or(false)
-        {
-            return Ok(None);
-        }
-        if streaming && changes_view(command) {
-            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view")));
-        }
-        validate_view(command, cx)?;
         if !origin.in_main_window()
             && (changes_view(command)
                 || matches!(
@@ -1022,6 +1050,29 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn running_cache_jobs_remain_controllable_in_services() {
+        for command in [
+            "build-caches",
+            "cache-build stop",
+            "build-caches start",
+            "build-caches lyrics",
+            "build-caches pictures",
+            "merge-data saved.db",
+            "rescan",
+            "history-sync",
+            "sync",
+        ] {
+            let cmd = command::parse(command).unwrap();
+            for running in [false, true] {
+                assert_eq!(source_requirement(&cmd, false, running).is_ok(), command != "sync", "{command}");
+                let service_allowed =
+                    matches!(command, "sync" | "cache-build stop") || (running && command == "build-caches");
+                assert_eq!(source_requirement(&cmd, true, running).is_ok(), service_allowed, "{command}");
+            }
+        }
+    }
 
     #[test]
     fn counted_adjustments_dispatch_one_saturating_change() {

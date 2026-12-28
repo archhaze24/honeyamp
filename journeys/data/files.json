@@ -292,9 +292,9 @@
       "color": "5",
       "title": "Estimate cache size",
       "trigger": "The user runs `:build-caches`.",
-      "state": "Command palette.",
+      "state": "Local library selected.",
       "response": "The player counts missing waveforms, covers, photos and Lyricsfile requests. A local `.lrc` file does not exclude a track.",
-      "check": "Esc cancels the build. The cache keeps the initial sample results.",
+      "check": "Esc cancels and keeps the sample results. In a service, a new estimate requires switching to Local library.",
       "keys": ":build-caches",
       "commands": [
         "build-caches"
@@ -329,9 +329,9 @@
       "color": "2",
       "title": "Stop a cache build",
       "trigger": "The user clicks the indicator or runs `:build-caches stop`.",
-      "state": "Cache build running.",
+      "state": "A local build is running, even if a service is now selected.",
       "response": "The build stops and the indicator disappears.",
-      "check": "Does the player skip completed files when the build restarts?",
+      "check": "Switch sources mid-build. Check progress and stop it from the window or terminal. A restart skips completed files.",
       "keys": ":build-caches stop",
       "commands": [
         "build-caches"
@@ -436,9 +436,9 @@
       "color": "4",
       "title": "Merge history",
       "trigger": "The user passes the path to a database copy to `:merge-data`.",
-      "state": "Data from another computer.",
+      "state": "Local library selected. Data from another computer.",
       "response": "The player reports the history merge and updates to lyrics settings.",
-      "check": "Reject foreign databases and newer schemas. After two title edits, import an older copy twice. Plays appear once under the current title.",
+      "check": "In a service, even `cmd -w` must reject the merge before opening the file. Reject newer schemas. Import an older copy twice after retagging. Each play counts once.",
       "keys": ":merge-data",
       "commands": [
         "merge-data"

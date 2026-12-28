@@ -86,21 +86,27 @@ to see the available modes.
 
 ## Running commands
 
-`cmd` joins the words after it with spaces. To keep quotation marks in a search filter,
-wrap the filter in single quotes, as in `honeyamp cmd search 'artist:"sigur ros"'`.
+Run `honeyamp show` and type `:source` in the main window to see the current source highlighted.
+Press Esc to keep it or select another source and press Enter. You can't switch sources with `honeyamp cmd`.
+
+With **Local library** selected, `honeyamp cmd search [QUERY]` opens the search popup even with the main window closed.
+For a music service, open the window first and wait for the service page. `honeyamp cmd search QUERY`
+sends the query to the service immediately. Omit the query to open the search field.
+
+`cmd` joins its arguments with spaces. In a shell, preserve the quotes in a local search with
+`honeyamp cmd search 'artist:"sigur ros"'`.
 
 ```sh
 honeyamp cmd seek +30
 honeyamp cmd view Recently added
 honeyamp cmd shuffle albums
-honeyamp cmd search slowdive
+honeyamp cmd search
 honeyamp cmd help seek
 ```
 
-`honeyamp cmd search [QUERY]` opens library search, with the query filled in if supplied.
-`honeyamp search-popup` toggles the popup, and `honeyamp cmd filter [QUERY]` filters the current view.
+`honeyamp search-popup` toggles the popup. `honeyamp cmd filter [QUERY]` filters the current view.
 
-The command is checked before it is sent: a typo gets its message without a running player. Every command is listed
+`honeyamp cmd` checks for typos even when the player is closed. Every command is listed
 in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the
 filter) need an open window. So do queue commands that act on a selection, such as `queue-add` and `queue-remove`.
 Playback and volume controls work with the window closed. Add `--show-window` (`-w`)
@@ -111,9 +117,12 @@ honeyamp cmd -w goto-playing
 honeyamp cmd --show-window view Artists
 ```
 
-`honeyamp cmd build-caches` prints the estimate that the window shows before starting.
-`build-caches start` starts the full build, including online lookups if the network is on.
-`build-caches pictures` and `build-caches lyrics` fill just those caches, and `build-caches stop` stops the build.
+Select **Local library** to get a new estimate, start a cache build or merge a database.
+Cache commands work with the window closed. Leave honeyamp running. `honeyamp cmd build-caches`
+prints an estimate or the progress of a running build. The estimate can cache a sample waveform and cover.
+`build-caches start` prepares waveforms and cover images and runs any online lookups you've enabled.
+`build-caches pictures` and `build-caches lyrics` fill just those caches.
+You can check progress or run `honeyamp cmd build-caches stop` even after switching to a music service.
 See [Building the caches](commands.md#building-the-caches).
 
 ```sh

@@ -344,7 +344,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Cancel the desktop prompt. The check mark returns to its previous state. Demo mode leaves startup unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L907) · [launch-at-login](commands.md#launch-at-login)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L916) · [launch-at-login](commands.md#launch-at-login)
 
 ### W20
 

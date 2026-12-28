@@ -44,7 +44,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The player shows the window and locates the current cover. The explicit command determines the destination.
 
-**Check** Without `-w`, audio controls work in the background. Navigation requires an open window.
+**Check** Without `-w`, navigation needs an open window. A local command refused in a service leaves the window closed even with `-w`.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
 
@@ -128,7 +128,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The player runs the command according to the current window state.
 
-**Check** If the response goes missing, the client checks the state before repeating a write.
+**Check** Stop a running cache build after switching sources. Check state before repeating a write if the response goes missing.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library)
 

@@ -213,13 +213,13 @@ Library scans, tags, archives, caches and listening history.
 
 `:build-caches`
 
-**Start** Command palette.
+**Start** Local library selected.
 
 **Event** The user runs `:build-caches`.
 
 **Response** The player counts missing waveforms, covers, photos and Lyricsfile requests. A local `.lrc` file does not exclude a track.
 
-**Check** Esc cancels the build. The cache keeps the initial sample results.
+**Check** Esc cancels and keeps the sample results. In a service, a new estimate requires switching to Local library.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
 
@@ -250,13 +250,13 @@ Library scans, tags, archives, caches and listening history.
 
 `:build-caches stop`
 
-**Start** Cache build running.
+**Start** A local build is running, even if a service is now selected.
 
 **Event** The user clicks the indicator or runs `:build-caches stop`.
 
 **Response** The build stops and the indicator disappears.
 
-**Check** Does the player skip completed files when the build restarts?
+**Check** Switch sources mid-build. Check progress and stop it from the window or terminal. A restart skips completed files.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
 
@@ -350,13 +350,13 @@ Library scans, tags, archives, caches and listening history.
 
 `:merge-data`
 
-**Start** Data from another computer.
+**Start** Local library selected. Data from another computer.
 
 **Event** The user passes the path to a database copy to `:merge-data`.
 
 **Response** The player reports the history merge and updates to lyrics settings.
 
-**Check** Reject foreign databases and newer schemas. After two title edits, import an older copy twice. Plays appear once under the current title.
+**Check** In a service, even `cmd -w` must reject the merge before opening the file. Reject newer schemas. Import an older copy twice after retagging. Each play counts once.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [merge-data](commands.md#merge-data)
 

@@ -565,12 +565,14 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             Err(error) => {
                 let _ = reply.send(Reply::Error(error.to_string()));
             }
-            Ok(command) => match dispatch::validate_view(&command, cx) {
-                Ok(()) => show_then_answer(text, !dispatch::changes_view(&command), reply, cx),
-                Err(error) => {
-                    let _ = reply.send(Reply::Error(error.to_string()));
+            Ok(command) => {
+                match dispatch::validate_source(&command, cx).and_then(|()| dispatch::validate_view(&command, cx)) {
+                    Ok(()) => show_then_answer(text, !dispatch::changes_view(&command), reply, cx),
+                    Err(error) => {
+                        let _ = reply.send(Reply::Error(error.to_string()));
+                    }
                 }
-            },
+            }
         },
         AppEvent::Remote { request: Request::Command(text), reply } => answer_command(text, reply, cx),
         AppEvent::Remote { request: Request::Api(text), reply } => crate::api::answer(&text, reply, cx),
@@ -600,8 +602,15 @@ fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
                 let _ = reply.send(Reply::Error(error.to_string()));
             }
         }
-        Ok(Command::CacheBuild(CacheBuildAction::Ask)) => answer_cache_estimate(reply, cx),
-        Ok(Command::MergeData(path)) => {
+        // These requests have asynchronous replies and bypass the normal dispatcher.
+        Ok(command @ (Command::CacheBuild(CacheBuildAction::Ask) | Command::MergeData(_))) => {
+            if let Err(error) = dispatch::validate_source(&command, cx) {
+                let _ = reply.send(Reply::Error(error.to_string()));
+                return;
+            }
+            let Command::MergeData(path) = command else {
+                return answer_cache_estimate(reply, cx);
+            };
             let result = player::with(cx, |player, cx| player.merge_data(path.into(), cx));
             let Some(result) = result else {
                 let _ = reply.send(Reply::Error("there is no user data store to merge into".into()));

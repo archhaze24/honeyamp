@@ -74,7 +74,7 @@
       "trigger": "The user runs `honeyamp cmd -w goto-playing`.",
       "state": "Main window closed.",
       "response": "The player shows the window and locates the current cover. The explicit command determines the destination.",
-      "check": "Without `-w`, audio controls work in the background. Navigation requires an open window.",
+      "check": "Without `-w`, navigation needs an open window. A local command refused in a service leaves the window closed even with `-w`.",
       "commands": [
         "goto-playing"
       ],
@@ -161,7 +161,7 @@
       "trigger": "The client passes an action to `command.run`.",
       "state": "Control client.",
       "response": "The player runs the command according to the current window state.",
-      "check": "If the response goes missing, the client checks the state before repeating a write.",
+      "check": "Stop a running cache build after switching sources. Check state before repeating a write if the response goes missing.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library"
     },
     {

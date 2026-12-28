@@ -607,7 +607,7 @@ Motion without a recording · Tab moves
 
 **Response** The search field gains focus. In lists, the scope selector expands. Esc cancels input.
 
-**Check** Esc restores keyboard control of the list. If the user quickly reopens search, an old response must not replace new results.
+**Check** Reopening search discards stale results. `honeyamp cmd search QUERY` submits the query to this service immediately.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [search](commands.md#search)
 
@@ -659,7 +659,7 @@ Motion without a recording · Tab moves
 
 **Response** A search overlay opens for the selected source.
 
-**Check** Esc, the same shortcut or a click outside closes the overlay.
+**Check** With focus in the field, typing `,f` enters text. Esc or a click outside closes the overlay.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [search-popup](commands.md#search-popup) · [Search and commands](search.md)
 
@@ -1177,7 +1177,7 @@ Motion without a recording · Tab moves
 
 **Response** The player refreshes the collection without fading the page again.
 
-**Check** Errors appear in notifications. A response after a source switch cannot update the new service.
+**Check** On a service, ignore late replies after switching. In Local library, `honeyamp cmd sync` directs the user to `:source`.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L883) · [sync](commands.md#sync)
 

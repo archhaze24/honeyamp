@@ -153,7 +153,7 @@
       "trigger": "The user types `:sync` and presses Enter.",
       "state": "Service page.",
       "response": "The player refreshes the collection without fading the page again.",
-      "check": "Errors appear in notifications. A response after a source switch cannot update the new service.",
+      "check": "On a service, ignore late replies after switching. In Local library, `honeyamp cmd sync` directs the user to `:source`.",
       "keys": ":sync",
       "commands": [
         "sync"
@@ -1075,7 +1075,7 @@
       "trigger": "The user clicks the magnifying glass on a service page.",
       "state": "Service page.",
       "response": "The search field gains focus. In lists, the scope selector expands. Esc cancels input.",
-      "check": "Esc restores keyboard control of the list. If the user quickly reopens search, an old response must not replace new results.",
+      "check": "Reopening search discards stale results. `honeyamp cmd search QUERY` submits the query to this service immediately.",
       "keys": "⌘/Alt+Shift+F",
       "commands": [
         "search"
@@ -1129,7 +1129,7 @@
       "trigger": "The user presses comma followed by f.",
       "state": "Service page.",
       "response": "A search overlay opens for the selected source.",
-      "check": "Esc, the same shortcut or a click outside closes the overlay.",
+      "check": "With focus in the field, typing `,f` enters text. Esc or a click outside closes the overlay.",
       "keys": ",f",
       "commands": [
         "search-popup"

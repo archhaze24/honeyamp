@@ -51,6 +51,10 @@ pub(crate) struct LiveState(pub(crate) Option<Watched>);
 
 impl Global for LiveState {}
 
+pub(crate) fn building_caches(cx: &App) -> bool {
+    cx.try_global::<LiveState>().and_then(|s| s.0.as_ref()).is_some_and(|s| s.cache_build.is_some())
+}
+
 /// Keeps the state the player published, for the palettes: those open take it up at
 /// once (they observe [`LiveState`]).
 pub(crate) fn publish_state(state: Watched, cx: &mut App) {
@@ -116,6 +120,15 @@ pub(crate) enum Taken {
     Nothing,
     /// The line is no command; the palette says why.
     Invalid,
+}
+
+#[derive(Default)]
+struct SourceActions {
+    selected: bool,
+    likes: bool,
+    playing_like: bool,
+    service: bool,
+    building: bool,
 }
 
 /// The palette's suggestions, the one selected and its line of help.
@@ -262,7 +275,8 @@ impl Palette {
                 )
             });
             if crate::api::active_library(cx).is_some() {
-                self.rows.retain(|row| !crate::dispatch::local_library_command(row.command.name()));
+                let building = building_caches(cx);
+                self.rows.retain(|row| !crate::dispatch::needs_local_library(&row.command, building));
             } else {
                 self.rows.retain(|row| row.command != Command::Sync);
             }
@@ -294,10 +308,13 @@ impl Palette {
         with_usage(cx, |usage| self.list_commands(text, &names, actions, usage, now));
         self.filter_source_commands(
             text,
-            crate::api::selected_source(cx).is_some(),
-            crate::api::supports_likes(cx),
-            crate::api::supports_playing_like(cx),
-            local,
+            SourceActions {
+                selected: crate::api::selected_source(cx).is_some(),
+                likes: crate::api::supports_likes(cx),
+                playing_like: crate::api::supports_playing_like(cx),
+                service: !local,
+                building: building_caches(cx),
+            },
         );
         if let Some(query) = self.source_query(text) {
             self.list_sources(query, crate::api::music_sources(cx), crate::api::active_library(cx).map(|s| s.0));
@@ -316,7 +333,9 @@ impl Palette {
         (name == "source" || ("source".starts_with(name) && source_first)).then_some(query)
     }
 
-    fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool, playing_like: bool, local: bool) {
+    fn filter_source_commands(&mut self, text: &str, actions: SourceActions) {
+        let SourceActions { selected, likes, playing_like, service, building } = actions;
+        let local = !service;
         let recent = self.recent;
         let mut index = 0;
         self.suggestions.retain(|row| {
@@ -327,6 +346,7 @@ impl Palette {
                 "like" => likes,
                 "like-playing" => playing_like,
                 "dig" => local,
+                "build-caches" if !local => building && matches!(row.line.trim(), "build-caches" | "build-caches stop"),
                 _ => local || !crate::dispatch::local_library_command(name),
             };
             let visible = visible
@@ -1169,7 +1189,10 @@ mod tests {
             [(false, false, false), (true, false, true), (true, true, false), (true, true, true)]
         {
             let mut palette = palette_for("");
-            palette.filter_source_commands("", selected, likes, playing, true);
+            palette.filter_source_commands(
+                "",
+                SourceActions { selected, likes, playing_like: playing, ..Default::default() },
+            );
             assert!(!palette.suggestions.iter().any(|row| row.line == "sync"));
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "like"), likes);
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "like-playing"), playing);
@@ -1181,12 +1204,33 @@ mod tests {
     fn streaming_palette_keeps_switching_and_transport_but_drops_local_actions() {
         let mut palette = palette_for("");
         palette.hide_unavailable(|cmd| !matches!(cmd, Command::OpenFolder | Command::CopyFile | Command::SearchNext));
-        palette.filter_source_commands("", true, false, false, false);
+        palette.filter_source_commands("", SourceActions { selected: true, service: true, ..Default::default() });
         let listed = |name: &str| palette.suggestions.iter().any(|row| row.line.trim() == name);
         assert!(listed("source") && listed("next") && listed("view"));
         assert!(listed("sync") && listed("data-saver"));
         assert!(!listed("dig") && !listed("queue-random-album") && !listed("rescan-library"));
         assert!(!listed("open-folder") && !listed("copy-file") && !listed("filter-next"));
+    }
+
+    #[test]
+    fn streaming_palette_keeps_only_the_running_library_build_and_its_stop_action() {
+        for building in [false, true] {
+            let actions = || SourceActions { service: true, selected: true, building, ..Default::default() };
+            let mut status = palette_for("build-caches");
+            status.hide_unavailable(|cmd| !crate::dispatch::needs_local_library(cmd, building));
+            status.filter_source_commands("build-caches", actions());
+            assert_eq!(status.suggestions.iter().any(|row| row.line == "build-caches"), building);
+            let mut palette = palette_for("build-caches ");
+            palette.hide_unavailable(|cmd| !crate::dispatch::needs_local_library(cmd, building));
+            palette.filter_source_commands("build-caches ", actions());
+            let visible: Vec<_> = palette.suggestions.iter().map(|row| row.line.as_str()).collect();
+            if building {
+                assert_eq!(visible, ["build-caches stop"]);
+                assert_eq!(palette.take("build-caches stop"), Taken::Run(command::parse("build-caches stop").unwrap()));
+            } else {
+                assert!(visible.is_empty());
+            }
+        }
     }
 
     #[test]

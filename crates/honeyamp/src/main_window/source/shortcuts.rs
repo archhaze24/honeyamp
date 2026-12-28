@@ -186,7 +186,7 @@ impl MainWindow {
         if !self.source.active || context == Keys::CommandLine {
             return true;
         }
-        if crate::dispatch::local_library_command(command.name()) {
+        if crate::dispatch::needs_local_library(command, crate::palette::building_caches(cx)) {
             return false;
         }
         let grid = matches!(context, Keys::Grid | Keys::Album);
