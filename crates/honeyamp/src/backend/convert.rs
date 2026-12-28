@@ -430,8 +430,8 @@ pub(crate) fn album_details(
     // occurrence does not also light up another with the same stable key.
     let mut hits = matched.into_iter().flat_map(|found| &found.tracks).peekable();
     let mut mark = |index: usize| match hits.next_if(|hit| hit.id.index() == index) {
-        Some(track) if track.title || track.artist => TrackMark::Match,
         Some(track) if track.lyrics => TrackMark::Lyrics,
+        Some(track) if track.title || track.artist => TrackMark::Match,
         _ => TrackMark::None,
     };
     // Why the album matched by itself; its tracks say for themselves.

@@ -634,10 +634,12 @@ impl EmptyAction {
         true
     }
 
-    fn content(self) -> (&'static str, &'static str, Option<Button>) {
+    fn content(self, active: bool) -> (&'static str, &'static str, Option<Button>) {
         let button = |id: &'static str, label: &'static str| {
-            Some(Button::new(id, label).on_click(move |_, _, cx| {
-                self.run(cx);
+            Some(Button::new(id, label).when(active, |button| {
+                button.on_click(move |_, _, cx| {
+                    self.run(cx);
+                })
             }))
         };
         match self {
@@ -659,6 +661,22 @@ impl EmptyAction {
             ),
         }
     }
+}
+
+/// A short prefix can have no hits even when the next character brings
+/// back a lyric match. Delay only the hint, never a result or a key press.
+fn no_matches_opacity(fade: &mut Tween, show: bool, clock: &Clock, now: Time) -> f32 {
+    let target = f32::from(show);
+    let value = fade.value(now);
+    if fade.target() != target {
+        let start = if show && value == 0.0 { now.after(0.10) } else { now };
+        *fade = if value == target {
+            Tween::fixed(target)
+        } else {
+            clock.tween_at(start, value, target, Motion { seconds: 0.12, moves: true, ..Motion::FADE })
+        };
+    }
+    fade.value(now)
 }
 
 struct LetterRail {
@@ -712,6 +730,7 @@ pub(crate) struct CenterView {
     empty: Option<EmptyAction>,
     reading_visible: bool,
     empty_shown: Tween,
+    no_matches: Tween,
     pub(super) filtered: bool,
     pub(super) loaded: bool,
     pub(super) scanning: bool,
@@ -775,6 +794,7 @@ impl CenterView {
             empty: None,
             reading_visible: false,
             empty_shown: Tween::fixed(1.0),
+            no_matches: Tween::fixed(0.0),
             filtered: false,
             loaded: false,
             scanning: false,
@@ -805,6 +825,7 @@ impl CenterView {
         let clock = Clock::global(cx);
         let now = clock.now();
         self.view_shown.reveal_view(clock, now);
+        self.no_matches = Tween::fixed(0.0);
         // The next range event comes after the first frame of the new view.
         // Start its highlights at the restored row, with fresh slot animations.
         self.mark.reset(self.grid.read(cx).top_tiles(now));
@@ -922,6 +943,9 @@ impl Render for CenterView {
                 .children(selection);
         }
         let message = empty.then(|| self.empty_action());
+        let hint =
+            no_matches_opacity(&mut self.no_matches, message == Some(EmptyAction::Clear), Clock::global(cx), frame.now);
+        let message = message.filter(|m| *m != EmptyAction::Clear);
         if self.empty != message {
             self.empty = message;
             // A warm library often arrives between the first two frames.
@@ -944,9 +968,24 @@ impl Render for CenterView {
                 self.empty_shown = clock.tween_at(frame.now, if empty { 0.65 } else { 0.85 }, 1.0, Motion::FADE);
             }
         }
-        if !self.empty_shown.done(frame.now) {
+        if !self.empty_shown.done(frame.now) || !self.no_matches.done(frame.now) {
             honeyamp_ui::debug::animate(window, cx, "library contents");
         }
+        let message = message
+            .filter(|m| *m != EmptyAction::Reading || self.reading_visible)
+            .map(|m| (m, self.empty_shown.value(frame.now)))
+            .or_else(|| (hint > 0.0 && message.is_none()).then_some((EmptyAction::Clear, hint)))
+            .map(|(message, opacity)| {
+                let (heading, detail, action) = message.content(empty);
+                empty_message(&frame, heading, Some(detail), action)
+                    .opacity(opacity)
+                    .absolute()
+                    .inset_0()
+                    .left(offset)
+                    .right(-offset)
+            });
+        // A dismissed hint fades behind the returning covers and cannot take a click.
+        let (leaving, active) = if empty { (None, message) } else { (message, None) };
 
         let starts = self.starts();
         let letter = self.mark.current(&starts);
@@ -993,6 +1032,7 @@ impl Render for CenterView {
             .size_full()
             .relative()
             .flex()
+            .children(leaving)
             // The grid stays in the tree when it is empty: it holds the keyboard focus.
             .child(
                 div()
@@ -1014,17 +1054,7 @@ impl Render for CenterView {
             .children(index)
             .when(empty, |center| center.child(self.page_swipe.measure().size_full()))
             .when(offset != px(0.), |view| view.overflow_hidden())
-            .when_some(message.filter(|m| *m != EmptyAction::Reading || self.reading_visible), |center, message| {
-                let (heading, detail, action) = message.content();
-                center.child(
-                    empty_message(&frame, heading, Some(detail), action)
-                        .opacity(self.empty_shown.value(frame.now))
-                        .absolute()
-                        .inset_0()
-                        .left(offset)
-                        .right(-offset),
-                )
-            })
+            .children(active)
     }
 }
 
@@ -1316,6 +1346,30 @@ impl Render for NowPlayingView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_brief_gap_in_filter_results_never_flashes_the_empty_message() {
+        let mut clock = Clock::new();
+        for reduced in [false, true] {
+            let mut fade = Tween::fixed(0.0);
+            clock.set_reduce_motion(reduced);
+            assert_eq!(no_matches_opacity(&mut fade, true, &clock, Time(1.0)), 0.0);
+            assert_eq!(no_matches_opacity(&mut fade, false, &clock, Time(1.07)), 0.0);
+            assert!(fade.done(Time(1.07)));
+            assert_eq!(no_matches_opacity(&mut fade, true, &clock, Time(1.08)), 0.0);
+            assert_eq!(no_matches_opacity(&mut fade, true, &clock, Time(1.17)), 0.0);
+            assert_eq!(no_matches_opacity(&mut fade, true, &clock, Time(1.31)), 1.0);
+            assert_eq!(no_matches_opacity(&mut fade, false, &clock, Time(1.32)), f32::from(!reduced));
+            if !reduced {
+                let now = Time(1.36);
+                let dim = fade.value(now);
+                assert!(dim > 0.0 && dim < 1.0);
+                assert_eq!(no_matches_opacity(&mut fade, true, &clock, now), dim);
+                no_matches_opacity(&mut fade, false, &clock, Time(1.39));
+            }
+            assert_eq!(no_matches_opacity(&mut fade, false, &clock, Time(1.6)), 0.0);
+        }
+    }
 
     #[test]
     fn a_disappearing_letter_index_retains_its_mark_and_reverses_in_place() {

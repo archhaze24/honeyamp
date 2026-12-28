@@ -559,14 +559,14 @@
   },
   "focus-playlist-empty.gif": {
     "caption": "Clearing a filter with no matches restores the playlist tiles",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "bb4874e5ff061df418227e273fc7441e34b8fa9bc2096678684d58cc30ed0309",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "6759ec9b9c2b9c8ef1f05f3646dd0e82ffc6e1c3e23ed6cb070e0891ebc47885",
     "size": [706, 592]
   },
   "focus-playlist-filter.gif": {
-    "caption": "The open playlist stays visible as the filter changes",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "c8c220361f44f6bfae5f590f1be895cb451a2905c8a0beaeef200fd7ef97fc3c",
+    "caption": "Daylight stays open as you type /day in Playlists",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "fd1e09ba7b6eac14954f8c8d63c3368bad222061ee8037a87650eb5fa6a6f5b0",
     "size": [706, 592]
   },
   "focus-playlist-menu.gif": {
@@ -649,8 +649,8 @@
   },
   "grid-clear.gif": {
     "caption": "Backspace restores the covers and alphabet index",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "5be89fd0e7d7ecd59c3d6d3faa1021fc54f26ad2f5393e009b8584dc73b39e1d",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "0954566d39bb1770d8c4bb7d24461a909b9e6507734ee5c195c8da506b928d02",
     "size": [706, 592]
   },
   "grid-double-step.gif": {
@@ -661,20 +661,26 @@
   },
   "grid-exclude.gif": {
     "caption": "The open album disappears when the filter excludes it",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "588e0a3f08e3fbe51f32aff4b71b66637b70c3841d7f4930d373bc048ca620de",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "8cf16e9141dce1ccbcbd60f42214e4d6e1bdfec5eaa97ce9a0bd6bdf8e8c9507",
     "size": [706, 592]
   },
+  "grid-filter-line.gif": {
+    "caption": "In Albums, type /midnight and press Alt+Enter to play Amber song 2 from 0:06",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "c09d9ca1f351c7ca122e60451e08826a4c36e88551518393900d9b25ea728005",
+    "size": [1120, 720]
+  },
   "grid-filter-play.gif": {
-    "caption": "Type amber in Albums and press Shift+Enter to play the whole album",
+    "caption": "In Albums, type /amber and press Shift+Enter to play the whole album",
     "revision": "a15096b29d8c86b0a11866d856e9db8f92ae612d",
     "sha256": "2716871627235225ac6c4d6ffdcf551076c5df34fa3736619b101715711c339a",
     "size": [1120, 442]
   },
   "grid-filter.gif": {
     "caption": "The cover outline pulses when Enter confirms the filter",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "af56652ae93708c1977f2f7b6cb144db51392661b1a322131f9d95bb089ccc8a",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "165098c092692e84c43ccfb47c4f9bbdac6ca7944541bb8152c8af5f9581df27",
     "size": [706, 592]
   },
   "grid-group-repeat.gif": {
@@ -726,9 +732,9 @@
     "size": [435, 456]
   },
   "grid-match.gif": {
-    "caption": "Arrow keys move between matches before the filter clears",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "99abb46c890cef64204e45bc0c83a623e82ec6ec4150e9acf4dd8035e830da15",
+    "caption": "Use the arrow keys to select a match and press Esc to clear the filter",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "cafd4022fe1f54002281631c11589bcca80e8b28a8d9f13955da44a1e636afdc",
     "size": [706, 592]
   },
   "grid-menu-resume.gif": {
@@ -768,9 +774,9 @@
     "size": [465, 524]
   },
   "grid-nohit.gif": {
-    "caption": "The collection returns after a filter finds no matches",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "8cc3fa434eab69620b3030142edb7b5caabaf392827ed76c2325dabdd90b047d",
+    "caption": "Press Esc after a filter finds no matches to restore the full collection",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "177b137dd5b29bec7f3f933f9c42518a62c95fb9fd6a7f6096b866c8ea5d24c3",
     "size": [706, 592]
   },
   "grid-open.gif": {
@@ -823,8 +829,8 @@
   },
   "grid-result.gif": {
     "caption": "Enter opens the track list for a filtered album",
-    "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
-    "sha256": "f388287711b037e8598fc404087a91f767be3061d4dad7cc2169427c8f2704aa",
+    "revision": "873fb741447008934f6cc18e4e2e8389ba2ae40d",
+    "sha256": "5db2d8f34770319ad94d597b3b94fa44533b775c021339b27e8906e187db3a4f",
     "size": [706, 592]
   },
   "grid-tabs.gif": {
@@ -832,6 +838,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "d2be9a9591f032a3e7e6a4cd444753dd355f89eb5caada414ccb3cb1b2142c5e",
     "size": [455, 476]
+  },
+  "grid-track-line.gif": {
+    "caption": "Type /amber, open Amber and press Alt+Enter on the track with a quotation mark",
+    "revision": "1dca3935bcab994e76710b599427498d78a72208",
+    "sha256": "2f957d45ab852b79de79f18f8a206da7b709d2f746725aee8b67f179c0a8b970",
+    "size": [804, 550]
   },
   "grid-track-repeat.gif": {
     "caption": "Hold j to move past disc headings in the first column",

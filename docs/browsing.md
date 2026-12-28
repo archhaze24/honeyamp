@@ -369,8 +369,8 @@ Press `:` in the grid to open the [command palette](commands.md).
 Matches in an album title or group name come before matches inside it. In Artists, for example,
 `radio` finds Radiohead before artists with a track called "Radio".
 `:filter-order view` keeps the order of the view instead; `:filter-order` switches back,
-and the choice is kept. An open album shows why it matched: small chips under the title (`artist`, `year 1993`,
-`genre Shoegaze`) and a mark on each matching track.
+and the choice is kept. An open album shows matching details under its title, such as `year 1993` or `genre Shoegaze`.
+A quotation mark beside a track means its lyrics match. A dot means only its title or artist matches.
 
 In the field:
 
@@ -387,12 +387,13 @@ Super is usually the Windows key. If you chose Ctrl, keep using Alt+Enter.
 The player queues the matching song's album and starts at that song. For lyrics without timestamps, it starts
 at the beginning of the song. If only the title or tags match, the queue stays as it is.
 
-To pick a specific song in **Albums**, press Enter to leave the field. Clear any earlier marks with ×
-on the selection bar. Press Enter to open the album and select a track with the arrows.
+To pick a specific song in **Albums**, press Enter to leave the field. If you have marked items with `v`,
+press Shift+Space and remove each with `x`, or click × on the selection bar to clear them all.
+Press Enter to open the album and use the arrows to select a track.
 
 * Press Enter to replace the queue with the album and start at the selected track.
 * Press Command+Enter on macOS or Alt+Enter on Windows and Linux to start at that track's matching line.
-  If you chose Super, use Super+Enter.
+  If you chose Super, use Super+Enter. With a track selected, this plays it from the start if no timed line matches.
 * To play only that track, mark it with `v` and press Shift+Enter.
 
 Use `:filter-next` and `:filter-previous` to move between matches. If an album is open, press Esc to close it,

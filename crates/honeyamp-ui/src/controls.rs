@@ -286,7 +286,13 @@ impl RenderOnce for Button {
             ButtonStyle::Secondary => (palette.white(0.14), palette.white(0.24), palette.white(1.0)),
         };
         let hint = self.shortcut_active.map(|active| focus_fade(self.id.clone(), active, window, cx));
-        button_surface(self.id, background, hover, window, cx)
+        // A button fading out with its message no longer has a click target.
+        let surface = if self.on_click.is_some() {
+            button_surface(self.id, background, hover, window, cx)
+        } else {
+            div().id(self.id).bg(background)
+        };
+        surface
             .h(px(28.0))
             .px(px(13.0))
             .flex()

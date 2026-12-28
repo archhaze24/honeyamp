@@ -1002,6 +1002,11 @@ fn same_tiles(previous: &ViewFilter, next: &ViewFilter) -> bool {
 
 /// Shows the tiles of the current view that match the live filter.
 fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut App) {
+    // The first pass only knows about names. Keep the current tiles until
+    // we have matches to show or the lyric search confirms an empty result.
+    if !filter.complete && filter.units.is_empty() {
+        return;
+    }
     let shown = {
         let mut state = shared.borrow_mut();
         let Some(view) = state.view.clone() else { return };

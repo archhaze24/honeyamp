@@ -2000,6 +2000,7 @@ impl AlbumGrid {
             }
             let side = place.side;
             let (art, _) = self.tile_art(album, side, now, palette.white(0.07), cover_shadow());
+            let alpha = model::filter_caption_alpha(opacity);
             let tile = div()
                 .id(("leaving-tile", slot))
                 .absolute()
@@ -2009,7 +2010,7 @@ impl AlbumGrid {
                 .h(px(side + layout.metrics.caption))
                 .opacity(opacity)
                 .child(art)
-                .children(self.tile_caption(album, side, Title::Plain, 0.0, 1.0, &frame));
+                .children(self.tile_caption(album, side, Title::Plain, 0.0, alpha, &frame));
             content.push(tile.into_any_element());
         }
         if let Some((last, opacity)) = self.model.leaving_panel(now) {
@@ -2044,6 +2045,9 @@ impl AlbumGrid {
                 Title::Plain
             };
             let caption = (place.top + place.side < height || title != Title::Plain).then(|| {
+                if self.model.filtering_tiles {
+                    return (title, model::filter_caption_alpha(opacity));
+                }
                 let first = crossing.partition_point(|(_, p)| p.left + widest + Place::CAPTION_FADE <= place.left);
                 let alpha = crossing[first..]
                     .iter()

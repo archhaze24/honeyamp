@@ -42,6 +42,10 @@
 
 [B17 · Follow a label](library.md#b17) · [B18 · Explore a selected track](library.md#b18) · [B19 · Find the playing source](library.md#b19) · [B20 · Open an external link](library.md#b20) · [T16 · Navigate links above lyrics](lyrics.md#t16) · [T17 · Hover over a link](lyrics.md#t17) · [T18 · Follow a library link](lyrics.md#t18) · [T19 · Follow an external link](lyrics.md#t19)
 
+### [browsing / local library](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library)
+
+[B21 · Filter a tab](library.md#b21) · [B22 · Select a match](library.md#b22) · [B23 · Apply the filter](library.md#b23) · [B24 · Order matches](library.md#b24) · [B25 · Inspect a match](library.md#b25) · [B26 · Clear the filter](library.md#b26) · [B27 · Play while filtering](library.md#b27)
+
 ### [browsing / moving between areas](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)
 
 [T22 · Narrow the window](lyrics.md#t22) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02) · [W03 · Toggle a side panel](window.md#w03) · [W04 · Panels in narrow windows](window.md#w04) · [W05 · Switch layouts](window.md#w05)
@@ -60,7 +64,7 @@
 
 ### [browsing / the live filter](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter)
 
-[B21 · Filter a tab](library.md#b21) · [B22 · Select a match](library.md#b22) · [B23 · Apply the filter](library.md#b23) · [B24 · Order matches](library.md#b24) · [B25 · Inspect a match](library.md#b25) · [B26 · Clear the filter](library.md#b26) · [B27 · Play while filtering](library.md#b27) · [U26 · Filter a list](service.md#u26) · [U27 · Find initial matches](service.md#u27) · [U28 · Show more matches](service.md#u28) · [U29 · Move focus to results](service.md#u29) · [U30 · Play a filtered track](service.md#u30) · [U31 · Clear the filter](service.md#u31) · [U32 · Preview a search option](service.md#u32) · [U33 · Switch between list and catalog](service.md#u33) · [U35 · Submit a catalog query](service.md#u35) · [U36 · Switch result categories](service.md#u36) · [U52 · Handle a page failure](service.md#u52) · [U53 · Retry opening an item](service.md#u53) · [U54 · Retry the next page](service.md#u54) · [U55 · Retry an empty result](service.md#u55)
+[U26 · Filter a list](service.md#u26) · [U27 · Find initial matches](service.md#u27) · [U28 · Show more matches](service.md#u28) · [U29 · Move focus to results](service.md#u29) · [U30 · Play a filtered track](service.md#u30) · [U31 · Clear the filter](service.md#u31) · [U32 · Preview a search option](service.md#u32) · [U33 · Switch between list and catalog](service.md#u33) · [U35 · Submit a catalog query](service.md#u35) · [U36 · Switch result categories](service.md#u36) · [U52 · Handle a page failure](service.md#u52) · [U53 · Retry opening an item](service.md#u53) · [U54 · Retry the next page](service.md#u54) · [U55 · Retry an empty result](service.md#u55)
 
 ### [browsing / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue)
 

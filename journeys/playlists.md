@@ -499,7 +499,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Track covers update even if both lists have the same length. Old buttons cannot control the new playlist.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2729) · [move](commands.md#move) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2737) · [move](commands.md#move) · [open](commands.md#open)
 
 - GIF · [The panel switches quickly between two playlists](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif)
 
@@ -513,14 +513,14 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Event** The user presses / and types part of a playlist name, track title or artist name.
 
-**Response** Nearby tiles slide together as the others fade out. If the open playlist no longer matches, its tracks fade out too.
+**Response** Nearby tiles slide together. When tiles share a spot, the old title fades before the new one appears. An open playlist fades out if it no longer matches.
 
 **Check** Shift+Enter in the field plays the highlighted playlist in full. With no matches, only the creation tile remains and Shift+Enter does nothing.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L255) · [filter](commands.md#filter) · [play-selection](commands.md#play-selection)
 
-- GIF · [The open playlist stays visible as the filter changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/focus-playlist-filter.gif)
-- GIF · [Clearing a filter with no matches restores the playlist tiles](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/focus-playlist-empty.gif)
+- GIF · [Daylight stays open as you type /day in Playlists](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/focus-playlist-filter.gif)
+- GIF · [Clearing a filter with no matches restores the playlist tiles](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/focus-playlist-empty.gif)
 
 ### L31
 
@@ -538,8 +538,8 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/keymap.rs#L116) · [filter-clear](commands.md#filter-clear) · [focus](commands.md#focus)
 
-- GIF · [The open playlist stays visible as the filter changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/focus-playlist-filter.gif)
-- GIF · [Clearing a filter with no matches restores the playlist tiles](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/focus-playlist-empty.gif)
+- GIF · [Daylight stays open as you type /day in Playlists](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/focus-playlist-filter.gif)
+- GIF · [Clearing a filter with no matches restores the playlist tiles](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/focus-playlist-empty.gif)
 
 ### L32
 

@@ -627,6 +627,14 @@ impl Place {
     }
 }
 
+/// A cover can blend with its replacement. Two titles in the same slot
+/// become unreadable. Give each caption its own half of the fade, using
+/// the actual tile opacity so reversing the filter keeps the current frame.
+pub(super) fn filter_caption_alpha(opacity: f32) -> f32 {
+    // The parent already applies the cover opacity to the caption.
+    if opacity <= 0.5 { 0.0 } else { (opacity * 2.0 - 1.0) / opacity }
+}
+
 /// During a filter change only cells in the old viewport can fade out.
 /// Their images are independent of the live grid's cover requests.
 #[derive(Default)]
@@ -5992,6 +6000,35 @@ mod tests {
         assert!(first.left + first.side < second.left);
         model.update_tiles("Other", albums([2, 1]), 1, false, &clock, now);
         assert!(model.reflow.done(now));
+    }
+
+    #[test]
+    fn filter_captions_take_turns_even_when_typing_reverses_the_fade() {
+        let (mut model, clock) = albums_view();
+        model.update_tiles("Albums", albums([0]), 1, true, &clock, Time(1.0));
+        let slot = model.visible_places(Time(2.0))[0].1;
+        let mut previous = [1.0, 0.0];
+        for frame in 0..=36 {
+            let at = Time(2.0 + frame as f64 / 120.0);
+            if matches!(frame, 0 | 6 | 12) {
+                let key = u64::from(frame != 6);
+                model.update_tiles("Albums", albums([key]), 1, true, &clock, at);
+            }
+            let mut labels = [0.0; 2];
+            let (place, opacity) = model.reflow_place(0, slot, at);
+            assert_eq!(place, slot);
+            labels[model.albums[0].key.0 as usize] = opacity * filter_caption_alpha(opacity);
+            for (album, place, opacity) in model.leaving_tiles(at) {
+                assert_eq!(place, slot);
+                labels[album.key.0 as usize] = opacity * filter_caption_alpha(opacity);
+            }
+            assert!(labels[0] == 0.0 || labels[1] == 0.0, "frame {frame}: {labels:?}");
+            for i in 0..2 {
+                assert!((labels[i] - previous[i]).abs() < 0.35, "frame {frame}: {labels:?}");
+            }
+            previous = labels;
+        }
+        assert_eq!(previous, [0.0, 1.0]);
     }
 
     #[test]
