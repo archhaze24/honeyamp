@@ -163,15 +163,15 @@ Installation, setup, permissions and the first track.
 
 **Install on Windows**
 
-**Start** Windows.
+**Start** Windows on x64.
 
-**Event** The user extracts the build and opens `honeyamp.exe`.
+**Event** Run the setup file and choose Install, use Scoop or extract the zip.
 
-**Response** Windows starts the player from the selected folder.
+**Response** Setup adds a Start menu shortcut for this account. Open honeyamp there, or run honeyamp.exe from the extracted zip.
 
-**Check** Adding the folder to `PATH` lets the user launch the player by name from a terminal.
+**Check** Cancelling leaves the old copy intact. If setup finds the player in use, quit from the tray and retry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L118)
 
 ### A11
 
@@ -236,3 +236,17 @@ Installation, setup, permissions and the first track.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81) · [Plugins](plugins.md) · [Route 17](routes.md#route-17)
 
 - GIF · [Music services leads to network consent and Connect catalog without adding a folder](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-services.gif)
+
+### A15
+
+**Uninstall on Windows**
+
+**Start** Installed with the setup file.
+
+**Event** Quit from the tray, then uninstall honeyamp under Apps in Windows Settings.
+
+**Response** Windows removes the app, its Start menu shortcut and the login item for that copy.
+
+**Check** Cancelling leaves the app installed. After a reinstall, your folders, settings and queue are still there.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L170)

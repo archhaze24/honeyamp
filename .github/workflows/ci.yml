@@ -81,6 +81,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast --locked
       - run: cargo test --workspace --doc --locked
+      - name: Test the WinGet manifest generator
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/test-winget.sh
       - name: Check the Nix hash of the bundled plugins
         if: runner.os == 'Linux'
         run: bash .github/scripts/check-nix-plugins.sh

@@ -117,15 +117,31 @@ cargo build --release -p honeyamp
 ```
 
 This builds `target\release\honeyamp.exe` with the app icon and its version information compiled in (by
-`crates/honeyamp/build.rs` from `windows/honeyamp.rc`). The program needs nothing next to it: the release build links
+`crates/honeyamp/build.rs` from `windows/honeyamp.rc`). The release workflow links
 the C runtime statically (`RUSTFLAGS=-C target-feature=+crt-static`), and every other library it uses is part of
-Windows 10 and later. The release zip holds `honeyamp.exe`, `LICENSE`, `README.md` and `THIRD-PARTY.txt`.
+Windows 10 version 1703 and later. The release zip holds `honeyamp.exe`, `LICENSE`, `README.md` and `THIRD-PARTY.txt`.
 
 | File | What it is |
 |---|---|
 | `windows/honeyamp.rc` | The resources of the executable: the icon and the version information. |
 | `windows/honeyamp.ico` | The app icon, 16 to 256 px (generated). |
 | `windows/honeyamp.json` | The Scoop manifest, with placeholders for the version and the checksum. |
+| `windows/honeyamp.nsi` | User installation, Start menu shortcut and uninstaller. |
+| `windows/winget/` | WinGet manifest templates. |
+
+To build only the installer, use the matching release tag, install [NSIS](https://nsis.sourceforge.io/) 3.13 and extract the
+Windows zip at the repository root so the player is at `zip\honeyamp.exe`. In PowerShell, set the
+version to match the zip. Run these commands from that root. `/WX` treats warnings as errors.
+
+```powershell
+$version = '0.5.0'
+$setup = "$PWD\honeyamp-$version-windows-x86_64-setup.exe"
+& "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /WX "/DVERSION=$version" "/DPAYLOAD=$PWD\zip" "/DOUTPUT=$setup" packaging/windows/honeyamp.nsi
+```
+
+[Install or update](../docs/windows.md#installation) for the current Windows account. The setup
+program and `Uninstall.exe` accept `/S` for silent operation. Exit code 32 means you need to
+quit honeyamp first.
 
 ## Nix
 
@@ -137,7 +153,7 @@ client library are added to the binary's library path, since honeyamp loads them
 ## Releases
 
 Pushing a tag `vX.Y.Z` that equals the version in `Cargo.toml` runs `.github/workflows/release.yml`. It builds the
-app for Apple silicon and Intel Macs, the Linux packages for x86_64 and arm64 and the Windows zip for x86_64 (with
+app for Apple silicon and Intel Macs, the Linux packages for x86_64 and arm64 and the Windows zip and installer for x86_64 (with
 the MSVC toolchain), writes `SHA256SUMS`, and creates
 the GitHub release with the tag's section of `CHANGELOG.md` as its notes. A tag with a suffix, such as
 `v0.2.0-rc.1`, makes a pre-release. Started by hand (Actions, Release, Run workflow), it only builds, and keeps the
@@ -157,3 +173,11 @@ ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homeb
 For a stable tag, the `honeyamp-bin` artifact contains `PKGBUILD` and `.SRCINFO` for the
 Arch User Repository. You can also [generate both files locally](#arch-linux). Publishing
 them to the AUR is a separate step.
+
+In the **Release** Actions run for a stable tag, download and extract `winget-manifests`.
+To regenerate it on Linux, put the published installer and `SHA256SUMS` in `dist` and run
+`bash .github/scripts/render-winget.sh vX.Y.Z dist winget` with the release tag.
+From the extracted or generated folder on Windows, run `winget validate .\manifests\a\archhaze24\honeyamp\<version>`
+with the release version. In `archhaze24.honeyamp.installer.yaml`, check that `InstallerUrl` points
+to the published `-setup.exe` and `InstallerSha256` matches its line in the release's `SHA256SUMS`.
+Then [submit the manifests](https://learn.microsoft.com/windows/package-manager/package/repository).

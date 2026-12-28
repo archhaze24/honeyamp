@@ -156,24 +156,28 @@ Quit any other copy of honeyamp before starting this one.
 
 ### Windows
 
-Windows 10 or 11 on x86_64. Windows support is experimental and barely tested yet: see [Windows](windows.md). With
-[Scoop](https://scoop.sh):
+Use Windows 10 (version 1703 or later) or Windows 11 on an x64 PC.
+[Windows support](windows.md) is experimental. Choose one installation method.
+
+- **Installer** (starting with 0.5.0). Run `honeyamp-<version>-windows-x86_64-setup.exe`
+  from the [release](https://github.com/archhaze24/honeyamp/releases/latest), choose **Install**
+  and open honeyamp from the Start menu. You don't need administrator rights.
+- **Zip** (also available in 0.4.0). Extract `honeyamp-<version>-windows-x86_64.zip` from the
+  same release into its own folder and open `honeyamp.exe`. To run `honeyamp` in a terminal,
+  add the folder to your `PATH`.
+
+The downloads are unsigned. If SmartScreen warns you, check that the file came from the
+[honeyamp releases page](https://github.com/archhaze24/honeyamp/releases) before you decide whether to run it.
+
+If you use [Scoop](https://scoop.sh), these commands add the Start menu shortcut and the
+`honeyamp` command for you.
 
 ```powershell
 scoop bucket add archhaze24 https://github.com/archhaze24/scoop-bucket
 scoop install honeyamp
 ```
 
-This puts honeyamp in the Start menu and the `honeyamp` command on your `PATH`. To update, quit honeyamp, run
-`scoop update` and `scoop update honeyamp`, then reopen it.
-
-Without Scoop, download `honeyamp-<version>-windows-x86_64.zip` from the
-[latest release](https://github.com/archhaze24/honeyamp/releases/latest), unzip it into a folder of its own and
-start `honeyamp.exe`. Add the folder to your `PATH` to use the `honeyamp` command in a terminal.
-
-honeyamp is not signed, so SmartScreen warns before the first start ("Windows protected your PC"): choose More info,
-then Run anyway. For a downloaded zip you can instead unblock it first, in its Properties (Unblock) or in PowerShell
-with `Unblock-File honeyamp-*-windows-x86_64.zip`.
+See [updating or removing any Windows copy](windows.md#installation).
 
 #### Building on Windows
 

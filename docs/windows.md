@@ -1,12 +1,26 @@
 # Windows
 
-How honeyamp fits into Windows 10 and 11. Installing is in [Getting started](getting-started.md#windows).
-
-Windows support is experimental and barely tested yet: expect rough edges, and please
-[open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
+Windows support is experimental. Please [report problems](https://github.com/archhaze24/honeyamp/issues).
 
 Use **Add music folder…** in the title-bar ellipsis, or enter `library-add C:\Users\you\Music` with your own path
 in the [command palette](commands.md) (`:`).
+
+## Installation
+
+The [installer](getting-started.md#windows) puts honeyamp in `%LOCALAPPDATA%\Programs\honeyamp` for your account.
+It appears under **Apps** in Windows Settings. Scoop puts its shortcut in **Scoop Apps**.
+Only move files or rename a shortcut if setup asks you to. It shows the path in use.
+
+Before updating or uninstalling, right-click the [tray icon](#the-tray-icon) and choose **Quit**.
+Closing the window keeps the player running.
+
+- **Installer.** Run the new installer to update. To remove the app, its shortcut and its login entry,
+  find honeyamp in Windows Settings under **Apps** and choose **Uninstall**.
+- **Scoop.** Run `scoop update` and `scoop update honeyamp`, or `scoop uninstall honeyamp` to remove it.
+- **Zip.** Extract the new zip into a fresh folder or switch to the installer. Either way, remove
+  the old program files yourself. Keep any music you stored in the old folder.
+
+All three methods use the same [settings, library data and cache](#files). Removing the program leaves them in place.
 
 ## The window
 
@@ -59,6 +73,9 @@ Settings, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen.
 
 ## The command line
 
+If you used the installer, run `& "$env:LOCALAPPDATA\Programs\honeyamp\honeyamp.exe" --version`
+in PowerShell. Add `%LOCALAPPDATA%\Programs\honeyamp` to your user `PATH` to run `honeyamp` by name.
+
 `honeyamp.exe` controls the running player from a terminal like on the other systems (see
 [Command line](cli.md)): `honeyamp play-pause`, `honeyamp cmd seek +30`. It is a Windows program rather than a
 console one, so that no console window opens with the player. From Command Prompt or PowerShell its output appears
@@ -67,7 +84,9 @@ the output arrives in order.
 
 ## Files
 
-- The config file: `%USERPROFILE%\.config\honeyamp\config.toml`, as on the other systems.
+Paste a folder path into the address bar in File Explorer. To back up your config, open
+`%USERPROFILE%\.config\honeyamp` and copy `config.toml` if it exists. Also copy the entire data folder.
+
 - The user data (play counts, lyric offsets, the session): `%APPDATA%\honeyamp`.
 - The cache: `%LOCALAPPDATA%\honeyamp`. It can be deleted at any time.
 
@@ -77,6 +96,6 @@ honeyamp plays to the default output device through WASAPI, in shared mode.
 
 ## Not there yet
 
-- A signed program: SmartScreen warns before the first start (see [Getting started](getting-started.md#windows)).
+- Code signing. [SmartScreen may warn](getting-started.md#windows) the first time you open the installer or player.
 - Drives that come and go are noticed by their drive letters, twice a second, rather than as Windows reports them.
 - Builds for Windows on Arm.

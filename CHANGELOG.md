@@ -39,6 +39,7 @@ Changes since the backup, including new playlists, won't appear in 0.4.0.
 - With network access on, sandboxed plugins can [ask for sign-in details](docs/plugin-web-requests.md) and submit forms to approved sites. Before granting access, check which sites receive the values and whether the plugin can read them.
 - Plugins can [let you seek within the part of a track already loaded](docs/plugins.md#tracks-without-byte-ranges) even when a server sends tracks only in order. If the service allows caching, you can replay a complete track from the cache.
 - Type [`:crash-logs`](docs/commands.md#crash-reports) to find local crash reports. Only some crashes produce reports. Honeyamp keeps up to ten and sends none automatically.
+- On [Windows](docs/getting-started.md#windows), you can install honeyamp for your account from the setup file. The zip and Scoop package are still available.
 - On Arch Linux, [use `makepkg`](packaging/README.md#arch-linux) to install a published release on x86_64 or ARM64.
 
 ### Changed

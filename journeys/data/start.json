@@ -4,7 +4,7 @@
   "nodes": [
     {
       "id": "start-area-1",
-      "box": [-35, -28, 1802, 1494],
+      "box": [-35, -28, 1802, 2034],
       "group": "1   Installation and introduction"
     },
     {
@@ -56,11 +56,12 @@
       "id": "A10",
       "box": [640, 1080, 452, 358],
       "title": "Install on Windows",
-      "trigger": "The user extracts the build and opens `honeyamp.exe`.",
-      "state": "Windows.",
-      "response": "Windows starts the player from the selected folder.",
-      "check": "Adding the folder to `PATH` lets the user launch the player by name from a terminal.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows"
+      "trigger": "Run the setup file and choose Install, use Scoop or extract the zip.",
+      "state": "Windows on x64.",
+      "response": "Setup adds a Start menu shortcut for this account. Open honeyamp there, or run honeyamp.exe from the extracted zip.",
+      "check": "Cancelling leaves the old copy intact. If setup finds the player in use, quit from the tray and retry.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L118"
     },
     {
       "id": "A01",
@@ -267,6 +268,17 @@
       ]
     },
     {
+      "id": "A15",
+      "box": [640, 1620, 452, 358],
+      "title": "Uninstall on Windows",
+      "trigger": "Quit from the tray, then uninstall honeyamp under Apps in Windows Settings.",
+      "state": "Installed with the setup file.",
+      "response": "Windows removes the app, its Start menu shortcut and the login item for that copy.",
+      "check": "Cancelling leaves the app installed. After a reinstall, your folders, settings and queue are still there.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L170"
+    },
+    {
       "id": "start-check",
       "box": [1920, 1620, 452, 358],
       "color": "5",
@@ -408,6 +420,15 @@
       "toSide": "left",
       "color": "5",
       "label": "Start"
+    },
+    {
+      "id": "e-A10-A15",
+      "fromNode": "A10",
+      "toNode": "A15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Uninstall"
     },
     {
       "id": "e-start-begin-A11",

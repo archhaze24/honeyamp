@@ -429,3 +429,7 @@
 ### [search / the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup)
 
 [U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [U39 · Group search results](service.md#u39) · [U40 · Page through results](service.md#u40) · [U41 · Select by number](service.md#u41) · [U42 · Play or open a search result](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U44 · Follow a result link](service.md#u44) · [U45 · Queue a search result](service.md#u45) · [U46 · Save data](service.md#u46)
+
+### [windows / installation](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation)
+
+[A15 · Uninstall on Windows](start.md#a15)

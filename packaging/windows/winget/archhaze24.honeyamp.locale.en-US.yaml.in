@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultlocale.1.28.0.schema.json
+
+PackageIdentifier: archhaze24.honeyamp
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: archhaze24
+PublisherUrl: https://github.com/archhaze24
+PublisherSupportUrl: https://github.com/archhaze24/honeyamp/issues
+PackageName: honeyamp
+PackageUrl: https://github.com/archhaze24/honeyamp
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/archhaze24/honeyamp/blob/v@VERSION@/LICENSE
+ShortDescription: An album-centric, keyboard-first music player
+Tags:
+- audio
+- music-player
+ReleaseNotesUrl: https://github.com/archhaze24/honeyamp/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

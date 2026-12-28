@@ -162,7 +162,7 @@
       "x": 203,
       "y": -28,
       "width": 1802,
-      "height": 1494,
+      "height": 2034,
       "label": "1   Installation and introduction"
     },
     {
@@ -228,7 +228,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Install on Windows\n\nThe user extracts the build and opens `honeyamp.exe`.\n\n**Response** Windows starts the player from the selected folder.\n\n[[start#A10|A10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows)"
+      "text": "### Install on Windows\n\nRun the setup file and choose Install, use Scoop or extract the zip.\n\n**Response** Setup adds a Start menu shortcut for this account. Open honeyamp there, or run honeyamp.exe from the extracted zip.\n\n[[start#A10|A10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Code](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L118)"
     },
     {
       "id": "A01",
@@ -339,6 +339,15 @@
       "height": 358,
       "color": "6",
       "text": "### Music services\n\n`↓ · Enter`\n\nSelect Music services without adding a folder.\n\n**Response** The second step names GitHub and offers another catalog.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-services.gif) · [[start#A14|A14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81) · [[plugins.canvas|Plugins]] · [[routes#Route 17|↗17]]"
+    },
+    {
+      "id": "A15",
+      "type": "text",
+      "x": 878,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Uninstall on Windows\n\nQuit from the tray, then uninstall honeyamp under Apps in Windows Settings.\n\n**Response** Windows removes the app, its Start menu shortcut and the login item for that copy.\n\n[[start#A15|A15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Code](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L170)"
     },
     {
       "id": "start-check",
@@ -7298,6 +7307,15 @@
       "toSide": "left",
       "color": "5",
       "label": "Start"
+    },
+    {
+      "id": "e-A10-A15",
+      "fromNode": "A10",
+      "toNode": "A15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Uninstall"
     },
     {
       "id": "e-start-begin-A11",

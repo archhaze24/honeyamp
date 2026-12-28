@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the macOS app, the Linux packages and the Windows zip. Runs on a `v*` tag push, which also creates the
+# Builds the macOS app, the Linux packages and the Windows installer and zip. Runs on a `v*` tag push, which also creates the
 # GitHub release, or manually, which only builds and keeps the files as workflow artifacts.
 # On a tag push the tag must equal the version of the honeyamp crate, and CHANGELOG.md must
 # have a section for it: that section becomes the release notes.
@@ -315,6 +315,23 @@ jobs:
           (cd zip && 7z a -tzip "../dist/honeyamp-$VERSION-windows-x86_64.zip" honeyamp.exe LICENSE README.md THIRD-PARTY.txt)
           7z l "dist/honeyamp-$VERSION-windows-x86_64.zip"
 
+      - name: Build and test the per-user installer
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          choco install nsis --version=3.13.0 -y --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { $compiler = "$env:ProgramFiles\NSIS\makensis.exe" }
+          $display = $env:VERSION
+          if (!$env:HONEYAMP_RELEASE_BUILD) { $display += '-dev' }
+          $setup = "$PWD\dist\honeyamp-$env:VERSION-windows-x86_64-setup.exe"
+          & $compiler /WX /V2 "/DVERSION=$display" "/DPAYLOAD=$PWD\zip" "/DOUTPUT=$setup" packaging/windows/honeyamp.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./packaging/windows/test-setup.ps1 -Installer $setup -Version $display -Payload "$PWD\zip"
+
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x86_64
@@ -322,7 +339,7 @@ jobs:
           if-no-files-found: error
 
   assets:
-    name: checksums, cask and Scoop manifest
+    name: checksums, cask, Scoop and WinGet manifests
     needs: [version, macos, linux, windows]
     if: github.event_name == 'push' || inputs.platform == 'all'
     runs-on: ubuntu-latest
@@ -379,6 +396,20 @@ jobs:
             cat "$RUNNER_TEMP/scoop/honeyamp.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # WinGet submissions need a stable release URL. Keep the manifests out of the release itself.
+      - name: Prepare the WinGet submission
+        if: github.event_name == 'push' && !contains(needs.version.outputs.version, '-')
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash .github/scripts/render-winget.sh "v$VERSION" dist "$RUNNER_TEMP/winget"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && !contains(needs.version.outputs.version, '-')
+        with:
+          name: winget-manifests
+          path: ${{ runner.temp }}/winget/
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
