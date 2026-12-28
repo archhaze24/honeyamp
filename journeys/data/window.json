@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L816"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L823"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L867"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L874"
     },
     {
       "id": "W06",
@@ -409,7 +409,7 @@
         "launch-at-login"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L903"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L907"
     },
     {
       "id": "W20",
@@ -480,7 +480,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3083",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3090",
       "see": [
         "yandex"
       ],

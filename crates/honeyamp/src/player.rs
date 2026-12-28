@@ -255,6 +255,11 @@ pub trait Player: 'static {
     /// Forward a provider selection or a change to its live permissions.
     fn source_request(&mut self, _request: honeyamp_core::player::Request) {}
 
+    /// On return, use the core's position and remaining queue time for the first frame.
+    fn main_visibility(&mut self, _visible: bool) -> Option<(f32, SharedString)> {
+        None
+    }
+
     /// The main window has opened (at start, or again after it was closed): the
     /// player keeps the handle and shows its current state there through the
     /// methods of [`MainWindow`].

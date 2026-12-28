@@ -390,7 +390,14 @@ impl MainWindow {
         honeyamp_ui::debug::name_window(window, cx, "main");
         cx.observe_window_visibility(window, |this, visibility, _, cx| {
             this.visible = visibility.is_visible();
+            let latest = player::with(cx, |player, _| player.main_visibility(this.visible));
             if this.visible {
+                if let Some((position, remaining)) = latest
+                    && crate::api::external::snapshot(cx).is_none()
+                {
+                    this.position = position;
+                    this.set_queue_remaining(remaining, cx);
+                }
                 this.set_position(this.position, cx);
                 honeyamp_ui::spectrum::wake(cx);
             } else {

@@ -807,6 +807,7 @@ fn window_closed(cx: &mut App, id: WindowId) {
         player::with(cx, |player, _| player.end_search());
     }
     if main_closed {
+        player::with(cx, |player, _| player.main_visibility(false));
         crate::api::plugin_focus(false, cx);
         crate::main_window::setup::cancel_preview(cx);
         log::info("the main window is closed; honeyamp keeps running until `quit`");
@@ -865,8 +866,11 @@ pub(crate) fn show_main_window_with_browse_restore(restore_browse: bool, cx: &mu
         state.main_frame = frame;
         crate::file_share::windows_changed(cx);
         // A new window knows nothing yet: the player fills it.
-        if let Ok(window) = main.update(cx, |_, _, cx| cx.entity().downgrade()) {
-            player::with(cx, |player, cx| player.window_opened(window, cx));
+        if let Ok((window, visible)) = main.update(cx, |_, window, cx| (cx.entity().downgrade(), window.is_visible())) {
+            player::with(cx, |player, cx| {
+                player.main_visibility(visible);
+                player.window_opened(window, cx);
+            });
         }
         show_config_notice(cx);
     }
