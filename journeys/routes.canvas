@@ -2643,7 +2643,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "## 18 / Seek in a buffered track\n\nPlay a service track that loads in one response. Pause it, try a seek too early and try again after the audio arrives. Play the track again while its cache entry is valid.\n\n**Branch** Revoke access and clear the cache\n\n[[routes#Route 18|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
+      "text": "## 18 / Seek in a buffered track\n\nPause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.\n\n**Branch** Optional offline test. Run :network off, clear cached music, then run :network on before replaying\n\n[[routes#Route 18|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
     },
     {
       "id": "demo-18",
@@ -2752,7 +2752,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Clear cached audio\n\n`Enter`\n\nThe user clicks the button to clear cached music.\n\n**Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
+      "text": "### Clear cached music\n\n`Enter`\n\nSelect Clear cached music with the arrow keys.\n\n**Response** Enter starts a one-time clear. Playback continues. To stop caching new tracks, set Music cache limit to 0.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "area-19",
@@ -5384,7 +5384,7 @@
       "toNode": "r18-a-7-U11",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "Replay",
+      "label": "Network on",
       "color": "4"
     },
     {

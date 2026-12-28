@@ -84,7 +84,7 @@ impl Worker {
             return;
         }
         self.cancel();
-        let Some(gate) = gate.filter(|_| !jobs.is_empty()) else { return };
+        let Some(gate) = gate.filter(|_| !jobs.is_empty()).and_then(Gate::for_preload) else { return };
         if self.sender.is_none() {
             let (tx, rx) = mpsc::channel();
             let input = input.clone();
@@ -109,11 +109,11 @@ impl Drop for Worker {
 fn run(rx: Receiver<Batch>, input: Sender<Input>) {
     let Ok(mut batch) = rx.recv() else { return };
     'batch: loop {
-        for job in &batch.jobs {
+        'jobs: for job in &batch.jobs {
             // Debounce skips and leave time for playback to open or seek first.
             loop {
-                if batch.cancel.load(Ordering::Acquire) {
-                    break;
+                if batch.cancel.load(Ordering::Acquire) || !batch.gate.is_on() {
+                    break 'jobs;
                 }
                 let delay = Duration::from_millis(500).max(preload_delay());
                 match rx.recv_timeout(delay) {
@@ -126,7 +126,7 @@ fn run(rx: Receiver<Batch>, input: Sender<Input>) {
                     Err(RecvTimeoutError::Timeout) => (),
                 }
             }
-            if batch.cancel.load(Ordering::Acquire) {
+            if batch.cancel.load(Ordering::Acquire) || !batch.gate.is_on() {
                 break;
             }
             let source = job.item.source(Some(batch.gate.clone()));

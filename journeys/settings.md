@@ -813,17 +813,17 @@ Navigation, edits, validation, resets and their effect on the player.
 
 ### S48
 
-**Audio cache limit**
+**Music cache limit (GiB)**
 
 `Enter → Tab`
 
-**Start** Network section.
+**Start** Settings → Network.
 
-**Event** The user sets a limit between 0 and 65535 GiB.
+**Event** Press Enter, replace the selected value with a limit from 0 to 65535 GiB and press Tab to save.
 
-**Response** The player frees space in the background. Zero clears the audio cache and stops writes.
+**Response** Zero clears stored audio and stops caching. Playback continues.
 
-**Check** Zero stops future writes. You can still rewind within the current track's memory buffer. Press r to restore 5 GiB.
+**Check** Leave the limit at 0 to keep caching off. To enable it again, press r on this row to restore 5 GiB. Old downloads stay cleared.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
 
@@ -877,31 +877,31 @@ Navigation, edits, validation, resets and their effect on the player.
 
 ### S52
 
-**Clear cached audio**
+**Clear cached music**
 
 `Enter`
 
-**Start** Network section.
+**Start** Settings → Network.
 
-**Event** The user clicks the button to clear cached music.
+**Event** Select Clear cached music with the arrow keys.
 
-**Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.
+**Response** Enter starts a one-time clear. Playback continues. To stop caching new tracks, set Music cache limit to 0.
 
-**Check** Scroll past the button. The first Enter reveals it. The next clears audio only. A complete track already in memory can still play. Replaying it needs a fresh request.
+**Check** Scroll the selected button out of view. Enter reveals it. Press Enter again. Watch the size fall to zero and stay there until a new download.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [Route 18](routes.md#route-18)
 
 ### S53
 
-**Clear cached metadata**
+**Clear cached covers and metadata**
 
 `Enter`
 
-**Start** Network section.
+**Start** Settings → Network.
 
-**Event** The user clicks the button to clear metadata.
+**Event** Select Clear cached covers and metadata.
 
-**Response** The player clears cached covers and service pages. Both buttons become available again after the operation returns.
+**Response** Enter clears stored covers and page previews. Wait for the button to become available again.
 
 **Check** Scroll past the selected button. Press Enter once to reveal it. Press again to clear metadata. Cached music stays.
 

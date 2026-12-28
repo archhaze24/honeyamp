@@ -320,6 +320,8 @@ pub(crate) struct Gate {
     build: Option<(u64, Arc<AtomicBool>)>,
     /// An artist lookup belongs to one generation of the artist pictures setting.
     pictures: Option<(NetworkSwitch, u64)>,
+    /// A queued audio download belongs to the cache that scheduled it.
+    preload: Option<u64>,
     /// Requests are not spaced in tests.
     spaced: bool,
 }
@@ -338,6 +340,7 @@ impl Gate {
             instrumental: Arc::default(),
             build: None,
             pictures: None,
+            preload: None,
             spaced: true,
         }
     }
@@ -377,6 +380,11 @@ impl Gate {
         let state = self.switch.0.load(Ordering::Acquire);
         state % 2 == 1
             && self.build.as_ref().is_none_or(|(started, cancel)| state == *started && !cancel.load(Ordering::Relaxed))
+            && self.preload.is_none_or(|started| {
+                self.media_cache
+                    .as_ref()
+                    .is_some_and(|cache| cache.audio.generation() == started && cache.audio.fits(1))
+            })
             && self
                 .pictures
                 .as_ref()
@@ -385,6 +393,11 @@ impl Gate {
 
     pub(crate) fn for_build(&self, cancel: Arc<AtomicBool>) -> Gate {
         Gate { build: Some((self.switch.0.load(Ordering::Acquire), cancel)), ..self.clone() }
+    }
+
+    pub(crate) fn for_preload(mut self) -> Option<Gate> {
+        self.preload = Some(self.media_cache.as_ref()?.audio.generation());
+        self.is_on().then_some(self)
     }
 
     pub(crate) fn for_picture(&self, enabled: &NetworkSwitch) -> Gate {

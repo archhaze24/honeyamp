@@ -600,7 +600,7 @@
       "y": 5940,
       "width": 452,
       "height": 358,
-      "text": "### Audio cache limit\n\n`Enter → Tab`\n\nThe user sets a limit between 0 and 65535 GiB.\n\n**Response** The player frees space in the background. Zero clears the audio cache and stops writes.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)"
+      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, replace the selected value with a limit from 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears stored audio and stops caching. Playback continues.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)"
     },
     {
       "id": "S49",
@@ -638,7 +638,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear cached audio\n\n`Enter`\n\nThe user clicks the button to clear cached music.\n\n**Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
+      "text": "### Clear cached music\n\n`Enter`\n\nSelect Clear cached music with the arrow keys.\n\n**Response** Enter starts a one-time clear. Playback continues. To stop caching new tracks, set Music cache limit to 0.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "S53",
@@ -648,7 +648,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear cached metadata\n\n`Enter`\n\nThe user clicks the button to clear metadata.\n\n**Response** The player clears cached covers and service pages. Both buttons become available again after the operation returns.\n\n[[settings#S53|S53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L721)"
+      "text": "### Clear cached covers and metadata\n\n`Enter`\n\nSelect Clear cached covers and metadata.\n\n**Response** Enter clears stored covers and page previews. Wait for the button to become available again.\n\n[[settings#S53|S53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L721)"
     },
     {
       "id": "S54",

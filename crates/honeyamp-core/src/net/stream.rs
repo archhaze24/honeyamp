@@ -113,13 +113,30 @@ impl Targets {
 
 /// One immutable audio resource, scoped to a single playback grant.
 pub struct StreamReader {
-    cache: Option<RangeCache>,
+    cache: Option<CachedRanges>,
     access: Access,
     fetch: Fetch,
     traffic: Arc<(Mutex<Traffic>, Condvar)>,
     background: bool,
     position: u64,
     chunk: Chunk,
+}
+
+#[derive(Clone)]
+struct CachedRanges {
+    store: Store,
+    generation: u64,
+    version: [u8; 32],
+}
+
+impl CachedRanges {
+    fn current(&self) -> bool {
+        self.store.generation() == self.generation
+    }
+
+    fn put(&self, id: &[u8; 32], data: &[u8], access: &Access) -> bool {
+        self.store.put_if(id, data, || self.current() && access.active())
+    }
 }
 
 #[derive(Default)]
@@ -384,49 +401,54 @@ impl StreamReader {
             *location.lock().map_err(|_| invalid())? = current;
             Ok(response)
         });
-        let mut reader = Self::new(fetch, allowed, cancelled)?;
-        reader.attach(cache);
-        Ok(reader)
+        Self::new(fetch, allowed, cancelled, cache)
     }
 
-    fn new(fetch: Fetch, allowed: Allowed, cancelled: Arc<AtomicBool>) -> io::Result<Self> {
+    fn new(fetch: Fetch, allowed: Allowed, cancelled: Arc<AtomicBool>, cache: Option<RangeCache>) -> io::Result<Self> {
+        // A clear or disable during the first GET also retires this reader's cache.
+        let cache = cache.filter(|(store, _)| store.fits(1)).map(|(store, scope)| (store.generation(), store, scope));
         let access = Access { allowed, cancelled };
         let chunk = load(&fetch, &access, 0, None)?;
-        Ok(Self { access, fetch, traffic: Arc::default(), background: false, position: 0, chunk, cache: None })
-    }
-
-    // Always validate the first response online. A changed validator or prefix
-    // starts a new representation, even when the provider reuses a track ID.
-    fn attach(&mut self, cache: Option<RangeCache>) {
-        if let Some((store, scope)) = cache
-            && self.chunk.cacheable
-            && store.fits(self.chunk.data.len() as u64)
+        // Always validate the first response online. A changed validator or prefix
+        // starts a new representation, even when the provider reuses a track ID.
+        let cache = if let Some((generation, store, scope)) = cache
+            && chunk.cacheable
+            && store.generation() == generation
+            && store.fits(chunk.data.len() as u64)
         {
-            let tag = self.chunk.etag.as_deref().unwrap_or_default();
-            let version = key(&[&scope, tag.as_bytes(), &self.chunk.total.to_le_bytes(), &self.chunk.data]);
-            store.put(&key(&[&version, &0u64.to_le_bytes()]), &self.chunk.data);
-            self.cache = Some((store, version));
-        }
+            let tag = chunk.etag.as_deref().unwrap_or_default();
+            let version = key(&[&scope, tag.as_bytes(), &chunk.total.to_le_bytes(), &chunk.data]);
+            let cache = CachedRanges { store, generation, version };
+            cache.put(&key(&[&version, &0u64.to_le_bytes()]), &chunk.data, &access);
+            Some(cache)
+        } else {
+            None
+        };
+        Ok(Self { access, fetch, traffic: Arc::default(), background: false, position: 0, chunk, cache })
     }
 
     pub(super) fn analysis_reader(&self, cancel: Arc<AtomicBool>) -> Option<Self> {
-        let (store, version) = self.cache.clone()?;
-        if !store.fits(self.len_bytes()) {
+        let cache = self.cache.as_ref()?;
+        let total = self.len_bytes();
+        if !cache.current() || !cache.store.fits(total) {
             return None;
         }
         let grant = self.access.clone();
-        let total = self.len_bytes();
-        let budget = store.clone();
-        let allowed = Arc::new(move || budget.fits(total) && grant.check().is_ok());
+        let budget = cache.clone();
+        let allowed = Arc::new(move || budget.current() && budget.store.fits(total) && grant.check().is_ok());
         Some(Self {
             access: Access { allowed, cancelled: cancel },
             fetch: self.fetch.clone(),
             traffic: self.traffic.clone(),
-            cache: Some((store, version)),
+            cache: Some(cache.clone()),
             background: true,
             position: 0,
             chunk: self.chunk.clone(),
         })
+    }
+
+    fn active(&self) -> bool {
+        self.access.active() && (!self.background || self.cache.as_ref().is_some_and(CachedRanges::current))
     }
 
     fn range(&self, start: u64) -> io::Result<Chunk> {
@@ -462,19 +484,21 @@ impl StreamReader {
     }
 
     fn cached_range(&self, start: u64) -> io::Result<Chunk> {
-        let Some((store, version)) = &self.cache else {
+        // After a clear, playback still has its grant. Only the background
+        // reader's grant depends on this generation of the cache.
+        let Some(cache) = self.cache.as_ref().filter(|cache| cache.current()) else {
             return load(&self.fetch, &self.access, start, Some(&self.chunk));
         };
-        let id = key(&[version, &start.to_le_bytes()]);
+        let id = key(&[&cache.version, &start.to_le_bytes()]);
         let total = self.chunk.total;
         let expected = (total - start).min(CHUNK) as usize;
         self.access.check()?;
-        if let Some(data) = store.get(&id, expected).filter(|data| data.len() == expected) {
+        if let Some(data) = cache.store.get(&id, expected).filter(|data| data.len() == expected) {
             self.access.check()?;
             return Ok(Chunk { start, data, total, etag: self.chunk.etag.clone(), cacheable: true });
         }
         let chunk = load(&self.fetch, &self.access, start, Some(&self.chunk))?;
-        let stored = chunk.cacheable && store.put(&id, &chunk.data);
+        let stored = chunk.cacheable && cache.put(&id, &chunk.data, &self.access);
         if self.background && !stored {
             return Err(invalid());
         }
@@ -484,7 +508,7 @@ impl StreamReader {
 
     pub(super) fn fill_cache(&self) {
         // Opening validated and stored range zero. No decoder is needed for successors.
-        let Some((store, version)) = &self.cache else { return };
+        let Some(cache) = &self.cache else { return };
         // Consecutive tracks share most of their upcoming queue. On a warm
         // preload, commit at most 2 MiB together and yield to foreground reads.
         const BATCH: usize = 8;
@@ -497,9 +521,9 @@ impl StreamReader {
             let blocks = (start..total)
                 .step_by(CHUNK as usize)
                 .take(BATCH)
-                .take_while(|_| self.access.active() && !Foreground::busy())
-                .map(|at| (key(&[version, &at.to_le_bytes()]), (total - at).min(CHUNK) as usize));
-            let hits = store.refresh_prefix(blocks);
+                .take_while(|_| self.active() && !Foreground::busy())
+                .map(|at| (key(&[&cache.version, &at.to_le_bytes()]), (total - at).min(CHUNK) as usize));
+            let hits = cache.store.refresh_prefix(blocks);
             start = start.saturating_add(hits as u64 * CHUNK);
             if hits < BATCH {
                 break;
@@ -520,13 +544,13 @@ impl StreamReader {
     ) -> Option<crate::player::Waveform> {
         const N: usize = 1024;
         const SIZE: usize = N * 12;
-        let (store, version) = self.cache.clone()?;
-        let id = key(&[&version, b"stream-waveform-v1", extension.as_bytes()]);
+        let cache = self.cache.clone()?;
+        let id = key(&[&cache.version, b"stream-waveform-v1", extension.as_bytes()]);
         let access = self.access.clone();
         access.check().ok()?;
         let mut wave =
             crate::player::Waveform { entry, path: Default::default(), min: vec![], max: vec![], rms: vec![] };
-        if let Some(bytes) = store.get(&id, SIZE).filter(|bytes| bytes.len() == SIZE) {
+        if let Some(bytes) = cache.store.get(&id, SIZE).filter(|bytes| bytes.len() == SIZE) {
             let mut values = bytes.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes);
             wave.min.extend(values.by_ref().take(N));
             wave.max.extend(values.by_ref().take(N));
@@ -546,7 +570,7 @@ impl StreamReader {
             let bytes: Vec<_> =
                 wave.min.iter().chain(&wave.max).chain(&wave.rms).flat_map(|v| v.to_le_bytes()).collect();
             access.check().ok()?;
-            store.put(&id, &bytes);
+            cache.put(&id, &bytes, &access);
         }
         access.check().ok()?;
         Some(wave)
@@ -569,7 +593,7 @@ impl honeyamp_audio::MediaSource for StreamReader {
 
 impl Read for StreamReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if !self.access.active() {
+        if !self.active() {
             return Err(ErrorKind::PermissionDenied.into());
         }
         if buf.is_empty() || self.position >= self.len_bytes() {
@@ -828,8 +852,8 @@ mod tests {
             response.headers_mut().insert("cache-control", "no-store".parse().unwrap());
             Ok(response)
         });
-        let mut reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default()).unwrap();
-        reader.attach(Some((cache.audio.clone(), [0; 32])));
+        let reader =
+            StreamReader::new(fetch, Arc::new(|| true), Arc::default(), Some((cache.audio.clone(), [0; 32]))).unwrap();
         assert!(reader.cache.is_none());
         assert_eq!(cache.usage().unwrap().audio_bytes, 0);
     }
@@ -851,9 +875,13 @@ mod tests {
                     Ok(response(&format!("bytes {CHUNK}-{}/{}", CHUNK + 1, CHUNK + 2), 2, vec![2, 3], tag))
                 }
             });
-            let mut reader =
-                StreamReader::new(fetch, Arc::new(move || allowed.load(Ordering::Acquire)), Arc::default()).unwrap();
-            reader.attach(Some((cache.audio.clone(), [scope; 32])));
+            let mut reader = StreamReader::new(
+                fetch,
+                Arc::new(move || allowed.load(Ordering::Acquire)),
+                Arc::default(),
+                Some((cache.audio.clone(), [scope; 32])),
+            )
+            .unwrap();
             reader.seek(SeekFrom::End(-2)).unwrap();
             reader
         };
@@ -886,7 +914,7 @@ mod tests {
                 Ok(response(&format!("bytes {CHUNK}-{}/{}", CHUNK + 1, CHUNK + 2), 2, vec![2, 3], TAG))
             }
         });
-        let mut reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default()).unwrap();
+        let mut reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default(), None).unwrap();
         assert_eq!(reader.len_bytes(), CHUNK + 2);
         assert!(reader.seek(SeekFrom::Current(-1)).is_err());
         assert_eq!(reader.seek(SeekFrom::End(-3)).unwrap(), CHUNK - 1);
@@ -912,7 +940,7 @@ mod tests {
                 let count = total - start;
                 Ok(response(&format!("bytes {start}-{}/{total}", total - 1), count, vec![2; count as usize], tag))
             });
-            let mut reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default()).unwrap();
+            let mut reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default(), None).unwrap();
             reader.seek(SeekFrom::Start(CHUNK)).unwrap();
             assert!(reader.read(&mut [0]).is_err());
         }
@@ -938,7 +966,7 @@ mod tests {
         ] {
             let reply = std::sync::Mutex::new(Some(reply));
             let fetch: Fetch = Arc::new(move |_, _, _| Ok(reply.lock().unwrap().take().unwrap()));
-            assert!(StreamReader::new(fetch, Arc::new(|| true), Arc::default()).is_err());
+            assert!(StreamReader::new(fetch, Arc::new(|| true), Arc::default(), None).is_err());
         }
     }
 
@@ -952,21 +980,21 @@ mod tests {
         });
         let checks = AtomicUsize::new(0);
         let allowed = Arc::new(move || checks.fetch_add(1, Ordering::Relaxed) < 2);
-        let mut reader = StreamReader::new(fetch, allowed, Arc::default()).unwrap();
+        let mut reader = StreamReader::new(fetch, allowed, Arc::default(), None).unwrap();
         reader.seek(SeekFrom::Start(CHUNK)).unwrap();
         assert_eq!(reader.read(&mut [0]).unwrap_err().kind(), ErrorKind::PermissionDenied);
 
         let grant = AtomicBool::new(true);
         let allowed = Arc::new(move || grant.swap(false, Ordering::Relaxed));
         let fetch: Fetch = Arc::new(|_, _, _| Ok(first(TAG)));
-        assert!(StreamReader::new(fetch, allowed, Arc::default()).is_err());
+        assert!(StreamReader::new(fetch, allowed, Arc::default(), None).is_err());
     }
 
     #[test]
     fn cancels_even_cached_reads() {
         let cancelled = Arc::new(AtomicBool::new(false));
         let fetch: Fetch = Arc::new(|_, _, _| Ok(first(TAG)));
-        let mut reader = StreamReader::new(fetch, Arc::new(|| true), cancelled.clone()).unwrap();
+        let mut reader = StreamReader::new(fetch, Arc::new(|| true), cancelled.clone(), None).unwrap();
         cancelled.store(true, Ordering::Release);
         assert_eq!(reader.read(&mut [0]).unwrap_err().kind(), ErrorKind::PermissionDenied);
     }
@@ -975,6 +1003,7 @@ mod tests {
 #[cfg(test)]
 mod playback_tests {
     use super::*;
+    use crate::media_cache::{CacheKind, MediaCache};
     use honeyamp_audio::{Engine, EngineConfig, Event, MediaSource, StreamSource, Track, output::NullSink};
     use std::sync::atomic::AtomicUsize;
 
@@ -985,9 +1014,7 @@ mod playback_tests {
             cache: Option<RangeCache>,
         ) -> io::Result<Self> {
             let fetch = ranges(tone(10).into(), Arc::default());
-            let mut reader = Self::new(fetch, allowed, cancelled)?;
-            reader.attach(cache);
-            Ok(reader)
+            Self::new(fetch, allowed, cancelled, cache)
         }
     }
 
@@ -1007,6 +1034,10 @@ mod playback_tests {
                 .body(Body::builder().data(bytes[start as usize..=end as usize].to_vec()))
                 .unwrap())
         })
+    }
+
+    fn cached_reader(cache: &MediaCache, fetch: Fetch) -> StreamReader {
+        StreamReader::new(fetch, Arc::new(|| true), Arc::default(), Some((cache.audio.clone(), [1; 32]))).unwrap()
     }
 
     struct Ranges {
@@ -1034,7 +1065,7 @@ mod playback_tests {
                 return Ok(Box::new(sequential::Reader::from_response(response, access)?));
             }
             let fetch = ranges(self.audio.clone(), self.requests.clone());
-            Ok(Box::new(StreamReader::new(fetch, Arc::new(|| true), Arc::default())?))
+            Ok(Box::new(StreamReader::new(fetch, Arc::new(|| true), Arc::default(), None)?))
         }
     }
 
@@ -1086,15 +1117,10 @@ mod playback_tests {
     #[test]
     fn preload_fills_ranges_without_decoding_and_stops_on_cancel() {
         let root = tempfile::tempdir().unwrap();
-        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let cache = MediaCache::new(root.path(), 1);
         let requests = Arc::new(AtomicUsize::new(0));
         let bytes: Arc<[u8]> = tone(7).into();
-        let open = || {
-            let mut reader =
-                StreamReader::new(ranges(bytes.clone(), requests.clone()), Arc::new(|| true), Arc::default()).unwrap();
-            reader.attach(Some((cache.audio.clone(), [1; 32])));
-            reader
-        };
+        let open = || cached_reader(&cache, ranges(bytes.clone(), requests.clone()));
         let reader = open();
         let cancelled = Arc::new(AtomicBool::new(true));
         reader.analysis_reader(cancelled).unwrap().fill_cache();
@@ -1112,16 +1138,14 @@ mod playback_tests {
     #[test]
     fn warm_preload_repairs_a_short_range_after_a_full_batch() {
         let root = tempfile::tempdir().unwrap();
-        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let cache = MediaCache::new(root.path(), 1);
         let requests = Arc::new(AtomicUsize::new(0));
         let bytes: Arc<[u8]> = vec![47; (CHUNK * 10 + 700) as usize].into();
-        let mut reader =
-            StreamReader::new(ranges(bytes.clone(), requests.clone()), Arc::new(|| true), Arc::default()).unwrap();
-        reader.attach(Some((cache.audio.clone(), [1; 32])));
+        let mut reader = cached_reader(&cache, ranges(bytes.clone(), requests.clone()));
         let background = reader.analysis_reader(Arc::default()).unwrap();
         background.fill_cache();
         assert_eq!(requests.load(Ordering::Relaxed), 11);
-        let (_, version) = reader.cache.as_ref().unwrap();
+        let version = &reader.cache.as_ref().unwrap().version;
         let id = key(&[version, &(9 * CHUNK).to_le_bytes()]);
         assert!(cache.audio.put(&id, b"short"));
         background.fill_cache();
@@ -1135,21 +1159,20 @@ mod playback_tests {
     #[test]
     fn analysis_reuses_playback_ranges_and_validates_the_cached_waveform() {
         let root = tempfile::tempdir().unwrap();
-        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let cache = MediaCache::new(root.path(), 1);
         let requests = Arc::new(AtomicUsize::new(0));
         let grant = Arc::new(AtomicBool::new(true));
         let open = |scope: u8, version: u8| {
             let mut bytes = tone(7);
             bytes[44] = version;
             let allowed = grant.clone();
-            let mut reader = StreamReader::new(
+            StreamReader::new(
                 ranges(bytes.into(), requests.clone()),
                 Arc::new(move || allowed.load(Ordering::Acquire)),
                 Arc::default(),
+                Some((cache.audio.clone(), [scope; 32])),
             )
-            .unwrap();
-            reader.attach(Some((cache.audio.clone(), [scope; 32])));
-            reader
+            .unwrap()
         };
         let entry = crate::queue::EntryId(1);
         let mut reader = open(1, 1);
@@ -1163,10 +1186,10 @@ mod playback_tests {
         reader.read_to_end(&mut Vec::new()).unwrap();
         assert_eq!(requests.load(Ordering::Relaxed), 3);
         // Keep only the analysis to prove a cache hit needs no second decode.
-        let (store, version) = reader.cache.as_ref().unwrap();
+        let CachedRanges { store, version, .. } = reader.cache.as_ref().unwrap();
         let id = key(&[version, b"stream-waveform-v1", b"wav"]);
         let bytes = store.get(&id, 12288).unwrap();
-        cache.clear(crate::media_cache::CacheKind::Audio).unwrap();
+        cache.clear(CacheKind::Audio).unwrap();
         assert!(store.put(&id, &bytes));
         let analyse =
             |reader: StreamReader| reader.analysis_reader(Arc::default()).unwrap().analyse("wav", entry, false);
@@ -1187,7 +1210,7 @@ mod playback_tests {
     #[test]
     fn seek_can_pass_a_background_request_and_reuse_its_bytes() {
         let root = tempfile::tempdir().unwrap();
-        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let cache = MediaCache::new(root.path(), 1);
         let requests = Arc::new(AtomicUsize::new(0));
         let fetch = ranges(tone(7).into(), requests.clone());
         let (started, waiting) = std::sync::mpsc::channel();
@@ -1200,8 +1223,7 @@ mod playback_tests {
             }
             fetch(start, end, tag)
         });
-        let mut reader = StreamReader::new(slow, Arc::new(|| true), Arc::default()).unwrap();
-        reader.attach(Some((cache.audio, [1; 32])));
+        let mut reader = cached_reader(&cache, slow);
         let mut analysis = reader.analysis_reader(Arc::default()).unwrap();
         let worker = std::thread::spawn(move || {
             analysis.seek(SeekFrom::Start(CHUNK)).unwrap();
@@ -1220,11 +1242,9 @@ mod playback_tests {
     #[test]
     fn cancelled_analysis_leaves_playback_active() {
         let root = tempfile::tempdir().unwrap();
-        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let cache = MediaCache::new(root.path(), 1);
         let requests = Arc::new(AtomicUsize::new(0));
-        let mut reader =
-            StreamReader::new(ranges(tone(5).into(), requests.clone()), Arc::new(|| true), Arc::default()).unwrap();
-        reader.attach(Some((cache.audio, [1; 32])));
+        let mut reader = cached_reader(&cache, ranges(tone(5).into(), requests.clone()));
         let cancel = Arc::new(AtomicBool::new(false));
         let background = reader.analysis_reader(cancel.clone()).unwrap();
         cancel.store(true, Ordering::Release);
@@ -1232,6 +1252,71 @@ mod playback_tests {
         assert_eq!(requests.load(Ordering::Relaxed), 1);
         reader.read_to_end(&mut Vec::new()).unwrap();
         assert_eq!(requests.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn clearing_or_disabling_audio_retires_range_jobs_but_keeps_playback() {
+        for clear in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let cache = MediaCache::new(root.path(), 1);
+            let requests = Arc::new(AtomicUsize::new(0));
+            let bytes: Arc<[u8]> = tone(7).into();
+            let open = || cached_reader(&cache, ranges(bytes.clone(), requests.clone()));
+            let mut reader = open();
+            let mut preload = reader.analysis_reader(Arc::default()).unwrap();
+            let analysis = reader.analysis_reader(Arc::default()).unwrap();
+            let entry = crate::queue::EntryId(1);
+            if clear {
+                cache.clear(CacheKind::Audio).unwrap();
+            } else {
+                cache.set_limit(0);
+                cache.set_limit(1);
+            }
+            assert!(reader.analysis_reader(Arc::default()).is_none());
+            assert!(preload.read_exact(&mut [0]).is_err(), "even the first chunk is stale for analysis");
+            preload.fill_cache();
+            assert!(analysis.analyse("wav", entry, false).is_none());
+            assert_eq!(requests.load(Ordering::Relaxed), 1);
+
+            let mut replay = Vec::new();
+            reader.read_to_end(&mut replay).unwrap();
+            assert_eq!(&replay[..], &bytes[..]);
+            assert_eq!(requests.load(Ordering::Relaxed), 3);
+            let fresh = open().analysis_reader(Arc::default()).unwrap();
+            assert!(fresh.analyse("wav", entry, false).is_some());
+            assert_eq!(requests.load(Ordering::Relaxed), 6, "the old reader did not refill the cache");
+        }
+    }
+
+    #[test]
+    fn clearing_during_the_first_get_or_a_preload_rejects_the_late_response() {
+        for clear_at in [0, CHUNK] {
+            let root = tempfile::tempdir().unwrap();
+            let cache = MediaCache::new(root.path(), 1);
+            let requests = Arc::new(AtomicUsize::new(0));
+            let bytes: Arc<[u8]> = tone(7).into();
+            let fetch = ranges(bytes.clone(), requests.clone());
+            let during = cache.clone();
+            let cleared = AtomicBool::new(false);
+            let fetch: Fetch = Arc::new(move |start, end, tag| {
+                let response = fetch(start, end, tag)?;
+                if start == clear_at && !cleared.swap(true, Ordering::Relaxed) {
+                    during.clear(CacheKind::Audio)?;
+                }
+                Ok(response)
+            });
+            let mut reader = cached_reader(&cache, fetch);
+            if clear_at == CHUNK {
+                reader.analysis_reader(Arc::default()).unwrap().fill_cache();
+                assert_eq!(requests.load(Ordering::Relaxed), 2, "no request for the final range");
+            }
+            assert!(reader.analysis_reader(Arc::default()).is_none());
+            assert_eq!(cache.usage().unwrap().audio_bytes, 0);
+            let mut replay = Vec::new();
+            reader.read_to_end(&mut replay).unwrap();
+            assert_eq!(&replay[..], &bytes[..]);
+            assert_eq!(cache.usage().unwrap().audio_bytes, 0);
+        }
     }
 
     #[test]

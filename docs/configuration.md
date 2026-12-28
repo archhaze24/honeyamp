@@ -90,7 +90,12 @@ If a stream supports seeking, honeyamp can reuse audio when you replay the track
 Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.
 Music plugins share a separate 512 MiB cache for covers and page previews, including search results.
 Honeyamp shows a preview while it refreshes the page. Both caches discard the least recently used data first.
-Open Settings → Network to see how much space each cache uses or to clear it.
+In **Settings → Network**, choose **Clear cached music** to free space once.
+To clear it and stop storing streamed audio, select **Music cache limit (GiB)**, press Enter, type `0`
+and press Tab. Both options keep the current track playing. You can still seek within the part held in memory.
+Pending downloads cannot refill the cache. Playing the track again needs a new request.
+**Clear cached covers and metadata** removes covers and page previews. That cache stays enabled
+and fills again as you browse.
 
 In the main window, type `:network off` and press Enter to suspend streaming and block new requests
 by honeyamp and its sandboxed plugins. Requests already sent may finish.

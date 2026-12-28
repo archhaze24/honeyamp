@@ -142,11 +142,11 @@
 
 ## Route 18
 
-**Seek in a buffered track**. Play a service track that loads in one response. Pause it, try a seek too early and try again after the audio arrives. Play the track again while its cache entry is valid.
+**Seek in a buffered track**. Pause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.
 
 [U01 · Choose a source](service.md#u01) → [U11 · Play from a track](service.md#u11) → [R01 · Play or pause](playback.md#r01) → [R07 · Seek with the pointer](playback.md#r07) → [R28 · Seek while a song loads](playback.md#r28) → [R08 · Seek by steps](playback.md#r08) → [R01 · Play or pause](playback.md#r01) → [U11 · Play from a track](service.md#u11)
 
-**Revoke access and clear the cache** · [R01 · Play or pause](playback.md#r01) → [R26 · Handle revoked access](playback.md#r26) → [S52 · Clear cached audio](settings.md#s52) → [U11 · Play from a track](service.md#u11)
+**Optional offline test. Run :network off, clear cached music, then run :network on before replaying** · [R01 · Play or pause](playback.md#r01) → [R26 · Handle revoked access](playback.md#r26) → [S52 · Clear cached music](settings.md#s52) → [U11 · Play from a track](service.md#u11)
 
 ## Route 19
 

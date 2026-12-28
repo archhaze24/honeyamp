@@ -4220,7 +4220,7 @@
       "toNode": "r18-a-7-U11",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "Replay",
+      "label": "Network on",
       "color": "4"
     },
     {
@@ -4520,8 +4520,8 @@
     },
     "18": {
       "title": "Seek in a buffered track",
-      "description": "Play a service track that loads in one response. Pause it, try a seek too early and try again after the audio arrives. Play the track again while its cache entry is valid.",
-      "branch": "Revoke access and clear the cache",
+      "description": "Pause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.",
+      "branch": "Optional offline test. Run :network off, clear cached music, then run :network on before replaying",
       "main": [
         "U01",
         "U11",

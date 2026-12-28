@@ -144,7 +144,7 @@
 
 ### [configuration / network](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
 
-[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S48 · Audio cache limit](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached audio](settings.md#s52) · [S53 · Clear cached metadata](settings.md#s53)
+[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S48 · Music cache limit (GiB)](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached music](settings.md#s52) · [S53 · Clear cached covers and metadata](settings.md#s53)
 
 ### [configuration / playback](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
 

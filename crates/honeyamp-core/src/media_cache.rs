@@ -39,8 +39,11 @@ pub struct MediaCache {
 pub(crate) struct Store {
     path: Arc<PathBuf>,
     limit: Arc<AtomicU64>,
-    // A buffered track can finish after the listener has cleared the cache.
+    // A download can finish after the listener has cleared the cache.
     generation: Arc<AtomicU64>,
+    // Zero disables reads immediately. Remember the pending deletion even
+    // if the limit goes back up before the worker gets the SQLite writer.
+    pending_clear: Arc<AtomicU64>,
     // Keep a single connection warm so each LRU touch need not close and
     // checkpoint the WAL. Never hold this lock while SQLite is busy.
     idle: Arc<Mutex<Option<Connection>>>,
@@ -91,7 +94,8 @@ impl MediaCache {
         let limit = u64::from(gib) * GIB;
         if self.audio.limit.swap(limit, Ordering::Relaxed) > limit {
             if limit == 0 {
-                self.audio.generation.fetch_add(1, Ordering::AcqRel);
+                let epoch = self.audio.generation.fetch_add(1, Ordering::AcqRel) + 1;
+                self.audio.pending_clear.store(epoch, Ordering::Release);
             }
             self.trim_audio(false);
         }
@@ -141,6 +145,7 @@ impl Store {
             path: Arc::new(root.join("media").join(file)),
             limit: Arc::new(AtomicU64::new(limit)),
             generation: Arc::default(),
+            pending_clear: Arc::default(),
             idle: Arc::default(),
         }
     }
@@ -232,7 +237,8 @@ impl Store {
     }
 
     pub(crate) fn get(&self, id: &[u8; 32], max: usize) -> Option<Vec<u8>> {
-        if self.limit.load(Ordering::Relaxed) == 0 {
+        let generation = self.generation();
+        if self.limit.load(Ordering::Relaxed) == 0 || self.pending_clear.load(Ordering::Acquire) != 0 {
             return None;
         }
         let db = self.existing_cache(PLAYBACK_WAIT).ok()??;
@@ -243,7 +249,7 @@ impl Store {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .ok()?;
-        if checksum != key(&[&data]) || self.limit.load(Ordering::Relaxed) == 0 {
+        if checksum != key(&[&data]) || generation != self.generation() || self.limit.load(Ordering::Relaxed) == 0 {
             return None;
         }
         // A download can own the writer slot while the block is readable.
@@ -266,6 +272,9 @@ impl Store {
     pub(crate) fn refresh_prefix(&self, blocks: impl Iterator<Item = ([u8; 32], usize)>) -> usize {
         let Some(mut db) = self.open().ok() else { return 0 };
         let Ok(tx) = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate) else { return 0 };
+        if self.pending_clear.load(Ordering::Acquire) != 0 || self.limit.load(Ordering::Relaxed) == 0 {
+            return 0;
+        }
         let mut count = 0;
         {
             let Ok(mut read) = tx.prepare("SELECT checksum, data FROM entries WHERE id=?1 AND length(data)=?2") else {
@@ -322,14 +331,23 @@ impl Store {
             };
             db
         };
-        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let limit = self.limit.load(Ordering::Relaxed);
-        if limit == 0 {
+        let (tx, limit) = loop {
+            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let pending = self.pending_clear.load(Ordering::Acquire);
+            let limit = self.limit.load(Ordering::Relaxed);
+            if limit != 0 && pending == 0 {
+                break (tx, limit);
+            }
             tx.execute("DELETE FROM entries", [])?;
             tx.commit()?;
+            let _ = self.pending_clear.compare_exchange(pending, 0, Ordering::AcqRel, Ordering::Acquire);
             let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-            return Ok(entry.is_none());
-        }
+            if limit == 0 || entry.is_none() {
+                return Ok(entry.is_none());
+            }
+            // The first new writer can beat the trim worker. Insert only
+            // once the deletion has committed and no newer one is pending.
+        };
         if let Some((id, data, checksum)) = entry {
             if !current() || data.len() as u64 > limit {
                 return Ok(false);
@@ -364,6 +382,26 @@ fn total(db: &Connection) -> rusqlite::Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn re_enabling_cannot_undo_a_clear_waiting_for_the_writer() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        let audio = &cache.audio;
+        assert!(audio.put(&[1; 32], b"old"));
+        let db = audio.open().unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        cache.set_limit(0);
+        cache.set_limit(1);
+        let hit = audio.get(&[1; 32], 3);
+        db.execute_batch("COMMIT").unwrap();
+        assert_eq!(hit, None, "the old generation is no longer readable");
+        assert!(audio.put(&[2; 32], b"new"));
+        audio.trim(false).unwrap();
+        assert_eq!(audio.get(&[2; 32], 3).as_deref(), Some(&b"new"[..]));
+        assert_eq!(audio.get(&[1; 32], 3), None);
+        assert_eq!(audio.size().unwrap(), 3);
+    }
 
     #[test]
     fn clearing_and_disabling_reject_pending_writes_even_when_reenabled() {

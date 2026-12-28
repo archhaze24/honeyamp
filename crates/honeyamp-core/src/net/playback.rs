@@ -1044,6 +1044,46 @@ mod tests {
     }
 
     #[test]
+    fn clearing_audio_retires_the_preload_batch_including_unopened_tracks() {
+        use crate::media_cache::{CacheKind, MediaCache};
+        let root = tempfile::tempdir().unwrap();
+        let db = root.path().join("plugins.sqlite");
+        let (registry, digest) = install(&db, false);
+        let cache = MediaCache::new(root.path(), 1);
+        let mut gate = Gate::unspaced(Arc::new(Fixtures::default()), NetworkSwitch::new(true)).with_registry(Some(db));
+        gate.media_cache = Some(cache.clone());
+        let meta = serde_json::from_value(json!({
+            "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+        }))
+        .unwrap();
+        let item = Arc::new(
+            Remote::from_metadata("music".into(), digest, "a".into(), meta)
+                .in_session(registry.session_epoch("music", digest).unwrap()),
+        );
+        let stopped = AtomicBool::new(false);
+        let active = item.source(Some(gate.clone()));
+        let (_, playing, _) = active.resolve(&stopped).unwrap();
+        for kind in [CacheKind::Audio, CacheKind::All] {
+            let batch = gate.clone().for_preload().unwrap();
+            let started = item.source(Some(batch.clone()));
+            let (_, downloading, _) = started.resolve(&stopped).unwrap();
+            assert!(downloading());
+            cache.clear(kind).unwrap();
+            assert!(!downloading());
+            let next = item.source(Some(batch));
+            assert!(next.resolve(&stopped).is_err());
+            assert!(playing());
+        }
+        let batch = gate.clone().for_preload().unwrap();
+        cache.set_limit(0);
+        assert!(gate.clone().for_preload().is_none());
+        cache.set_limit(1);
+        assert!(!batch.is_on());
+        assert!(playing());
+        assert!(gate.for_preload().is_some());
+    }
+
+    #[test]
     fn restored_streams_wait_for_intent_and_next_preloads_silently() {
         use crate::command::Command;
         use crate::player::{OutputChoice, Playback as State, Player, PlayerOptions, Request, Update};
