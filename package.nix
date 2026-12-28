@@ -16,8 +16,11 @@
 }:
 
 let
-  # All three Git dependencies use the same revision of honeyamp-plugins.
-  pluginsHash = "sha256-BkUAfK8F64gkBjosNFEDtIffBiwGQXSfy28f7cmBdSs=";
+  # All bundled plugins come from the same commit. Derive crate versions from Cargo.lock.
+  pluginsHash = "sha256-xuvgc+A1xO7Arwv9s5bZlZvuFFYNIZiZ3yphWw6tDCg=";
+  plugins = builtins.filter (
+    pkg: lib.hasPrefix "git+https://github.com/archhaze24/honeyamp-plugins?" (pkg.source or "")
+  ) (lib.importTOML ./Cargo.lock).package;
 
   # Loaded with dlopen at run time, so the linker does not record them.
   runtimeLibraries = [
@@ -42,11 +45,7 @@ rustPlatform.buildRustPackage {
 
   cargoLock = {
     lockFile = ./Cargo.lock;
-    outputHashes = {
-      "honeyamp-artist-pictures-1.0.1" = pluginsHash;
-      "honeyamp-lrclib-1.0.2" = pluginsHash;
-      "provider-support-0.1.0" = pluginsHash;
-    };
+    outputHashes = lib.genAttrs (map (pkg: "${pkg.name}-${pkg.version}") plugins) (_: pluginsHash);
   };
 
   cargoBuildFlags = [
