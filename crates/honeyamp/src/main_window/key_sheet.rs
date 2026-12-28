@@ -70,11 +70,12 @@ const ESSENTIALS: [&str; 8] = [
     "shuffle",
 ];
 
-/// An extra set of bindings for the place that opened the guide.
-#[derive(Clone, Copy)]
-pub(crate) enum KeyLayer<'a> {
-    Service(&'a ServiceKeys),
-    Grid(GridKeys),
+/// Bindings and playback controls for the place that opened the guide.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct KeyLayer<'a> {
+    pub service: Option<&'a ServiceKeys>,
+    pub grid: Option<GridKeys>,
+    pub device: Option<crate::api::external::DeviceCommands>,
 }
 
 /// Grid edits are local to the window. They have no command line or usage score.
@@ -265,20 +266,30 @@ pub(crate) fn usage_lift(score: f64) -> u32 {
 /// `chord` pressed (which wins), best first. See the [module documentation](self).
 pub(crate) fn key_rows(
     keymap: &Keymap,
-    layer: Option<KeyLayer<'_>>,
+    layer: KeyLayer<'_>,
     context: Context,
     text: &str,
     chord: Option<&ReadKey>,
     usage: &CommandUsage,
     now: SystemTime,
 ) -> Vec<KeyRow> {
-    let service = match layer {
-        Some(KeyLayer::Service(keys)) => Some(keys),
-        _ => None,
-    };
-    let mut rows = all_rows(keymap, service);
-    if let Some(KeyLayer::Grid(keys)) = layer {
+    let mut rows = all_rows(keymap, layer.service);
+    if let Some(keys) = layer.grid.filter(|_| layer.service.is_none()) {
         apply_grid(&mut rows, keymap, context, keys);
+    }
+    if let Some(device) = layer.device {
+        for row in &mut rows {
+            let Some(command) = row.action.command() else { continue };
+            let name = match command {
+                Command::Shuffle(None) if !device.shuffle => Some(honeyamp_i18n::tr("card-shuffle")),
+                Command::Repeat(None) if !device.repeat => Some(honeyamp_i18n::tr("card-repeat")),
+                Command::Shuffle(None) | Command::Repeat(None) | Command::Stop => device.description(command.name()),
+                _ => None,
+            };
+            if let Some(name) = name {
+                row.label = name.to_string();
+            }
+        }
     }
     // For an exact shortcut, the focused area outranks global keys and both
     // outrank other areas, even with the full usage bonus. Keep the smaller
@@ -642,7 +653,15 @@ mod tests {
     }
 
     fn rows(context: Context, text: &str) -> Vec<KeyRow> {
-        key_rows(&Keymap::default(), None, context, text, None, &CommandUsage::default(), SystemTime::UNIX_EPOCH)
+        key_rows(
+            &Keymap::default(),
+            KeyLayer::default(),
+            context,
+            text,
+            None,
+            &CommandUsage::default(),
+            SystemTime::UNIX_EPOCH,
+        )
     }
 
     fn lines(rows: &[KeyRow]) -> Vec<String> {
@@ -677,7 +696,7 @@ mod tests {
         for (key, role) in [("go", "home"), ("gu", "discover")] {
             let rows = key_rows(
                 &map,
-                Some(KeyLayer::Service(&service)),
+                KeyLayer { service: Some(&service), ..Default::default() },
                 Context::Grid,
                 key,
                 None,
@@ -739,7 +758,7 @@ mod tests {
             let lookup = |text| {
                 key_rows(
                     &map,
-                    Some(KeyLayer::Grid(grid)),
+                    KeyLayer { grid: Some(grid), ..Default::default() },
                     context,
                     text,
                     None,
@@ -782,7 +801,15 @@ mod tests {
             let grid = playlist_keys(row, order);
             let context = if row.is_some() { Context::Album } else { Context::Grid };
             let lookup = |text, pressed| {
-                key_rows(&Keymap::default(), Some(KeyLayer::Grid(grid)), context, text, pressed, &usage, now)
+                key_rows(
+                    &Keymap::default(),
+                    KeyLayer { grid: Some(grid), ..Default::default() },
+                    context,
+                    text,
+                    pressed,
+                    &usage,
+                    now,
+                )
             };
             for name in ["x", "Delete", "Backspace", "⌫"] {
                 let found = lookup(name, None);
@@ -803,7 +830,7 @@ mod tests {
         let lookup = |text| {
             key_rows(
                 &map,
-                Some(KeyLayer::Grid(grid)),
+                KeyLayer { grid: Some(grid), ..Default::default() },
                 Context::Grid,
                 text,
                 None,
@@ -823,11 +850,11 @@ mod tests {
             usage.record("toggle-waveform", now);
         }
         usage.record("next", now);
-        let found = key_rows(&Keymap::default(), None, Context::Grid, "", None, &usage, now);
+        let found = key_rows(&Keymap::default(), KeyLayer::default(), Context::Grid, "", None, &usage, now);
         assert_eq!(lines(&found[..3]), ["toggle-waveform", "next", "play-pause"]);
         assert_eq!(found.iter().filter(|row| row.action == KeyAction::Run(Command::Next)).count(), 1, "once");
         // Among matches alike, the one run often first.
-        let found = key_rows(&Keymap::default(), None, Context::Grid, "toggle-", None, &usage, now);
+        let found = key_rows(&Keymap::default(), KeyLayer::default(), Context::Grid, "toggle-", None, &usage, now);
         assert_eq!(found[0].action, KeyAction::Run(Command::ToggleWaveform));
     }
 
@@ -854,7 +881,7 @@ mod tests {
         .keymap;
         let usage = CommandUsage::default();
         for text in ["Ctrl+F9", "<C-F9>"] {
-            let found = key_rows(&map, None, Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
+            let found = key_rows(&map, KeyLayer::default(), Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
             assert_eq!(found[0].action, KeyAction::Run(Command::ToggleMute), "{text}");
             assert!(found.iter().any(|r| r.action == KeyAction::Run(Command::Next) && !r.hits.is_empty()));
         }
@@ -908,11 +935,11 @@ mod tests {
         let map = Keymap::with_defaults(stroke("<Space>"));
         let usage = CommandUsage::default();
         for text in [" f", "Space f", "space f", "<Space> f", "<leader> f"] {
-            let rows = key_rows(&map, None, Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
+            let rows = key_rows(&map, KeyLayer::default(), Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
             assert_eq!(rows.first().and_then(|r| r.action.command()), Some(&Command::ToggleSearchPopup), "{text:?}");
             assert_eq!(rows[0].keys[rows[0].hits[0]], [stroke("<Space>"), stroke("f")]);
         }
-        let rows = key_rows(&map, None, Context::Grid, " ", None, &usage, SystemTime::UNIX_EPOCH);
+        let rows = key_rows(&map, KeyLayer::default(), Context::Grid, " ", None, &usage, SystemTime::UNIX_EPOCH);
         assert_eq!(rows[0].action, KeyAction::Run(Command::PlayPause));
         assert!(rows.iter().any(|r| r.action == KeyAction::Run(Command::ToggleSearchPopup)));
     }
@@ -937,19 +964,42 @@ mod tests {
         let keymap = Keymap::default();
         let usage = CommandUsage::default();
         let ctrl_d = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char('d'));
-        let found =
-            key_rows(&keymap, None, Context::Grid, "ignored", Some(&(ctrl_d, None)), &usage, SystemTime::UNIX_EPOCH);
+        let found = key_rows(
+            &keymap,
+            KeyLayer::default(),
+            Context::Grid,
+            "ignored",
+            Some(&(ctrl_d, None)),
+            &usage,
+            SystemTime::UNIX_EPOCH,
+        );
         assert_eq!(lines(&found), ["half-page down"]);
         // Read another way (Control as Command away from macOS), the key still counts.
         let ctrl_q = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char('q'));
         let cmd_q = KeyStroke::new(Modifiers { cmd: true, ..Modifiers::NONE }, Key::Char('q'));
-        let found =
-            key_rows(&keymap, None, Context::Grid, "", Some(&(ctrl_q, Some(cmd_q))), &usage, SystemTime::UNIX_EPOCH);
+        let found = key_rows(
+            &keymap,
+            KeyLayer::default(),
+            Context::Grid,
+            "",
+            Some(&(ctrl_q, Some(cmd_q))),
+            &usage,
+            SystemTime::UNIX_EPOCH,
+        );
         assert_eq!(lines(&found), ["quit"]);
         // A key nothing binds finds nothing.
         let f13 = KeyStroke::plain(Key::F(13));
         assert!(
-            key_rows(&keymap, None, Context::Grid, "", Some(&(f13, None)), &usage, SystemTime::UNIX_EPOCH).is_empty()
+            key_rows(
+                &keymap,
+                KeyLayer::default(),
+                Context::Grid,
+                "",
+                Some(&(f13, None)),
+                &usage,
+                SystemTime::UNIX_EPOCH
+            )
+            .is_empty()
         );
     }
 

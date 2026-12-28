@@ -33,6 +33,12 @@ pub fn duration(seconds: f32) -> String {
     duration_seconds(total)
 }
 
+/// A track length of zero means the source hasn't reported a duration.
+/// Elapsed time still starts at 0:00, even on an unseekable stream.
+pub fn track_duration(seconds: f32) -> String {
+    if seconds.is_finite() && seconds > 0.0 { duration(seconds) } else { "--:--".to_owned() }
+}
+
 /// Format whole seconds without losing precision on very long queues.
 pub fn duration_seconds(total: u64) -> String {
     let (hours, minutes, seconds) = (total / 3600, total % 3600 / 60, total % 60);
@@ -60,6 +66,10 @@ mod tests {
 
     #[test]
     fn durations() {
+        assert_eq!(track_duration(0.0), "--:--");
+        assert_eq!(track_duration(f32::NAN), "--:--");
+        assert_eq!(track_duration(60.0), "1:00");
+        assert_eq!(position(0.0), "0:00");
         assert_eq!(duration(0.0), "0:00");
         assert_eq!(duration(199.4), "3:19");
         assert_eq!(duration(59.6), "1:00");

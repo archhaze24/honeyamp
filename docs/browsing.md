@@ -149,9 +149,11 @@ Playing or queuing the selection leaves the cursor in place and clears the marks
 ## Playlists
 
 Each music source has its own playlists and saved queue. Switching sources leaves playback alone.
-**Play next** and **Add to queue** always change the queue you are listening to.
+**Play next** and **Add to queue** change the queue you are listening to.
+If you control [another device](playback.md#playback-on-another-device), disconnect with `:stop`
+before you resume a saved queue.
 
-**Resuming a local queue drops missing tracks without a preview.** Connect all your drives first,
+**Running `:resume-library` in the local library drops missing tracks without a preview.** Connect all your drives first,
 run `:rescan-library` and wait for the scan in the player bar to finish. Check your albums in the library.
 A later scan can find missing files again, but you need to add them back to the queue yourself.
 

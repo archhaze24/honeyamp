@@ -1473,7 +1473,7 @@ impl Render for LyricsScreen {
             Some(at) => format::position(at * duration),
             None => format::position(self.position),
         };
-        let total = SharedString::from(format::duration(duration));
+        let total = SharedString::from(format::track_duration(duration));
         let elapsed_width = elapsed_width(&total, &frame.font, text::SMALL.size, FontWeight::SEMIBOLD, window);
         let time = |label: SharedString, color: gpui::Rgba| {
             div()

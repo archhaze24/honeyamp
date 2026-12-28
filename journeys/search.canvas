@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3389) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670)"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L672)"
     },
     {
       "id": "F17",
@@ -250,7 +250,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress `:` once.\n\n**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3665) · [[start.canvas|First launch]]"
+      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress `:` once.\n\n**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3671) · [[start.canvas|First launch]]"
     },
     {
       "id": "F18",
@@ -260,7 +260,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a command\n\n`Tab · Shift+Tab`\n\nType part of a name, its initials or a description. Try `network of`.\n\n**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F18|F18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342)"
+      "text": "### Find a command\n\n`Tab · Shift+Tab`\n\nType part of a name, its initials or a description. Try `network of`.\n\n**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F18|F18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "F19",
@@ -280,7 +280,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Switch search modes\n\n`: · ? · Backspace`\n\nIn empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.\n\n**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [[search#F20|F20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282)"
+      "text": "### Switch search modes\n\n`: · ? · Backspace`\n\nIn empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.\n\n**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [[search#F20|F20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L284)"
     },
     {
       "id": "F21",
@@ -290,7 +290,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a shortcut\n\n`? · :help`\n\nPress `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.\n\n**Response** Exact keys for the current area come first. In Playlists, `r` finds Rename. Gamepad input shows assigned buttons until you use the keyboard again.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]] · [[playlists.canvas|Selections and playlists]]"
+      "text": "### Find a shortcut\n\n`? · :help`\n\nPress `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.\n\n**Response** Current shortcuts come first. In Playlists, `r` finds Rename. Gamepad hints follow your last input.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]] · [[playlists.canvas|Selections and playlists]] · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "F22",

@@ -136,7 +136,9 @@ impl PopupWindow {
             }),
             // The current values in the palette follow the player.
             cx.observe_global::<palette::LiveState>(|this, cx| {
-                if this.palette.is_some() {
+                if let Some(palette) = this.palette.as_mut() {
+                    let text = this.popup.read(cx).input().read(cx).text().to_string();
+                    palette.refresh_device(&text, cx);
                     this.show_palette(cx);
                 }
             }),

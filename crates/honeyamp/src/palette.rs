@@ -29,6 +29,7 @@ use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeySequence, KeyStroke};
 use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, PaletteScroll, Suggestion as Item};
 
+use crate::api::external::{self, DeviceCommands};
 use crate::app;
 use crate::main_window::Watched;
 use crate::main_window::feedback::{output_delay, seconds};
@@ -136,6 +137,7 @@ struct SourceActions {
 /// The palette's suggestions, the one selected and its line of help.
 #[derive(Clone, Debug)]
 pub(crate) struct Palette {
+    device: Option<DeviceCommands>,
     service_keys: Option<key_sheet::ServiceKeys>,
     grid_keys: Option<GridKeys>,
     hidden_actions: Vec<Command>,
@@ -179,6 +181,7 @@ impl Palette {
     fn with_mode(mode: PaletteMode, context: Context, grid_keys: Option<GridKeys>, cx: &mut App) -> Self {
         let mut palette = Self {
             grid_keys,
+            device: None,
             service_keys: None,
             hidden_actions: Vec::new(),
             dig: None,
@@ -253,10 +256,27 @@ impl Palette {
         self.refresh("", cx);
     }
 
+    /// A receiver may stop reporting a control while the guide is open.
+    /// Keep a manual choice by command, never by its old row number.
+    pub(crate) fn refresh_device(&mut self, text: &str, cx: &mut App) {
+        if self.device == external::snapshot(cx).map(external::Snapshot::commands) {
+            return;
+        }
+        let selected = self.selected.and_then(|i| self.suggestions.get(i)).map(|r| r.line.clone());
+        let action = self.selected.and_then(|i| self.rows.get(i)).map(|r| (r.context, r.action.clone()));
+        self.refresh(text, cx);
+        if let Some(line) = selected {
+            self.selected = self.suggestions.iter().position(|row| row.line == line);
+        } else if let Some((context, action)) = action {
+            self.selected = self.rows.iter().position(|row| row.context == context && row.action == action);
+        }
+    }
+
     /// Lists what fits `text`, the whole content of the field, and clears the message.
     /// Unless the text is empty or a whole command already, the best suggestion is
     /// selected: Return runs it. In the keys mode, text typed replaces a key pressed.
     pub(crate) fn refresh(&mut self, text: &str, cx: &mut App) {
+        self.device = external::snapshot(cx).map(external::Snapshot::commands);
         if let Some(scroll) = &self.scroll {
             scroll.update(cx, |state, _| state.reset_query());
         }
@@ -270,7 +290,7 @@ impl Palette {
             self.rows = with_usage(cx, |usage| {
                 key_sheet::key_rows(
                     keymap,
-                    self.service_keys.as_ref().map(KeyLayer::Service).or_else(|| self.grid_keys.map(KeyLayer::Grid)),
+                    KeyLayer { service: self.service_keys.as_ref(), grid: self.grid_keys, device: self.device },
                     self.context,
                     text,
                     self.chord.as_ref(),
@@ -344,7 +364,7 @@ impl Palette {
         let local = !service;
         let recent = self.recent;
         let mut index = 0;
-        self.suggestions.retain(|row| {
+        self.suggestions.retain_mut(|row| {
             let name = row.line.split_whitespace().next().unwrap_or_default();
             let visible = match name {
                 "resume-library" => selected,
@@ -358,6 +378,7 @@ impl Palette {
             let visible = visible
                 && (self.hidden_actions.is_empty()
                     || !command::parse(&row.line).is_ok_and(|cmd| self.hidden_actions.contains(&cmd)));
+            let visible = visible && self.device.is_none_or(|device| device_suggestion(device, row, index < recent));
             if !visible && index < recent {
                 self.recent -= 1;
             }
@@ -564,13 +585,21 @@ impl Palette {
         })
     }
 
+    fn device_hint(&self) -> Option<PaletteHint> {
+        let row = self.rows.get(self.selected?)?;
+        let reason = self.device?.blocked(row.action.command()?)?;
+        Some(PaletteHint::Usage(honeyamp_i18n::tr(reason).into()))
+    }
+
     // The same command can mean different things in the queue, the search
     // popup and the grid. A shortcut listed for another area is reference only.
     fn reference_only(&self) -> bool {
         self.mode == PaletteMode::Keys
             && self.selected.and_then(|index| self.rows.get(index)).is_some_and(|row| match row.action {
                 KeyAction::Grid(edit) => self.grid_keys.is_none_or(|keys| !keys.enabled(edit)),
-                KeyAction::Run(_) => row.context != Context::Global && row.context != self.context,
+                KeyAction::Run(_) => {
+                    row.context != Context::Global && row.context != self.context || self.device_hint().is_some()
+                }
             })
     }
 
@@ -718,7 +747,16 @@ impl Palette {
             })
             .collect();
         let assist = assist(text, &self.suggestions, self.selected);
-        let hint = self.message.clone().or_else(|| assist.hint.map(|hint| PaletteHint::Usage(hint.into())));
+        let hint = self.message.clone().or_else(|| {
+            if self.device.is_some()
+                && self.suggestions.is_empty()
+                && let Some(name) = text.split_whitespace().next()
+                && matches!(name, "shuffle" | "repeat")
+            {
+                return Some(PaletteHint::Usage(honeyamp_i18n::tr("external-no-mode").into()));
+            }
+            assist.hint.map(|hint| PaletteHint::Usage(hint.into()))
+        });
         let (enter, stay_open) = self.enter_hint(text);
         let found = self.suggestions.len() - self.recent;
         let summary: SharedString = if text.trim().is_empty() {
@@ -789,7 +827,7 @@ impl Palette {
             scroll: self.scroll.clone(),
             items,
             selected: self.selected,
-            hint: self.message.clone(),
+            hint: self.message.clone().or_else(|| self.device_hint()),
             enter: enter.into(),
             stay_open: stay_open && controller.is_none(),
             summary,
@@ -871,6 +909,11 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState, 
     use crate::main_window::feedback;
     use honeyamp_i18n::tr;
     let on_off = |on: bool| tr(if on { "card-on" } else { "card-off" }).to_string();
+    if let Some(device) = live.and_then(|state| state.device)
+        && device.unavailable(suggestion.line.split_whitespace().next()?).is_some()
+    {
+        return None;
+    }
     if suggestion.kind == SuggestionKind::Argument {
         let current = match command::parse(&suggestion.line).ok()? {
             Command::LaunchAtLogin(Switch::On) => login.is_set(),
@@ -1131,6 +1174,29 @@ fn effort(keys: &KeySequence) -> usize {
         .sum()
 }
 
+/// Keep the command visible with a reason, but do not offer invalid arguments or repeat them from history.
+fn device_suggestion(device: DeviceCommands, row: &mut Suggestion, recent: bool) -> bool {
+    let name = row.line.split_whitespace().next().unwrap_or_default();
+    let Some(description) = device.description(name) else { return true };
+    if (row.kind == SuggestionKind::Argument || recent)
+        && let Ok(command) = command::parse(&row.line)
+        && device.blocked(&command).is_some()
+    {
+        return false;
+    }
+    row.description = description;
+    if device.unavailable(name).is_some() {
+        row.usage.clear();
+    } else {
+        match name {
+            "shuffle" => row.usage = "shuffle [off|tracks]".into(),
+            "repeat" => row.usage = "repeat [off|all|one]".into(),
+            _ => {}
+        }
+    }
+    true
+}
+
 /// A suggestion as the list shows it, with the keys bound to it.
 fn item(suggestion: &Suggestion, keys: Vec<String>) -> Item {
     let arguments = match suggestion.kind {
@@ -1193,6 +1259,44 @@ mod tests {
             ("open-folder", ("Run", false)),
         ] {
             assert_eq!(palette_for(text).enter_hint(text), expected, "{text}");
+        }
+    }
+
+    fn for_device(text: &str, device: DeviceCommands) -> Palette {
+        let mut palette = palette_for(text);
+        palette.device = Some(device);
+        palette.filter_source_commands(text, SourceActions { selected: true, ..Default::default() });
+        palette
+    }
+
+    #[test]
+    fn a_device_offers_only_track_shuffle_and_supported_repeat_modes() {
+        let device = DeviceCommands { shuffle: true, repeat: true, ..Default::default() };
+        for (text, modes) in [("shuffle ", &["off", "tracks"][..]), ("repeat ", &["off", "all", "one"][..])] {
+            let palette = for_device(text, device);
+            assert_eq!(palette.suggestions.len(), modes.len());
+            assert!(palette.suggestions.iter().all(|row| modes.contains(&row.label.as_str())));
+            assert!(
+                palette.suggestions.iter().all(|row| !row.usage.contains("albums") && !row.usage.contains("block"))
+            );
+            assert!(for_device(text, DeviceCommands::default()).suggestions.is_empty());
+        }
+        for line in ["repeat block", "shuffle albums"] {
+            let mut palette = for_device(line, device);
+            assert_eq!(palette.take(line), Taken::Run(command::parse(line).unwrap()));
+            assert!(device.blocked(&command::parse(line).unwrap()).is_some());
+        }
+    }
+
+    #[test]
+    fn an_unknown_device_volume_is_not_zero_or_muted() {
+        let device = DeviceCommands::default();
+        for name in ["volume", "mute", "shuffle", "repeat", "seek", "queue-clear", "resume-library"] {
+            let palette = for_device(name, device);
+            let row = palette.suggestions.iter().find(|row| row.label == name).unwrap();
+            assert_eq!(row.description, device.description(name).unwrap());
+            let state = Watched { device: Some(device), ..Watched::default() };
+            assert_eq!(state_of(row, Some(&state), LoginState::Off, false), None);
         }
     }
 
@@ -1414,6 +1518,7 @@ mod tests {
     /// A palette with `text` typed after the commands of `usage` were run.
     fn palette_used(text: &str, usage: &CommandUsage) -> Palette {
         let mut palette = Palette {
+            device: None,
             service_keys: None,
             grid_keys: None,
             hidden_actions: Vec::new(),
@@ -1575,7 +1680,7 @@ mod tests {
         {
             palette.rows = key_sheet::key_rows(
                 &keymap,
-                None,
+                KeyLayer::default(),
                 Context::Grid,
                 text,
                 None,

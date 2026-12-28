@@ -65,6 +65,12 @@
     "sha256": "d2110d049604a8197096a8493ff9ecb82a893dc35048499f7a577866b14a5e65",
     "size": [532, 213]
   },
+  "bar-device-stop.gif": {
+    "caption": "The device omits track length. Press w, disconnect with ,x and resume the paused queue with Space.",
+    "revision": "2aeae15a6a6224da1fecbbff41291e863240925c",
+    "sha256": "cd152dc629569a8cbc1bd106ba2fed2a3fe5599185ea1a48fce58d1a7ccdaf3e",
+    "size": [1120, 172]
+  },
   "bar-hover.gif": {
     "caption": "Player buttons light up under the pointer",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1256,6 +1262,12 @@
     "revision": "37011b45a1e556af93df8ceb0ab48c2f3b7f72ea",
     "sha256": "486fd72768c9183c31d76896e844d7c4ce7249c1d4b38c3e24349f501f0ac480",
     "size": [560, 446]
+  },
+  "search-device-controls.gif": {
+    "caption": "Open :repeat on a device. When the device stops reporting repeat mode, a message replaces the choices.",
+    "revision": "2aeae15a6a6224da1fecbbff41291e863240925c",
+    "sha256": "4215b38bf6782bd27460cf63affd69151b5c6bcdb868f5fa66f00eb0c544a708",
+    "size": [768, 406]
   },
   "search-dig-hide.gif": {
     "caption": "Hide the second album for 30 days, undo and play it",

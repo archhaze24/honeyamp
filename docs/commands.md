@@ -10,10 +10,13 @@ it suggests commands that match the name, its initials (`tp` for `toggle-panel`)
 Each suggestion shows what it does, the keys bound to it and, for a command that changes a setting, its current value:
 `45%` beside `volume`, `on` beside `toggle-waveform`, the offset of the playing track beside `lyrics-offset`. After the
 name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
-marks the one in use as `current`.
+marks the one in use with a check mark. When you control [another device](playback.md#playback-on-another-device),
+the palette lists the available shuffle and repeat modes.
 
 In the palette, type `source` to list your local library and enabled music sources. Select one and press Enter.
-Browsing another source leaves the current track playing. Use `resume-library` to resume the selected library's queue.
+Browsing another source leaves the current track playing. To use `resume-library`, disconnect any
+[other device](playback.md#playback-on-another-device) first. **Resuming a saved local queue can drop missing tracks.**
+[Reconnect your drives and rescan first](browsing.md#playlists).
 Use `sync` to refresh the selected service's collection after you change it on another device.
 Use `data-saver on` to skip preloading upcoming tracks and reduce searches as you type.
 The current track can still download in full for its waveform. The [audio cache](configuration.md#network)
@@ -79,11 +82,11 @@ tied albums once a day at midnight UTC.
 |---|---|---|
 | `play-pause` | `toggle` | Pause or resume playback |
 | `play` | | Start or resume playback |
-| `resume-library` | | Resume the saved queue and position of the library you are browsing |
+| `resume-library` | | Resume the selected library's saved queue. [Disconnect other players and check for missing files first](browsing.md#playlists) |
 | `like` | | Like or unlike the selected track, album, artist or playlist when supported. In lyrics this affects the playing track. |
 | `like-playing` | | Like or unlike the playing track, regardless of the selection. |
 | `pause` | | Pause playback |
-| `stop` | | Stop playback |
+| `stop` | | Stop playback or disconnect the device you control |
 | `next` | | Go to the next track |
 | `previous` | `prev` | Restart the track, or skip to the previous track if near the start |
 | `next-album` | | Go to the first track of the next album in the queue |

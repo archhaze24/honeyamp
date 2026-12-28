@@ -113,7 +113,7 @@
       "trigger": "The user selects the previous or next album.",
       "state": "Queued album.",
       "response": "The player jumps to a queue block boundary based on the current song position.",
-      "check": "At the start of an album, Previous jumps to the preceding album.",
+      "check": "At the start of an album, Previous reaches the preceding album. On a device, disconnect with `:stop` before switching albums.",
       "keys": "} · {",
       "commands": [
         "next-album",
@@ -197,8 +197,8 @@
       "color": "6",
       "title": "Seek by steps",
       "trigger": "Press w to go back or e to go forward. Shift+Left and Shift+Right do the same.",
-      "state": "A seekable track is playing or paused in the main window.",
-      "response": "Each step moves ten seconds within the available audio.",
+      "state": "A track is playing or paused in the main window.",
+      "response": "Each step moves ten seconds within the available audio. If a device reports no duration, `--:--` replaces the length and `w` explains why seeking is unavailable.",
       "check": "Pause with a minute left and type 3e, then 3w. The player moves ahead 30 seconds and back. In a text field the letters type and Shift with either arrow selects text.",
       "keys": "w · e · Shift+← · Shift+→",
       "commands": [
@@ -325,7 +325,7 @@
       "title": "Adjust volume",
       "trigger": "The user drags the slider or presses a volume key.",
       "state": "Player bar.",
-      "response": "The slider follows the pointer. Device volume changes only when supported. Each keypress changes volume by five points.",
+      "response": "The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.",
       "check": "If zero volume triggers pause, the user raises the volume and presses Space.",
       "keys": "+ · = · −",
       "commands": [
@@ -347,7 +347,7 @@
       "trigger": "The user presses m or clicks the speaker.",
       "state": "Sound on.",
       "response": "Audio goes silent while the track continues. Holding `m` or clicking the volume slider without dragging leaves it muted.",
-      "check": "Unmute restores the previous level or 25% if the device connected muted. Check the device volume while the local queue is paused.",
+      "check": "Unmute restores the last level or 25% on a device connected muted. If it stops reporting volume, `m` explains where to change it.",
       "keys": "m",
       "commands": [
         "mute"
@@ -367,7 +367,7 @@
       "trigger": "The user presses s or clicks Shuffle.",
       "state": "Queue with tracks.",
       "response": "Shuffle cycles through tracks, albums and original order. Holding `s` changes the mode once. When you control another device, only track shuffle is available.",
-      "check": "Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.",
+      "check": "Only upcoming tracks shuffle. `:shuffle off` restores list order and keeps the song. A previous song may play again. On a device the palette omits albums.",
       "keys": "s",
       "commands": [
         "shuffle"
@@ -388,7 +388,7 @@
       "title": "Change repeat mode",
       "trigger": "The user presses R or clicks Repeat.",
       "state": "Queue.",
-      "response": "Repeat cycles through the queue, the group under one queue header and one song, then turns off. Playback on another device skips group repeat.",
+      "response": "Cycle through queue, group, one track and off. A device skips groups. With `:repeat ` open, a device that drops this control replaces the choices with an explanation.",
       "check": "Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances when one track repeats.",
       "keys": "R",
       "commands": [
@@ -599,21 +599,25 @@
       "box": [-640, 0, 452, 358],
       "color": "2",
       "title": "Stop playback on another device",
-      "trigger": "When the device's song appears, click × on the playback bar.",
-      "state": "Pause a local song at 0:30. Start playback on another device. Type :plugin and a space, then select your service's device action.",
-      "response": "The device pauses. The local queue returns paused at 0:30 with the same lyrics source and timing as before.",
-      "check": "Reconnect, double click × and check the local position is still 0:30. Reconnect again and run :quit. Both actions pause the device.",
+      "trigger": "Press `,x`, run `:stop` or click × in the playback bar.",
+      "state": "Pause at 0:30. Play a song on another device. Type `:plugin` and a space, then select the device action.",
+      "response": "The device pauses. Its warnings fade. The previous queue returns paused at 0:30 with the same lyrics source and timing.",
+      "check": "Space resumes locally. Reconnect and double click ×. Only one stop request reaches the device. Quitting also asks it to pause.",
       "keys": ",x · :stop · ×",
       "commands": [
         "plugin",
         "stop",
         "quit"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L322",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376",
       "see": [
         "plugins",
-        "automation"
+        "automation",
+        "search"
+      ],
+      "clips": [
+        "bar-device-stop.gif"
       ]
     },
     {

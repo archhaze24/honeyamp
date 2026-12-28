@@ -392,6 +392,7 @@ impl Shared {
         let lyrics = self.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == self.shown_entry);
         let lyrics_offset = lyrics.filter(|lyrics| lyrics.is_synced()).map(|lyrics| lyrics.offset_ms);
         let mut watched = Watched {
+            device: None,
             history_sync: state.history_sync.clone(),
             shuffle: state.shuffle,
             repeat: state.repeat,

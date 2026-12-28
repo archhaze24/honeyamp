@@ -21,11 +21,7 @@ random album to the end.
 | `R` | Cycle through repeat modes |
 | `,x` | Stop |
 
-If your music service supports playback on another device, type `:plugin` and a space.
-Start a song on the device and select the plugin's playback control action. For example, with Spotify choose
-**Spotify Connect · Use player controls** and press Enter. Wait until the playback bar shows the device's song.
-Click × on the bar or use Stop (`,x` or `:stop`) to pause the device. When the local song reappears, press Space to resume it.
-Quitting honeyamp also requests a pause. If the service crashes or loses access, the device may keep playing.
+For a music service playing elsewhere, see [Playback on another device](#playback-on-another-device).
 
 By default, `[` restarts a track after the first three seconds. A restart counts as one step.
 For example, `3[` goes back three tracks at the start of a song and two tracks six seconds in.
@@ -83,6 +79,34 @@ Pause to hold the retry until you resume. Skipping the track or stopping playbac
 If the service asks you to wait again, playback pauses on that track. Press Space after the wait to resume.
 For other HTTP errors, select the track in the queue and press Enter to retry. If several tracks fail, open
 the [plugin page](plugins.md#open-a-plugin), check that the source is enabled and sign in if prompted.
+
+### Playback on another device
+
+Check your music plugin's guide for device support. Here's how to use Spotify Connect.
+
+1. [Open the Spotify plugin](plugins.md#open-a-plugin), sign in and choose **Spotify Connect** under **Playback device**.
+2. In the Spotify app, use the same account. Select the device and play a song. Spotify remembers which device is active.
+3. In honeyamp, type `:plugin` followed by a space. Choose **Spotify Connect · Use player controls** and press Enter.
+
+If the song doesn't appear, check that the plugin is enabled and the song is playing on the selected device.
+To retry, disconnect with × if it's visible on the playback bar, then repeat steps 2 and 3.
+
+When the device's song appears in the playback bar, Space pauses or resumes it and `[` and `]` switch tracks.
+The queue you were listening to in honeyamp stays paused, even if you're browsing a different library.
+
+- Use `w` and `e` to skip back or ahead 10 seconds if the device reports the track length.
+- Press `?` and type a key. If the device can't use it, the guide explains why above the selected row.
+  When available, `s` shuffles tracks and `R` cycles through repeat all, repeat one and off.
+  Adjust the volume on the device if `+` and `-` are unavailable.
+- Press `a` on a track in the same service or Shift+Enter on a [search result](search.md#music-service-results)
+  to add it to the end of the device's queue. You cannot queue whole albums, insert a track next or edit the saved queue.
+
+Click × in the playback bar or press `,x` to disconnect. When your previous track reappears,
+press Space to resume it at the saved position. You don't need to rescan.
+
+Disconnecting or quitting honeyamp asks the device to pause. If the connection drops,
+check the device. It may keep playing. Use `:stop` if × is still visible.
+If your track doesn't come back, [select the library you were listening to and resume its saved queue](browsing.md#playlists).
 
 ## Gapless playback
 

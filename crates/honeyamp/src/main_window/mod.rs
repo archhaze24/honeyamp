@@ -595,6 +595,8 @@ impl MainWindow {
         // The current values in the palette follow the player while it is open.
         cx.observe_global::<palette::LiveState>(|this, cx| {
             if this.command_open {
+                let text = this.command.read(cx).text().to_string();
+                this.palette.refresh_device(&text, cx);
                 this.show_palette(cx);
             }
         })
@@ -1741,7 +1743,7 @@ impl MainWindow {
 
     fn apply_visual(&mut self, placement: Option<Placement>, cx: &mut Context<Self>) -> Outcome {
         if placement.is_some() && crate::api::external::snapshot(cx).is_some() {
-            return Err(DispatchError::NotHere(honeyamp_i18n::tr("external-stop-first")));
+            return Err(DispatchError::DeviceControl(honeyamp_i18n::tr("external-stop-first")));
         }
         let grid = self.grid.read(cx);
         let count = grid.visual_count().ok_or(DispatchError::NothingSelected)?;
@@ -1898,10 +1900,11 @@ impl MainWindow {
     }
 
     fn set_device_controls(&mut self, state: &crate::api::external::Snapshot, cx: &mut Context<Self>) {
+        let commands = state.commands();
         let controls = honeyamp_ui::player_bar::DeviceControls {
-            shuffle: state.shuffle.is_some(),
-            repeat: state.repeat.is_some(),
-            volume: state.volume.is_some(),
+            shuffle: commands.shuffle,
+            repeat: commands.repeat,
+            volume: commands.volume,
         };
         self.player_bar.update(cx, |bar, cx| bar.set_external(Some(controls), cx));
         self.set_queue_mode(if state.shuffle == Some(true) { honeyamp_i18n::tr("app-shuffle-tracks") } else { "" }, cx);
@@ -1920,6 +1923,9 @@ impl MainWindow {
     pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
         use honeyamp_core::queue::{Repeat, Shuffle};
         use honeyamp_ui::player_bar::{RepeatMode, ShuffleMode};
+        if self.feedback.watched().is_some_and(|previous| previous.device != watched.device) {
+            self.dismiss_device_error(cx);
+        }
         let shuffle = match watched.shuffle {
             Shuffle::Off => ShuffleMode::Off,
             Shuffle::Tracks => ShuffleMode::Tracks,

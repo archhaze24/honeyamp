@@ -69,6 +69,48 @@ pub(crate) struct Snapshot {
     pub upcoming: Vec<Upcoming>,
 }
 
+/// The controls the device reported for the current track. A missing value
+/// means the control is unavailable, even if the previous track reported it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DeviceCommands {
+    pub volume: bool,
+    pub shuffle: bool,
+    pub repeat: bool,
+    pub seek: bool,
+}
+
+impl DeviceCommands {
+    pub(crate) fn unavailable(self, name: &str) -> Option<&'static str> {
+        match name {
+            "seek" if !self.seek => Some("external-no-seek"),
+            "volume" | "mute" if !self.volume => Some("external-no-volume"),
+            "shuffle" if !self.shuffle => Some("external-no-mode"),
+            "repeat" if !self.repeat => Some("external-no-mode"),
+            "next-album" | "previous-album" | "resume-library" | "queue-clear" | "queue-random-album" | "undo" => {
+                Some("external-stop-first")
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn blocked(self, command: &Command) -> Option<&'static str> {
+        match command {
+            Command::Shuffle(Some(Shuffle::Albums)) | Command::Repeat(Some(Repeat::Block)) => Some("external-no-mode"),
+            _ => self.unavailable(command.name()),
+        }
+    }
+
+    pub(crate) fn description(self, name: &str) -> Option<&'static str> {
+        let key = self.unavailable(name).or(match name {
+            "shuffle" => Some("external-shuffle"),
+            "repeat" => Some("external-repeat"),
+            "stop" => Some("external-stop"),
+            _ => None,
+        })?;
+        Some(honeyamp_i18n::tr(key))
+    }
+}
+
 fn device_repeat<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<Repeat>, D::Error> {
     Option::<String>::deserialize(input)?
         .map(|name| {
@@ -133,7 +175,19 @@ impl Snapshot {
         }
     }
 
+    pub(crate) fn commands(&self) -> DeviceCommands {
+        DeviceCommands {
+            volume: self.volume.is_some(),
+            shuffle: self.shuffle.is_some(),
+            repeat: self.repeat.is_some(),
+            seek: self.duration_ms.is_some(),
+        }
+    }
+
     fn command(&self, command: &Command) -> Option<Control> {
+        if self.commands().blocked(command).is_some() {
+            return None;
+        }
         let name = match command {
             Command::Play => "play",
             Command::Pause => "pause",
@@ -141,15 +195,15 @@ impl Snapshot {
             Command::Stop => "stop",
             Command::Next => "next",
             Command::Previous => "previous",
-            Command::Shuffle(mode) if self.shuffle.is_some() && *mode != Some(Shuffle::Albums) => {
+            Command::Shuffle(mode) => {
                 return Some(Control::Shuffle(*mode));
             }
-            Command::Repeat(mode) if self.repeat.is_some() && *mode != Some(Repeat::Block) => {
+            Command::Repeat(mode) => {
                 return Some(Control::Repeat(*mode));
             }
-            Command::Volume(change) if self.volume.is_some() => return Some(Control::Volume(Some(*change))),
-            Command::ToggleMute if self.volume.is_some() => return Some(Control::Volume(None)),
-            Command::Seek(change) if self.duration_ms.is_some() => return Some(Control::Seek(*change)),
+            Command::Volume(change) => return Some(Control::Volume(Some(*change))),
+            Command::ToggleMute => return Some(Control::Volume(None)),
+            Command::Seek(change) => return Some(Control::Seek(*change)),
             _ => return None,
         };
         Some(Control::Named(name))
@@ -361,7 +415,7 @@ impl Controls {
         true
     }
 
-    fn enqueue(&mut self, control: Control, count: u32) -> Result<(), String> {
+    fn enqueue(&mut self, control: Control, count: u32) -> Result<(), &'static str> {
         // A drag can outpace device reports. Only send the last absolute position.
         if matches!(control, Control::Volume(Some(Change::To(_))))
             && matches!(self.pending.back(), Some(Control::Volume(Some(Change::To(_)))))
@@ -373,7 +427,7 @@ impl Controls {
             return Ok(());
         }
         if self.stopping || count as usize > 16usize.saturating_sub(self.pending.len()) {
-            return Err("External player is busy.".into());
+            return Err(honeyamp_i18n::tr("external-busy"));
         }
         self.pending.extend(std::iter::repeat_n(control, count as usize));
         Ok(())
@@ -528,6 +582,7 @@ pub(crate) fn accept_lyrics(update: Arc<ExternalLyrics>, cx: &mut App) -> bool {
 
 pub(crate) fn watch(watched: &mut crate::main_window::Watched, cx: &App) {
     let Some(state) = snapshot(cx) else { return };
+    watched.device = Some(state.commands());
     watched.shuffle = if state.shuffle == Some(true) { Shuffle::Tracks } else { Shuffle::Off };
     watched.repeat = state.repeat.unwrap_or_default();
     watched.volume = state.volume.unwrap_or_default();
@@ -618,19 +673,16 @@ pub(crate) fn confirm(state: &PlayerState, cx: &mut App) {
     }
 }
 
-pub(crate) fn control(command: &Command, steps: u32, cx: &App) -> Result<bool, String> {
+pub(crate) fn control(command: &Command, steps: u32, cx: &App) -> Result<bool, &'static str> {
     let Some(session) = cx.try_global::<Slot>().and_then(|slot| slot.0.as_ref()) else { return Ok(false) };
     let Some(control) = session.state.command(command) else {
-        if matches!(command, Command::Shuffle(_) | Command::Repeat(_) | Command::Volume(_) | Command::ToggleMute) {
-            return Err(honeyamp_i18n::tr("app-unavailable").into());
-        }
-        if matches!(command, Command::Seek(_) | Command::NextAlbum | Command::PreviousAlbum | Command::ResumeLibrary) {
-            return Err(honeyamp_i18n::tr("external-stop-first").into());
+        if let Some(reason) = session.state.commands().blocked(command) {
+            return Err(honeyamp_i18n::tr(reason));
         }
         return Ok(false);
     };
     if !session.acquired {
-        return Err("External playback is not ready.".into());
+        return Err(honeyamp_i18n::tr("external-wait"));
     }
     let count = if matches!(command, Command::Next | Command::Previous) { steps } else { 1 };
     let mut controls = session.commands.lock().expect("external controls");

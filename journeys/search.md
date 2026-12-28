@@ -36,7 +36,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3389) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -274,7 +274,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L672) · [context-menu](commands.md#context-menu)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
 - GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
@@ -294,7 +294,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3665) · [command-palette](commands.md#command-palette) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3671) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
@@ -313,12 +313,13 @@ Search results, the command palette and the desktop popup.
 
 **Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.
 
-**Check** Backspace highlights `off` again. If Enter shows Complete, it inserts the name. Errors appear under the field. Gamepad hints show the assigned buttons.
+**Check** Backspace highlights `off` again. Complete inserts the name. On a playback device, `:repeat ` lists only supported modes. Gamepad hints follow the mapping.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342) · [Playback and audio](playback.md)
 
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
 - GIF · [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif)
+- GIF · [Open :repeat on a device. When the device stops reporting repeat mode, a message replaces the choices.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/2aeae15a6a6224da1fecbbff41291e863240925c/clips/search-device-controls.gif)
 
 ### F19
 
@@ -352,7 +353,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Switch twice during the transition. Before you finish setup, `:network on` cannot turn on network access. After setup, `:goto-queue` focuses the queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L284) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
 
 - GIF · [Backspace returns to the recent song from keyboard help and commands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif)
 - GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)
@@ -368,11 +369,11 @@ Search results, the command palette and the desktop popup.
 
 **Event** Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.
 
-**Response** Exact keys for the current area come first. In Playlists, `r` finds Rename. Gamepad input shows assigned buttons until you use the keyboard again.
+**Response** Current shortcuts come first. In Playlists, `r` finds Rename. Gamepad hints follow your last input.
 
-**Check** Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.
+**Check** Hold ? to open help once. If a device omits track length, type `w` to see why seeking is unavailable. Esc clears the search, then closes help. Clicking outside closes help without pressing the control underneath.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md) · [First launch](start.md) · [Selections and playlists](playlists.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md) · [First launch](start.md) · [Selections and playlists](playlists.md) · [Playback and audio](playback.md)
 
 - GIF · [A search for gp in shortcut help closes in two steps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif)
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)

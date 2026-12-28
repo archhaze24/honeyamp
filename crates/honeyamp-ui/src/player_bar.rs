@@ -743,7 +743,8 @@ impl PlayerBar {
             Some(at) => (format::position(at * duration), palette.accent_soft),
             None => (format::position(self.position), palette.text),
         };
-        let total = SharedString::from(format::duration(duration));
+        let elapsed = SharedString::from(elapsed);
+        let total = SharedString::from(format::track_duration(duration));
         let time_size = 11.5;
         // Restore spacing gradually after the title reappears.
         let task_room = self.task.room(now);
@@ -754,7 +755,11 @@ impl PlayerBar {
         let measure =
             |label: &SharedString| time_text_width(label, &frame.font, time_size, FontWeight::SEMIBOLD, window);
         let slot = measure(&"1:00:00".into()) + time_pad * 2.0 + px(2.0 + 10.0 * room);
-        let target = f32::from(measure(&total));
+        // With no reported end time the clock can outgrow the placeholder.
+        let mut target = f32::from(measure(&total));
+        if duration == 0.0 {
+            target = target.max(f32::from(measure(&elapsed)));
+        }
         let time_width = self.time_width.get_or_insert_with(|| Tween::fixed(target));
         resize_time(time_width, target, clock, now);
         if !time_width.done(now) {
@@ -924,7 +929,7 @@ impl PlayerBar {
                 .top(px(10.0))
                 .flex()
                 .items_center()
-                .child(time_chip(elapsed.into(), elapsed_color))
+                .child(time_chip(elapsed, elapsed_color))
                 .child(waveform)
                 .child(time_chip(total.clone(), palette.text_2)),
         );

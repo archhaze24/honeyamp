@@ -557,7 +557,7 @@ impl FormattedRow {
             title: track.title.clone().into(),
             explicit: track.remote.as_ref().is_some_and(|r| r.explicit),
             artist: playlist_position.map(|_| track.artist.clone().into()),
-            duration: format::duration(seconds(track.duration)).into(),
+            duration: format::track_duration(seconds(track.duration)).into(),
         };
         Self { source: track.clone(), playlist_position, row }
     }
@@ -616,7 +616,7 @@ pub(super) fn queue(
 ) -> (Vec<QueueAlbum>, Option<(u64, usize)>, QueueTime) {
     cache.update(view, next);
     let mut rows = cache.rows.iter();
-    let mut time = QueueTime { empty: view.albums.is_empty(), ..QueueTime::default() };
+    let mut time = QueueTime { omit_remaining: view.albums.is_empty(), ..QueueTime::default() };
     let mut playing = None;
     let albums = view
         .albums
@@ -626,12 +626,15 @@ pub(super) fn queue(
             if let Some(track) = block.tracks.iter().position(|track| track.current) {
                 playing = Some((block.id.0, track));
             }
-            let length: Duration = block.tracks.iter().map(|track| track.duration).sum();
+            let length: Option<Duration> =
+                block.tracks.iter().map(|track| (!track.duration.is_zero()).then_some(track.duration)).sum();
             let mut detail = Vec::new();
             if let Some(year) = block.year {
                 detail.push(year.to_string());
             }
-            detail.push(format::duration(seconds(length)));
+            if let Some(length) = length {
+                detail.push(format::duration(seconds(length)));
+            }
             let remote = block.tracks.first().and_then(|track| track.remote.as_ref());
             let collection = remote.filter(|_| block.playlist).and_then(|r| r.collection).map(|art| {
                 use honeyamp_core::net::playback::CollectionArt as SourceArt;
@@ -661,6 +664,11 @@ pub(super) fn queue(
                     .iter()
                     .map(|track| {
                         let row = &rows.next().expect("formatted queue row").row;
+                        if track.duration.is_zero()
+                            && (track.current || row.upcoming.is_some() || view.current.is_none())
+                        {
+                            time.omit_remaining = true;
+                        }
                         if track.current {
                             time.current = track.duration;
                         } else if row.upcoming.is_some() {
@@ -682,7 +690,7 @@ pub(super) fn queue(
 /// Sum once per queue snapshot, not once per position update.
 #[derive(Default)]
 pub(crate) struct QueueTime {
-    empty: bool,
+    omit_remaining: bool,
     current: Duration,
     future: Duration,
 }
@@ -696,7 +704,7 @@ impl QueueTime {
     }
 
     pub(crate) fn remaining(&self, position: Duration) -> SharedString {
-        if self.empty {
+        if self.omit_remaining {
             return SharedString::default();
         }
         honeyamp_i18n::format(
@@ -1188,11 +1196,29 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_track_length_does_not_make_a_partial_total_look_complete() {
+        for current in [1, 2] {
+            let view = QueueView {
+                albums: vec![block(1, vec![track(1, 0, current == 1), track(2, 60, current == 2)])],
+                current: Some(EntryId(current)),
+                track_count: 2,
+                ..QueueView::default()
+            };
+            let next = if current == 1 { &[EntryId(2)][..] } else { &[] };
+            let (albums, _, time) = queue(&view, next, &mut QueueRows::default());
+            assert_eq!(albums[0].detail.as_ref(), "1999");
+            assert_eq!(albums[0].tracks[0].duration.as_ref(), "--:--");
+            let expected = if current == 1 { "" } else { "0:55 left" };
+            assert_eq!(time.remaining(Duration::from_secs(5)).as_ref(), expected);
+        }
+    }
+
+    #[test]
     fn queue_clock_ticks_on_remaining_time_even_in_a_long_queue() {
         let time = QueueTime {
             current: Duration::from_millis(60_300),
             future: Duration::from_secs(5_000 * 3600),
-            empty: false,
+            omit_remaining: false,
         };
         for (elapsed, label) in [
             (0, "5000:01:00 left"),

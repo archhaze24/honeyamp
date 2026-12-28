@@ -82,12 +82,19 @@ const ANSWER_WAIT: Duration = Duration::from_millis(250);
 /// (another track's lyric offset, say) are not the key's doing.
 const ARMED_FOR: Duration = Duration::from_secs(1);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ToastScope {
+    General,
+    SeekLimit,
+    Device,
+}
+
 /// A window's toast, with its fade and the timer that begins hiding it.
 pub(crate) struct ToastSlot {
     pub(crate) text: ToastText,
     pub(super) retry: Option<super::source::Retry>,
     pub(crate) shown: Tween,
-    seek_limit: bool,
+    scope: ToastScope,
     _timer: Task<()>,
 }
 
@@ -119,7 +126,7 @@ impl ToastSlot {
             })
             .ok();
         });
-        *open = Some(ToastSlot { text, shown, retry: None, seek_limit: false, _timer: timer });
+        *open = Some(ToastSlot { text, shown, retry: None, scope: ToastScope::General, _timer: timer });
         cx.notify();
     }
 
@@ -138,17 +145,32 @@ impl ToastSlot {
 }
 
 impl super::MainWindow {
+    pub(crate) fn notify_device_error(&mut self, reason: &str, cx: &mut Context<Self>) {
+        self.notify_error(reason.to_owned(), cx);
+        if let Some(toast) = &mut self.toast {
+            toast.scope = ToastScope::Device;
+        }
+    }
+
+    pub(super) fn dismiss_device_error(&mut self, cx: &mut Context<Self>) {
+        if let Some(toast) = &mut self.toast
+            && toast.scope == ToastScope::Device
+        {
+            toast.dismiss(cx);
+        }
+    }
+
     pub(crate) fn show_seek_limit(&mut self, text: String, cx: &mut Context<Self>) {
         self.line_seek = None;
         self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
         if let Some(toast) = &mut self.toast {
-            toast.seek_limit = true;
+            toast.scope = ToastScope::SeekLimit;
         }
     }
 
     pub(crate) fn dismiss_seek_limit(&mut self, cx: &mut Context<Self>) {
         if let Some(toast) = &mut self.toast
-            && toast.seek_limit
+            && toast.scope == ToastScope::SeekLimit
         {
             toast.dismiss(cx);
         }
@@ -425,6 +447,7 @@ pub(crate) fn scanned(added: usize, changed: usize, removed: usize) -> ToastText
 /// The parts of the player's state the toasts speak of, as last published.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Watched {
+    pub device: Option<crate::api::external::DeviceCommands>,
     pub history_sync: honeyamp_core::player::HistorySync,
     pub shuffle: Shuffle,
     pub repeat: Repeat,
@@ -506,6 +529,19 @@ impl Feedback {
     pub(crate) fn observe(&mut self, state: Watched, now: Instant) -> Option<ToastText> {
         self.forget_old(now);
         let old = self.state.replace(state.clone())?;
+        if state.device != old.device {
+            // A missing value (or the local player coming back) is not
+            // confirmation of a request sent to the device.
+            self.armed.retain(|armed| {
+                let Some(device) = state.device else { return !armed.device };
+                match armed.topic {
+                    Topic::Volume | Topic::Mute => armed.device && device.volume,
+                    Topic::Shuffle => armed.device && device.shuffle,
+                    Topic::Repeat => armed.device && device.repeat,
+                    _ => true,
+                }
+            });
+        }
         let index = self.armed.iter().rposition(|armed| armed.topic.changed(&old, &state))?;
         let armed = self.armed[index];
         if armed.device {
@@ -604,6 +640,19 @@ mod tests {
         let reply = feedback.observe(Watched { volume: 12, ..state() }, start + ms(1500));
         assert_eq!(text(reply).as_deref(), Some("Volume 12%"));
         assert_eq!(feedback.observe(Watched { volume: 20, ..state() }, start + ms(2000)), None);
+    }
+
+    #[test]
+    fn losing_the_volume_control_does_not_confirm_a_pending_change() {
+        let start = Instant::now();
+        for next in [None, Some(crate::api::external::DeviceCommands::default())] {
+            let mut feedback = Feedback::default();
+            let device = Some(crate::api::external::DeviceCommands { volume: true, ..Default::default() });
+            feedback.observe(Watched { device, volume: 39, ..state() }, start);
+            feedback.arm_device(Topic::Volume, start);
+            assert_eq!(feedback.observe(Watched { device: next, volume: 0, ..state() }, start + ms(90)), None);
+            assert_eq!(feedback.observe(Watched { device, volume: 77, ..state() }, start + ms(210)), None);
+        }
     }
 
     #[test]
@@ -731,6 +780,7 @@ mod tests {
     #[test]
     fn every_toast_says_its_value() {
         let state = Watched {
+            device: None,
             history_sync: Default::default(),
             shuffle: Shuffle::Albums,
             repeat: Repeat::Block,

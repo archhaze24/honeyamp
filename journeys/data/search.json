@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3389"
     },
     {
       "id": "F03",
@@ -335,7 +335,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L672"
     },
     {
       "id": "F17",
@@ -357,7 +357,7 @@
         "search-palette-reopen.gif",
         "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3665",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3671",
       "see": [
         "start"
       ]
@@ -370,14 +370,18 @@
       "trigger": "Type part of a name, its initials or a description. Try `network of`.",
       "state": "The command palette is open.",
       "response": "Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.",
-      "check": "Backspace highlights `off` again. If Enter shows Complete, it inserts the name. Errors appear under the field. Gamepad hints show the assigned buttons.",
+      "check": "Backspace highlights `off` again. Complete inserts the name. On a playback device, `:repeat ` lists only supported modes. Gamepad hints follow the mapping.",
       "keys": "Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
         "search-command.gif",
-        "network-save-session.gif"
+        "network-save-session.gif",
+        "search-device-controls.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342",
+      "see": [
+        "playback"
+      ]
     },
     {
       "id": "F19",
@@ -417,7 +421,7 @@
         "search-reverse.gif",
         "search-command-queue.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L284"
     },
     {
       "id": "F21",
@@ -426,8 +430,8 @@
       "title": "Find a shortcut",
       "trigger": "Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.",
       "state": "Any pane or either setup step.",
-      "response": "Exact keys for the current area come first. In Playlists, `r` finds Rename. Gamepad input shows assigned buttons until you use the keyboard again.",
-      "check": "Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.",
+      "response": "Current shortcuts come first. In Playlists, `r` finds Rename. Gamepad hints follow your last input.",
+      "check": "Hold ? to open help once. If a device omits track length, type `w` to see why seeking is unavailable. Esc clears the search, then closes help. Clicking outside closes help without pressing the control underneath.",
       "keys": "? · :help",
       "commands": [
         "help"
@@ -436,7 +440,8 @@
       "see": [
         "window",
         "start",
-        "playlists"
+        "playlists",
+        "playback"
       ],
       "clips": [
         "search-help.gif",

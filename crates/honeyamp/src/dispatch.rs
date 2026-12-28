@@ -641,6 +641,9 @@ pub enum DispatchError {
     /// The command means nothing where the keyboard focus is.
     #[error("{0}")]
     NotHere(&'static str),
+    /// Feedback about the connected device only applies while it controls playback.
+    #[error("{0}")]
+    DeviceControl(&'static str),
     /// The command needs lyrics, and the playing track has none.
     #[error("{}", honeyamp_i18n::tr("app-no-screen"))]
     NoLyrics,
@@ -714,7 +717,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
                 | Action::Command(Command::QueueRandomAlbum | Command::QueueClear | Command::Undo)
         )
     {
-        return Err(DispatchError::NotHere(honeyamp_i18n::tr("external-stop-first")));
+        return Err(DispatchError::DeviceControl(honeyamp_i18n::tr("external-stop-first")));
     }
     if let Action::Command(command) = &action {
         // Custom field shortcuts and global hotkeys can bypass both palettes.
@@ -796,7 +799,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         Action::OpenFolder(pick) => open_folder(pick, cx),
         Action::Command(command) => {
             // A device can reject a mode before any feedback timer is armed.
-            let external = crate::api::external::control(&command, steps, cx).map_err(DispatchError::Plugin)?;
+            let external = crate::api::external::control(&command, steps, cx).map_err(DispatchError::DeviceControl)?;
             // The lyrics menu closes after a click. Report timing and visual changes
             // the same way as for the keyboard.
             if let Some(topic) = Topic::of(&command).filter(|topic| {
@@ -1039,7 +1042,10 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
         Err(error) => {
             log::info(&error);
             if origin.in_main_window() {
-                with_main_window(cx, |main, cx| main.notify_error(error.to_string(), cx));
+                with_main_window(cx, |main, cx| match error {
+                    DispatchError::DeviceControl(reason) => main.notify_device_error(reason, cx),
+                    _ => main.notify_error(error.to_string(), cx),
+                });
             }
         }
         Ok(Some(message)) if origin.in_main_window() => app::notify_main_window(message, cx),

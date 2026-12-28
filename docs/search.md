@@ -62,8 +62,9 @@ queue, even if you're browsing a different service.
 
 When a plugin only supports browsing, Enter opens the result's page. Your music keeps playing.
 
-An external player handles playback on another device. While honeyamp controls it, the playback bar
-shows a × button to disconnect. Shift+Enter appends one playable track to the device's queue.
+When honeyamp controls [another device](playback.md#playback-on-another-device), the playback bar
+shows a × button to disconnect. Enter on a playable track starts it on the device.
+Shift+Enter appends it to the device's queue. Your paused queue in honeyamp stays intact.
 You cannot insert it next, queue a whole album or send a track from a different service.
 
 Press Command+1 on macOS or Alt+1 on Windows and Linux to open the selected result's album.

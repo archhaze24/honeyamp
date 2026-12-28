@@ -81,7 +81,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** The player jumps to a queue block boundary based on the current song position.
 
-**Check** At the start of an album, Previous jumps to the preceding album.
+**Check** At the start of an album, Previous reaches the preceding album. On a device, disconnect with `:stop` before switching albums.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2991) · [next-album](commands.md#next-album) · [previous-album](commands.md#previous-album) · [Queue](queue.md)
 
@@ -146,11 +146,11 @@ Transport controls, output devices, frame rates and session recovery.
 
 `w · e · Shift+← · Shift+→`
 
-**Start** A seekable track is playing or paused in the main window.
+**Start** A track is playing or paused in the main window.
 
 **Event** Press w to go back or e to go forward. Shift+Left and Shift+Right do the same.
 
-**Response** Each step moves ten seconds within the available audio.
+**Response** Each step moves ten seconds within the available audio. If a device reports no duration, `--:--` replaces the length and `w` explains why seeking is unavailable.
 
 **Check** Pause with a minute left and type 3e, then 3w. The player moves ahead 30 seconds and back. In a text field the letters type and Shift with either arrow selects text.
 
@@ -259,7 +259,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user drags the slider or presses a volume key.
 
-**Response** The slider follows the pointer. Device volume changes only when supported. Each keypress changes volume by five points.
+**Response** The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.
 
 **Check** If zero volume triggers pause, the user raises the volume and presses Space.
 
@@ -281,7 +281,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Audio goes silent while the track continues. Holding `m` or clicking the volume slider without dragging leaves it muted.
 
-**Check** Unmute restores the previous level or 25% if the device connected muted. Check the device volume while the local queue is paused.
+**Check** Unmute restores the last level or 25% on a device connected muted. If it stops reporting volume, `m` explains where to change it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [mute](commands.md#mute)
 
@@ -300,7 +300,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Shuffle cycles through tracks, albums and original order. Holding `s` changes the mode once. When you control another device, only track shuffle is available.
 
-**Check** Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.
+**Check** Only upcoming tracks shuffle. `:shuffle off` restores list order and keeps the song. A previous song may play again. On a device the palette omits albums.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1164) · [shuffle](commands.md#shuffle) · [Queue](queue.md)
 
@@ -316,7 +316,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses R or clicks Repeat.
 
-**Response** Repeat cycles through the queue, the group under one queue header and one song, then turns off. Playback on another device skips group repeat.
+**Response** Cycle through queue, group, one track and off. A device skips groups. With `:repeat ` open, a device that drops this control replaces the choices with an explanation.
 
 **Check** Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances when one track repeats.
 
@@ -468,15 +468,17 @@ Transport controls, output devices, frame rates and session recovery.
 
 `,x · :stop · ×`
 
-**Start** Pause a local song at 0:30. Start playback on another device. Type :plugin and a space, then select your service's device action.
+**Start** Pause at 0:30. Play a song on another device. Type `:plugin` and a space, then select the device action.
 
-**Event** When the device's song appears, click × on the playback bar.
+**Event** Press `,x`, run `:stop` or click × in the playback bar.
 
-**Response** The device pauses. The local queue returns paused at 0:30 with the same lyrics source and timing as before.
+**Response** The device pauses. Its warnings fade. The previous queue returns paused at 0:30 with the same lyrics source and timing.
 
-**Check** Reconnect, double click × and check the local position is still 0:30. Reconnect again and run :quit. Both actions pause the device.
+**Check** Space resumes locally. Reconnect and double click ×. Only one stop request reaches the device. Quitting also asks it to pause.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L322) · [plugin](commands.md#plugin) · [stop](commands.md#stop) · [quit](commands.md#quit) · [Plugins](plugins.md) · [CLI and API](automation.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [plugin](commands.md#plugin) · [stop](commands.md#stop) · [quit](commands.md#quit) · [Plugins](plugins.md) · [CLI and API](automation.md) · [Search and commands](search.md)
+
+- GIF · [The device omits track length. Press w, disconnect with ,x and resume the paused queue with Space.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/2aeae15a6a6224da1fecbbff41291e863240925c/clips/bar-device-stop.gif)
 
 ### R28
 
