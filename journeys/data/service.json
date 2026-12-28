@@ -1150,10 +1150,10 @@
       "box": [2560, 0, 452, 358],
       "color": "6",
       "title": "Open a search window",
-      "trigger": "In another app, the user runs `honeyamp search-popup`.",
-      "state": "Another app.",
-      "response": "A separate search window opens. It usually closes when it loses focus.",
-      "check": "Does running the command directly open the window? Wayland may require desktop configuration.",
+      "trigger": "Run `honeyamp search-popup`.",
+      "state": "Honeyamp is running. The selected service supports catalog search. Another app has focus.",
+      "response": "Search fades in above the other app. Type a track name to search the service. Press Esc to return.",
+      "check": "The recording uses a sample plugin in the regular player. If focus stays in the other app, switch to honeyamp and press comma then f.",
       "keys": "search-popup · ⌥+Space / Ctrl+Alt+Space",
       "commands": [
         "search-popup"
@@ -1220,7 +1220,7 @@
         "page"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066",
       "clips": [
         "svc-popup-page.gif",
         "svc-popup-groups.gif"

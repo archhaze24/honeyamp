@@ -304,15 +304,15 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** Click the tray or menu bar icon.
 
-**Response** Space toggles playback. Left and Right change tracks. Click the count beside a name, then use Up, Down and Enter to choose an artist.
+**Response** The mini player fades in. Space pauses or resumes. Left and Right change tracks. Click the waveform to seek. Click the count beside a name and choose an artist with Up, Down and Enter.
 
-**Check** Esc closes the artist list. During a seek, Esc cancels the drag. Release the mouse button before pressing Esc again to close the panel.
+**Check** Esc closes the artist list or cancels a drag. Release the mouse button after cancelling a drag. Press Esc again to close the panel.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L213) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
 - GIF · [Esc cancels a seek in the mini player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/tray-cancel.gif)
-- GIF · [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif)
+- GIF · [Open the mini player from the tray, click the waveform to seek and press Esc](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/window-tray-seek.gif)
 
 ### W18
 

@@ -204,7 +204,7 @@ impl TrayPanel {
             metadata: None,
             artist_menu: None,
             metadata_fade: Tween::fixed(1.0),
-            presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+            presence: Tween::window_fade(window, cx, Motion::POPUP_SHOW, |this| &mut this.presence),
             closing: None,
             _subscriptions: subscriptions,
         }

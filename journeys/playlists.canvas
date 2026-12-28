@@ -355,7 +355,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Expand a playlist\n\n`Enter`\n\nThe user presses Enter on a playlist cover.\n\n**Response** An empty playlist opens in 140 ms. A list of 12 tracks opens in 440 ms. The cursor stays on the cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-open.gif) · [[playlists#L27|L27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/motion.rs#L101) · [[routes#Route 05|↗05]]"
+      "text": "### Expand a playlist\n\n`Enter`\n\nThe user presses Enter on a playlist cover.\n\n**Response** An empty playlist opens in 140 ms. A list of 12 tracks opens in 440 ms. The cursor stays on the cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-open.gif) · [[playlists#L27|L27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/motion.rs#L114) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L28",

@@ -17,7 +17,7 @@ This gives honeyamp access to the selected file.
 | Command | What it does |
 |---|---|
 | (none), `show` | Start the player, or bring the running one's window to the front |
-| `search-popup` | Show or hide the search popup |
+| `search-popup` | Show or hide the search popup in the running player |
 | `play-pause` | Pause when playing, play otherwise |
 | `next` | Go to the next track |
 | `previous` | Restart the track, or go to the previous one in its first seconds |
@@ -107,7 +107,12 @@ Where `honeyamp cmd search QUERY` sends your query depends on what you're browsi
 `popup shown` confirms that the player accepted the command. It doesn't tell you whether the service
 received the query. Switching sources cancels a query still waiting to go out. The new source never receives it.
 
-Omit `QUERY` to focus the search field without submitting a query.
+Omit `QUERY` to open the field without submitting anything. In a script, pass the query directly.
+On Wayland, `popup shown` doesn't guarantee that the window has keyboard focus.
+
+A script can't lock `cmd search` to the local library. To search only local files, even with a service
+selected, run `honeyamp api library.tracks '{"query":"slowdive"}'`. This returns
+[matching tracks](api.md#playback-and-library) as JSON without opening a window or sending the query to a service.
 
 `cmd` joins its arguments with spaces. In a shell, preserve the quotes in a local search with
 `honeyamp cmd search 'artist:"sigur ros"'`.
@@ -116,7 +121,6 @@ Omit `QUERY` to focus the search field without submitting a query.
 honeyamp cmd seek +30
 honeyamp cmd view Recently added
 honeyamp cmd shuffle albums
-honeyamp cmd search
 honeyamp cmd help seek
 ```
 
@@ -124,8 +128,9 @@ Use `honeyamp cmd filter QUERY` to filter a local view or a service list. In a l
 back to list filtering even if you selected **Entire catalog**. On a service's Home page, the command
 fills the catalog search field. Press Enter to send the query or Esc to clear it.
 
-`honeyamp search-popup` opens or closes the [search popup](search.md#the-popup). When you're browsing
-a service that supports catalog search, a pause in typing sends the text so far to that service.
+`honeyamp search-popup` opens or closes the [search popup](search.md#the-popup). In a service with catalog
+search, a pause in typing sends the text so far to the service. Without catalog search, the popup shows
+**Not available here**. It sends no query and doesn't switch to your local files.
 
 `honeyamp cmd` checks for typos even when the player is closed. Every command is listed
 in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the
@@ -160,9 +165,13 @@ Invalid arguments exit with 2.
 
 ## Binding keys in the desktop
 
-On macOS, honeyamp registers its own global hotkeys (the `[hotkeys]` table of the
-[config file](configuration.md), Option+Space for the search popup by default) and answers the media keys, so nothing
-else is needed. Where the desktop does not let applications register global hotkeys (many Wayland compositors), bind keys to these
-commands in the desktop's own keyboard settings: `honeyamp search-popup`, `honeyamp play-pause`, `honeyamp next`,
-`honeyamp previous`, `honeyamp volume-up`, `honeyamp volume-down`, or any `honeyamp cmd …`. See
-[Linux](linux.md#global-hotkeys).
+Start honeyamp first. Use `honeyamp --background` to start it without opening a window.
+
+Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to toggle the search popup.
+Change the shortcut in [`[hotkeys]`](configuration.md#hotkeys). On Wayland you may need to
+[bind the shortcut yourself](linux.md#global-hotkeys). Use `honeyamp search-popup` as the command.
+If the popup doesn't take keyboard focus, switch to honeyamp with your usual window switcher
+and press comma then `f`. If you closed the main window, reopen it with `honeyamp show` first.
+
+You can also bind `honeyamp play-pause`, `honeyamp next`, `honeyamp previous`,
+`honeyamp volume-up`, `honeyamp volume-down` or any `honeyamp cmd …` in your desktop settings.

@@ -519,7 +519,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/motion.rs#L101",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/motion.rs#L114",
       "clips": [
         "focus-playlist-open.gif",
         "focus-playlist-close.gif"

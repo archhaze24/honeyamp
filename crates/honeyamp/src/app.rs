@@ -1171,18 +1171,16 @@ impl PopupRequest {
         let autohide = state.options.autohide;
         cx.spawn(async move |cx| {
             let opened = popup::open(self.query.take(), self.scope, autohide, self.token.as_deref(), cx).await;
+            if let Ok(popup) = &opened {
+                cx.update(|cx| {
+                    cx.global_mut::<AppState>().popup = Some(*popup);
+                    crate::file_share::windows_changed(cx);
+                });
+                popup::wait_for_keyboard(*popup, cx).await;
+            }
             cx.update(|cx| {
-                let state = cx.global_mut::<AppState>();
-                let waiting = state.opening_popup.take().unwrap_or_default();
-                let result = match opened {
-                    Ok(popup) => {
-                        state.popup = Some(popup);
-                        crate::file_share::windows_changed(cx);
-                        self.shown()
-                    }
-                    Err(error) => Err(error),
-                };
-                reply(result, cx);
+                let waiting = cx.global_mut::<AppState>().opening_popup.take().unwrap_or_default();
+                reply(opened.and_then(|_| self.shown()), cx);
                 for (mut request, reply) in waiting {
                     if let Some(result) = request.reuse(cx) {
                         reply(result, cx);

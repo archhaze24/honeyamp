@@ -76,10 +76,10 @@
       "box": [640, 1080, 452, 358],
       "color": "6",
       "title": "Search from the desktop",
-      "trigger": "Use the global shortcut or run honeyamp search-popup.",
-      "state": "Desktop.",
-      "response": "A separate search window opens. Press Esc to close it.",
-      "check": "Try two displays. Honeyamp requests the primary display. On Wayland, the desktop chooses. Losing focus closes the window by default. The --demo option disables global shortcuts.",
+      "trigger": "Use the global shortcut or run `honeyamp search-popup`.",
+      "state": "Honeyamp is running with Local library selected. Another app has focus.",
+      "response": "Search fades in above the desktop. Type when the field has focus. Press Esc to close it.",
+      "check": "Use the shortcut while search is closing to reopen it. On Wayland the desktop chooses the screen. If typing stays in the other app, open the player and press comma then f. In demo mode use comma then f.",
       "keys": "⌥+Space / Ctrl+Alt+Space",
       "commands": [
         "search-popup"
@@ -88,7 +88,11 @@
       "see": [
         "window",
         "start"
-      ]
+      ],
+      "clips": [
+        "search-desktop.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1256"
     },
     {
       "id": "search-scope",
@@ -159,7 +163,7 @@
         "search-wheel.gif",
         "search-open.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L997"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1008"
     },
     {
       "id": "F08",
@@ -178,7 +182,7 @@
         "search-page.gif",
         "search-reverse.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066"
     },
     {
       "id": "F09",
@@ -201,7 +205,7 @@
         "search-page.gif",
         "search-append.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1026"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1037"
     },
     {
       "id": "search-result",
@@ -335,7 +339,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L671"
     },
     {
       "id": "F17",
@@ -421,7 +425,7 @@
         "search-reverse.gif",
         "search-command-queue.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L280"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281"
     },
     {
       "id": "F21",

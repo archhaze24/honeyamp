@@ -612,8 +612,19 @@ impl Focusable for SearchPopup {
 }
 
 impl SearchPopup {
-    /// An empty popup.
+    /// A popup in a newly opened window.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let presence = Tween::window_fade(window, cx, Motion::CARD_SHOW, |this| &mut this.presence);
+        Self::with_presence(window, cx, presence)
+    }
+
+    /// The main window is already visible. Start its overlay immediately.
+    pub fn embedded(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let presence = Clock::global(cx).tween(0.0, 1.0, Motion::CARD_SHOW);
+        Self::with_presence(window, cx, presence)
+    }
+
+    fn with_presence(window: &mut Window, cx: &mut Context<Self>, presence: Tween) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         let input = cx.new(|cx| TextInput::new(tr("ui-search"), window, cx));
         cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
@@ -660,7 +671,7 @@ impl SearchPopup {
             modifiers_released: !window.modifiers().modified(),
             moved: false,
             // It fades in from its first frame on: nothing shows before it is ready.
-            presence: Clock::global(cx).tween(0.0, 1.0, Motion::CARD_SHOW),
+            presence,
             hiding: false,
             height: Cell::new(None),
             command: None,

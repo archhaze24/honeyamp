@@ -639,7 +639,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a search window\n\n`search-popup · ⌥+Space / Ctrl+Alt+Space`\n\nIn another app, the user runs `honeyamp search-popup`.\n\n**Response** A separate search window opens. It usually closes when it loses focus.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-external-popup.gif) · [[service#U38|U38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [[window.canvas|Window and focus]]"
+      "text": "### Open a search window\n\n`search-popup · ⌥+Space / Ctrl+Alt+Space`\n\nRun `honeyamp search-popup`.\n\n**Response** Search fades in above the other app. Type a track name to search the service. Press Esc to return.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/svc-external-popup.gif) · [[service#U38|U38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [[window.canvas|Window and focus]]"
     },
     {
       "id": "U39",
@@ -669,7 +669,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Page through results\n\n`Page Down · Page Up`\n\nThe user presses Page Down or Page Up in grouped results.\n\n**Response** Selection and scrolling move together and stop at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [[service#U40|U40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055)"
+      "text": "### Page through results\n\n`Page Down · Page Up`\n\nThe user presses Page Down or Page Up in grouped results.\n\n**Response** Selection and scrolling move together and stop at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [[service#U40|U40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066)"
     },
     {
       "id": "U41",

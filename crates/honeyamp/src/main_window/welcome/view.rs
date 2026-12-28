@@ -10,7 +10,7 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::{
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Easing, Motion, Time, Tween},
+    motion::{Clock, Easing, Motion, Time, Tween, after_first_frame},
     scrollbar,
     theme::{self, Frame},
     tint::mix,
@@ -883,19 +883,15 @@ impl MainWindow {
         let image = about_icon(cx);
         ImageStore::track_option(cx, image.as_ref());
         let clock = Clock::global(cx);
-        // Warm the actual card first. GPUI draws the new window offscreen,
-        // and the first frame callback runs before the first presentation.
         if matches!(state.entrance, Entrance::New) {
             state.entrance = Entrance::Warming;
-            cx.on_next_frame(window, |_, window, cx| {
-                cx.on_next_frame(window, |this, _, cx| {
-                    if let Some(state) = &mut this.welcome
-                        && matches!(state.entrance, Entrance::Warming)
-                    {
-                        state.entrance = Entrance::First(Clock::global(cx).now());
-                        cx.notify();
-                    }
-                });
+            after_first_frame(window, cx, |this, cx| {
+                if let Some(state) = &mut this.welcome
+                    && matches!(state.entrance, Entrance::Warming)
+                {
+                    state.entrance = Entrance::First(Clock::global(cx).now());
+                    cx.notify();
+                }
             });
         }
         let (shown, backdrop, age) = state.entrance.sample(state.closing, frame.now, clock);

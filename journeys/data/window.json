@@ -366,8 +366,8 @@
       "title": "Mini player",
       "trigger": "Click the tray or menu bar icon.",
       "state": "macOS menu bar or system tray.",
-      "response": "Space toggles playback. Left and Right change tracks. Click the count beside a name, then use Up, Down and Enter to choose an artist.",
-      "check": "Esc closes the artist list. During a seek, Esc cancels the drag. Release the mouse button before pressing Esc again to close the panel.",
+      "response": "The mini player fades in. Space pauses or resumes. Left and Right change tracks. Click the waveform to seek. Click the count beside a name and choose an artist with Up, Down and Enter.",
+      "check": "Esc closes the artist list or cancels a drag. Release the mouse button after cancelling a drag. Press Esc again to close the panel.",
       "keys": "Click · Space · ← → · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon",
       "clips": [

@@ -671,17 +671,17 @@ Motion without a recording · Tab moves
 
 `search-popup · ⌥+Space / Ctrl+Alt+Space`
 
-**Start** Another app.
+**Start** Honeyamp is running. The selected service supports catalog search. Another app has focus.
 
-**Event** In another app, the user runs `honeyamp search-popup`.
+**Event** Run `honeyamp search-popup`.
 
-**Response** A separate search window opens. It usually closes when it loses focus.
+**Response** Search fades in above the other app. Type a track name to search the service. Press Esc to return.
 
-**Check** Does running the command directly open the window? Wayland may require desktop configuration.
+**Check** The recording uses a sample plugin in the regular player. If focus stays in the other app, switch to honeyamp and press comma then f.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [search-popup](commands.md#search-popup) · [Window and focus](window.md)
 
-- Demo · [Esc closes search in a separate window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-external-popup.gif)
+- Demo · [Search a sample service for Three and press Esc to return to the previous app](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/svc-external-popup.gif)
 
 ### U39
 
@@ -713,7 +713,7 @@ Motion without a recording · Tab moves
 
 **Check** Does paging wrap at either end? On Mac the keys are Fn+Down and Fn+Up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1055) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066) · [page](commands.md#page)
 
 - Demo · [Paging through results updates the number key hints](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif)
 - Demo · [The selection moves between groups and Ctrl+1 picks a result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-groups.gif)

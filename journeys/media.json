@@ -1281,6 +1281,12 @@
     "sha256": "486fd72768c9183c31d76896e844d7c4ce7249c1d4b38c3e24349f501f0ac480",
     "size": [560, 446]
   },
+  "search-desktop.gif": {
+    "caption": "Open desktop search, find Blue in the local library and press Esc",
+    "revision": "065d9866f9abacb6db0f82708c966b6c4f796f8d",
+    "sha256": "90c5b54fecf2ebcc935285a510d986572a33f44c1f42f8e4b44a4ce67a73ff9a",
+    "size": [800, 490]
+  },
   "search-device-controls.gif": {
     "caption": "Open :repeat on a device. When the device stops reporting repeat mode, a message replaces the choices.",
     "revision": "2aeae15a6a6224da1fecbbff41291e863240925c",
@@ -1894,10 +1900,10 @@
     "size": [792, 480]
   },
   "svc-external-popup.gif": {
-    "caption": "Esc closes search in a separate window",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "e38c64f6b493738bfe2d5f61fee569842241ce304defc4f981a90dd7f2cdeb76",
-    "size": [770, 530]
+    "caption": "Search a sample service for Three and press Esc to return to the previous app",
+    "revision": "065d9866f9abacb6db0f82708c966b6c4f796f8d",
+    "sha256": "0f50aa9ced9d093c46d9923d37e2ba6ac6a392b74a6f715a62553c736cf389ef",
+    "size": [800, 282]
   },
   "svc-filter-columns.gif": {
     "caption": "The listener filters a track list, moves across the results and clears the filter",
@@ -2385,10 +2391,10 @@
     "size": [900, 514]
   },
   "window-tray-seek.gif": {
-    "caption": "The mini player opens for seeking on the waveform",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "e9c7349e34ec0c5432abb5974929c2f17067feff101c96e24d74a1aaa517f497",
-    "size": [352, 282]
+    "caption": "Open the mini player from the tray, click the waveform to seek and press Esc",
+    "revision": "065d9866f9abacb6db0f82708c966b6c4f796f8d",
+    "sha256": "315b1b42be31d6e66260440c73d09e0674ced6a437889dabe7ccad2bc5244ddd",
+    "size": [398, 354]
   },
   "window-tray.gif": {
     "caption": "The mini player pauses playback and changes tracks",

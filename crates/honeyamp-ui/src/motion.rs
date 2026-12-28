@@ -12,7 +12,20 @@
 
 use std::{cell::Cell, rc::Rc, time::Instant};
 
-use gpui::{App, Bounds, Canvas, Global, Pixels, Styled, Window, canvas, point, px, size};
+use gpui::{App, Bounds, Canvas, Context, Global, Pixels, Styled, Window, canvas, point, px, size};
+
+/// Start an entrance after the new window's first frame. GPUI draws offscreen
+/// during creation and runs the first callback before presenting the window.
+/// The view can already accept input while the renderer warms up.
+pub fn after_first_frame<V: 'static>(
+    window: &mut Window,
+    cx: &Context<V>,
+    start: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+) {
+    cx.on_next_frame(window, move |_, window, cx| {
+        cx.on_next_frame(window, move |view, _, cx| start(view, cx));
+    });
+}
 
 /// A moment on the animation clock, in seconds since the clock was created.
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
@@ -275,6 +288,27 @@ impl Tween {
     /// A tween that rests at `value`.
     pub fn fixed(value: f32) -> Self {
         Self { from: value, to: value, start: Time(0.0), seconds: 0.0, easing: Easing::Linear }
+    }
+
+    /// Fade in a new window once the renderer has drawn its contents.
+    pub fn window_fade<V: 'static>(
+        window: &mut Window,
+        cx: &Context<V>,
+        motion: Motion,
+        opacity: fn(&mut V) -> &mut Self,
+    ) -> Self {
+        // At zero the first draw can skip work until the fade is well underway.
+        // Keep it nonzero but below half a step in an 8-bit channel.
+        let warm = Self::fixed(1.0 / 1024.0);
+        after_first_frame(window, cx, move |view, cx| {
+            let fade = opacity(view);
+            // Closing or reopening the window already replaced the initial tween.
+            if *fade == warm {
+                *fade = Clock::global(cx).tween(0.0, 1.0, motion);
+                cx.notify();
+            }
+        });
+        warm
     }
 
     /// Reveal a replacement view without pulsing on rapid switches or key repeat.

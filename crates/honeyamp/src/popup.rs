@@ -108,7 +108,8 @@ impl PopupWindow {
             platform::make_frameless(window, cx);
             platform::animate_itself(window);
         }
-        let popup = cx.new(|cx| SearchPopup::new(window, cx));
+        let popup =
+            cx.new(|cx| if embedded { SearchPopup::embedded(window, cx) } else { SearchPopup::new(window, cx) });
         let subscriptions = [
             cx.subscribe_in(&popup, window, Self::on_popup_event),
             cx.subscribe(&popup, |this, _, ids: &search_popup::ServiceCovers, cx| {
@@ -1248,6 +1249,31 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
     {
         cx.stop_propagation();
     }
+}
+
+/// On Wayland a newly created surface can still be waiting for its first buffer.
+/// Replying "popup shown" then sends the caller's next keys to the previous app.
+pub(crate) async fn wait_for_keyboard(handle: WindowHandle<PopupWindow>, cx: &mut gpui::AsyncApp) {
+    if !cfg!(target_os = "linux") || !cx.update(|cx| cx.compositor_name() == "Wayland") {
+        return;
+    }
+    let Ok(Some((ready, _subscription))) = handle.update(cx, |_, window, cx| {
+        if window.is_window_active() {
+            return None;
+        }
+        let (send, ready) = async_channel::bounded(1);
+        let subscription = cx.observe_window_activation(window, move |_, window, _| {
+            if window.is_window_active() {
+                let _ = send.try_send(());
+            }
+        });
+        Some((ready, subscription))
+    }) else {
+        return;
+    };
+    // A compositor can decline activation. Keep the command socket available.
+    let limit = cx.background_executor().timer(std::time::Duration::from_millis(500));
+    let _ = futures_util::future::select(std::pin::pin!(ready.recv()), limit).await;
 }
 
 /// Opens the popup window with `query` typed in it and gives it the keyboard.
