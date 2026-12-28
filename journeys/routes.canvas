@@ -2752,7 +2752,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Clear cached music\n\n`Enter`\n\nSelect Clear cached music with the arrow keys.\n\n**Response** Enter starts a one-time clear. Playback continues. To stop caching new tracks, set Music cache limit to 0.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
+      "text": "### Clear cached music\n\n`Enter`\n\nSelect Clear cached music with the arrows and scroll it out of view with the wheel.\n\n**Response** Enter reveals the button. Press Enter again to clear the music cache once.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "area-19",

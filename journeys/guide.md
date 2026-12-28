@@ -126,6 +126,10 @@
 
 [S01 · Open settings](settings.md#s01) · [S02 · Switch sections](settings.md#s02) · [S03 · Section menu](settings.md#s03) · [S04 · Focus settings](settings.md#s04) · [S05 · Move between settings](settings.md#s05) · [S06 · Scroll a column](settings.md#s06) · [S07 · Search settings](settings.md#s07) · [S08 · Focus results](settings.md#s08) · [S09 · Leave search](settings.md#s09) · [S10 · Choose a value](settings.md#s10) · [S11 · Edit a value](settings.md#s11) · [S12 · Save a value](settings.md#s12) · [S13 · Close settings](settings.md#s13) · [S70 · Reload settings](settings.md#s70)
 
+### [configuration / clear streamed music and covers](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers)
+
+[S48 · Music cache limit (GiB)](settings.md#s48) · [S52 · Clear cached music](settings.md#s52) · [S53 · Clear cached covers and metadata](settings.md#s53)
+
 ### [configuration / configuration](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration)
 
 [S66 · Modified settings](settings.md#s66) · [S67 · Reset one setting](settings.md#s67) · [S68 · Reset preferences](settings.md#s68)
@@ -152,7 +156,7 @@
 
 ### [configuration / network](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
 
-[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [R26 · Handle revoked access](playback.md#r26) · [S48 · Music cache limit (GiB)](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached music](settings.md#s52) · [S53 · Clear cached covers and metadata](settings.md#s53)
+[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [R26 · Handle revoked access](playback.md#r26) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51)
 
 ### [configuration / playback](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
 

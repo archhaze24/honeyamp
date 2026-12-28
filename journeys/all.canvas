@@ -4689,7 +4689,7 @@
       "y": 17264,
       "width": 452,
       "height": 358,
-      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, replace the selected value with a limit from 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears stored audio and stops caching. Playback continues.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)"
+      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears stored audio and stops caching. Playback continues.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L93)"
     },
     {
       "id": "S49",
@@ -4727,7 +4727,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear cached music\n\n`Enter`\n\nSelect Clear cached music with the arrow keys.\n\n**Response** Enter starts a one-time clear. Playback continues. To stop caching new tracks, set Music cache limit to 0.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
+      "text": "### Clear cached music\n\n`Enter`\n\nSelect Clear cached music with the arrows and scroll it out of view with the wheel.\n\n**Response** Enter reveals the button. Press Enter again to clear the music cache once.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "S53",
@@ -4737,7 +4737,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear cached covers and metadata\n\n`Enter`\n\nSelect Clear cached covers and metadata.\n\n**Response** Enter clears stored covers and page previews. Wait for the button to become available again.\n\n[[settings#S53|S53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L721)"
+      "text": "### Clear cached covers and metadata\n\n`Enter`\n\nIn Settings → Network, check both sizes exceed 0 B. Select Clear cached covers and metadata with the arrows. Scroll it out of view with the wheel.\n\n**Response** Enter reveals it. Press Enter again to clear covers and saved pages such as search results.\n\n[[settings#S53|S53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L688)"
     },
     {
       "id": "S54",

@@ -9,7 +9,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PLAYBACK_WAIT: Duration = Duration::from_millis(250);
 const WORKER_WAIT: Duration = Duration::from_secs(5);
@@ -91,12 +91,7 @@ impl MediaCache {
     }
 
     pub(crate) fn set_limit(&self, gib: u16) {
-        let limit = u64::from(gib) * GIB;
-        if self.audio.limit.swap(limit, Ordering::Relaxed) > limit {
-            if limit == 0 {
-                let epoch = self.audio.generation.fetch_add(1, Ordering::AcqRel) + 1;
-                self.audio.pending_clear.store(epoch, Ordering::Release);
-            }
+        if self.audio.update_limit(u64::from(gib) * GIB) {
             self.trim_audio(false);
         }
     }
@@ -141,13 +136,28 @@ impl Store {
     }
 
     fn new(root: &Path, file: &str, limit: u64) -> Self {
+        // A disabled cache must forget existing audio even if the user
+        // raises the limit before the startup worker runs.
+        let pending = u64::from(limit == 0);
         Self {
             path: Arc::new(root.join("media").join(file)),
             limit: Arc::new(AtomicU64::new(limit)),
-            generation: Arc::default(),
-            pending_clear: Arc::default(),
+            generation: Arc::new(AtomicU64::new(pending)),
+            pending_clear: Arc::new(AtomicU64::new(pending)),
             idle: Arc::default(),
         }
+    }
+
+    /// Apply any new limit immediately. Only a decrease needs a trim worker.
+    fn update_limit(&self, limit: u64) -> bool {
+        if self.limit.swap(limit, Ordering::Relaxed) <= limit {
+            return false;
+        }
+        if limit == 0 {
+            let epoch = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+            self.pending_clear.store(epoch, Ordering::Release);
+        }
+        true
     }
 
     fn reuse(&self, patience: Duration) -> io::Result<Option<Lease<'_>>> {
@@ -231,7 +241,7 @@ impl Store {
         self.generation.fetch_add(1, Ordering::AcqRel);
         if let Some(db) = self.existing_cache(WORKER_WAIT)? {
             db.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
-            let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+            release_journal(&db, WORKER_WAIT);
         }
         Ok(())
     }
@@ -313,7 +323,10 @@ impl Store {
     fn trim(&self, startup: bool) -> rusqlite::Result<()> {
         // On startup a cache within budget needs no write. A limit change,
         // however, must wait for downloads that started under the previous limit.
-        if startup && self.size().is_ok_and(|bytes| bytes <= self.limit.load(Ordering::Relaxed)) {
+        if startup
+            && self.pending_clear.load(Ordering::Acquire) == 0
+            && self.size().is_ok_and(|bytes| bytes <= self.limit.load(Ordering::Relaxed))
+        {
             return Ok(());
         }
         self.write(None, || true).map(|_| ())
@@ -341,10 +354,16 @@ impl Store {
             tx.execute("DELETE FROM entries", [])?;
             tx.commit()?;
             let _ = self.pending_clear.compare_exchange(pending, 0, Ordering::AcqRel, Ordering::Acquire);
-            let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-            if limit == 0 || entry.is_none() {
-                return Ok(entry.is_none());
+            if entry.is_none() {
+                release_journal(&db, WORKER_WAIT);
+                return Ok(true);
             }
+            // A download must not wait for readers to release old pages.
+            release_journal(&db, Duration::ZERO);
+            if limit == 0 {
+                return Ok(false);
+            }
+            db.busy_timeout(PLAYBACK_WAIT)?;
             // The first new writer can beat the trim worker. Insert only
             // once the deletion has committed and no newer one is pending.
         };
@@ -375,6 +394,24 @@ impl Store {
     }
 }
 
+// TRUNCATE normally holds the writer lock while waiting for old readers.
+// Give the lock back between attempts so new downloads can commit. The
+// deletion already committed, so a busy journal is safe to leave in use.
+fn release_journal(db: &Connection, patience: Duration) {
+    if db.busy_timeout(Duration::ZERO).is_err() {
+        return;
+    }
+    let deadline = Instant::now() + patience;
+    let mut pause = Duration::from_millis(10);
+    while let Ok(1) = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get::<_, i32>(0)) {
+        if Instant::now() + pause > deadline {
+            break;
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(250));
+    }
+}
+
 fn total(db: &Connection) -> rusqlite::Result<u64> {
     db.query_row("SELECT coalesce(sum(size),0) FROM entries", [], |r| r.get::<_, i64>(0).map(|size| size as u64))
 }
@@ -384,23 +421,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn re_enabling_cannot_undo_a_clear_waiting_for_the_writer() {
+    fn restoring_the_limit_before_startup_trim_cannot_revive_old_audio() {
         let root = tempfile::tempdir().unwrap();
-        let cache = MediaCache::new(root.path(), 1);
-        let audio = &cache.audio;
-        assert!(audio.put(&[1; 32], b"old"));
-        let db = audio.open().unwrap();
-        db.execute_batch("BEGIN IMMEDIATE").unwrap();
-        cache.set_limit(0);
+        assert!(Store::new(root.path(), "audio-v1.sqlite", GIB).put(&[1; 32], b"old"));
+        // Model the interval between opening the store and the worker getting CPU time.
+        let cache =
+            MediaCache { audio: Store::new(root.path(), "audio-v1.sqlite", 0), metadata: Store::metadata(root.path()) };
         cache.set_limit(1);
-        let hit = audio.get(&[1; 32], 3);
-        db.execute_batch("COMMIT").unwrap();
-        assert_eq!(hit, None, "the old generation is no longer readable");
-        assert!(audio.put(&[2; 32], b"new"));
-        audio.trim(false).unwrap();
-        assert_eq!(audio.get(&[2; 32], 3).as_deref(), Some(&b"new"[..]));
-        assert_eq!(audio.get(&[1; 32], 3), None);
-        assert_eq!(audio.size().unwrap(), 3);
+        assert!(cache.audio.get(&[1; 32], 3).is_none());
+        cache.audio.trim(true).unwrap();
+        assert_eq!(cache.audio.size().unwrap(), 0);
+        assert!(cache.audio.put(&[2; 32], b"new"));
+        assert_eq!(cache.audio.get(&[2; 32], 3).as_deref(), Some(&b"new"[..]));
+    }
+
+    #[test]
+    fn re_enabling_cannot_undo_a_clear_waiting_for_the_writer() {
+        // A new download can acquire the writer before or after the trim worker.
+        for trim_first in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let audio = Store::new(root.path(), "audio-v1.sqlite", GIB);
+            assert!(audio.put(&[1; 32], b"old"));
+            let db = audio.open().unwrap();
+            db.execute_batch("BEGIN IMMEDIATE").unwrap();
+            assert!(audio.update_limit(0));
+            assert!(!audio.update_limit(GIB));
+            assert_eq!(audio.get(&[1; 32], 3), None, "the old generation is no longer readable");
+            db.execute_batch("COMMIT").unwrap();
+            if trim_first {
+                audio.trim(false).unwrap();
+            }
+            assert!(audio.put(&[2; 32], b"new"));
+            if !trim_first {
+                audio.trim(false).unwrap();
+            }
+            assert_eq!(audio.get(&[2; 32], 3).as_deref(), Some(&b"new"[..]));
+            assert_eq!(audio.get(&[1; 32], 3), None);
+            assert_eq!(audio.size().unwrap(), 3);
+        }
     }
 
     #[test]
@@ -461,6 +519,42 @@ mod tests {
     }
 
     #[test]
+    fn reclaiming_the_journal_leaves_the_writer_free_while_a_reader_finishes() {
+        for disable in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let audio = Store::new(root.path(), "ranges.sqlite", GIB);
+            assert!(audio.put(&[1; 32], b"old"));
+            let reader = audio.open().unwrap();
+            reader.execute_batch("BEGIN").unwrap();
+            assert_eq!(total(&reader).unwrap(), 3);
+            let worker = audio.clone();
+            let clear = std::thread::spawn(move || {
+                if disable {
+                    assert!(worker.update_limit(0));
+                    worker.trim(false).unwrap();
+                } else {
+                    worker.clear().unwrap();
+                }
+            });
+            let deadline = Instant::now() + WORKER_WAIT;
+            while audio.size().unwrap() != 0 {
+                assert!(Instant::now() < deadline, "deletion did not commit");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(!audio.update_limit(GIB));
+            assert_eq!(audio.get(&[1; 32], 3), None);
+            let saved = audio.put(&[2; 32], b"newer");
+            assert_eq!(total(&reader).unwrap(), 3);
+            reader.execute_batch("COMMIT").unwrap();
+            clear.join().unwrap();
+            assert!(saved, "the old reader blocked a new download");
+            let journal = audio.path.with_extension("sqlite-wal");
+            assert_eq!(journal.metadata().map_or(0, |info| info.len()), 0);
+            assert_eq!(audio.get(&[2; 32], 5).as_deref(), Some(&b"newer"[..]));
+        }
+    }
+
+    #[test]
     fn playback_can_read_the_last_commit_while_a_download_holds_the_writer() {
         let root = tempfile::tempdir().unwrap();
         let audio = Store::new(root.path(), "ranges.sqlite", 6);
@@ -502,7 +596,7 @@ mod tests {
             assert!(cache.audio.put(&[1; 32], &[3; 128 * 1024]));
             assert!(bytes() > 0);
             if disable {
-                cache.audio.limit.store(0, Ordering::Relaxed);
+                assert!(cache.audio.update_limit(0));
                 cache.audio.trim(false).unwrap();
             } else {
                 cache.clear(CacheKind::Audio).unwrap();
@@ -552,7 +646,7 @@ mod tests {
         assert!(audio.get(&[2; 32], 3).is_none());
         audio.trim(true).expect("a cache within budget only needs a read");
         db.execute_batch("ROLLBACK").unwrap();
-        audio.limit.store(2, Ordering::Relaxed);
+        assert!(audio.update_limit(2));
         audio.trim(true).expect("a smaller budget evicts the block");
         assert_eq!(audio.size().unwrap(), 0);
     }
@@ -563,11 +657,12 @@ mod tests {
         let audio = Store::new(root.path(), "ranges.sqlite", 6);
         let db = audio.open().unwrap();
         db.execute_batch("BEGIN IMMEDIATE; INSERT INTO entries VALUES (x'2a', 1, 1, x'00', x'00');").unwrap();
-        audio.limit.store(0, Ordering::Relaxed);
+        assert!(audio.update_limit(0));
         let worker = audio.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         let trim = std::thread::spawn(move || tx.send(worker.trim(false)).unwrap());
         assert!(matches!(rx.recv_timeout(Duration::from_millis(400)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)));
+        assert!(!audio.update_limit(6));
         db.execute_batch("COMMIT").unwrap();
         rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
         trim.join().unwrap();
@@ -579,7 +674,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let cache = MediaCache::new(root.path(), 5);
         let audio = &cache.audio;
-        audio.limit.store(5, Ordering::Relaxed);
+        assert!(audio.update_limit(5));
         assert!(audio.put(&[1; 32], b"aa"));
         assert!(audio.put(&[2; 32], b"bb"));
         assert_eq!(audio.get(&[1; 32], 2).unwrap(), b"aa");

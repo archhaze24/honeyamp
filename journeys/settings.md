@@ -819,13 +819,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** Settings → Network.
 
-**Event** Press Enter, replace the selected value with a limit from 0 to 65535 GiB and press Tab to save.
+**Event** Press Enter, type a limit of 0 to 65535 GiB and press Tab to save.
 
 **Response** Zero clears stored audio and stops caching. Playback continues.
 
-**Check** Leave the limit at 0 to keep caching off. To enable it again, press r on this row to restore 5 GiB. Old downloads stay cleared.
+**Check** Save 0 and restart. Check that the limit is still 0. Press r on the row to restore 5 GiB. Old downloads stay cleared.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L93)
 
 ### S49
 
@@ -881,15 +881,15 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Settings → Network.
+**Start** Restart with Network access off. In Settings → Network, check that the music cache is above 0 B.
 
-**Event** Select Clear cached music with the arrow keys.
+**Event** Select Clear cached music with the arrows and scroll it out of view with the wheel.
 
-**Response** Enter starts a one-time clear. Playback continues. To stop caching new tracks, set Music cache limit to 0.
+**Response** Enter reveals the button. Press Enter again to clear the music cache once.
 
-**Check** Scroll the selected button out of view. Enter reveals it. Press Enter again. Watch the size fall to zero and stay there until a new download.
+**Check** The size beside the button drops to 0 B and stays there. Separately, repeat online during playback. Music continues and new downloads can fill the cache again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L537) · [Route 18](routes.md#route-18)
 
 ### S53
 
@@ -897,15 +897,15 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Settings → Network.
+**Start** Browse albums in a service and play a track that supports caching. Turn off Network access and restart.
 
-**Event** Select Clear cached covers and metadata.
+**Event** In Settings → Network, check both sizes exceed 0 B. Select Clear cached covers and metadata with the arrows. Scroll it out of view with the wheel.
 
-**Response** Enter clears stored covers and page previews. Wait for the button to become available again.
+**Response** Enter reveals it. Press Enter again to clear covers and saved pages such as search results.
 
-**Check** Scroll past the selected button. Press Enter once to reveal it. Press again to clear metadata. Cached music stays.
+**Check** The size beside this button drops to 0 B and stays there. The music size stays the same.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L721)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L688)
 
 ### S54
 
