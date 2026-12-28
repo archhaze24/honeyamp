@@ -271,7 +271,7 @@ impl PopupMotion {
         self.0.borrow_mut().animate(key, target, Motion::SIDEBAR, false)
     }
 
-    pub(super) fn editor_width(&self, key: String, target: f32) -> f32 {
+    pub(super) fn reflow(&self, key: String, target: f32) -> f32 {
         self.0.borrow_mut().animate(key, target, Motion { seconds: 0.14, ..Motion::REFLOW }, false)
     }
 

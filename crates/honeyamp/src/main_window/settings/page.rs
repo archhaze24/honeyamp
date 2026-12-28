@@ -129,7 +129,7 @@ impl Settings {
             && phase < 0.
         {
             if old.section == section && old.tab == tab && old.query == query {
-                restore = Some(std::mem::take(&mut old.scroll));
+                restore = Some((std::mem::take(&mut old.scroll), std::mem::take(&mut old.account_motion)));
                 old.start_offset = old.offset(phase);
                 old.from = -phase;
                 old.started = now;
@@ -144,6 +144,7 @@ impl Settings {
                 scroll: std::mem::take(&mut self.scroll),
                 // The destination may select another row before this one fades out.
                 motion: self.motion.snapshot(),
+                account_motion: std::mem::take(&mut self.account_motion),
                 direction,
                 started: now,
                 from: -phase,
@@ -155,8 +156,11 @@ impl Settings {
         self.query = query;
         self.rows.plugin_tab = tab;
         self.update_list();
-        if let Some(scroll) = restore {
+        if let Some((scroll, account_motion)) = restore {
             self.scroll = scroll;
+            self.account_motion = account_motion;
+        } else if clock.reduce_motion() {
+            self.account_motion = Default::default();
         }
     }
 
@@ -353,25 +357,26 @@ impl Settings {
 }
 
 #[cfg(test)]
+pub(super) fn web_music() -> Installed {
+    Installed {
+        manifest: honeyamp_plugins::Manifest::parse(include_bytes!(
+            "../../../../honeyamp-plugin-sdk/examples/web_music.json"
+        ))
+        .unwrap(),
+        digest: [3; 32],
+        enabled: true,
+        session: Some(5),
+        settings: Default::default(),
+        source: "example.store".into(),
+        rollback: None,
+        queue_predecessors: vec![],
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use honeyamp_core::config::Config;
-
-    fn web_music() -> Installed {
-        Installed {
-            manifest: honeyamp_plugins::Manifest::parse(include_bytes!(
-                "../../../../honeyamp-plugin-sdk/examples/web_music.json"
-            ))
-            .unwrap(),
-            digest: [3; 32],
-            enabled: true,
-            session: Some(5),
-            settings: Default::default(),
-            source: "example.store".into(),
-            rollback: None,
-            queue_predecessors: vec![],
-        }
-    }
 
     #[test]
     fn steps_follow_grants_and_sessions_even_without_any_settings() {

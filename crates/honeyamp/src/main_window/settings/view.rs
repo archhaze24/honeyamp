@@ -3,6 +3,9 @@
 
 mod page;
 mod review;
+mod steps;
+
+pub(super) use steps::AccountMotion;
 
 use std::{cell::Cell, rc::Rc};
 
@@ -77,13 +80,15 @@ fn small() -> Div {
 // Measure the full message, including wrapped translations. Retain the last
 // measurement while dismissing it so the surrounding controls stay in place.
 fn reveal(height: &Rc<Cell<gpui::Pixels>>, amount: f32, message: impl IntoElement, gap: f32) -> Div {
+    reveal_from_top(height, amount, message, gap).justify_center()
+}
+
+fn reveal_from_top(height: &Rc<Cell<gpui::Pixels>>, amount: f32, message: impl IntoElement, gap: f32) -> Div {
     let height = height.clone();
     column()
         .flex_none()
-        .overflow_hidden()
-        .justify_center()
         .opacity(amount)
-        .when(amount < 1., |area| area.h((height.get() + px(gap)) * amount))
+        .when(amount < 1., |area| area.overflow_hidden().h((height.get() + px(gap)) * amount))
         .child(message)
         .when(gap > 0., |area| area.child(div().h(px(gap)).flex_none()))
         .on_children_prepainted(move |children, window, _| {
@@ -174,6 +179,8 @@ struct View<'a> {
     visible: &'a [Item],
     scroll: &'a super::Pane,
     effects: &'a super::PopupMotion,
+    account_motion: &'a AccountMotion,
+    reduced: bool,
     outgoing: bool,
     window: &'a Window,
     font: gpui::Font,
@@ -515,7 +522,7 @@ impl View<'_> {
         let natural = (text_width + if choice { 41.0 } else { 23.0 }).min(limit);
         let target = if active { self.editor_space(field) } else { natural };
         let key = format!("width-{}", field.key);
-        let width = if choice { self.effects.dimension(key, target) } else { self.effects.editor_width(key, target) };
+        let width = if choice { self.effects.dimension(key, target) } else { self.effects.reflow(key, target) };
         if active {
             return row()
                 .relative()
@@ -838,7 +845,9 @@ impl View<'_> {
             .child(label)
             .child(controls);
         let group = div()
-            .when(first && index > 0 && matches!(self.visible[index - 1], Item::Step(_)), |group| group.mt(px(14.)))
+            .when(first && index > 0 && matches!(self.visible[index - 1], Item::Step(_)), |group| {
+                group.mt(px(self.step_gap(index)))
+            })
             .border_t_1()
             .border_l_1()
             .border_r_1()
@@ -934,6 +943,7 @@ impl View<'_> {
                     return div().into_any_element();
                 }
                 let row = self.setting(index, *item);
+                let row = if index == 0 { self.standalone_login(row) } else { row };
                 if target == Some(index + start) { layout.track(row) } else { row.into_any_element() }
             }))
             .when(self.visible.is_empty(), |list| {
@@ -1448,7 +1458,8 @@ impl MainWindow {
         }
         state.opened.get_or_insert(now);
         let (amount, top) = state.entrance_at(clock, state.closing.unwrap_or(now));
-        let phase = state.previous.as_ref().filter(|_| !clock.reduce_motion()).map_or(1., |old| old.progress(now));
+        let reduced = clock.reduce_motion();
+        let phase = state.previous.as_ref().filter(|_| !reduced).map_or(1., |old| old.progress(now));
         let offset = state.previous.as_ref().map_or(0.0, |old| old.offset(phase.max(0.)));
         state.motion.align_while_sliding(match layer {
             1 => menu_opacity < 1.0,
@@ -1501,6 +1512,8 @@ impl MainWindow {
             visible: &state.visible,
             scroll: &state.scroll,
             effects: &state.motion,
+            account_motion: &state.account_motion,
+            reduced,
             outgoing: false,
             window,
             font: gpui::font(frame.font.clone()),
@@ -1548,6 +1561,8 @@ impl MainWindow {
                     visible: &old.visible,
                     scroll: &old.scroll,
                     effects: &old.motion,
+                    account_motion: &old.account_motion,
+                    reduced: false,
                     outgoing: true,
                     window,
                     font: view.font.clone(),

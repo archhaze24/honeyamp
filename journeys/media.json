@@ -1737,6 +1737,12 @@
     "sha256": "ba86add4bafd8476513bedfc34051f2c06759e4b5f03de2914f8c86b3e441dcc",
     "size": [680, 484]
   },
+  "settings-sign-out.gif": {
+    "caption": "After sign-out, focus returns to Sign in on the Web Music sample plugin page",
+    "revision": "ee094cc4e64552c76dfd4fe3b118b9312e0a8ec1",
+    "sha256": "2ca7534813a68377d8197f7a38128c2c9673f07526c5b9f991928d615b0dd675",
+    "size": [682, 482]
+  },
   "settings-source.gif": {
     "caption": "The catalog form rejects an empty key and Esc closes it",
     "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
@@ -1793,8 +1799,8 @@
   },
   "settings-web-sign-in.gif": {
     "caption": "Web Music rejects an empty field, then a sample sign-in moves focus to Open service",
-    "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
-    "sha256": "b97e6a53b774046760524065904b6d0b05d42723e2cc967d23771f5e2a45477e",
+    "revision": "ee094cc4e64552c76dfd4fe3b118b9312e0a8ec1",
+    "sha256": "a0cbaefe0ef3b64a3f99f109a4ee1cd102e5282b699016d9b01029b0e302892a",
     "size": [892, 676]
   },
   "svc-album-play.gif": {

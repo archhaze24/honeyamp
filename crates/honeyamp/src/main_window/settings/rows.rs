@@ -482,6 +482,12 @@ impl Rows {
                     })
             })
         });
+        self.installed = installed;
+        self.rebuild_plugin_fields();
+    }
+
+    fn rebuild_plugin_fields(&mut self) {
+        let installed = &self.installed;
         self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)));
         self.routes.clear();
         let mut routes = std::collections::BTreeMap::<String, Vec<String>>::new();
@@ -603,7 +609,6 @@ impl Rows {
                 });
             }
         }
-        self.installed = installed;
     }
 
     pub fn path_picker(&self, item: Item) -> Option<(PathPicker, [u8; 32])> {
@@ -692,8 +697,7 @@ impl Rows {
         for field in &mut self.fields {
             field.translate();
         }
-        let installed = std::mem::take(&mut self.installed);
-        self.set_plugins(installed);
+        self.rebuild_plugin_fields();
         true
     }
 
@@ -1039,6 +1043,35 @@ mod tests {
             rows.change(field, Some("current".into())),
             Ok(Action::Route(interface, Some(id))) if interface == PLAYLIST_RULES && id == "current"
         ));
+    }
+
+    #[test]
+    fn translating_settings_keeps_account_results_and_pending_checks() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let mut entry = super::super::page::web_music();
+        let id = entry.manifest.id.clone();
+        let page = format!("plugin:{id}");
+        rows.set_plugins(vec![entry.clone()]);
+        let translate = |rows: &mut Rows| {
+            let steps = rows.visible(&page, "");
+            rows.language = Language::choices().find(|lang| *lang != honeyamp_i18n::selected()).unwrap();
+            assert!(rows.language_changed());
+            assert_eq!(rows.visible(&page, ""), steps);
+            assert!(!rows.language_changed());
+        };
+        for result in [Ok(SavedStatus::SignedIn), Ok(SavedStatus::SignedOut), Err("locked".into())] {
+            rows.set_account(id.clone(), result.clone());
+            translate(&mut rows);
+            assert_eq!(rows.account(&id), Some(&result));
+            rows.recheck_account(&id);
+            translate(&mut rows);
+            assert!(rows.account(&id).is_none());
+            assert_eq!(rows.displayed_account(&id), result.ok());
+        }
+        rows.set_account(id.clone(), Ok(SavedStatus::SignedIn));
+        entry.session = entry.session.map(|s| s + 1);
+        rows.set_plugins(vec![entry]);
+        assert!(rows.account(&id).is_none());
     }
 
     #[test]
