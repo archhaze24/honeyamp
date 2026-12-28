@@ -314,9 +314,7 @@ impl Topic {
             Topic::FilterOrder => value(tr("card-filter-order"), filter_order_label(state.ui.filter_order)),
             Topic::Power => value(tr("card-power"), power_label(state.ui.power)),
             Topic::Fps => value(tr("card-fps"), crate::platform::power::rates_text(state.ui.fps)),
-            Topic::Network => {
-                value(tr("card-network"), if state.ui.network { tr("card-network-on") } else { tr("card-off") })
-            }
+            Topic::Network => value(tr("settings-enabled"), on_off(state.ui.network)),
             Topic::MusicbrainzWarnings => value(
                 tr("card-warnings"),
                 if state.ui.musicbrainz_warnings { tr("card-shown") } else { tr("card-hidden") },
@@ -496,6 +494,13 @@ impl Feedback {
         self.armed.push(Armed { topic, at: now, told: true, device: true });
     }
 
+    /// A failed command can still change the live state, for example when
+    /// switching offline succeeds but saving the setting fails. Its update
+    /// and the fallback timer must not replace the error with a status.
+    pub(super) fn dismiss_pending(&mut self) {
+        self.armed.clear();
+    }
+
     /// The player published `state` at `now`. Returns the toast of the latest key
     /// whose part of the state it changed.
     pub(crate) fn observe(&mut self, state: Watched, now: Instant) -> Option<ToastText> {
@@ -642,6 +647,25 @@ mod tests {
     }
 
     #[test]
+    fn a_save_error_survives_the_state_change_and_timer_until_another_key() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        let mut online = state();
+        online.ui.network = true;
+        feedback.observe(online.clone(), start);
+        feedback.arm(Topic::Volume, start);
+        feedback.arm(Topic::Network, start);
+        feedback.dismiss_pending();
+        let mut offline = online.clone();
+        offline.ui.network = false;
+        assert_eq!(feedback.observe(offline, start + ms(5)), None);
+        assert_eq!(feedback.next_tick(), None);
+        assert_eq!(feedback.tick(start + ms(300)), None);
+        feedback.arm(Topic::Network, start + ms(305));
+        assert_eq!(text(feedback.observe(online, start + ms(310))).as_deref(), Some("Network access on"));
+    }
+
+    #[test]
     fn steps_in_a_row_show_the_last_level() {
         let start = Instant::now();
         let mut feedback = Feedback::default();
@@ -761,7 +785,9 @@ mod tests {
             text(Topic::Fps.message(&set)).as_deref(),
             Some("Frame rates spectrum vsync · visual 60 · marquee vsync/2 · markers 30 · gap 5")
         );
-        assert_eq!(says(Topic::Network).as_deref(), Some("Network on · lyrics and artist pictures"));
+        assert_eq!(says(Topic::Network).as_deref(), Some("Network access on"));
+        set.ui.network = false;
+        assert_eq!(text(Topic::Network.message(&set)).as_deref(), Some("Network access off"));
         assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes shown"));
         assert_eq!(says(Topic::ArtistPictures).as_deref(), Some("Artist pictures on"));
         assert_eq!(says(Topic::LyricsOffset).as_deref(), Some("Lyrics offset −1.25 s"));

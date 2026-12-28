@@ -138,10 +138,11 @@ impl RenderOnce for Toast {
             ToastText::Note(note) => div().text_color(palette.text_2).child(note),
             ToastText::Error(error) => div().text_color(ERROR_TEXT).child(error),
         };
-        div().pt(px(lift)).opacity(opacity).child(
+        // The wrapper is the flex item. Limit it to the space left by the
+        // window gutters before wrapping a long message inside the pill.
+        div().pt(px(lift)).opacity(opacity).w(px(width)).max_w_full().min_w_0().child(
             div()
-                .w(px(width))
-                .max_w_full()
+                .w_full()
                 .overflow_hidden()
                 .px(px(PADDING))
                 .py(px(8.0))

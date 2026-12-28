@@ -62,7 +62,8 @@ If you had no config file before upgrading, move the new one out of the config f
 
 ## Applying changes
 
-After saving the file, type `:reload-config` in the main window and press Enter. You can also press `,r`
+If honeyamp couldn't save `:network off`, [check the file before reloading](#go-offline).
+To apply your edits, save the file, type `:reload-config` in the main window and press Enter. You can also press `,r`
 or choose **Reload Config** from the macOS app menu. Network settings, playback, appearance, views and
 key bindings take effect on reload. Changing the folder list also starts a scan.
 Restart the player to apply changes to `[hotkeys]`.
@@ -95,8 +96,6 @@ honeyamp: warning: /home/you/.config/honeyamp/config.toml:2:1: unknown key `play
 The window names the ignored keys too, when it opens and after `reload-config`.
 
 Commands such as `:network off` update the same file and keep your other settings and comments.
-If honeyamp can't save `:network off`, the switch still turns off for the current session.
-Before reloading or quitting, fix the file or its permissions and save `enabled = false` under `[network]`.
 
 ## `[library]`
 
@@ -148,12 +147,31 @@ photos stay on disk. The service cache fills again as you browse.
 
 ### Go offline
 
-In the main window, type `:network off` and press Enter to suspend streaming and block new requests
-by honeyamp and its sandboxed plugins. Requests already sent may finish.
-[External plugins](plugins.md#check-a-plugin-before-installing) can still use their own network connections.
-Look for **External** or **Sandboxed** next to the version under **Permissions and details** on the plugin page.
-A [saved change](#applying-changes) survives restarts. Cached lyrics and artist pictures still appear.
-After `:network off`, run `:network on` to allow network requests again. Plugins with existing permissions can resume requests without asking again.
+Turn off **Network access** in **Settings → Network** or type `:network off` in the main window and press Enter.
+This pauses streams, even if the song is cached. Local files keep playing. Cached lyrics and artist pictures still appear.
+Honeyamp and its sandboxed plugins stop sending new requests. Requests already sent may finish.
+Both the switch and the command save the change in `config.toml`.
+
+If the warning says **off for this session**, reloading or restarting can turn access back on.
+
+1. Press `,` then `o` to [open the file](#editing-the-file). To see the warning again, run `:network off`.
+2. Fix the line shown or undo your unfinished edit and save. For example, change `[network` to `[network]`.
+   If you can't save, check your account's write access in the file and folder properties.
+   On macOS, use [Get Info → Sharing & Permissions](https://support.apple.com/guide/mac-help/change-permissions-for-files-folders-or-disks-mchlp1203/mac).
+3. Run `:network off` again. It adds any missing section or setting.
+   Reopen the file and check for `enabled = false` under `[network]` before you reload or quit.
+   Lines starting with `#` don't count.
+
+If you share a [listening history folder](playback.md#sync-listening-history), honeyamp still writes plays to it.
+Run `:history-sync off` to stop sharing new plays on this computer.
+
+External plugins can still go online. Open a plugin under **Settings → Plugins → Installed**.
+**Permissions and details** shows **External** or **Sandboxed** next to the version.
+To stop an external plugin, [choose Disable](plugins.md#open-a-plugin) on its page.
+Honeyamp can't track or stop other programs that plugin started.
+To take every program offline, disconnect the computer from the network.
+
+Run `:network on` to allow requests again. Plugins with existing permissions can reconnect without asking.
 Playback stays paused. If you only lost your internet connection, leave network access on and wait for the connection to return.
 
 If the same song is still paused, press Play to resume at the saved position.

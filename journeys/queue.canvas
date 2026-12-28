@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Append to the queue\n\n`a`\n\nThe user presses a on the selected item.\n\n**Response** A new block appears at the end of the queue. The current song keeps playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [[queue#Q01|Q01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3564)"
+      "text": "### Append to the queue\n\n`a`\n\nThe user presses a on the selected item.\n\n**Response** A new block appears at the end of the queue. The current song keeps playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [[queue#Q01|Q01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3573)"
     },
     {
       "id": "Q02",
@@ -202,7 +202,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nPress `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.\n\n**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3600) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nPress `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.\n\n**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3609) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
     },
     {
       "id": "Q16",

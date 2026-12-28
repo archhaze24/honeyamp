@@ -791,7 +791,7 @@ pub enum Command {
     LyricsFetch(LyricsFetchScope),
 
     // App.
-    /// Let honeyamp use the network (lyrics from LRCLIB, artist pictures), or not.
+    /// Control network access for honeyamp and sandboxed plugins.
     Network(Switch),
     /// Limit background streaming and search traffic.
     DataSaver(Switch),

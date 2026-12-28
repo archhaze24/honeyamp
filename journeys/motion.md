@@ -347,6 +347,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [A sample link disappears after confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-unlink.gif) · [S63 · Remove a link](settings.md#s63)
 - [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [S73 · Show synced lyrics only](settings.md#s73) · [T57 · Hide untimed lyrics](lyrics.md#t57)
 - No clip · Hold j until the list scrolls. The outline grows to fit taller rows without jumping up or down. Reverse with k, then try quick taps. · [S05 · Move between settings](settings.md#s05)
+- No clip · The warning fades in and stays until the next command or the end of its timer. · [S74 · A temporary network change](settings.md#s74)
 
 ## Plugins
 

@@ -1881,6 +1881,11 @@ impl MainWindow {
     /// A key asked for a change whose toast follows the player's answer: shown once
     /// the state changes, or as it is after a short wait.
     pub(crate) fn expect_feedback(&mut self, topic: Topic, cx: &mut Context<Self>) {
+        // Closing the palette must not bring back a hidden message while
+        // waiting for this command, even when the value hasn't changed.
+        if self.toast_room.target() == 0.0 && self.toast_room.done(Clock::global(cx).now()) {
+            self.toast = None;
+        }
         if matches!(topic, Topic::Volume | Topic::Mute | Topic::Shuffle | Topic::Repeat)
             && crate::api::external::snapshot(cx).is_some()
         {
@@ -1958,6 +1963,8 @@ impl MainWindow {
     /// one is up), and out when its time is up.
     fn show_toast(&mut self, text: ToastText, time: Duration, cx: &mut Context<Self>) {
         if matches!(text, ToastText::Error(_)) {
+            self.feedback.dismiss_pending();
+            self.feedback_timer = None;
             self.set_details(false, cx);
         }
         ToastSlot::show(self, |this| &mut this.toast, text, time, cx);

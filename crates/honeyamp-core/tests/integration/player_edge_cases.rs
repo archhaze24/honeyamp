@@ -1514,7 +1514,15 @@ fn preferences_can_go_offline_when_a_pending_file_edit_is_invalid() {
     h.sync_playback();
     assert!(!h.state.ui.network);
     assert_eq!(fs::read_to_string(&path).unwrap(), broken);
-    assert!(h.events.iter().any(|e| matches!(e, PlayerEvent::Error(s) if s.contains("network was not saved"))));
+    assert!(h.events.iter().any(|e| matches!(e, PlayerEvent::Error(s)
+        if s.contains("Network access is off for this session") && s.contains("config.toml"))));
+    h.events.clear();
+    h.player.command(Command::Network(Switch::On)).unwrap();
+    h.sync_playback();
+    assert!(h.state.ui.network);
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+    assert!(h.events.iter().any(|e| matches!(e, PlayerEvent::Error(s)
+        if s.contains("Network access is on for this session") && s.contains("config.toml"))));
 }
 
 #[test]

@@ -825,15 +825,15 @@
       "box": [-640, 5940, 452, 358],
       "color": "5",
       "title": "Network access",
-      "trigger": "The user toggles network access.",
+      "trigger": "Toggle Network access.",
       "state": "Network section.",
-      "response": "Turning access off blocks new requests. Approved plugins can resume requests when you turn access back on.",
-      "check": "Saved lyrics and photos remain available offline. Pressing `r` cannot turn access back on. From a plugin's Network access row, turn on the switch and use Back to return to the plugin.",
+      "response": "Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.",
+      "check": "The reset key `r` cannot turn access on. Enter allows approved plugins to reconnect. Back returns to the plugin if you came from one.",
       "keys": "Enter",
       "commands": [
         "network"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline",
       "see": [
         "plugins"
       ]
@@ -1201,7 +1201,24 @@
       "see": [
         "automation"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3639"
+    },
+    {
+      "id": "S74",
+      "box": [1280, 8100, 452, 358],
+      "color": "1",
+      "title": "A temporary network change",
+      "trigger": "Run `:network off`.",
+      "state": "Network access is on. The editor saved an unfinished `config.toml`.",
+      "response": "Access turns off for this session. The warning stays visible and the file stays intact.",
+      "check": "Fix the file. Repeat `:network off` or save `enabled = false` under `[network]`. Check the file before reloading.",
+      "keys": ":network off",
+      "commands": [
+        "network"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2891",
+      "motion": "The warning fades in and stays until the next command or the end of its timer."
     },
     {
       "id": "S71",
@@ -2218,6 +2235,24 @@
       "toSide": "bottom",
       "label": "Synced",
       "color": "4"
+    },
+    {
+      "id": "e-S69-S74",
+      "fromNode": "S69",
+      "toNode": "S74",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Invalid file"
+    },
+    {
+      "id": "e-S74-S70",
+      "fromNode": "S74",
+      "toNode": "S70",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Fix and reload"
     }
   ]
 }

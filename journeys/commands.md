@@ -226,7 +226,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### network
 
-[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
+[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
 
 ### new-playlist
 

@@ -314,6 +314,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `c · ,o · :open-config`   [S69 · Open the configuration file](settings.md#s69)
 - `,r · :reload-config`   [S70 · Reload settings](settings.md#s70)
 - `Enter · r`   [S73 · Show synced lyrics only](settings.md#s73)
+- `:network off`   [S74 · A temporary network change](settings.md#s74)
 
 ## Plugins
 

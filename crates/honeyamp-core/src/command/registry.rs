@@ -777,14 +777,9 @@ static COMMANDS: &[CommandSpec] = &[
         "Set whether honeyamp starts at login in the menu bar or tray",
         |a| Ok(Command::LaunchAtLogin(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
-    spec(
-        "network",
-        &[],
-        App,
-        SWITCH_ARG,
-        "Allow online lookups for lyrics and artist pictures, or work offline",
-        |a| Ok(Command::Network(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
-    ),
+    spec("network", &[], App, SWITCH_ARG, "Toggle network access in honeyamp", |a| {
+        Ok(Command::Network(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
+    }),
     spec("data-saver", &[], App, SWITCH_ARG, "Reduce background streaming and search traffic", |a| {
         Ok(Command::DataSaver(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
     }),

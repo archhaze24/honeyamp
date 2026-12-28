@@ -79,8 +79,8 @@ pub struct NetworkConfig {
     pub stream_analysis: bool,
     /// Limit speculative requests while preserving normal playback.
     pub data_saver: bool,
-    /// Fetch lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia,
-    /// until `network` changes it. Off, honeyamp makes no network request at all.
+    /// Allow network requests from honeyamp and sandboxed plugins after setup.
+    /// External plugins can make their own connections regardless of this switch.
     pub enabled: bool,
     /// One music plugin may use its approved HTTPS domain at this private address.
     pub private_server: Option<crate::net::plugin_http::PrivateServer>,

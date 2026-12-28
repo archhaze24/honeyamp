@@ -2879,11 +2879,20 @@ impl Core {
             }
             match crate::config::edit_settings(path, &[edit]) {
                 Ok(_) => preferences::copy_to_config(&self.ui, &mut self.config),
-                Err(error) => self.error(format!("the setting {key} was not saved: {error}")),
+                Err(error) => self.setting_save_failed(key, error),
             }
             return;
         }
         if let Err(error) = self.data.write(Write::Setting { key: key.to_string(), value }) {
+            self.setting_save_failed(key, error);
+        }
+    }
+
+    fn setting_save_failed(&self, key: &str, error: impl std::fmt::Display) {
+        if key == NETWORK_SETTING {
+            let id = if self.ui.network { "player-network-temporary-on" } else { "player-network-temporary-off" };
+            self.error(honeyamp_i18n::format(id, &[("error", error.to_string().into())]));
+        } else {
             self.error(format!("the setting {key} was not saved: {error}"));
         }
     }

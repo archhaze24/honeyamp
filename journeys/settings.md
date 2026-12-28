@@ -803,13 +803,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** Network section.
 
-**Event** The user toggles network access.
+**Event** Toggle Network access.
 
-**Response** Turning access off blocks new requests. Approved plugins can resume requests when you turn access back on.
+**Response** Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.
 
-**Check** Saved lyrics and photos remain available offline. Pressing `r` cannot turn access back on. From a plugin's Network access row, turn on the switch and use Back to return to the plugin.
+**Check** The reset key `r` cannot turn access on. Enter allows approved plugins to reconnect. Back returns to the plugin if you came from one.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [network](commands.md#network) · [Plugins](plugins.md) · [Route 07](routes.md#route-07) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [network](commands.md#network) · [Plugins](plugins.md) · [Route 07](routes.md#route-07) · [Route 10](routes.md#route-10)
 
 ### S48
 
@@ -1194,7 +1194,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** At startup, an invalid file keeps cached folders, disables network and pauses history sync. A missing or empty file uses the defaults, including network on after setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3639) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
 
 ### S71
 
@@ -1245,3 +1245,21 @@ Navigation, edits, validation, resets and their effect on the player.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57) · [Lyrics and Now Playing](lyrics.md) · [Search and commands](search.md) · [Route 07](routes.md#route-07)
 
 - GIF · [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif)
+
+### S74
+
+**A temporary network change**
+
+`:network off`
+
+**Start** Network access is on. The editor saved an unfinished `config.toml`.
+
+**Event** Run `:network off`.
+
+**Response** Access turns off for this session. The warning stays visible and the file stays intact.
+
+**Check** Fix the file. Repeat `:network off` or save `enabled = false` under `[network]`. Check the file before reloading.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2891) · [network](commands.md#network)
+
+Motion without a recording · The warning fades in and stays until the next command or the end of its timer.

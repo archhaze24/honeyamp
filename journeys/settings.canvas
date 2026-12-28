@@ -591,7 +591,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Network access\n\n`Enter`\n\nThe user toggles network access.\n\n**Response** Turning access off blocks new requests. Approved plugins can resume requests when you turn access back on.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]]"
+      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]]"
     },
     {
       "id": "S48",
@@ -824,7 +824,17 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630) · [[automation.canvas|CLI and API]]"
+      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3639) · [[automation.canvas|CLI and API]]"
+    },
+    {
+      "id": "S74",
+      "type": "text",
+      "x": 1280,
+      "y": 8100,
+      "width": 452,
+      "height": 358,
+      "color": "1",
+      "text": "### A temporary network change\n\n`:network off`\n\nRun `:network off`.\n\n**Response** Access turns off for this session. The warning stays visible and the file stays intact.\n\n◌ The warning fades in and stays until the next command or the end of its timer. · [[settings#S74|S74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2891)"
     },
     {
       "id": "S71",
@@ -1887,6 +1897,24 @@
       "toSide": "bottom",
       "label": "Synced",
       "color": "4"
+    },
+    {
+      "id": "e-S69-S74",
+      "fromNode": "S69",
+      "toNode": "S74",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Invalid file"
+    },
+    {
+      "id": "e-S74-S70",
+      "fromNode": "S74",
+      "toNode": "S70",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Fix and reload"
     }
   ]
 }
