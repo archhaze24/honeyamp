@@ -17,6 +17,8 @@
 3. **Cross-platform.** Runs on Windows, macOS and Linux. Written in Rust for speed.
 4. **Modular by design.** Local music comes first. Third-party plugins can change how the player works, send your plays to Last.fm and add full streaming support for services like [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music). And yes, it even [runs Doom!](https://github.com/archhaze24/honeyamp-plugins/tree/7062fa67c4c1718bd95e432940f8cd564018f651/plugins/freedoom)
 
+![honeyamp on macOS with Getting Killed by Geese open in the album grid, lyrics on the left and the queue on the right](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50f2a841288d53ef138e4ea5d405576ba0c87cc5/screenshots/library-macos.png)
+
 ## Install
 
 [Version 0.4.0](https://github.com/archhaze24/honeyamp/releases/latest) plays local music. To use [music services](https://github.com/archhaze24/honeyamp-plugins#choose-a-plugin), [build the development version](docs/README.md).
@@ -27,8 +29,10 @@
 
 ## First steps
 
-Choose **Add music folder…** during setup. Select an album with the arrow keys and press Shift+Enter to play it. Press `?` for shortcuts.
+Choose **Add music folder…** during setup. Select an album with the arrow keys and press Shift+Enter to play it. Press `f` for [full-screen lyrics](docs/playback.md#lyrics) or `?` for shortcuts.
 In the development version, choose [Music services](docs/getting-started.md#connect-a-music-service) to stream without adding a folder.
+
+![Full-screen lyrics in honeyamp with the album cover on the left and upcoming tracks on the right](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50f2a841288d53ef138e4ea5d405576ba0c87cc5/screenshots/lyrics-macos.png)
 
 [Documentation](docs/README.md) · [Plugins](https://github.com/archhaze24/honeyamp-plugins) · [Keyboard shortcuts](docs/keyboard.md) · [Commands](docs/commands.md) · [Known issues](docs/known-issues.md)
 
