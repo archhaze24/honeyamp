@@ -82,6 +82,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif) · [B07 · Resize covers](library.md#b07)
 - No clip · Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Press j again, then k before it reaches the cover. The outline reverses in place. · [B03 · Move the grid cursor](library.md#b03)
 - No clip · Press j twice on the cover of the open album to reach the second track. With two quick presses, the outline travels there in one motion. Hold j or k to move through a column. The outline skips disc headings. · [B10 · Start at a track](library.md#b10)
+- No clip · The sample shows Shift+Enter. With a timed lyric match, check that the matching track and its timestamp appear together. · [B27 · Play while filtering](library.md#b27)
 
 ## Search and commands
 

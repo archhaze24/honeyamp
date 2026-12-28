@@ -2274,6 +2274,26 @@ impl Player for LivePlayer {
         search_pictures::request(&shared);
     }
 
+    fn filter_line(&self, query: &str, tile: AlbumKey) -> Option<Pick> {
+        let shared = self.shared.borrow();
+        let filter = shared.current_filter()?;
+        if filter.text != query || shared.filter_query != query {
+            return None;
+        }
+        // Grid positions need not be filter indices. Duplicate album tiles collapse.
+        let key = if let Some(group) = shared.group(tile) {
+            UnitKey::Group(group.key.clone())
+        } else {
+            let (library, id) = shared.album(tile)?;
+            UnitKey::Album(library.album(id)?.key)
+        };
+        let (album, hit) = filter.units.iter().find(|unit| unit.key == key)?.first_lyric()?;
+        let album = grid_key(&album.key);
+        let (library, id) = shared.album(album)?;
+        let track = library.album(id)?.track_ids().position(|track| track == hit.id)?;
+        Some(Pick::AlbumTrack { album, track })
+    }
+
     fn filter(&mut self, text: &str, _: &mut App) {
         let mut shared = self.shared.borrow_mut();
         text.clone_into(&mut shared.filter_query);

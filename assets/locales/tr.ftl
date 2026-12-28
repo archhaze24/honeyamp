@@ -295,6 +295,7 @@ app-no-links = çalan parçanın bağlantısı yok
 app-mark = önce albüm veya parçaları işaretleyin
 app-choose = önce albüm veya parça seçin
 app-only-line = bir satırdan çalmak için parça veya şarkı sözü satırı seçin
+app-no-filter-line = Kitaplıkta şarkı sözleri eşleşen bir sonuç seçin
 app-silent = çalan parça yok
 app-grid = albümü ızgaradan çalabilirsiniz
 app-pick = grubu açıp çalınacak albümü seçin

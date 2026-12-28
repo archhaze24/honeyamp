@@ -295,6 +295,7 @@ app-no-links = la pista actual no tiene enlaces
 app-mark = primero marca álbumes o pistas
 app-choose = primero selecciona un álbum o una pista
 app-only-line = para reproducir desde un verso, selecciona una pista o un verso
+app-no-filter-line = Elige un resultado de la biblioteca que coincida por la letra
 app-silent = no se está reproduciendo nada
 app-grid = para reproducir un álbum, ve a la cuadrícula
 app-pick = abre el grupo y elige un álbum para reproducirlo

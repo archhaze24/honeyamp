@@ -293,6 +293,7 @@ app-no-links = lagu yang diputar tidak memiliki tautan
 app-mark = tandai album atau lagu dahulu
 app-choose = pilih album atau lagu dahulu
 app-only-line = pilih lagu atau baris lirik untuk memutar dari baris lirik
+app-no-filter-line = Pilih hasil di pustaka dengan lirik yang cocok
 app-silent = tidak ada yang diputar
 app-grid = putar album dari kisi
 app-pick = buka grup dan pilih album untuk diputar

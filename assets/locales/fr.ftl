@@ -295,6 +295,7 @@ app-no-links = le morceau en cours n’a pas de liens
 app-mark = marquez d’abord des albums ou des morceaux
 app-choose = sélectionnez d’abord un album ou un morceau
 app-only-line = pour lire depuis une ligne des paroles, sélectionnez un morceau ou une ligne
+app-no-filter-line = Choisissez un résultat de la bibliothèque dont les paroles correspondent
 app-silent = aucune lecture en cours
 app-grid = pour lire un album, allez dans la grille
 app-pick = ouvrez le groupe et choisissez un album à lire

@@ -286,7 +286,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### play-from-line
 
-[B25 · Inspect a match](library.md#b25) · [F11 · Play a song or line](search.md#f11) · [U43 · Open a page or play a playlist](service.md#u43)
+[B25 · Inspect a match](library.md#b25) · [B27 · Play while filtering](library.md#b27) · [F11 · Play a song or line](search.md#f11) · [U43 · Open a page or play a playlist](service.md#u43)
 
 ### play-next
 

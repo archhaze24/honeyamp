@@ -295,6 +295,7 @@ app-no-links = a faixa atual não tem links
 app-mark = marque álbuns ou faixas primeiro
 app-choose = selecione um álbum ou uma faixa primeiro
 app-only-line = para tocar a partir de um verso, selecione uma faixa ou um verso
+app-no-filter-line = Escolha um resultado da biblioteca com uma letra correspondente
 app-silent = nada tocando
 app-grid = para tocar um álbum, vá à grade
 app-pick = abra o grupo e escolha um álbum para tocar

@@ -31,7 +31,8 @@ Press `gv` to [choose from all tabs](keyboard.md#choosing-a-tab). Use ↑ and �
 Switching between album views keeps your filter. Clicking **More** shows only the tabs that do not fit.
 
 * `gt` selects the next tab and `gT` the previous one. `3gt` selects the third tab and `3gT` goes back three tabs.
-* Command+1 through Command+7 on macOS and Alt+1 through Alt+7 on Windows and Linux select a tab by position.
+* Press Command+1 through Command+7 on macOS or Alt+1 through Alt+7 on Windows and Linux to select a tab by position.
+  If you changed the [app modifier](configuration.md#keymap), use it in place of Alt.
 * Jump to Albums with `ga`, Artists with `gr`, Years with `gy`, Genres with `gn`, Playlists with `gs`,
   Recently added with `gd` or Recently played with `gh`.
 * Press `:` to open the [command palette](commands.md). Type `view` followed by a name or number and press Enter.
@@ -140,7 +141,7 @@ You can also click a row or use ↑ and ↓ or `k` and `j`. Shift+↑ and Shift+
 from the selection. These edits leave the current queue alone.
 
 Marks stay in play order when you switch tabs, leave a group, edit the filter or
-open a search result. In search, press ⌘+O on macOS or Alt+O on Windows and Linux
+open a search result. In search, press ⌘+O on macOS or Alt+O by default on Windows and Linux
 to show the result in the grid. Press `v` there to change its mark.
 Esc closes the list, backs out of open albums and groups and clears the filter
 before clearing the marks. Click × on the selection bar to clear them in one step.
@@ -379,12 +380,20 @@ In the field:
 | Shift+Enter | Play the highlighted album or playlist from the start, or all albums for the selected artist, year or genre. This replaces the queue and ignores items marked with `v`. |
 | Esc | Remove the filter. |
 | Down, Up (Control+N, Control+P) | Select the next or previous match. |
-| Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | Play from the matching lyric line. |
+| Command+Enter on macOS, Alt+Enter on Windows and Linux | Start at the first matching lyric line in the highlighted album or group. |
 
-To start at a matching song in **Albums**, press Enter to leave the field and Enter again
-to open the album. Select the song with the arrows and press Enter to replace the queue
-with the album and start at that song. To play only that song, clear any earlier marks
-with × on the selection bar, mark the song with `v` and press Shift+Enter.
+If you set the [app modifier](configuration.md#keymap) to Super, use Super+Enter.
+Super is usually the Windows key. If you chose Ctrl, keep using Alt+Enter.
+The player queues the matching song's album and starts at that song. For lyrics without timestamps, it starts
+at the beginning of the song. If only the title or tags match, the queue stays as it is.
+
+To pick a specific song in **Albums**, press Enter to leave the field. Clear any earlier marks with ×
+on the selection bar. Press Enter to open the album and select a track with the arrows.
+
+* Press Enter to replace the queue with the album and start at the selected track.
+* Press Command+Enter on macOS or Alt+Enter on Windows and Linux to start at that track's matching line.
+  If you chose Super, use Super+Enter.
+* To play only that track, mark it with `v` and press Shift+Enter.
 
 Use `:filter-next` and `:filter-previous` to move between matches. If an album is open, press Esc to close it,
 then Esc again to clear the filter. To clear it immediately, click **×** at the left of the field, choose **Clear search**

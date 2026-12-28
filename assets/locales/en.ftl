@@ -295,6 +295,7 @@ app-no-links = the playing track has no links
 app-mark = mark albums or tracks first
 app-choose = select an album or track first
 app-only-line = Select a track or a lyric line to start playback from a line
+app-no-filter-line = Select a library result with matching lyrics
 app-silent = nothing is playing
 app-grid = playing an album works in the grid
 app-pick = open the group and pick an album to play

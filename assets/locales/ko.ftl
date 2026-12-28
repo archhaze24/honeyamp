@@ -293,6 +293,7 @@ app-no-links = 재생 중인 곡에 링크가 없습니다
 app-mark = 먼저 앨범이나 곡에 표시하세요
 app-choose = 먼저 앨범이나 곡을 선택하세요
 app-only-line = 가사 줄부터 재생하려면 곡이나 가사 줄을 선택하세요
+app-no-filter-line = 보관함에서 가사가 일치하는 검색 결과를 선택하세요
 app-silent = 재생 중인 곡이 없습니다
 app-grid = 앨범은 그리드에서 재생할 수 있습니다
 app-pick = 그룹을 열고 재생할 앨범을 선택하세요

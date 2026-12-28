@@ -295,6 +295,7 @@ app-no-links = der aktuelle Titel hat keine Links
 app-mark = zuerst Alben oder Titel markieren
 app-choose = zuerst ein Album oder einen Titel auswählen
 app-only-line = zum Spielen ab einer Textzeile einen Titel oder eine Textzeile auswählen
+app-no-filter-line = Wähle einen Treffer in der Mediathek mit passendem Liedtext
 app-silent = keine Wiedergabe
 app-grid = Alben lassen sich im Raster abspielen
 app-pick = Gruppe öffnen und Album zum Abspielen wählen

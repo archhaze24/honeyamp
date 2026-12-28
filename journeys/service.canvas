@@ -188,7 +188,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Find a local album\n\n`gp`\n\nThe user presses gp in a service view while a local track plays.\n\n**Response** Library tabs appear with the album outlined. Pressing gb restores the previous service view.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-switch.gif) · [[service#U62|U62]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3143) · [[library.canvas|Library]]"
+      "text": "### Find a local album\n\n`gp`\n\nThe user presses gp in a service view while a local track plays.\n\n**Response** Library tabs appear with the album outlined. Pressing gb restores the previous service view.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-switch.gif) · [[service#U62|U62]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3144) · [[library.canvas|Library]]"
     },
     {
       "id": "service-home",
@@ -698,7 +698,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Open a page or play a playlist\n\n`⌘/Alt+Enter`\n\nThe user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.\n\n**Response** A track opens its page or album. An artist or album opens its page. A playable playlist starts.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-popup-alt.gif) · [[service#U43|U43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L206)"
+      "text": "### Open a page or play a playlist\n\n`⌘/Alt+Enter`\n\nPress Command+Enter on Mac or Alt+Enter on Windows and Linux. If you chose Super, use Super+Enter.\n\n**Response** A track opens its page or album. An artist or album opens its page. A playable playlist starts.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-popup-alt.gif) · [[service#U43|U43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L206)"
     },
     {
       "id": "U44",
@@ -708,7 +708,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow a result link\n\n`⌘/Alt+1 · ⌘/Alt+2`\n\nThe user presses 1 or 2 with ⌘ on Mac or Alt on Windows and Linux.\n\n**Response** If the corresponding link exists, the album or artist opens in the main window.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [[service#U44|U44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L772)"
+      "text": "### Follow a result link\n\n`⌘/Alt+1 · ⌘/Alt+2`\n\nPress 1 or 2 with Command on Mac or Alt on Windows and Linux. If you chose Super, hold Super.\n\n**Response** If the corresponding link exists, the album or artist opens in the main window.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [[service#U44|U44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L772)"
     },
     {
       "id": "U45",

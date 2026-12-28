@@ -762,11 +762,11 @@ Motion without a recording · Tab moves
 
 **Start** Grouped results.
 
-**Event** The user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.
+**Event** Press Command+Enter on Mac or Alt+Enter on Windows and Linux. If you chose Super, use Super+Enter.
 
 **Response** A track opens its page or album. An artist or album opens its page. A playable playlist starts.
 
-**Check** Check the action label. The alternate shortcut disappears when there is no other action.
+**Check** Hold the shortcut's modifier to see the action. It disappears when there is no other action.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L206) · [play-from-line](commands.md#play-from-line)
 
@@ -780,11 +780,11 @@ Motion without a recording · Tab moves
 
 **Start** Grouped results.
 
-**Event** The user presses 1 or 2 with ⌘ on Mac or Alt on Windows and Linux.
+**Event** Press 1 or 2 with Command on Mac or Alt on Windows and Linux. If you chose Super, hold Super.
 
 **Response** If the corresponding link exists, the album or artist opens in the main window.
 
-**Check** In the main window these keys select tabs.
+**Check** In the main window, the configured modifier and a number select a tab. With Ctrl selected, Ctrl+1 in search uses the first result.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L772) · [open-in-window](commands.md#open-in-window)
 
@@ -1108,7 +1108,7 @@ Motion without a recording · Tab moves
 
 **Check** After gb, do the source, tab and scroll position match the previous view? The local track must keep playing through both transitions without restarting.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3143) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3144) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
 
 - Demo · [The gp shortcut opens a local album and gb returns to the service](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-switch.gif)
 

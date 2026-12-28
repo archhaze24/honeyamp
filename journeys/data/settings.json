@@ -997,7 +997,7 @@
       "trigger": "The user selects `alt`, `ctrl` or `super` on Windows or Linux.",
       "state": "Keyboard section.",
       "response": "App shortcuts use the selected modifier. macOS hides this row and uses Command.",
-      "check": "The desktop can intercept Super.",
+      "check": "Try Ctrl or Super with Shift+F. With Ctrl, Alt+Enter and Alt+1 through 4 still act on search results. With Super, use Super there too. The desktop can intercept Super.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap"
     },

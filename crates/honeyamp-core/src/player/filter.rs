@@ -78,6 +78,17 @@ pub struct UnitMatch {
     pub relevance: Relevance,
 }
 
+impl UnitMatch {
+    /// The first song with matching lyrics, in the order of the albums and their tracks.
+    /// A match in a title can precede it. Untimed lyrics count too.
+    pub fn first_lyric(&self) -> Option<(&AlbumMatch, &TrackMatch)> {
+        self.albums.iter().find_map(|album| {
+            let track = album.tracks.iter().find(|track| track.lyrics)?;
+            Some((album, track))
+        })
+    }
+}
+
 /// An album that matches, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AlbumMatch {
@@ -552,6 +563,8 @@ mod tests {
         let night = &full.units[1].albums[0];
         assert!(night.by_lyrics() && !night.by_track());
         assert!(night.tracks[0].lyrics && !night.tracks[0].title);
+        assert!(full.units[0].first_lyric().is_none());
+        assert_eq!(full.units[1].first_lyric(), Some((night, &night.tracks[0])));
         let quiet = &full.units[2].albums[0];
         assert!(quiet.name && quiet.tracks.is_empty());
         assert_eq!(full.unit_keys().count(), 3);
@@ -605,6 +618,13 @@ mod tests {
         let lanterns = &by_lyrics.units[0].albums[0].tracks[0];
         assert!(lanterns.lyrics && !lanterns.title);
         assert_eq!(lanterns.line, Some(Duration::from_secs(2)), "where to play it from");
+        let mut group = by_lyrics.units[0].clone();
+        group.albums.insert(0, ember.clone());
+        assert_eq!(group.first_lyric().map(|(_, track)| track), Some(lanterns));
+        let mut plain = *lanterns;
+        plain.line = None;
+        group.albums[0].tracks.push(plain);
+        assert_eq!(group.first_lyric(), Some((&group.albums[0], &plain)));
 
         let genres = view_of(&catalog, "Genres");
         let post = filter_now(&shared, genres.clone(), "post").pop().expect("a filter");

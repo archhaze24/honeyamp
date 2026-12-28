@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3389"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3404"
     },
     {
       "id": "F03",
@@ -235,7 +235,7 @@
       "trigger": "The user confirms a song or matching lyric line.",
       "state": "Track or lyric result.",
       "response": "Enter plays the song. Modified Enter jumps to the line's timestamp when available.",
-      "check": "Without a timestamp, playback starts at the beginning.",
+      "check": "Look for the time beside the line. Without it, playback starts at the beginning. With Super selected, use Super+Enter. With Ctrl selected, keep Alt+Enter.",
       "keys": "Enter · ⌘/Alt+Enter",
       "commands": [
         "activate",
@@ -273,7 +273,7 @@
       "trigger": "The user jumps to a result or related view.",
       "state": "Search result.",
       "response": "The main window shows the selected item, album, artist, year or genre.",
-      "check": "Press gb in the library to return to the item you left. With the library focused, the number shortcuts select tabs.",
+      "check": "Use gb to return. On PC with Ctrl selected, Ctrl+O opens the result and Alt+1 through 4 open related views. With Super selected use Super for both.",
       "keys": "⌘/Alt+O · ⌘/Alt + 1…4",
       "commands": [
         "open-in-window",
@@ -357,7 +357,7 @@
         "search-palette-reopen.gif",
         "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3671",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3686",
       "see": [
         "start"
       ]

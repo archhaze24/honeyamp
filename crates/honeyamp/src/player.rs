@@ -400,6 +400,11 @@ pub trait Player: 'static {
     /// arrive later through [`MainWindow::set_filtered`].
     fn filter(&mut self, _text: &str, _cx: &mut App) {}
 
+    /// The song behind the first lyric hit in the selected tile of this live filter.
+    fn filter_line(&self, _query: &str, _tile: AlbumKey) -> Option<Pick> {
+        None
+    }
+
     /// The config file was read again (`reload-config`): library folders, playback
     /// settings and views may have changed.
     fn config_changed(&mut self, _config: &Config, _cx: &mut App) {}

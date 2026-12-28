@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3143",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3144",
       "see": [
         "library"
       ],
@@ -1273,10 +1273,10 @@
       "box": [3200, 1080, 452, 358],
       "color": "4",
       "title": "Open a page or play a playlist",
-      "trigger": "The user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.",
+      "trigger": "Press Command+Enter on Mac or Alt+Enter on Windows and Linux. If you chose Super, use Super+Enter.",
       "state": "Grouped results.",
       "response": "A track opens its page or album. An artist or album opens its page. A playable playlist starts.",
-      "check": "Check the action label. The alternate shortcut disappears when there is no other action.",
+      "check": "Hold the shortcut's modifier to see the action. It disappears when there is no other action.",
       "keys": "⌘/Alt+Enter",
       "commands": [
         "play-from-line"
@@ -1293,10 +1293,10 @@
       "box": [2560, 1080, 452, 358],
       "color": "4",
       "title": "Follow a result link",
-      "trigger": "The user presses 1 or 2 with ⌘ on Mac or Alt on Windows and Linux.",
+      "trigger": "Press 1 or 2 with Command on Mac or Alt on Windows and Linux. If you chose Super, hold Super.",
       "state": "Grouped results.",
       "response": "If the corresponding link exists, the album or artist opens in the main window.",
-      "check": "In the main window these keys select tabs.",
+      "check": "In the main window, the configured modifier and a number select a tab. With Ctrl selected, Ctrl+1 in search uses the first result.",
       "keys": "⌘/Alt+1 · ⌘/Alt+2",
       "commands": [
         "open-in-window"

@@ -987,7 +987,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** App shortcuts use the selected modifier. macOS hides this row and uses Command.
 
-**Check** The desktop can intercept Super.
+**Check** Try Ctrl or Super with Shift+F. With Ctrl, Alt+Enter and Alt+1 through 4 still act on search results. With Super, use Super there too. The desktop can intercept Super.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)
 

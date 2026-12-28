@@ -295,6 +295,7 @@ app-no-links = il brano in ascolto non ha link
 app-mark = prima contrassegna album o brani
 app-choose = prima seleziona un album o un brano
 app-only-line = per riprodurre da una riga di testo seleziona un brano o una riga
+app-no-filter-line = Scegli un risultato nella libreria con un testo corrispondente
 app-silent = nessun brano in ascolto
 app-grid = puoi riprodurre un album dalla griglia
 app-pick = apri il gruppo e scegli un album da riprodurre

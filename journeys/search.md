@@ -36,7 +36,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3389) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3404) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -192,7 +192,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Enter plays the song. Modified Enter jumps to the line's timestamp when available.
 
-**Check** Without a timestamp, playback starts at the beginning.
+**Check** Look for the time beside the line. Without it, playback starts at the beginning. With Super selected, use Super+Enter. With Ctrl selected, keep Alt+Enter.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [activate](commands.md#activate) · [play-from-line](commands.md#play-from-line) · [Lyrics and Now Playing](lyrics.md) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03)
 
@@ -224,7 +224,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** The main window shows the selected item, album, artist, year or genre.
 
-**Check** Press gb in the library to return to the item you left. With the library focused, the number shortcuts select tabs.
+**Check** Use gb to return. On PC with Ctrl selected, Ctrl+O opens the result and Alt+1 through 4 open related views. With Super selected use Super for both.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [open-in-window](commands.md#open-in-window) · [back](commands.md#back) · [Library](library.md)
 
@@ -294,7 +294,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3671) · [command-palette](commands.md#command-palette) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3686) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)

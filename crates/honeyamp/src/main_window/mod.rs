@@ -2837,7 +2837,8 @@ impl MainWindow {
                     // GPUI does not mark its repeated key-down events as held.
                     let once = keyseq::single_press_action(&resolved.command)
                         || context.is_text_input() && matches!(resolved.command, Command::Activate)
-                        || context == KeyContext::Filter && resolved.command == Command::PlaySelection
+                        || context == KeyContext::Filter
+                            && matches!(resolved.command, Command::PlaySelection | Command::PlayFromLine)
                         || context == KeyContext::Queue
                             && matches!(resolved.command, Command::Activate | Command::Open)
                         || context == KeyContext::Lyrics
@@ -3272,7 +3273,9 @@ impl MainWindow {
         match command {
             Command::FilterClear | Command::Close => self.clear_filter(window, cx),
             Command::Focus(Area::Grid) | Command::Activate => self.submit_filter(window, cx),
-            Command::PlaySelection => self.play_filter_match(window, cx),
+            Command::PlaySelection | Command::PlayFromLine => {
+                return Some(self.play_filter_match(command, window, cx));
+            }
             Command::SearchNext | Command::SearchPrevious => {
                 if self.source.active {
                     self.step_source_match(*command == Command::SearchNext, cx);
@@ -3285,7 +3288,12 @@ impl MainWindow {
         Some(Ok(None))
     }
 
-    fn play_filter_match(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn play_filter_match(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
+        let from_line = *command == Command::PlayFromLine;
+        let no_line = || DispatchError::NotHere(honeyamp_i18n::tr("app-no-filter-line"));
+        if from_line && (self.source.active || self.playlists.active) {
+            return Err(no_line());
+        }
         let query = self.filter.read(cx).text();
         if self.source.active {
             if self.source.filter_match(query).is_some()
@@ -3295,21 +3303,28 @@ impl MainWindow {
                 self.focus_grid(window, cx);
                 self.source_command(&Command::PlaySelection, window, cx);
             }
-            return;
+            return Ok(None);
         }
         // The previous grid can still be visible while the search thread catches up.
         if !self.filtered || !current_filter(query, &self.filter_shown, &self.view_name, &self.tiles_view) {
-            return;
+            return Ok(None);
         }
         if self.playlists.active {
             self.play_filtered_playlist(window, cx);
-            return;
+            return Ok(None);
         }
         // The match is a tile. An open panel or earlier marks can point elsewhere.
-        let Some(key) = self.grid.read(cx).selected_key() else { return };
+        let Some(key) = self.grid.read(cx).selected_key() else { return Ok(None) };
+        let action = if from_line {
+            let pick = player::with(cx, |player, _| player.filter_line(&self.filter_shown, key));
+            Action::PlayFromLine(pick.ok_or_else(no_line)?)
+        } else {
+            Action::Play(self.tile_pick(key, cx))
+        };
         self.grid.update(cx, |grid, cx| grid.focus_tile(grid.selected(), cx));
         self.submit_filter(window, cx);
-        dispatch::post(Action::Play(self.tile_pick(key, cx)), Origin::Window, cx);
+        dispatch::post(action, Origin::Window, cx);
+        Ok(None)
     }
 
     /// Enter in the filter field gives the grid the keyboard at the highlighted match.

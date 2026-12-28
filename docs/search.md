@@ -4,8 +4,9 @@ The search popup finds albums, artists, tracks, playlists and lyric lines in you
 Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
-In the main window, click the magnifying glass or press Command+Shift+F on macOS or Alt+Shift+F
-on Windows and Linux. In the local library, this opens the search popup inside the player.
+In the main window, press Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
+If you changed the [app modifier](configuration.md#keymap), press Ctrl+Shift+F or Super+Shift+F instead.
+In the local library, you can also click the magnifying glass to open the popup inside the player.
 In a music service, the magnifying glass opens the **Entire catalog** field on the service page.
 Type a query and press Enter. Focus moves to the results. Use the arrow keys to select a track.
 If the service has category tabs, press Up from the first row, use Left or Right to select
@@ -40,13 +41,17 @@ in the popup. If you're browsing a music service, the same command opens the mai
 Type a query and use Down or Up to select a result. Press Esc or click outside to cancel.
 The separate window also closes when it loses focus by default.
 
+On Windows and Linux, the tables below assume the default Alt shortcuts.
+If you chose Super (usually the Windows key), use it in place of Alt for Enter, O and the numbers 1 to 4.
+If you chose Ctrl, use Ctrl+O but keep Alt+Enter and Alt+1 to 4. Ctrl+Enter still plays a song next.
+
 In the [local library](#local-library-results), Enter on a track replaces the queue with its album and starts at that track.
 To queue just that song, press Ctrl+Enter to play it next or Shift+Enter to append it.
 
 ### Music service results
 
 Check the action beside the highlighted result. Hold Command on macOS or Alt on Windows and Linux
-to see its alternate action.
+to see its alternate action. If you chose Super, hold Super.
 
 When honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,
@@ -69,7 +74,7 @@ You cannot insert it next, queue a whole album or send a track from a different 
 
 Press Command+1 on macOS or Alt+1 on Windows and Linux to open the selected result's album.
 Use Command+2 or Alt+2 for the artist. These shortcuts require a link to the album or artist.
-When the library has focus, the same keys select tabs.
+In the library grid, use the app modifier and a number to select a tab. With Ctrl selected, Ctrl+1 opens the first tab.
 
 With **Data Saver** on in **Settings → Network**, the player requests only the first batch of matches in your collection.
 The service decides which matches to send first. Other saved tracks can still appear in the catalog results.
@@ -89,7 +94,7 @@ covers instead.
 | Enter | Enter | Play the selected result (see below) |
 | Shift+Enter | Shift+Enter | Add it to the end of the queue |
 | Ctrl+Enter | Ctrl+Enter | Play it next |
-| Command+Enter or Option+Enter | Alt+Enter | Play from the selected lyric line if it has a timestamp |
+| Command+Enter or Option+Enter | Alt+Enter | Replace the queue with the song's album and play from the time shown beside the line. Without a time, play from the start of the song |
 | Command+O | Alt+O | Show the result in the main window |
 | Command+Shift+O | Ctrl+Shift+O | Open the folder for an album, track or lyric line in your file manager |
 | Command+1 to 4 | Alt+1 to 4 | Show its album, artist, year or genre in the main window |
@@ -101,10 +106,8 @@ covers instead.
 
 After opening a result or a related view in the library, press `g` then `b` to return to the item you left.
 
-Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. On Windows and Linux, if you set the
-[app modifier](configuration.md#keymap) to Ctrl, keep using Alt+1 to 4 for related views and Alt+Enter to play from
-a lyric line. The footer shows the shortcuts for the selected result. Right-click a result for its available
-actions, with the current shortcuts shown on the right.
+Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. The footer shows shortcuts for
+the selected result. Right-click a result for its available actions and shortcuts.
 
 If you scroll the highlighted result out of sight, Enter shortcuts and **Open folder** bring it back first.
 Press the shortcut again to act on it. Clicking a result or using its number still works immediately.

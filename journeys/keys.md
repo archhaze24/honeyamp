@@ -58,9 +58,9 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `↑ ↓ · Ctrl+N · Ctrl+P`   [B22 · Select a match](library.md#b22)
 - `Enter`   [B23 · Apply the filter](library.md#b23)
 - `:filter-order view`   [B24 · Order matches](library.md#b24)
-- `Enter`   [B25 · Inspect a match](library.md#b25)
+- `Enter · ⌘/Alt+Enter`   [B25 · Inspect a match](library.md#b25)
 - `Esc · × · :filter-clear`   [B26 · Clear the filter](library.md#b26)
-- `Shift+Enter`   [B27 · Play while filtering](library.md#b27)
+- `Shift+Enter · ⌘/Alt+Enter`   [B27 · Play while filtering](library.md#b27)
 
 ## Search and commands
 

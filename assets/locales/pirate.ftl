@@ -295,6 +295,7 @@ app-no-links = live shanty adrift
 app-mark = mark loot first
 app-choose = pick loot first
 app-only-line = Pick shanty or line first
+app-no-filter-line = Pick a match in yer library with the words ye searched for
 app-silent = dead calm
 app-grid = tap kegs in hold
 app-pick = open fleet, tap a keg

@@ -293,6 +293,7 @@ app-no-links = 当前曲目没有链接
 app-mark = 请先标记专辑或曲目
 app-choose = 请先选择专辑或曲目
 app-only-line = 请选择曲目或歌词行，以便从歌词行开始播放
+app-no-filter-line = 请在音乐库中选择歌词匹配的结果
 app-silent = 未在播放
 app-grid = 请在网格中播放专辑
 app-pick = 请打开分组并选择要播放的专辑
