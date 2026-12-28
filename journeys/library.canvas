@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Switch tabs\n\n`gv · gt · gT · ⌘/Alt + number`\n\nClick a tab, select one by number or press gv to choose from the list.\n\n**Response** The marker moves to the selected tab and its grid appears. When space allows, the tabs show the gamepad buttons for switching tabs, LB and RB by default.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tabs.gif) · [[library#B01|B01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L201) · [[routes#Route 09|↗09]] · [[routes#Route 14|↗14]]"
+      "text": "### Switch tabs\n\n`gv · gt · gT · ⌘/Alt + 1 to 7`\n\nClick a tab or press gv to choose one. For tabs 1 to 7, hold Command on macOS or Alt on Windows and Linux and press the number.\n\n**Response** The marker moves and the grid appears. Wide headers show the gamepad buttons for previous and next tab, LB and RB by default.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tabs.gif) · [[library#B01|B01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L201) · [[routes#Route 09|↗09]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "B02",

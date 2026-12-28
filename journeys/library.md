@@ -10,15 +10,15 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Switch tabs**
 
-`gv · gt · gT · ⌘/Alt + number`
+`gv · gt · gT · ⌘/Alt + 1 to 7`
 
 **Start** Library grid.
 
-**Event** Click a tab, select one by number or press gv to choose from the list.
+**Event** Click a tab or press gv to choose one. For tabs 1 to 7, hold Command on macOS or Alt on Windows and Linux and press the number.
 
-**Response** The marker moves to the selected tab and its grid appears. When space allows, the tabs show the gamepad buttons for switching tabs, LB and RB by default.
+**Response** The marker moves and the grid appears. Wide headers show the gamepad buttons for previous and next tab, LB and RB by default.
 
-**Check** Settings control tab order. 3gt selects the third tab.
+**Check** Settings control tab order. 3gt selects the third tab. 3gT counts back three tabs, including the tab that returns to a service.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L201) · [next-view](commands.md#next-view) · [previous-view](commands.md#previous-view) · [view](commands.md#view) · [tab-list](commands.md#tab-list) · [Route 09](routes.md#route-09) · [Route 14](routes.md#route-14)
 

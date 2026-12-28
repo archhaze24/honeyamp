@@ -30,11 +30,16 @@ you can change it under [`[keymap]`](configuration.md#keymap). The Windows and L
 
 ## Counts and sequences
 
-- A number before a key repeats it. `5j` moves five rows down, `3]` skips three tracks and `3w` goes back 30 seconds.
-  Only commands that move or change something by a step take a count; see [Commands](commands.md#counts).
-- `gt` advances one view, `3gt` selects the third view, and `3gT` goes back three views.
-- A key that is bound on its own and also starts a longer sequence runs after a second, or as soon as the next key
-  does not continue a sequence.
+- Type a number before a [command that takes a count](commands.md#counts). `5j` moves five rows down,
+  `3]` skips three tracks and `3w` goes back 30 seconds.
+- Press `gt` for the next tab or `gT` for the previous one. `3gt` opens tab three. `3gT` moves back three tabs,
+  wrapping to the last tab when you pass the first. Hold Shift for the capital `T` only.
+  This works in the library and in [music services](https://archhaze24.github.io/honeyamp/journeys/#service/U02/focus).
+  While a local track plays, press `gp` in a service to find its album in the library.
+  The extra tab at the end takes you back to the service and counts like any other tab.
+- With the default bindings, you can pause after `g` for as long as you need.
+  If you assign a command to a key that also starts a longer sequence, honeyamp waits one second for the next key.
+  If the next key doesn't continue the sequence, the shorter command runs immediately.
 - Esc cancels a sequence or count being typed.
 - On a keyboard layout without Latin letters (Russian, say) the letter keys still work: a key that means nothing as
   typed is read as the Latin letter on the same key.
@@ -305,8 +310,8 @@ Clicking **More** lists only the hidden tabs.
 
 Use ↑ and ↓ or `k` and `j` to move. Pressing ↓ on the last tab takes you back to the first.
 Home and End jump to the first and last tabs. Enter opens the highlighted tab. Esc closes the list without switching.
-Your filter stays in place when you switch between album views.
-If you scroll past the highlight with the mouse wheel, press Enter to reveal it first.
+In the local library, switching between album views keeps your filter.
+If you scroll past the highlight with the mouse wheel, press Enter once to reveal it and again to open the tab.
 
 ## Copying titles and lyrics
 

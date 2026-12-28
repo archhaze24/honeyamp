@@ -189,7 +189,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The cursor moves down five rows. Esc before `j` clears the count.
 
-**Check** Esc cancels incomplete sequences. Non-Latin layouts use the physical key position.
+**Check** Esc cancels incomplete sequences. Try 3gt for tab three and 3gT for three tabs back. On non-Latin layouts, use the same physical keys.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences) · [move](commands.md#move)
 

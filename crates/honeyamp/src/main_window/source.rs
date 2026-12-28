@@ -189,7 +189,7 @@ pub(super) struct Browser {
     opening_destination: bool,
     opening_page: bool,
     return_source: Option<SourceReturn>,
-    pending_view: Option<Command>,
+    pending_view: Option<(Command, u32)>,
     tab: usize,
     current: Option<Location>,
     history: Vec<Location>,
@@ -1247,6 +1247,9 @@ impl MainWindow {
                             });
                             let detail = this.source.pending_detail.take();
                             let view = this.source.pending_view.take();
+                            // Avoid browsing the default tab before an explicit tab jump.
+                            let tab_jump =
+                                view.as_ref().is_some_and(|(cmd, steps)| view_tab(&d, 0, cmd, *steps).is_some());
                             let local =
                                 detail.is_none() && view.is_none() && position.as_ref().is_some_and(|p| p.local);
                             this.source.position = position;
@@ -1255,12 +1258,12 @@ impl MainWindow {
                                 this.leave_source(window, cx);
                             } else {
                                 this.source.active = false;
-                                this.enter_source_tab(0, detail.is_some(), window, cx);
+                                this.enter_source_tab(0, detail.is_some() || tab_jump, window, cx);
                                 if let Some((detail, artist)) = detail {
                                     this.open_source_release(&id, detail, artist, window, cx);
                                     this.source.opening_destination = this.source.in_flight.is_some();
-                                } else if let Some(view) = view {
-                                    this.source_view(&view, window, cx);
+                                } else if let Some((view, steps)) = view {
+                                    this.source_view(&view, steps, window, cx);
                                     this.source.opening_destination = this.source.in_flight.is_some();
                                 }
                             }
@@ -1491,6 +1494,16 @@ impl MainWindow {
         }
     }
 
+    /// Only the window knows about the extra tab that returns to the service.
+    pub(crate) fn previous_tab_with_return(&self, steps: u32, cx: &App) -> Option<usize> {
+        if self.source.showing() || self.source.descriptor.is_none() {
+            return None;
+        }
+        let config = &app::state(cx).config;
+        let current = config.resolve_tab(&self.view_name)?;
+        Some(previous_tab(current, config.tab_names().len() + 1, steps))
+    }
+
     /// Numbered gt addresses the visible tab bar, including its return tab.
     pub(crate) fn source_number(
         &mut self,
@@ -1498,7 +1511,13 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<bool> {
-        let Some(d) = self.source.descriptor.as_ref() else { return self.source.active.then_some(false) };
+        let Some(d) = self.source.descriptor.as_ref() else {
+            if self.source.active && self.source.in_flight.is_some() {
+                let view = Command::View((position + 1).to_string());
+                return Some(self.source_view(&view, 1, window, cx));
+            }
+            return self.source.active.then_some(false);
+        };
         if self.source.showing() {
             if position >= d.tabs.len() {
                 return Some(false);
@@ -1512,12 +1531,18 @@ impl MainWindow {
         Some(true)
     }
 
-    pub(crate) fn source_view(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn source_view(
+        &mut self,
+        command: &Command,
+        steps: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         self.cancel_playlist_picker(cx);
         let Some(d) = &self.source.descriptor else {
             if self.source.active && self.source.in_flight.is_some() {
                 self.source.pending_detail = None;
-                self.source.pending_view = Some(command.clone());
+                self.source.pending_view = Some((command.clone(), steps));
             }
             return self.source.active;
         };
@@ -1534,8 +1559,6 @@ impl MainWindow {
             }
             return edge;
         }
-        let n = d.tabs.len();
-        let current = self.source.tab;
         if let Command::View(name) = command
             && shortcuts::history_view(name)
         {
@@ -1548,25 +1571,18 @@ impl MainWindow {
             }
             return true;
         }
-        let index = match command {
-            Command::NextView => (current + 1) % n,
-            Command::PreviousView => (current + n - 1) % n,
-            Command::View(name) => {
-                if let Ok(number) = name.parse::<usize>() {
-                    if number == 0 || self.source_number(number - 1, window, cx) != Some(true) {
-                        self.notify_error(tr("app-missing-view").to_owned(), cx);
-                    }
-                    return true;
-                } else if let Some(index) = shortcuts::tab(d, name) {
-                    index
-                } else {
-                    self.notify_error(tr("app-missing-view").to_owned(), cx);
-                    return true;
-                }
+        if let Some(index) = view_tab(d, self.source.tab, command, steps) {
+            // A whole lap must not reload the page or discard a drill-down.
+            if index == self.source.tab
+                && matches!(command, Command::PreviousView | Command::NextView)
+                && (self.source.current.is_some() || self.source.in_flight.is_some())
+            {
+                return true;
             }
-            _ => return false,
-        };
-        self.select_source_view(index, window, cx);
+            self.select_source_view(index, window, cx);
+        } else {
+            self.notify_error(tr("app-missing-view").to_owned(), cx);
+        }
         true
     }
 
@@ -2167,6 +2183,23 @@ fn show_all_hint(context: honeyamp_core::keymap::Context, cx: &App) -> Option<&'
     use honeyamp_core::keys::{Key, KeyStroke};
     let key = KeyStroke::plain(Key::Char('A'));
     app::state(cx).config.keymap.allows_fallback(context, key).then_some("A")
+}
+
+fn previous_tab(current: usize, n: usize, steps: u32) -> usize {
+    (current + n - steps as usize % n) % n
+}
+
+fn view_tab(d: &Descriptor, current: usize, command: &Command, steps: u32) -> Option<usize> {
+    let n = d.tabs.len();
+    match command {
+        Command::NextView if n > 0 => Some((current + 1) % n),
+        Command::PreviousView if n > 0 => Some(previous_tab(current, n, steps)),
+        Command::View(name) if !shortcuts::history_view(name) => match name.parse::<usize>() {
+            Ok(number) => number.checked_sub(1).filter(|&i| i < n),
+            Err(_) => shortcuts::tab(d, name),
+        },
+        _ => None,
+    }
 }
 
 fn tab_names(d: &Descriptor) -> Vec<SharedString> {
@@ -3146,6 +3179,24 @@ mod tests {
         loc.page.subject = None;
         loc.native.navigation = Some(0);
         assert!(loc.action_target(loc.page.items.first()).is_none());
+    }
+
+    #[test]
+    fn tab_numbers_are_absolute_but_previous_view_counts_back_from_the_current_tab() {
+        let mut d = browser().descriptor.unwrap();
+        for id in ["albums", "saved", "songs"] {
+            d.tabs.push(Tab { id: id.into(), title: id.into() });
+        }
+        let target = |current, command, steps| super::view_tab(&d, current, &command, steps);
+        assert_eq!(target(4, Command::View("3".into()), 1), Some(2));
+        assert_eq!(target(4, Command::PreviousView, 3), Some(1));
+        assert_eq!(target(0, Command::PreviousView, 8), Some(2));
+        assert_eq!(target(1, Command::PreviousView, 5), Some(1));
+        assert_eq!(target(4, Command::NextView, 1), Some(0));
+        assert_eq!(target(1, Command::View("saved".into()), 1), Some(3));
+        for name in ["0", "6", "missing", "Recently played"] {
+            assert_eq!(target(0, Command::View(name.into()), 1), None);
+        }
     }
 
     #[test]

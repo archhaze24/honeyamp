@@ -247,7 +247,7 @@
       "trigger": "The user types `5j`.",
       "state": "Before a command.",
       "response": "The cursor moves down five rows. Esc before `j` clears the count.",
-      "check": "Esc cancels incomplete sequences. Non-Latin layouts use the physical key position.",
+      "check": "Esc cancels incomplete sequences. Try 3gt for tab three and 3gT for three tabs back. On non-Latin layouts, use the same physical keys.",
       "keys": "5j",
       "commands": [
         "move"

@@ -73,10 +73,10 @@
       "box": [0, 540, 452, 358],
       "color": "5",
       "title": "Switch tabs",
-      "trigger": "Click a tab, press gt or gT to switch, or press gv to list all tabs.",
+      "trigger": "Click a tab, use gt or gT to switch, or press gv to list all tabs.",
       "state": "Service home.",
-      "response": "The highlight slides to the label. Cached rows stay on screen. Selection wraps at either end.",
-      "check": "Returning restores the query and position while the page is current. Wide headers show the gamepad buttons for switching tabs.",
+      "response": "The highlight moves and wraps at either end. Return to a filtered service tab within 90 seconds to see the same query and selection.",
+      "check": "3gt opens the third tab. 3gT goes back three tabs, even while the service starts. Wide headers show the gamepad controls.",
       "keys": "gv · gt · gT",
       "commands": [
         "next-view",
@@ -85,7 +85,7 @@
         "tab-list"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1515",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1534",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -95,10 +95,10 @@
       "id": "U03",
       "box": [-640, 540, 452, 358],
       "title": "Jump to a tab",
-      "trigger": "Press `g` and a suggested letter or use the app modifier with 1 to 7. Use Command on Mac or, on Linux and Windows, Alt unless you switched to Ctrl.",
+      "trigger": "Press `g` and a suggested letter. For tabs 1 to 7, hold Command on macOS or Alt on Windows and Linux and press the number.",
       "state": "Service page.",
-      "response": "Pressing g shows the available keys. The highlight follows the selection. An invalid number shows a hint.",
-      "check": "Try `go` in the shortcut palette. Enter opens Home even if a different tab has the same title or the title is a number.",
+      "response": "The letter opens the tab immediately. If the service has three tabs, 4gt shows a hint and keeps the current tab.",
+      "check": "If the service has Home, compare `go` with pressing `?`, typing `go` and pressing Enter. Both open Home even if another tab has the same title or a number.",
       "keys": "g → letter · App modifier + 1 to 7",
       "commands": [
         "view"
@@ -439,7 +439,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1992",
       "clips": [
         "svc-rows.gif",
         "svc-track-scroll.gif",
@@ -501,7 +501,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1847",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1863",
       "clips": [
         "svc-key-menu.gif",
         "svc-menu.gif"
@@ -522,7 +522,7 @@
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1992",
       "see": [
         "playlists"
       ],
@@ -570,7 +570,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1691",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1707",
       "see": [
         "playback"
       ],
@@ -593,7 +593,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1992",
       "clips": [
         "svc-related.gif"
       ],
@@ -614,7 +614,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1643",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1659",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif",
@@ -736,7 +736,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2055",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2071",
       "see": [
         "queue"
       ],
@@ -1345,7 +1345,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2262",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2295",
       "see": [
         "plugins",
         "yandex"

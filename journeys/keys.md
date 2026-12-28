@@ -36,7 +36,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 
 ## Library
 
-- `gv · gt · gT · ⌘/Alt + number`   [B01 · Switch tabs](library.md#b01)
+- `gv · gt · gT · ⌘/Alt + 1 to 7`   [B01 · Switch tabs](library.md#b01)
 - `ga · gr · gy · gn · gs · gd · gh`   [B02 · Jump to a view](library.md#b02)
 - `← ↓ ↑ → · h j k l`   [B03 · Move the grid cursor](library.md#b03)
 - `gg / Home · G / End · PgUp/Dn · Ctrl+U/D · zz`   [B04 · Scroll the grid](library.md#b04)

@@ -698,7 +698,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         }
         if changes_view(command)
             && let Some(main) = app::main_window(cx)
-            && main.update(cx, |main, w, cx| main.source_view(command, w, cx)).unwrap_or(false)
+            && main.update(cx, |main, w, cx| main.source_view(command, steps, w, cx)).unwrap_or(false)
         {
             return Ok(None);
         }
@@ -947,8 +947,14 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
     }
     cx.defer(move |cx| {
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
-        let command = if command == Command::NextView && count_specified {
-            let position = count.saturating_sub(1) as usize;
+        let tab = match command {
+            Command::NextView if count_specified => Some(count.saturating_sub(1) as usize),
+            Command::PreviousView if times > 1 => {
+                app::main_window(cx).and_then(|main| main.read(cx).ok()?.previous_tab_with_return(times, cx))
+            }
+            _ => None,
+        };
+        let (command, times) = if let Some(position) = tab {
             if let Some(main) = app::main_window(cx)
                 && let Ok(Some(found)) = main.update(cx, |main, w, cx| main.source_number(position, w, cx))
             {
@@ -961,9 +967,9 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
                 report(Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view"))), origin, cx);
                 return;
             };
-            Command::View(view)
+            (Command::View(view), 1)
         } else {
-            command
+            (command, times)
         };
         if times > 1
             && matches!(command, Command::Move(_) | Command::Page(_) | Command::HalfPage(_) | Command::SeekLine(_))
