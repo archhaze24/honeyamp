@@ -75,22 +75,27 @@ end, show its artist, or open its folder. A group menu can open the group or pla
 
 ### Artist pictures
 
-In a view that groups by artist, an artist's tile shows a photo of the artist instead of their covers, when one can be
-found, while the [network](configuration.md#network) is on. honeyamp looks for the pictures of the artists on screen
-first, in the background: by the artist's MusicBrainz ID it finds the artist on Wikidata and the picture there on
-Wikimedia Commons. An artist without an ID (a library not tagged with MusicBrainz) is first looked up on MusicBrainz
-by name, and only a single, unambiguous match is taken: two artists of the same name get no picture rather than the
-wrong one. The photo fades in over the covers, cropped to a square from its upper part.
+In your library, press `g` then `r` to open **Artists**. Each tile shows album covers until a photo fades in.
 
-Pictures are kept in honeyamp's cache ([The cache](library.md#the-cache)) and shown from there, also with the network
-off; they are looked up again after half a year. An artist without a picture keeps the tile of covers and is looked up
-again after a month. MusicBrainz is asked at most once a second.
+1. Open **⋯ → Settings → Network**. Turn on **Network access** and **Artist photos**.
+2. Open **Settings → Plugins → Installed**. Under **Built in**, open **Artist Pictures**.
+   Choose **Permissions**, review the sites and select **Allow and enable** if needed.
+3. Close Settings. To save photos for offline listening, type [`:build-caches pictures`](commands.md#building-the-caches)
+   in the library and press Enter. Downloads start immediately for all artists missing a photo.
 
-`:artist-pictures off` turns the pictures off: the tiles go back to the covers at once, the
-[search popup](search.md#the-popup) shows covers for artists too, and honeyamp looks up no picture, also not for
-[`build-caches`](commands.md#building-the-caches). The pictures already in the cache stay on disk, and come back with
-`:artist-pictures on`. honeyamp remembers the choice across restarts; `appearance.artist_pictures` in the
-[config](configuration.md#appearance) only sets it until you first switch.
+If the final message reports failed lookups, run `:build-caches pictures` again. It skips saved photos.
+The message gives a count without naming artists. If there are no failures and a tile still shows
+covers, honeyamp found no photo or couldn't identify the artist. It checks again after 30 days.
+
+Without a MusicBrainz artist ID, honeyamp sends the name to MusicBrainz and skips ambiguous matches.
+If two artists share a name, check [`MUSICBRAINZ_ARTISTID` and `MUSICBRAINZ_ALBUMARTISTID`](library.md#tags)
+in your files. After adding the correct ID in a tag editor, run `:rescan` and wait for it to finish.
+Run `:build-caches pictures` again. A new ID gets a fresh lookup on Wikidata and Wikimedia Commons
+without the 30-day wait.
+
+[Saved photos](library.md#the-cache) work offline. With network access, honeyamp checks for updates after 180 days.
+`:artist-pictures off` turns off **Artist photos**, stops lookups and hides photos in the grid and
+[search popup](search.md#the-popup). Your choice survives a restart. Run `:artist-pictures on` to show saved photos again.
 
 ### Grid zoom
 

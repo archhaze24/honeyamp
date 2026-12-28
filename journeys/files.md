@@ -268,13 +268,13 @@ Library scans, tags, archives, caches and listening history.
 
 `:build-caches pictures / lyrics`
 
-**Start** Only photos or lyrics needed.
+**Start** Network and plugin access on.
 
-**Event** The user runs `:build-caches pictures` or `:build-caches lyrics`.
+**Event** Run `:build-caches pictures` or `:build-caches lyrics`.
 
-**Response** Photos need image downloads. Both lookups need network access and permission for the plugin. The lyrics build saves Lyricsfiles, including those without timestamps.
+**Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.
 
-**Check** Go offline. With Synced lyrics only off, a local track should show its cached text without a restart. Turn it on to hide untimed lines. Files and synced lyrics stay intact.
+**Check** Go offline. Saved photos and synced lyrics still show. Turn off Synced lyrics only to see untimed Lyricsfiles too.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127) · [build-caches](commands.md#build-caches)
 

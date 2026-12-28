@@ -260,13 +260,13 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Show artist photos**
 
-**Start** Artists view.
+**Start** Artists view (`gr`). Artist Pictures has network access.
 
-**Event** The user enables artist photos in settings.
+**Event** Turn on Artist photos in Settings → Network.
 
-**Response** Each photo replaces the cover collage on its tile once it loads.
+**Response** Each photo fades in over the covers. Saved photos work offline.
 
-**Check** Tiles keep their covers if no photo exists. Cached photos work offline.
+**Check** Failed downloads leave existing photos intact. With no match, the covers stay for 30 days.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2509) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
 

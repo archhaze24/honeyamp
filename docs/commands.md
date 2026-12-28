@@ -247,7 +247,8 @@ The build leaves your files alone and skips tracks with a synced Lyricsfile in t
 If **Synced lyrics only** is off, a Lyricsfile without timestamps can supply plain text offline.
 It never replaces synced lyrics. If LRCLIB sends only LRC or plain text outside a Lyricsfile,
 the player skips that result during the build but can still fetch it during playback.
-Enable **LRCLIB** or **Artist Pictures** in **Settings → Plugins → Installed → Built in**. The build sends LRCLIB at most one request every two seconds,
+Open **Settings → Plugins → Installed**. Under **Built in**, open **LRCLIB** or **Artist Pictures**
+and choose **Permissions** to review access. The build sends LRCLIB at most one request every two seconds,
 so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build
 leaves the pictures out of the estimate and the cache build.
 
@@ -260,13 +261,13 @@ The card above the player bar lists the missing waveforms and covers, their esti
 For an estimate in the window or terminal, honeyamp caches a sample waveform and cover if available.
 Canceling leaves those files in the cache.
 With the network on, the card also shows how many artists and tracks it will look up. Online lookups
-run alongside local work. Their times overlap. The space estimate covers only the local build.
+run alongside local work. The space estimate covers only the local build. Allow about 50 KB per [artist photo](library.md#the-cache).
 
 Press Enter or click Start to begin. To skip online lookups, press Esc or click Cancel, run `:network off`
 and open `:build-caches` again. The network stays off until you run `:network on`.
 When nothing is missing, a message says so instead.
 
-The build gives playback and the window priority. It slows down when [power saving](playback.md#frame-rates-and-battery) is active. It uses the
+The build slows down when [power saving](playback.md#frame-rates-and-battery) is active. It uses the
 copies of the albums that play now (see
 [the same album in two folders](library.md#the-same-album-in-two-library-folders)). While it runs, a chip in the
 player bar says how far it is and about how long it still takes; the menu bar (or tray) panel says the same beside
@@ -276,9 +277,10 @@ The chip and palette show online progress separately. Turning the network off st
 build while the waveforms and covers continue. The next build skips work already cached. A message says when
 the build is done.
 
-`:build-caches pictures` and `:build-caches lyrics` fetch only the missing pictures or only Lyricsfiles, without the
-waveforms and covers. Both start without asking and need the network on; `pictures` also needs artist pictures on,
-and says so when they are off.
+For online lookups only, run `:build-caches pictures` for missing [artist photos](browsing.md#artist-pictures)
+or `:build-caches lyrics` for missing [lyrics](playback.md#lyrics-from-lrclib). Both commands start
+immediately. Each needs [network access and permission for its plugin](configuration.md#network).
+Turn on **Artist photos** in **Settings → Network** for pictures.
 
 Leave honeyamp running while you build the caches. You can close the terminal that sent the command.
 Run `honeyamp cmd build-caches` for an estimate before the build or a progress report during it.

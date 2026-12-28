@@ -129,10 +129,10 @@
       "box": [3200, 540, 452, 358],
       "color": "6",
       "title": "Show artist photos",
-      "trigger": "The user enables artist photos in settings.",
-      "state": "Artists view.",
-      "response": "Each photo replaces the cover collage on its tile once it loads.",
-      "check": "Tiles keep their covers if no photo exists. Cached photos work offline.",
+      "trigger": "Turn on Artist photos in Settings → Network.",
+      "state": "Artists view (`gr`). Artist Pictures has network access.",
+      "response": "Each photo fades in over the covers. Saved photos work offline.",
+      "check": "Failed downloads leave existing photos intact. With no match, the covers stay for 30 days.",
       "commands": [
         "artist-pictures"
       ],

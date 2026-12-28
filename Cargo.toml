@@ -9,8 +9,8 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/archhaze24/honeyamp"
 
 [workspace.dependencies]
-honeyamp-lrclib = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "b6f672c8dee89f5b49f35b800967fdbed345321b" }
-honeyamp-artist-pictures = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "b6f672c8dee89f5b49f35b800967fdbed345321b" }
+honeyamp-lrclib = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "77356aaf11d786268f8abf19a58968bd3863b117" }
+honeyamp-artist-pictures = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "77356aaf11d786268f8abf19a58968bd3863b117" }
 
 # Test the pinned providers against the SDK and parser we ship.
 [patch."https://github.com/archhaze24/honeyamp"]

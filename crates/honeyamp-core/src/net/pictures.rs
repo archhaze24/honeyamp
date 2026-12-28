@@ -121,7 +121,11 @@ impl PictureCache {
     ) -> Result<(Option<PathBuf>, bool), super::HttpError> {
         let gate = gate.for_picture(enabled);
         let picture = match wikimedia::lookup(&gate, wish.artist.0.mbid(), &wish.name)? {
-            Lookup::Picture { bytes, mbid } => square_jpeg(&bytes).map(|jpeg| (jpeg, mbid)),
+            Lookup::Picture { bytes, mbid } => {
+                let jpeg =
+                    square_jpeg(&bytes).ok_or_else(|| super::HttpError::Transport("invalid artist picture".into()))?;
+                Some((jpeg, mbid))
+            }
             Lookup::Nothing => None,
         };
         // The finder and builder can answer at the same time. Keep the image and its
@@ -394,11 +398,10 @@ mod tests {
         assert_eq!(cache.kept(&artist, 2_000), Some(Kept::Picture { path, due: false }));
     }
 
-    #[test]
-    fn the_finder_answers_from_the_cache_and_asks_for_the_rest() {
-        let dir = tempfile::tempdir().expect("temp dir");
+    const ID: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+
+    fn picture_replies(body: Vec<u8>) -> Arc<Fixtures> {
         let fixtures = Arc::new(Fixtures::default());
-        let id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
         fixtures.answer(
             "https://www.wikidata.org/w/api.php?action=query",
             200,
@@ -409,7 +412,54 @@ mod tests {
             200,
             r#"{"claims":{"P18":[{"mainsnak":{"datavalue":{"value":"Foxes.png"}},"rank":"normal"}]}}"#,
         );
-        fixtures.answer("https://commons.wikimedia.org/", 200, png(800, 600));
+        fixtures.answer("https://commons.wikimedia.org/", 200, body);
+        fixtures
+    }
+
+    #[test]
+    fn only_a_valid_empty_search_stops_the_next_bulk_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = PictureCache::new(dir.path());
+        let enabled = NetworkSwitch::new(true);
+        let artist = ArtistKey::from_name("The Tin Foxes");
+        let wish = ArtistWish { artist, name: "The Tin Foxes".into() };
+        let fetch = |body: &'static str| {
+            let fixtures = Arc::new(Fixtures::default());
+            fixtures.answer("https://musicbrainz.org/", 200, body);
+            let gate = Gate::unspaced(fixtures, NetworkSwitch::new(true));
+            cache.fetch(&gate, &enabled, &wish, false)
+        };
+        assert!(fetch(r#"{"error":"temporarily unavailable"}"#).is_err());
+        assert!(cache.missing(&artist, unix_now()));
+        assert_eq!(fetch(r#"{"artists":[]}"#), Ok((None, false)));
+        assert!(!cache.missing(&artist, unix_now()));
+    }
+
+    #[test]
+    fn invalid_downloads_stay_retryable_and_do_not_replace_a_good_picture() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cache = PictureCache::new(dir.path());
+        let enabled = NetworkSwitch::new(true);
+        let artist = ArtistKey::from_mbid(Mbid::parse(ID).unwrap());
+        let wish = ArtistWish { artist, name: "The Tin Foxes".into() };
+        let fetch = |body, refresh| {
+            let gate = Gate::unspaced(picture_replies(body), NetworkSwitch::new(true));
+            cache.fetch(&gate, &enabled, &wish, refresh)
+        };
+        let broken = b"<html>Busy</html>".to_vec();
+        assert!(fetch(broken.clone(), false).is_err());
+        assert_eq!(cache.kept(&artist, unix_now()), None);
+        let path = fetch(png(120, 80), false).unwrap().0.unwrap();
+        let picture = std::fs::read(&path).unwrap();
+        assert!(fetch(broken, true).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), picture);
+        assert_eq!(cached_picture(dir.path(), artist), Some(path));
+    }
+
+    #[test]
+    fn the_finder_answers_from_the_cache_and_asks_for_the_rest() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let fixtures = picture_replies(png(800, 600));
         fixtures.answer("https://musicbrainz.org/", 200, r#"{"artists":[]}"#);
         let switch = NetworkSwitch::new(true);
         let gate = Gate::unspaced(fixtures.clone(), switch.clone());
@@ -418,7 +468,7 @@ mod tests {
             let _ = sender.send((artist, path, cached));
         })
         .expect("started");
-        let tagged = ArtistKey::from_mbid(Mbid::parse(id).expect("id"));
+        let tagged = ArtistKey::from_mbid(Mbid::parse(ID).expect("id"));
         // Not on MusicBrainz by this name: the search answers nothing.
         let untagged = ArtistKey::from_name("Nobody Knows");
         finder.wish(vec![

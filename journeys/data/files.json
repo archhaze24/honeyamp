@@ -354,10 +354,10 @@
       "box": [-640, 2160, 452, 358],
       "color": "4",
       "title": "Cache photos or lyrics",
-      "trigger": "The user runs `:build-caches pictures` or `:build-caches lyrics`.",
-      "state": "Only photos or lyrics needed.",
-      "response": "Photos need image downloads. Both lookups need network access and permission for the plugin. The lyrics build saves Lyricsfiles, including those without timestamps.",
-      "check": "Go offline. With Synced lyrics only off, a local track should show its cached text without a restart. Turn it on to hide untimed lines. Files and synced lyrics stay intact.",
+      "trigger": "Run `:build-caches pictures` or `:build-caches lyrics`.",
+      "state": "Network and plugin access on.",
+      "response": "Photos need Artist photos on. Failed lookups count separately. Retry with the same command.",
+      "check": "Go offline. Saved photos and synced lyrics still show. Turn off Synced lyrics only to see untimed Lyricsfiles too.",
       "keys": ":build-caches pictures / lyrics",
       "commands": [
         "build-caches"
