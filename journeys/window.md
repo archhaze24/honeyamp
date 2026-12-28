@@ -197,20 +197,20 @@ Panels, focus, shortcuts, window size and background playback.
 
 **About the player**
 
-`:about · Enter · h · Enter · Esc`
+`:about · Enter · h · Enter · Esc · Esc`
 
 **Start** Main window.
 
 **Event** Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.
 
-**Response** Hold ↓ or ↑ to scroll through links. Home and End select the first and last links. Enter opens a visible link in your browser. The message for listeners stays below the list.
+**Response** Use `j` or ↓ for the next link, `k` or ↑ for the previous one. Home and End go to the first and last links. Enter opens the outlined link in your browser.
 
-**Check** As Thanks opens, press Esc then Enter. Thanks starts to close, then opens again. Esc returns to About with Thanks selected. Esc again closes About.
+**Check** The thank-you message stays below the list as you scroll. Press Esc to return to About with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622) · [about](commands.md#about)
 
-- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f9ef83f95407e244be9d2003e43684128337a30a/clips/window-about.gif)
-- GIF · [Hold j in Thanks and reverse direction with k](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-thanks-scroll.gif)
+- GIF · [Open About, switch to Thanks and return to About](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif)
+- GIF · [Hold j to scroll down in Thanks, then k to scroll up](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-thanks-scroll.gif)
 
 ### W12
 

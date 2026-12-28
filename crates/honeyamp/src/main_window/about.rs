@@ -837,16 +837,18 @@ fn card_frame(width: f32, palette: &Palette, glow: f32, strength: f32) -> gpui::
         .shadow(shadows)
 }
 
+fn icon_light(glow: f32, strength: f32, palette: &Palette) -> Rgba {
+    Rgba { a: (0.1 + 0.8 * glow) * strength, ..palette.accent_soft }
+}
+
 /// A soft round glow in the accent around a circle `side` across (a little larger than
 /// the icon's rounded square, which hides its middle), as strong as `glow` (from
 /// [`Ambience::glow`]) times `strength`.
 fn icon_glow(side: f32, glow: f32, strength: f32, palette: &Palette) -> gpui::Div {
-    let accent = palette.accent_soft;
-    let alpha = (0.1 + 0.8 * glow) * strength;
     // Only the blurred shadow of the circle shows, reaching well past the icon in front
     // of it: a glow without an edge.
     div().absolute().size(px(side)).rounded_full().shadow(theme::glow(
-        Rgba { a: alpha, ..accent },
+        icon_light(glow, strength, palette),
         side * (0.22 + 0.12 * glow),
         side * 0.22 * glow,
     ))
@@ -1346,16 +1348,15 @@ fn thanks_card(
             linear_color_stop(ground(palette), 1.0),
         )));
 
-    // The small icon breathes with the same glow as the About card's, calmer.
-    let glow_side = SMALL_ICON * 1.2;
+    // The list fades in 45 px below the icon's centre. Keep the shadow within
+    // that gap even at a peak, or the top of the list cuts a line across it.
+    let glow = ambience.glow();
     let small_icon = div()
         .relative()
         .size(px(SMALL_ICON))
         .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(icon_glow(glow_side, ambience.glow(), 0.7, palette))
+        .rounded_full()
+        .shadow(theme::glow(icon_light(glow, 0.7, palette), 7.0, 2.0 + 2.0 * glow))
         .child(app_icon(image, SMALL_ICON, 8.0, ambience.lift()).absolute().top_0().left_0());
     let header = div().flex().items_center().gap(px(12.0)).px(px(8.0)).child(small_icon).child(
         div()

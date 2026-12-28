@@ -2283,9 +2283,9 @@
     "size": [474, 550]
   },
   "window-about.gif": {
-    "caption": "About opens, expands to show Thanks and returns to the version card",
-    "revision": "f9ef83f95407e244be9d2003e43684128337a30a",
-    "sha256": "75d3f729c82a81bb399cc3023f9eabb8d21b4864ab938dddcb88939f63883800",
+    "caption": "Open About, switch to Thanks and return to About",
+    "revision": "229f93081f6e4efb4c108fd8ec07dff2a5e0a13c",
+    "sha256": "57c5d9ea24512a20e30bb9607832607209c824a27a683c105588a8e2c690b959",
     "size": [740, 580]
   },
   "window-debug.gif": {
@@ -2391,10 +2391,10 @@
     "size": [1044, 298]
   },
   "window-thanks-scroll.gif": {
-    "caption": "Hold j in Thanks and reverse direction with k",
-    "revision": "b1898255d88c1bf10dae1a31c4635a161a260059",
-    "sha256": "9d4a987f7aacda09b40aa9ea97ab04b8abecf8a3b9a73fb5c0dafa739492471d",
-    "size": [900, 514]
+    "caption": "Hold j to scroll down in Thanks, then k to scroll up",
+    "revision": "229f93081f6e4efb4c108fd8ec07dff2a5e0a13c",
+    "sha256": "0b11f5cc73b7c88a3a32a1d19e79aa48c3c2c4b9e8314aa5415fa3bb7b7d36fd",
+    "size": [620, 580]
   },
   "window-tray-seek.gif": {
     "caption": "Open the mini player from the tray, click the waveform to seek and press Esc",

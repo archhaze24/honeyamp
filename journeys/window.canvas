@@ -172,7 +172,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc`\n\nOpen About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.\n\n**Response** Hold ↓ or ↑ to scroll through links. Home and End select the first and last links. Enter opens a visible link in your browser. The message for listeners stays below the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f9ef83f95407e244be9d2003e43684128337a30a/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622)"
+      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc · Esc`\n\nOpen About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.\n\n**Response** Use `j` or ↓ for the next link, `k` or ↑ for the previous one. Home and End go to the first and last links. Enter opens the outlined link in your browser.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622)"
     },
     {
       "id": "W12",
