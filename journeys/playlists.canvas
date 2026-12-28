@@ -275,7 +275,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Choose a playlist\n\n`P`\n\nPress Shift+P on a cover or track. Use v to mark several items.\n\n**Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. Shift+P reveals a scrolled-off item first. Press it again to choose a playlist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif) · [[playlists#L19|L19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L157) · [[routes#Route 05|↗05]]"
+      "text": "### Choose a playlist\n\n`P`\n\nPress Shift+P on a cover or track. Use v to mark several items.\n\n**Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. Shift+P reveals a scrolled-off item first. Press it again to choose a playlist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif) · [[playlists#L19|L19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L161) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L20",
@@ -295,7 +295,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Save a new playlist\n\nNew playlist starts selected. Press Enter, type a name and press Enter again.\n\n**Response** The new playlist contains the marked items or, without marks, the selected album or track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif) · [[playlists#L21|L21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L211) · [[routes#Route 05|↗05]]"
+      "text": "### Save a new playlist\n\nNew playlist starts selected. Press Enter, type a name and press Enter again.\n\n**Response** The new playlist contains the marked items or, without marks, the selected album or track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif) · [[playlists#L21|L21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L215) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L22",
@@ -305,7 +305,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Create an empty playlist\n\n`,n · n`\n\nThe user presses ,n in the grid and enters a name.\n\n**Response** A playlist appears. The player clears the filter if it would hide the new tile.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-new.gif) · [[playlists#L22|L22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L276)"
+      "text": "### Create an empty playlist\n\n`, n · n in Playlists`\n\nPress `,` then `n`. In Playlists, `n` alone works. Type a name and press Enter.\n\n**Response** A playlist appears. The player clears the filter if it would hide the new tile.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-new.gif) · [[playlists#L22|L22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L276)"
     },
     {
       "id": "L23",
@@ -484,7 +484,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Remove playlist tracks\n\n`x · Delete · Backspace`\n\nThe user presses x in the track list.\n\n**Response** The marked rows or current copy disappear. Neighbors and the panel edge move together.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif) · [[playlists#L40|L40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L82) · [[routes#Route 05|↗05]]"
+      "text": "### Remove playlist tracks\n\n`x · Delete · Backspace`\n\nPress `x`, Delete or Backspace on a track.\n\n**Response** The marked rows or current copy disappear. Neighbors and the panel edge move together.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif) · [[playlists#L40|L40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L82) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L41",
@@ -494,7 +494,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nThe user undoes a move or removal with Cmd+Z or Ctrl+Z.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L265) · [[routes#Route 05|↗05]]"
+      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nAfter moving or removing a track, press Command+Z on macOS or Ctrl+Z on Windows and Linux.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L265) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "playlists-edit",
@@ -544,7 +544,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Rename a playlist\n\n`r or F2 → Enter`\n\nPress r or F2 and type a new name.\n\n**Response** The existing name starts selected. Typing replaces it. Enter updates the label below the cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-rename.gif) · [[playlists#L44|L44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L211) · [[routes#Route 05|↗05]]"
+      "text": "### Rename a playlist\n\n`r or F2 → Enter`\n\nHold `r`. Release it and type a name. F2 also works unless you assigned it to another action.\n\n**Response** The old name stays selected while you hold the key. Typing replaces it. Enter updates the label below the cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-rename.gif) · [[playlists#L44|L44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L215) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L45",
@@ -554,7 +554,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Delete a playlist\n\n`Shift+D · Tab or → · Enter`\n\nPress Shift+D. Cancel has focus.\n\n**Response** Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-delete.gif) · [[playlists#L45|L45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L261)"
+      "text": "### Delete a playlist\n\n`Shift+D · x · Delete · Backspace`\n\nPress Shift+D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.\n\n**Response** Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-delete.gif) · [[playlists#L45|L45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L265)"
     },
     {
       "id": "playlists-motion",

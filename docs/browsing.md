@@ -181,7 +181,7 @@ Press Esc to cancel. Marks you made with `v` before Shift+P stay in place. Esc a
 you wait for a music service or the list of playlists. If you move to another track or tab while
 waiting, the picker stays closed.
 
-To start with an empty playlist, press `,` then `n` in the grid.
+To start with an empty playlist, press `,` then `n` in the grid. In the local **Playlists** tab, `n` alone also works.
 
 For a smart playlist, [choose a rules plugin](plugins.md#smart-playlists) first. In the Local grid, press `,` then `n` and choose **Smart playlist**.
 Enter a name and a value. Click a field or comparison to change it. All conditions in a group must match.
@@ -227,9 +227,13 @@ selection will go. **Unmark** clears the mark on the indicated row. Esc closes t
 - Press `x` to remove all marked tracks. To remove one copy, clear the marks with Esc if there are any.
   Move to the row with ↑ or ↓ and press `x`.
   If you scrolled that track out of view, the first press shows it. Press again to remove it. Undo a move or removal with
-  Command+Z on macOS or Ctrl+Z elsewhere.
-- Press `r` or F2 on the cover or a track to rename a local playlist. Type to replace the selected name. Enter saves and Esc cancels. Your marks stay in place. Press Shift+D to delete the playlist after confirmation.
-  Your music files stay in place.
+  Command+Z on macOS or Ctrl+Z elsewhere. This still works when the playlist is empty and its panel is visible below the cover.
+- Press `r` or F2 on the cover or a track to rename the playlist. Type to replace the selected name.
+  Enter saves and Esc cancels. Your marks stay in place. If you assigned F2 to another action, use `r`.
+- Press Shift+D to delete the playlist. On a closed cover, `x`, Delete and Backspace also open the confirmation.
+  Choose **Delete** and press Enter. Your music files stay in place.
+
+See [playlist shortcuts](keyboard.md#local-playlists) for the difference between editing a playlist and its selection.
 
 Turning off [playlists](configuration.md#library) hides the tab and keeps your lists.
 

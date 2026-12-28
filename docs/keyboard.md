@@ -72,10 +72,10 @@ work while typing in the filter, command palette or search popup.
 | `m` | `mute` | Mute or unmute |
 | `s` | `shuffle` | Shuffle: off, tracks, albums, in turn |
 | `R` | `repeat` | Cycle through off, the whole queue, the current album or playlist, and one track |
-| `r` | `queue-random-album` | Add a random album to the queue. With focus in the local Playlists grid, `r` renames the selected playlist. F2 also renames it unless you bound F2 to another command |
+| `r` | `queue-random-album` | Add a random local album to the queue. In [Playlists](#local-playlists), `r` renames the selected playlist |
 | `<leader>x` | `stop` | Stop |
 | `<leader>c` | `queue-clear` | Empty the queue |
-| `u`, ⌘Z (macOS), Ctrl+Z (Windows and Linux) | `undo` | [Undo the last queue edit or song choice](browsing.md#the-queue) |
+| `u`, ⌘Z (macOS), Ctrl+Z (Windows and Linux) | `undo` | [Undo the last queue edit or song choice](browsing.md#the-queue). In [Playlists](#local-playlists), use `u` for the queue |
 
 In text fields, `w` and `e` type letters and Shift+Left or Shift+Right selects text.
 To keep a local library filter and seek, press Enter to return to the grid, then use `w` or `e`.
@@ -236,6 +236,28 @@ the entire selection in the order shown by Shift+Space. `i` plays them next in t
 | `a` | `queue-add` | Add this track to the end of the queue |
 | Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | `play-from-line` | Play the track from the lyric line the filter found in it |
 | `!` | `tag-warnings` | Show or hide the album's [tag warnings](library.md#tag-warnings) |
+
+## Local playlists
+
+Press `gs` in the local library. Use the arrow keys to select a cover.
+Press Enter to open the playlist, then `j` or ↓ to select the first track.
+[Playlist edits](browsing.md#playlists) save automatically. They leave the copy in the queue alone.
+You can type shortcuts like `,c` or `]` in a name without running them.
+With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+Z leaves the queue alone, even on a closed cover.
+
+| Key | What it does |
+|---|---|
+| `n` | Create an empty playlist. Type a name and press Enter. In other library tabs, use `,` then `n` |
+| `r` or F2 | Rename the playlist. Type to replace the selected name. Enter saves and Esc cancels. A custom F2 binding takes priority |
+| `v` | Mark or unmark a track |
+| Shift+V | Start a range. Move to the last track and press Shift+V again |
+| Shift+↑, Shift+↓ | Move a track or a group of adjacent marked tracks |
+| `x`, Delete, Backspace | Remove the marked tracks or just the selected copy. On a closed playlist cover, ask to delete the playlist |
+| Command+Z on macOS, Ctrl+Z on Windows and Linux | Undo a move or removal while the playlist is open, even after removing its last track |
+| Shift+D | Ask to delete the playlist. Enter cancels by default. Choose **Delete** and press Enter to confirm. Your music files stay in place |
+
+Press Shift+Space to see your marked tracks. In that list, `x` only unmarks a track.
+Shift+↑ and Shift+↓ change the order in which the marked tracks will play. Press Esc to return to the playlist.
 
 ## The queue
 

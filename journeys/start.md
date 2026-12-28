@@ -32,9 +32,9 @@ Installation, setup, permissions and the first track.
 
 **Start** Either step of setup.
 
-**Event** Open Language with g. Press / to filter by name or code.
+**Event** Open Language with `g`. Hold `/`, release it and type a name or language code.
 
-**Response** Enter previews the language. Esc closes the list.
+**Response** The search starts empty. Enter previews the language. Esc closes the list.
 
 **Check** Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.
 

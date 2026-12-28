@@ -106,7 +106,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `a`   [L18 · Append marked tracks](playlists.md#l18)
 - `P`   [L19 · Choose a playlist](playlists.md#l19)
 - `↑ ↓ then Enter`   [L20 · Add to a playlist](playlists.md#l20)
-- `,n · n`   [L22 · Create an empty playlist](playlists.md#l22)
+- `, n · n in Playlists`   [L22 · Create an empty playlist](playlists.md#l22)
 - `,n`   [L23 · Open the rule editor](playlists.md#l23)
 - `gs · ⌘/Alt+5`   [L26 · Browse playlists](playlists.md#l26)
 - `Enter`   [L27 · Expand a playlist](playlists.md#l27)
@@ -125,7 +125,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+Z`   [L41 · Undo a playlist edit](playlists.md#l41)
 - `M`   [L42 · Choose a custom cover](playlists.md#l42)
 - `r or F2 → Enter`   [L44 · Rename a playlist](playlists.md#l44)
-- `Shift+D · Tab or → · Enter`   [L45 · Delete a playlist](playlists.md#l45)
+- `Shift+D · x · Delete · Backspace`   [L45 · Delete a playlist](playlists.md#l45)
 - `⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D`   [L46 · Copy a playlist as ZIP](playlists.md#l46)
 
 ## Queue

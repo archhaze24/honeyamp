@@ -2550,7 +2550,23 @@ impl MainWindow {
         }
     }
 
+    fn editing_dialog_text(&self) -> bool {
+        self.playlists.editing_text()
+            || self.settings.as_ref().is_some_and(|s| s.closing.is_none() && s.editing_text())
+            || self.welcome.as_ref().is_some_and(|w| w.closing.is_none() && w.editing_text())
+    }
+
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Dialog shortcuts like rename and language search bypass the key
+        // sequence handler. Leave ordinary repeats inside a field alone.
+        let was_editing = self.editing_dialog_text();
+        self.route_key_down(event, window, cx);
+        if !was_editing && self.editing_dialog_text() {
+            cx.default_global::<keyseq::ShortcutPress>().entering_field(&event.keystroke);
+        }
+    }
+
+    fn route_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // A dismissed modal must not consume just the prefix of a new command.
         // Losing the g in ga would append the selection instead of opening Albums.
         if !event.is_held {

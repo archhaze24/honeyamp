@@ -320,7 +320,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Start** Queue edit or track selection.
 
-**Event** Outside text fields, press `u` to undo the last change.
+**Event** Outside text fields, press `u` to undo a queue change. On a local playlist cover or track, Command+Z or Ctrl+Z only undoes playlist edits.
 
 **Response** Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.
 

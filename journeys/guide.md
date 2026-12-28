@@ -48,7 +48,7 @@
 
 ### [browsing / playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists)
 
-[L19 · Choose a playlist](playlists.md#l19) · [L20 · Add to a playlist](playlists.md#l20) · [L21 · Save a new playlist](playlists.md#l21) · [L22 · Create an empty playlist](playlists.md#l22) · [L25 · Save a smart playlist](playlists.md#l25) · [L26 · Browse playlists](playlists.md#l26) · [L27 · Expand a playlist](playlists.md#l27) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [L30 · Filter playlists](playlists.md#l30) · [L31 · Clear the playlist filter](playlists.md#l31) · [L32 · Explore a playlist track](playlists.md#l32) · [L33 · Find the playing copy](playlists.md#l33) · [L34 · Play a playlist row](playlists.md#l34) · [L35 · Play a playlist](playlists.md#l35) · [L36 · Queue a playlist copy](playlists.md#l36) · [L37 · Open a track menu](playlists.md#l37) · [L38 · Move a block](playlists.md#l38) · [L39 · Drag a track](playlists.md#l39) · [L40 · Remove playlist tracks](playlists.md#l40) · [L41 · Undo a playlist edit](playlists.md#l41) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [L44 · Rename a playlist](playlists.md#l44) · [L45 · Delete a playlist](playlists.md#l45) · [L46 · Copy a playlist as ZIP](playlists.md#l46) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [U07 · Resume a library queue](service.md#u07) · [U23 · Choose a playlist](service.md#u23)
+[L19 · Choose a playlist](playlists.md#l19) · [L20 · Add to a playlist](playlists.md#l20) · [L21 · Save a new playlist](playlists.md#l21) · [L25 · Save a smart playlist](playlists.md#l25) · [L26 · Browse playlists](playlists.md#l26) · [L27 · Expand a playlist](playlists.md#l27) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [L30 · Filter playlists](playlists.md#l30) · [L31 · Clear the playlist filter](playlists.md#l31) · [L32 · Explore a playlist track](playlists.md#l32) · [L33 · Find the playing copy](playlists.md#l33) · [L34 · Play a playlist row](playlists.md#l34) · [L35 · Play a playlist](playlists.md#l35) · [L36 · Queue a playlist copy](playlists.md#l36) · [L37 · Open a track menu](playlists.md#l37) · [L38 · Move a block](playlists.md#l38) · [L39 · Drag a track](playlists.md#l39) · [L40 · Remove playlist tracks](playlists.md#l40) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [L44 · Rename a playlist](playlists.md#l44) · [L45 · Delete a playlist](playlists.md#l45) · [L46 · Copy a playlist as ZIP](playlists.md#l46) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [U07 · Resume a library queue](service.md#u07) · [U23 · Choose a playlist](service.md#u23)
 
 ### [browsing / selecting several albums or tracks](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks)
 
@@ -205,6 +205,10 @@
 ### [keyboard / keyboard](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard)
 
 [F21 · Find a shortcut](search.md#f21)
+
+### [keyboard / local playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists)
+
+[L22 · Create an empty playlist](playlists.md#l22) · [L41 · Undo a playlist edit](playlists.md#l41)
 
 ### [keyboard / moving](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving)
 

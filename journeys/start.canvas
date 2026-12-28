@@ -92,7 +92,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Choose a language\n\n`g → / → ↑ ↓ → Enter`\n\nOpen Language with g. Press / to filter by name or code.\n\n**Response** Enter previews the language. Esc closes the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-language.gif) · [[start#A02|A02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L521) · [[routes#Route 01|↗01]]"
+      "text": "### Choose a language\n\n`g → / → ↑ ↓ → Enter`\n\nOpen Language with `g`. Hold `/`, release it and type a name or language code.\n\n**Response** The search starts empty. Enter previews the language. Esc closes the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-language.gif) · [[start#A02|A02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L521) · [[routes#Route 01|↗01]]"
     },
     {
       "id": "A03",

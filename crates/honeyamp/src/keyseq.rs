@@ -38,6 +38,14 @@ impl ShortcutPress {
         self.down = Some(key.to_owned());
     }
 
+    /// A shortcut may hand focus straight to an editor. Stop its printable
+    /// repeats before text input handles them. Arrows can keep moving.
+    pub(crate) fn entering_field(&mut self, key: &gpui::Keystroke) {
+        if key_stroke(key).is_some_and(|stroke| matches!(stroke.key, Key::Char(_) | Key::Space)) {
+            self.capture(&key.key);
+        }
+    }
+
     fn is_down(&self, key: &str) -> bool {
         // Releasing Shift first can change the name of the key that opened
         // the command palette or shortcut help before its last repeat.
@@ -158,6 +166,7 @@ impl KeySequencer {
                 matches!(
                     resolved.command,
                     Command::CommandLine
+                        | Command::NewPlaylist
                         | Command::Help(None)
                         | Command::Filter(_)
                         | Command::Search(_)
@@ -930,6 +939,29 @@ mod tests {
 
     fn gpui_keystroke(key: &str, key_char: Option<&str>, modifiers: gpui::Modifiers) -> gpui::Keystroke {
         gpui::Keystroke { modifiers, key: key.into(), key_char: key_char.map(Into::into) }
+    }
+
+    #[test]
+    fn a_key_that_focused_an_editor_only_types_after_release() {
+        for key in ["r", "n", "/", "h", "р", "space"] {
+            let mut press = ShortcutPress::default();
+            press.entering_field(&gpui_keystroke(key, None, Default::default()));
+            assert!(press.consume_repeat(key), "{key}");
+            assert!(press.consume_repeat(key), "{key}");
+            press.release(key);
+            assert!(!press.consume_repeat(key), "{key}");
+        }
+        let mut press = ShortcutPress::default();
+        press.entering_field(&gpui_keystroke("down", None, Default::default()));
+        assert!(!press.consume_repeat("down"));
+    }
+
+    #[test]
+    fn a_single_key_bound_to_new_playlist_does_not_type_into_the_name() {
+        let map = keymap_with("[keymap.grid]\n\"b\" = \"new-playlist\"\n");
+        let (step, capture) = KeySequencer::new().feed_press(&map, Context::Grid, stroke("b"), None);
+        assert_eq!(step, Step::Run(vec![once(Command::NewPlaylist)]));
+        assert!(capture);
     }
 
     #[test]

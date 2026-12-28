@@ -158,7 +158,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search settings\n\n`/ · ⌘/Ctrl+F`\n\nThe user presses `/` and types a query.\n\n**Response** The field lights up. Matches across Settings include labels, configuration keys, installed plugins and individual plugin settings.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif) · [[settings#S07|S07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1051) · [[plugins.canvas|Plugins]] · [[routes#Route 08|↗08]]"
+      "text": "### Search settings\n\n`/ · ⌘/Ctrl+F`\n\nHold `/`, release it and type a setting name.\n\n**Response** The field starts empty. Search finds labels, configuration keys, installed plugins and individual plugin settings.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif) · [[settings#S07|S07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1051) · [[plugins.canvas|Plugins]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "S08",
@@ -237,7 +237,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Find a language\n\n`Enter → /`\n\nThe user opens the language menu, presses `/` and types a query.\n\n**Response** The list narrows to matching languages. At 150% scale the scroll bar stays below the search field.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-language.gif) · [[settings#S14|S14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L176)"
+      "text": "### Find a language\n\n`Enter → /`\n\nOpen the language menu. Hold `/`, release it and type a language name.\n\n**Response** Only the letters you typed filter the list. At 150% scale the scroll bar stays below the field.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-language.gif) · [[settings#S14|S14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L176)"
     },
     {
       "id": "S15",

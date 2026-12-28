@@ -392,7 +392,7 @@
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L157",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L161",
       "clips": [
         "focus-playlist-create.gif",
         "playlist-picker-reopen.gif"
@@ -424,7 +424,7 @@
       "response": "The new playlist contains the marked items or, without marks, the selected album or track.",
       "check": "An empty name prevents saving. Esc cancels entry.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L211",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L215",
       "clips": [
         "focus-playlist-create.gif"
       ]
@@ -434,15 +434,15 @@
       "box": [640, 0, 452, 358],
       "color": "4",
       "title": "Create an empty playlist",
-      "trigger": "The user presses ,n in the grid and enters a name.",
+      "trigger": "Press `,` then `n`. In Playlists, `n` alone works. Type a name and press Enter.",
       "state": "Library grid.",
       "response": "A playlist appears. The player clears the filter if it would hide the new tile.",
-      "check": "After Esc, typing ga quickly opens Albums and keeps the queue intact.",
-      "keys": ",n · n",
+      "check": "Hold `n` in Playlists. The field stays empty. Press `n` again to type it. After Esc, `ga` opens Albums and keeps the queue intact.",
+      "keys": ", n · n in Playlists",
       "commands": [
         "new-playlist"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L276",
       "clips": [
         "focus-playlist-new.gif"
@@ -771,7 +771,7 @@
       "box": [3200, 1080, 452, 358],
       "color": "2",
       "title": "Remove playlist tracks",
-      "trigger": "The user presses x in the track list.",
+      "trigger": "Press `x`, Delete or Backspace on a track.",
       "state": "Playlist tracks.",
       "response": "The marked rows or current copy disappear. Neighbors and the panel edge move together.",
       "check": "Without marks, press once to reveal a hidden row and again to remove it. Marks survive a rename.",
@@ -790,12 +790,12 @@
       "box": [3840, 1080, 452, 358],
       "color": "4",
       "title": "Undo a playlist edit",
-      "trigger": "The user undoes a move or removal with Cmd+Z or Ctrl+Z.",
+      "trigger": "After moving or removing a track, press Command+Z on macOS or Ctrl+Z on Windows and Linux.",
       "state": "Playlist tracks.",
       "response": "Neighbors move apart and the restored row fades into its former position.",
-      "check": "A quick follow-up action continues motion from the current position. Other copies of the track stay put.",
+      "check": "Undo still works with the panel open after removing the last row. Other copies stay put. Press `u` for the queue.",
       "keys": "⌘/Ctrl+Z",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L265",
       "clips": [
         "replay-queue-playlist.gif",
@@ -860,13 +860,13 @@
       "box": [1280, 2160, 452, 358],
       "color": "6",
       "title": "Rename a playlist",
-      "trigger": "Press r or F2 and type a new name.",
-      "state": "Playlist grid.",
-      "response": "The existing name starts selected. Typing replaces it. Enter updates the label below the cover.",
-      "check": "Esc cancels. Renaming keeps marks and undo history.",
+      "trigger": "Hold `r`. Release it and type a name. F2 also works unless you assigned it to another action.",
+      "state": "Playlist cover or track.",
+      "response": "The old name stays selected while you hold the key. Typing replaces it. Enter updates the label below the cover.",
+      "check": "Tab selects Cancel. Hold `h` to return to the name without replacing it. Esc cancels. Renaming keeps marks and undo history.",
       "keys": "r or F2 → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L211",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L215",
       "clips": [
         "focus-playlist-rename.gif"
       ]
@@ -876,13 +876,13 @@
       "box": [1280, 2700, 452, 358],
       "color": "2",
       "title": "Delete a playlist",
-      "trigger": "Press Shift+D. Cancel has focus.",
+      "trigger": "Press Shift+D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.",
       "state": "Playlist grid.",
       "response": "Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.",
-      "check": "Tab or → selects Delete. ← selects Cancel. Esc closes the dialog. A settings command cannot hide it.",
-      "keys": "Shift+D · Tab or → · Enter",
+      "check": "Tab or → selects Delete. ← selects Cancel. Esc closes the dialog.",
+      "keys": "Shift+D · x · Delete · Backspace",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L261",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L265",
       "clips": [
         "focus-playlist-delete.gif"
       ]

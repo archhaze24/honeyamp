@@ -60,6 +60,10 @@ pub(in crate::main_window) struct Dialog {
 }
 
 impl Board {
+    pub(in crate::main_window) fn editing_text(&self) -> bool {
+        self.dialog.as_ref().is_some_and(|dialog| !dialog.closing && dialog.focused_input().is_some())
+    }
+
     fn visible_dialog(&self) -> Option<&Dialog> {
         self.dialog.as_ref().or(self.fading_picker.as_deref())
     }

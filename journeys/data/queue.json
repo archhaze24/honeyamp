@@ -371,7 +371,7 @@
       "box": [2560, 2160, 452, 358],
       "color": "4",
       "title": "Undo a queue change",
-      "trigger": "Outside text fields, press `u` to undo the last change.",
+      "trigger": "Outside text fields, press `u` to undo a queue change. On a local playlist cover or track, Command+Z or Ctrl+Z only undoes playlist edits.",
       "state": "Queue edit or track selection.",
       "response": "Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.",
       "check": "Add a song while a restored stream is paused. Drag the song onto itself. Seek and press `u`. The song disappears and the new position stays.",

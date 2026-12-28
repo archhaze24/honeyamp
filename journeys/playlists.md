@@ -332,7 +332,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Esc cancels even while loading and keeps marks. Press Shift+P as the picker closes to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L157) · [add-to-playlist](commands.md#add-to-playlist) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L161) · [add-to-playlist](commands.md#add-to-playlist) · [Route 05](routes.md#route-05)
 
 - GIF · [Saving three marked tracks creates Winter with all three in order](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif)
 - GIF · [The playlist picker reopens with New playlist selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/playlist-picker-reopen.gif)
@@ -367,7 +367,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** An empty name prevents saving. Esc cancels entry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L211) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L215) · [Route 05](routes.md#route-05)
 
 - GIF · [Saving three marked tracks creates Winter with all three in order](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif)
 
@@ -375,17 +375,17 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Create an empty playlist**
 
-`,n · n`
+`, n · n in Playlists`
 
 **Start** Library grid.
 
-**Event** The user presses ,n in the grid and enters a name.
+**Event** Press `,` then `n`. In Playlists, `n` alone works. Type a name and press Enter.
 
 **Response** A playlist appears. The player clears the filter if it would hide the new tile.
 
-**Check** After Esc, typing ga quickly opens Albums and keeps the queue intact.
+**Check** Hold `n` in Playlists. The field stays empty. Press `n` again to type it. After Esc, `ga` opens Albums and keeps the queue intact.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L276) · [new-playlist](commands.md#new-playlist)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L276) · [new-playlist](commands.md#new-playlist)
 
 - GIF · [A new empty playlist appears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-new.gif)
 
@@ -690,7 +690,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Playlist tracks.
 
-**Event** The user presses x in the track list.
+**Event** Press `x`, Delete or Backspace on a track.
 
 **Response** The marked rows or current copy disappear. Neighbors and the panel edge move together.
 
@@ -711,13 +711,13 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Playlist tracks.
 
-**Event** The user undoes a move or removal with Cmd+Z or Ctrl+Z.
+**Event** After moving or removing a track, press Command+Z on macOS or Ctrl+Z on Windows and Linux.
 
 **Response** Neighbors move apart and the restored row fades into its former position.
 
-**Check** A quick follow-up action continues motion from the current position. Other copies of the track stay put.
+**Check** Undo still works with the panel open after removing the last row. Other copies stay put. Press `u` for the queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L265) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L265) · [Route 05](routes.md#route-05)
 
 - GIF · [Undo restores a playlist entry 60 ms after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif)
 - GIF · [A playlist row moves and Undo restores its position](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-reorder.gif)
@@ -766,15 +766,15 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 `r or F2 → Enter`
 
-**Start** Playlist grid.
+**Start** Playlist cover or track.
 
-**Event** Press r or F2 and type a new name.
+**Event** Hold `r`. Release it and type a name. F2 also works unless you assigned it to another action.
 
-**Response** The existing name starts selected. Typing replaces it. Enter updates the label below the cover.
+**Response** The old name stays selected while you hold the key. Typing replaces it. Enter updates the label below the cover.
 
-**Check** Esc cancels. Renaming keeps marks and undo history.
+**Check** Tab selects Cancel. Hold `h` to return to the name without replacing it. Esc cancels. Renaming keeps marks and undo history.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L211) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L215) · [Route 05](routes.md#route-05)
 
 - GIF · [An empty playlist gets a new name](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-rename.gif)
 
@@ -782,17 +782,17 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Delete a playlist**
 
-`Shift+D · Tab or → · Enter`
+`Shift+D · x · Delete · Backspace`
 
 **Start** Playlist grid.
 
-**Event** Press Shift+D. Cancel has focus.
+**Event** Press Shift+D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.
 
 **Response** Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.
 
-**Check** Tab or → selects Delete. ← selects Cancel. Esc closes the dialog. A settings command cannot hide it.
+**Check** Tab or → selects Delete. ← selects Cancel. Esc closes the dialog.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L261)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L265)
 
 - GIF · [Cancel keeps Autumn. Confirming deletion removes its tile while the queued copy plays on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-delete.gif)
 

@@ -87,9 +87,9 @@
       "box": [1920, 540, 452, 358],
       "color": "6",
       "title": "Choose a language",
-      "trigger": "Open Language with g. Press / to filter by name or code.",
+      "trigger": "Open Language with `g`. Hold `/`, release it and type a name or language code.",
       "state": "Either step of setup.",
-      "response": "Enter previews the language. Esc closes the list.",
+      "response": "The search starts empty. Enter previews the language. Esc closes the list.",
       "check": "Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.",
       "keys": "g → / → ↑ ↓ → Enter",
       "commands": [

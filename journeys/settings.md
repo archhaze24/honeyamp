@@ -120,9 +120,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** Any Settings section or plugin page.
 
-**Event** The user presses `/` and types a query.
+**Event** Hold `/`, release it and type a setting name.
 
-**Response** The field lights up. Matches across Settings include labels, configuration keys, installed plugins and individual plugin settings.
+**Response** The field starts empty. Search finds labels, configuration keys, installed plugins and individual plugin settings.
 
 **Check** Scroll before typing. Esc restores the original position. A query hides the Plugins tabs and actions such as Clear cached music.
 
@@ -248,9 +248,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** General section.
 
-**Event** The user opens the language menu, presses `/` and types a query.
+**Event** Open the language menu. Hold `/`, release it and type a language name.
 
-**Response** The list narrows to matching languages. At 150% scale the scroll bar stays below the search field.
+**Response** Only the letters you typed filter the list. At 150% scale the scroll bar stays below the field.
 
 **Check** With no matches, Enter, Tab, Up and Down keep the field active. Backspace broadens the search.
 
