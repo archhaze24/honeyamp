@@ -289,7 +289,7 @@ pub(super) struct Core {
     /// The output cannot be used until a resume or a device change brings it back.
     device_lost: bool,
     output_failures: u32,
-    /// Since when playback has been silent with the output still pulling.
+    /// When playback went silent. A replacement output inherits the same idle deadline.
     idle_since: Option<Instant>,
     reported_underruns: u64,
 
@@ -437,7 +437,6 @@ impl Core {
 
     /// Tell the output to stop pulling: playback has been silent for a while.
     fn suspend_output(&mut self) {
-        self.idle_since = None;
         if self.state == PlaybackState::Playing {
             return;
         }

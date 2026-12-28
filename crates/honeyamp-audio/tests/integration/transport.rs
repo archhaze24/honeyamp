@@ -1164,6 +1164,76 @@ fn a_device_change_can_pause() {
 }
 
 #[test]
+fn a_reopened_output_suspends_again_while_paused() {
+    let path = common::test_dir("transport_suspended_pause").join("track.wav");
+    let samples: Vec<i32> = (0..16_384).collect();
+    common::write_wav_pcm(&path, RATE, 2, 16, &samples).unwrap();
+    let config = EngineConfig {
+        idle_suspend: Duration::ZERO,
+        ramp: Duration::ZERO,
+        volume_ramp: Duration::ZERO,
+        ..EngineConfig::default()
+    };
+    let (engine, events, mut output) = pull_engine_with(RATE, config);
+    engine.play(vec![Track::new(1, path)]);
+    settle(&engine, &events);
+    let mut heard = output.pull_exact(1000);
+    engine.pause();
+    settle(&engine, &events);
+    output.wait_suspended();
+
+    output.device_changed();
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::DeviceChanged { .. }]), "{seen:?}");
+    assert_eq!(output.opened(), 2);
+    output.wait_suspended();
+    assert_eq!(engine.state(), PlaybackState::Paused);
+    assert_eq!(position(&engine), (1, 1000));
+
+    engine.resume();
+    assert!(matches!(settle(&engine, &events)[..], [Event::Resumed]));
+    heard.extend(output.pull_exact(1000));
+    engine.pause();
+    settle(&engine, &events);
+    output.wait_suspended();
+
+    // The next replacement fails. Resume must still pick up at the last frame heard.
+    output.set_unavailable(true);
+    output.device_changed();
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::DeviceLost { error: OutputError::NoDevice }]), "{seen:?}");
+    assert_eq!(engine.state(), PlaybackState::Paused);
+    assert_eq!(position(&engine), (1, 2000));
+    output.set_unavailable(false);
+    engine.resume();
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::OutputOpened { .. }, Event::Resumed]), "{seen:?}");
+    heard.extend(output.pull_to_end());
+    assert!(heard == pcm_to_f32(&samples, 16));
+}
+
+#[test]
+fn a_reopened_output_suspends_again_after_stop() {
+    let path = common::test_dir("transport_suspended_stop").join("track.wav");
+    common::write_wav_pcm(&path, RATE, 2, 16, &[0; 4096]).unwrap();
+    let (engine, events, output) =
+        pull_engine_with(RATE, EngineConfig { idle_suspend: Duration::ZERO, ..Default::default() });
+    engine.play(vec![Track::new(1, path)]);
+    settle(&engine, &events);
+    engine.stop();
+    settle(&engine, &events);
+    output.wait_suspended();
+
+    output.stream_failed();
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::DeviceChanged { .. }]), "{seen:?}");
+    assert_eq!(output.opened(), 2);
+    output.wait_suspended();
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+    assert!(engine.position().is_none());
+}
+
+#[test]
 fn a_device_at_another_rate_continues_at_the_same_place() {
     require_tools!("flac");
     let album = Album::new("transport_device_rate");
