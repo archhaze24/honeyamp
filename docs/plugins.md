@@ -1,5 +1,7 @@
 # Using and writing plugins
 
+Plugins need a [build from the current source tree](getting-started.md#install). Version 0.4.0 cannot open `.hamp` files.
+
 [Install a plugin](#connect-a-plugin-catalog) or [open one you have](#open-a-plugin).
 To write your own, start with the [Echo example](#build-the-echo-example).
 
@@ -72,23 +74,23 @@ or uninstall the plugin to remove the saved Client ID and secret too.
 
 ## Build the echo example
 
-For plugin authors, the `picker` and `radio_post` fields require an unreleased player build from the same
-source tree as the Playlist Rules 1.2.0 example or later. To support earlier builds
-with one package, omit both fields and use text paths and GET requests for radio.
-
 For a service that uses cookies, custom headers or POST requests during search, follow the
 [Wasm web requests guide](plugin-web-requests.md). It includes a working plugin example.
 
-To build Echo from the repository root, install Rust with rustup
-and add the Wasm target with `rustup target add wasm32-unknown-unknown`.
+Echo adds a **Say hello** action and answers an API call. Install Rust with [rustup](https://rustup.rs/).
+Run these commands in the honeyamp repository.
 
 ```sh
-cargo build -p honeyamp-plugin-sdk --example echo --target wasm32-unknown-unknown
-cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/echo.json target/wasm32-unknown-unknown/debug/examples/echo.wasm echo.hamp
+rustup target add wasm32-unknown-unknown
+cargo build --locked -p honeyamp-plugin-sdk --example echo --target wasm32-unknown-unknown
+cargo run --locked -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/echo.json target/wasm32-unknown-unknown/debug/examples/echo.wasm echo.hamp
 ```
 
-The second command creates `echo.hamp` using the [included manifest](../crates/honeyamp-plugin-sdk/examples/echo.json).
-It requests no permissions.
+The last command packages the Wasm file with its [manifest](../crates/honeyamp-plugin-sdk/examples/echo.json)
+into `echo.hamp`. If you set `CARGO_TARGET_DIR`, replace `target/` in the path with that directory.
+The packer never overwrites a file. Choose a new output name for each build.
+
+[Install Echo](#install-echo) to try it. Its manifest requests no permissions.
 
 ```json
 {
@@ -127,15 +129,27 @@ In **Installed**, focus the plugin and press `a` to open the profile. This also 
 Use an HTTPS profile URL such as `https://github.com/archhaze24`. A link requires a name.
 These fields are supplied by the plugin and do not verify the author's identity.
 
-To start a separate plugin, create a Rust binary crate. In its `Cargo.toml`, add
-`honeyamp-plugin-sdk = { path = "../honeyamp/crates/honeyamp-plugin-sdk" }` under
-`[dependencies]`, adjusting the path to your checkout. Copy the example into `src/main.rs`.
-For a crate named `demo`, run `cargo build --target wasm32-unknown-unknown` in its directory.
-Copy the JSON above to `demo.json`, change the ID to `example.demo`, and set the plugin name,
-author, license and repository. Remove the example profile link or replace it with yours. From the honeyamp root, run
+Echo also offers [album skipping](#change-how-the-player-skips-tracks). Remove the `provides`
+field if your plugin won't handle Next and Previous.
+
+### Start your own plugin
+
+Run `cargo new --bin ../demo` in the honeyamp repository. This creates a sibling directory.
+In `../demo/Cargo.toml`, add both lines under `[dependencies]`. If your checkout has a different name, adjust the path.
+
+```toml
+honeyamp-plugin-sdk = { path = "../honeyamp/crates/honeyamp-plugin-sdk" }
+serde_json = "1"
+```
+
+Replace `../demo/src/main.rs` with [echo.rs](../crates/honeyamp-plugin-sdk/examples/echo.rs).
+Copy [echo.json](../crates/honeyamp-plugin-sdk/examples/echo.json) to `../demo/demo.json`.
+Set `id` to `example.demo` and `name` to `Demo`. Set your author and license. Remove `author_link`
+and `repository` or replace them with your URLs. Run both commands in the honeyamp repository.
 
 ```sh
-cargo run -p honeyamp-plugins --example pack -- ../demo/demo.json ../demo/target/wasm32-unknown-unknown/debug/demo.wasm demo.hamp
+cargo build --manifest-path ../demo/Cargo.toml --target wasm32-unknown-unknown
+cargo run --locked -p honeyamp-plugins --example pack -- ../demo/demo.json ../demo/target/wasm32-unknown-unknown/debug/demo.wasm demo.hamp
 ```
 
 The [example](../crates/honeyamp-plugin-sdk/examples/echo.rs) uses
@@ -147,13 +161,18 @@ Each request and reply can be up to 1 MiB, including the envelope.
 
 ## Package format and approval
 
-Test the bundled Echo example as both a native executable and a Wasm module without installing it. Run these commands after
-building the Wasm example above.
+<details>
+<summary>Optional test for the bundled Echo example</summary>
+
+After building Echo for Wasm, compare its replies with those of the native executable.
 
 ```sh
-cargo build -p honeyamp-plugin-sdk --example echo
-cargo test -p honeyamp-plugins --test guest -- --ignored --skip portable_metadata_providers --skip shelf
+cargo build --locked -p honeyamp-plugin-sdk --example echo
+cargo test --locked -p honeyamp-plugins --test guest -- --ignored rust_guest_has_identical_native_and_wasm_results approved_packages_are_invoked_through_the_broker
 ```
+
+</details>
+
 Version 1 stores these fields in order.
 
 | Field | Encoding |
@@ -163,21 +182,28 @@ Version 1 stores these fields in order.
 | Manifest | UTF-8 JSON, up to 64 KiB |
 | Payload | One Wasm module, one native executable or a bundle of native executables, up to 16 MiB total |
 
-If you built from source, start the player with `cargo run -p honeyamp` and use
-`cargo run -p honeyamp -- api` in place of `honeyamp api` in another terminal.
 ### Install Echo
 
-Drop `echo.hamp` on the main window or run `honeyamp echo.hamp`. On macOS, you can also
-open the file in Finder with honeyamp.app. Finish or skip the first setup screen if it appears.
+From the repository root, run `cargo run --locked -p honeyamp -- echo.hamp`. Finish or skip
+setup if it appears.
+
+If the player is already running, drop `echo.hamp` on its main window. On macOS, you can
+also open the file in Finder with honeyamp.app.
 To choose the file manually, use Settings → Plugins → **Install from file…**.
 Check that Echo says **Sandboxed** and review the permissions. Leave **Allow and enable**
 checked and choose **Install** after five seconds.
 To install without letting Echo run, clear the checkbox. [Enable Echo](#open-a-plugin) before testing it.
+[See the package review and installation](https://archhaze24.github.io/honeyamp/journeys/#plugins/P27/focus).
 
 Close Settings with the × button. Press `:`, type `Say hello` and press Enter.
-For the Terminal examples on macOS, [link the command](getting-started.md#macos) first.
-Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
-You should see `"result":{"id":7}` in the reply.
+With the player still running, open a second terminal in the repository and call Echo.
+
+```sh
+cargo run --locked -p honeyamp -- api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'
+```
+
+Look for `"result":{"id":7}` in the reply. In the rest of this guide, use
+`cargo run --locked -p honeyamp -- api` in place of `honeyamp api` for a source build.
 For your own crate, use your package filename, plugin ID and declared actions or methods.
 For a music source, choose **Open service** on the plugin page and open an album.
 For a local update, increase `version` and select the new file from any folder. Keep `id` unchanged.
@@ -190,7 +216,7 @@ The player labels `"runtime":"native"` as **External**. Such plugins must reques
 The executable runs as your user, outside the Wasm sandbox.
 The SDK's `run` reads one JSON request from standard input and writes one reply to standard output.
 Use [`run_session`](#jobs-and-services) for a task that needs several requests.
-Broker permissions cannot restrict the files or network services it accesses directly.
+The permissions you approve in honeyamp cannot restrict direct file or network access.
 
 To publish one package for several platforms, pass the manifest and the executable bytes
 for each target to `honeyamp_plugins::Package::build_native_bundle`. For example,
@@ -330,9 +356,9 @@ shuffle or the queue changes. The value in `request.params` is one event from
 [`events.read`](api.md#watch-for-changes). Return `Ok(Value::Null)` when done.
 
 This permission doesn't include track metadata. Add `player_read` to call
-`player.state` or read recent events. Background handlers can read data and make
-HTTPS requests with the corresponding permissions. The host rejects playback
-commands and playlist edits during delivery.
+`player.state` or read recent events. With permission, a `player.changed` handler can read the queue, library and playlists
+and call `http.get`. It cannot control playback, edit playlists, use the account or call
+`http.request`, `http.probe_audio` or `secrets.*`.
 
 Events arrive in order, one at a time per plugin. A slow plugin keeps the latest
 32 pending events. If the queue overflows, the next event includes `missed_after`.
@@ -599,13 +625,16 @@ one enabled provider without creating a cycle. If more than one matches, choose 
 
 Include `"interface":"example.lookup"` inside `$call` alongside `method` and `params`.
 The provider receives method `interface.call` with all three fields in its `params`.
-The caller receives the result through `resume`.
+The caller receives the result through `resume`. A provider handling a call from another
+plugin cannot use `account.request`, `http.request`, `http.probe_audio` or `secrets.*`.
 
 ## Music sources
 
 [Open the plugin](#open-a-plugin), sign in if prompted and choose **Open service**.
 To switch sources later, type `:source` or change **Music source** in Settings → Plugins → Installed.
 For plugins that require your own Client ID, see [Account sign-in](#account-sign-in).
+
+In `interface.call` examples below, `params` means `request.params["params"]`.
 
 ### Build the Shelf example
 
@@ -642,7 +671,7 @@ If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known
 
 Declare one `honeyamp.music-source` version under `provides`. Hosts that support music sources
 accept stable 1.x versions of this interface. A single package can declare `1.3.0` and check
-the request flags to work on hosts with fewer features. Honeyamp 0.4.0 has no music sources.
+the request flags to work on hosts with fewer features.
 Starting with `1.1.0`, the player supplies the interface language in
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
@@ -655,7 +684,7 @@ Export sends the same `resolve` request and flags as playback. Enable export onl
 For translated plugin names, actions and settings, add a top-level `translations` object to the manifest.
 For example, `"translations":{"fr":{"name":"Orbite","actions":{"login":"Connexion"},"settings":{"start":{"label":"Accueil","options":{"recent":"Récents"}}}}}` uses the existing action ID, setting ID and option value. Missing translations use the original text.
 
-Version `1.3.0` enables navigation and the `collection_query` and `collection_tracks` flags. Here `params` means `request.params.params` inside `interface.call`. Check each request flag before returning the corresponding fields, including on cached pages.
+Version `1.3.0` enables navigation and the `collection_query` and `collection_tracks` flags. Check each request flag before returning the corresponding fields, including on cached pages.
 
 - When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
 - On `search` with `params.links: true`, you can group results into sections. Give each link the title of its section to show **Show All** beside it. Selecting a link calls `detail` with its ID only. Link IDs allow 256 characters. For longer queries (up to 512 characters), use a short ID that lets your plugin recover the query. Omit `categories` when returning links.
@@ -667,6 +696,8 @@ Version `1.3.0` enables navigation and the `collection_query` and `collection_tr
 - On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the item you opened, with the same ID as the request. Only tracks can be playable subjects. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
 - With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service.
 - To load album track lists in advance, set `prefetch_albums: true` on a browse or detail page.
+  During prefetch, `account.request` allows GET only. If album details need `http.request`,
+  `http.probe_audio` or `secrets.*`, omit this flag and load them when the user opens the album.
 - The player handles `gh` (Recently played) for all streaming sources. Playback must start before a track appears. The list keeps up to 100 distinct tracks locally. It survives source switches, restarts and token refreshes. [Signing out or signing in](#plugin-data) through honeyamp starts a new list, even for the same account.
 - Only pages that start with a [radio station](#radio-queues) can also show up to five recent tracks under it. Return a translated `recent_title` at the top level of the first `browse` reply. No role or flag is required. Omit `next_cursor`. Put the station alone in the first section at index 0. If there is a second section, start it at index 1.
 - With `params.action_labels: true`, supply localized labels for declared item actions in the page, for example `"action_labels":{"like":"Me gusta"}`.
@@ -703,9 +734,9 @@ Handle `interface.call` with these methods. You can [try them from the command l
   with `params.links: true`, you can include a heading. Omit it on `search`.
   The hint has no effect on grids, pages with sections or album pages. On an album page,
   include an album `subject` or give the tracks an `album_id` that matches the requested ID.
-  In the Rust SDK, pass a reference to `request.params.params` as `params`.
 
   ```rust
+  let params = &request.params["params"];
   let mut page = source::Page::rows(items);
   page.track_columns(params);
   page.finish(next_cursor)
@@ -827,9 +858,11 @@ The player sends `params.buffered_audio: true` on those calls.
 A track queued as sequential stays sequential even if `resolve` now offers buffering.
 This also covers queues saved before an upgrade and tracks added by radio 1.0.
 
-To try the same plugin without buffering, use the [last development build before this feature](https://github.com/archhaze24/honeyamp/tree/0e73b8fab2aa53fe8e516266ac7dfb4db67ef4d2).
-It accepts these interface versions and omits the flag. Start the track in a fresh profile.
-Pause should work, and a seek should leave the position unchanged.
+In a unit test, call your handler with a `resolve` request that omits `buffered_audio`. Expect
+`"sequential":true` without `buffered` for a file that needs a single GET. The
+[Web Music tests](plugin-web-requests.md#run-the-web-music-example)
+cover both replies. To check a file, serve it as one slow HTTP 200 response and confirm that
+playback starts before the transfer ends.
 When the delivery mode is unknown until you [probe the URL](plugin-web-requests.md#check-whether-audio-supports-seeking),
 playback 1.0 uses individual lookups and supports sequential mode.
 
@@ -998,13 +1031,15 @@ For listener-supplied browser credentials, omit `client_id`. Browser sign-in nee
 Set `account.device_code_url` to the HTTPS endpoint that issues codes and `authorization` to the page
 where listeners enter the short code. Both URLs must share the token endpoint's host.
 Device sign-in needs no callback URL. Omit `port`.
-Add `device_flow` inside `account`. Each form maps a player value on the left to the service's field name on the right.
+Add the `device_flow` field below to your `account` object. Each form maps a player value on the left to the service's field name on the right.
 
 ```json
-"device_flow": {
-  "request": {"client_id":"client_id","device_id":"device_id","device_name":"device_name"},
-  "poll": {"client_id":"client_id","grant_type":"grant_type","device_code":"code","client_secret":"client_secret"},
-  "grant": "device_code"
+{
+  "device_flow": {
+    "request": {"client_id":"client_id","device_id":"device_id","device_name":"device_name"},
+    "poll": {"client_id":"client_id","grant_type":"grant_type","device_code":"code","client_secret":"client_secret"},
+    "grant": "device_code"
+  }
 }
 ```
 

@@ -17,6 +17,7 @@ cargo test --locked -p honeyamp-plugin-sdk --example web_music
 ```
 
 To try the sign-in form, build a package with Rust and [rustup](https://rustup.rs/).
+If you set `CARGO_TARGET_DIR`, replace `target/` in the last command with that directory.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -24,16 +25,25 @@ cargo build --locked --release -p honeyamp-plugin-sdk --example web_music --targ
 cargo run --locked -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/web_music.json target/wasm32-unknown-unknown/release/examples/web_music.wasm web-music.hamp
 ```
 
-Open `web-music.hamp` in a player built from the same checkout. Check for **Sandboxed** next to
-the version and review the permissions. Leave **Allow and enable** checked and click **Install**
-after five seconds. Choose **Sign in** on the
-[Web Music page](plugins.md#open-a-plugin). Enter a made-up value and press Enter twice.
-**Open service** takes focus. Choose **Sign out** to remove the value. You can do this offline.
-You can also open the form from the player with `:plugin example.web-music connect`.
+Open `web-music.hamp` in a player built from the same checkout. You can try the form offline.
 
-The form saves the value without checking it with a server. To try the catalog or audio, replace
-the example hosts and handlers with your service's API, rebuild and install the new version.
-Turn on network access in Settings → Network, sign in, choose **Open service** and press Enter on a track.
+1. Check for **Sandboxed** next to the version and review the permissions. Leave **Allow and enable**
+   checked and click **Install** after five seconds.
+2. On the [Web Music page](plugins.md#open-a-plugin), choose **Sign in**. If Linux reports a keyring error,
+   [unlock the credential store](plugins.md#credential-store-errors) and press Enter to retry.
+3. Type a made-up value and press Enter twice. The form saves it without contacting a server.
+   Focus moves to **Open service**. Choose **Sign out** to remove the value.
+
+You can also open the form with `:plugin example.web-music connect`.
+[See how the sign-in form works](https://archhaze24.github.io/honeyamp/journeys/#plugins/P63/focus).
+
+To try the catalog or audio, replace the example hosts and handlers with your service's API.
+Keep the plugin ID and increase `version` in the manifest. Rebuild and pack to a new filename,
+such as `web-music-1.0.1.hamp`. The packer won't overwrite an existing file.
+
+Open the new file and choose **Update**. The plugin starts disabled. Choose **Enable**, review
+permissions and confirm **Allow and enable**. Turn on network access in Settings → Network.
+Sign in again, choose **Open service** and press Enter on a track.
 
 ## Declare access
 
@@ -56,11 +66,18 @@ cookie, another to search, and a third for audio.
     ]}
   ],
   "actions": {
-    "login": {"mode": "login", "label": "Sign in", "description": "Save a session for this service."},
-    "logout": {"mode": "logout", "label": "Sign out", "description": "Remove the saved session."}
+    "connect": {"mode": "login", "label": "Sign in", "description": "Save a session for this service."},
+    "disconnect": {"mode": "logout", "label": "Sign out", "description": "Remove the saved session."}
+  },
+  "provides": {
+    "honeyamp.music-source": "1.0.0",
+    "honeyamp.playback": "1.2.0"
   }
 }
 ```
+
+The [music source](plugins.md#music-sources) interface makes **Open service** available.
+The [playback](plugins.md#playlist-metadata) interface lets the plugin supply tracks.
 
 Each `web_request` needs a matching `network` permission. This lets your plugin send POSTs
 even while the user browses or searches. A server may treat these as changes to the account.
@@ -82,6 +99,11 @@ ask the user to unlock the credential store and retry. For `network_disabled`, d
 
 ## Exchange a session cookie
 
+Each call starts a fresh Wasm instance. For a search, read the listener's query from
+`request.params["params"]["query"]` on `interface.call`. The examples use `piano` as that query.
+Include the query in `$call.state` so you can read it from `request.params["state"]["query"]`
+on `resume`. Copy it into each new `state` until you send the search request.
+
 Return a [host call](plugins.md#call-the-host) from your handler. In this example the player sends
 a cookie named `sid` with the saved `session` value. To include `device`, first call
 `secrets.status` and add `"device":{"secret":"device"}` to `cookies` only if `keys` contains `device`.
@@ -102,14 +124,14 @@ a cookie named `sid` with the saved `session` value. To include `device`, first 
       "cookies": {"sid": {"secret": "session"}},
       "form": {"client": "desktop"}
     },
-    "state": {"step": "exchange"},
+    "state": {"step": "exchange", "query": "piano"},
     "on_error": true
   }
 }
 ```
 
-On `resume`, check `params.error` first. A missing value gives `sign_in_required`. Otherwise
-read `params.result.status`. A successful response includes `text`, up to 512 KiB of UTF-8.
+On `resume`, check `request.params["error"]` first. A missing cookie gives `sign_in_required`.
+Otherwise read `request.params["result"]["status"]`. A successful response includes `text`, up to 512 KiB of UTF-8.
 Parse it according to the service's API. The player returns the response body to your plugin,
 including any tokens in that body. It discards `Set-Cookie` and other response headers.
 It has no cookie jar. Keep secrets out of `state`, settings, logs, plugin
@@ -118,7 +140,8 @@ storage and error messages.
 The method defaults to GET. POST accepts `form` for URL-encoded fields, `body` for literal JSON,
 or neither. Never send both. The player sets the content type. It follows no redirects and
 sends each host call once. A new search or playback attempt can invoke your handler again.
-Reserve catalog and playback requests for reads. Respect `retry_after_seconds` when present.
+Reserve catalog and playback requests for reads. On HTTP 429, wait for the delay in
+`request.params["result"]["retry_after_seconds"]` if present.
 
 ## Use a short-lived token
 
@@ -128,10 +151,17 @@ Choose a destination declared with `web_request`. The user sees all these sites 
 the site that receives that field.
 
 ```json
-{"$call":{"method":"secrets.set","params":{"key":"access","host":"api.example.org","value":"example-token"},"state":{"step":"search"},"on_error":true}}
+{
+  "$call": {
+    "method": "secrets.set",
+    "params": {"key": "access", "host": "api.example.org", "value": "example-token"},
+    "state": {"step": "search", "query": "piano"},
+    "on_error": true
+  }
+}
 ```
 
-On success, send the search request. The player inserts `access` only for `api.example.org`.
+On success, use the query from `state` as `form.q`. The player inserts `access` only for `api.example.org`.
 
 ```json
 {
@@ -148,6 +178,13 @@ On success, send the search request. The player inserts `access` only for `api.e
     "on_error": true
   }
 }
+```
+
+On the next `resume`, check the response status and parse the tracks in `request.params["result"]["text"]`.
+Return a page like this one. Keep each track ID stable for [metadata and playback](plugins.md#playlist-metadata).
+
+```json
+{"items":[{"kind":"track","id":"7","title":"Rain","subtitle":"Cloud","duration_ms":182000,"open":false,"play":true}]}
 ```
 
 For a token in a form field, use `"form":{"access_token":{"secret":"access"},"q":"piano"}`
@@ -187,9 +224,6 @@ Choose trusted hosts. The plugin can read anything a server sends back.
 
 ## Check whether audio supports seeking
 
-Version 0.4.0 has no probe. Until 0.5.0 ships, [build the player](getting-started.md#install)
-from the latest `main`.
-
 A [music source](plugins.md#music-sources) with `honeyamp.playback` can check a URL before
 returning it to the player. Declare `network` for the audio host. Both the probe and the
 player fetch audio without cookies or authorization headers. If the service requires credentials,
@@ -197,23 +231,33 @@ use its API to get a temporary playback URL that works on its own. If every rang
 authorization header, the player cannot stream that file.
 
 ```json
-{"$call":{"method":"http.probe_audio","params":{"url":"https://audio.example.org/sample.mp3"},"state":{"step":"resolve"},"on_error":true}}
+{
+  "$call": {
+    "method": "http.probe_audio",
+    "params": {"url": "https://audio.example.org/sample.mp3"},
+    "state": {
+      "step": "resolve",
+      "stream": {"title": "Rain", "artist": "Cloud", "album": "Sky", "duration_ms": 182000, "extension": "mp3"}
+    },
+    "on_error": true
+  }
+}
 ```
 
 The probe sends a GET with `Range: bytes=0-0` and `Accept-Encoding: identity`.
-On success, copy `params.result.url` into `stream.url` in your [`resolve` reply](plugins.md#stream-a-track).
-This is the URL you sent, so you can leave temporary links out of `state`. Check
-`params.result.seekable` to choose the playback mode.
+On `resume`, read `request.params["state"]["stream"]` for the track fields. On success, add
+`request.params["result"]["url"]` as `stream.url` in your [`resolve` reply](plugins.md#stream-a-track).
+This is the URL you sent, so keep temporary links out of `state`. Use the result's `seekable` flag.
 
 - `true` means the server returned the requested byte. For files over 256 KiB, it also
   returned a strong ETag, a quoted identifier without the `W/` prefix. It must stay
   the same across requests for that file.
-- `false` means the server ignored the range (`params.result.reason` is `range_ignored`)
+- `false` means the server ignored the range (`request.params["result"]["reason"]` is `range_ignored`)
   or a large file lacked a strong ETag (`no_strong_etag`). If the service supports a
   full response, [choose a single GET mode](plugins.md#tracks-without-byte-ranges). Early builds omit `reason`.
 
 A failed probe does not tell you whether another playback mode would work. With
-`"on_error":true`, check `params.error.code` in the next `resume` call.
+`"on_error":true`, check `request.params["error"]["code"]` in the next `resume` call.
 
 | Code | What to check |
 | --- | --- |
@@ -263,25 +307,28 @@ identify which reply failed validation.
 
 Web Music uses its service's `seekable` flag in batch replies. If you only know the mode after probing each audio URL, declare
 `"honeyamp.playback":"1.0.0"` and handle `resolve` for each track. This skips [batch lookups](plugins.md#playlist-metadata)
-and still accepts `sequential`. Opening a large playlist takes more requests.
+and takes more requests for a large playlist. Version 1.0 omits `buffered_audio`. For a
+single GET in that version, return `"sequential":true`.
 For radio, choose the mode before returning each track in `next`.
 
 ## Buffer a track without a probe
 
 If the service already tells you which files require a single GET, skip `http.probe_audio` for
-those files. Check `params.buffered_audio` on the original `interface.call`. For a callback,
-carry that boolean in `state`. Set one field on the track, as in the
-[Web Music example](../crates/honeyamp-plugin-sdk/examples/web_music.rs).
+those files. Declare `"honeyamp.playback":"1.2.0"` and check `params.buffered_audio` on the
+original `interface.call` for both `metadata` and `resolve`. For a callback,
+carry that boolean in `state`. If the service forbids seeking, always use `"sequential":true`.
+Otherwise choose the mode as in [Web Music](../crates/honeyamp-plugin-sdk/examples/web_music.rs).
 
 ```rust
-// stream is a serde_json::Value with the track fields and no delivery flags.
-if params["buffered_audio"] == true {
+// Set service_allows_seeking from the service's rules. Start without delivery flags.
+let params = &request.params["params"];
+if service_allows_seeking && params["buffered_audio"] == true {
     stream["buffered"] = serde_json::json!(true);
 } else {
     stream["sequential"] = serde_json::json!(true);
 }
 ```
 
-Use the [same choice in the queue and at playback](plugins.md#tracks-without-byte-ranges).
-After changing modes, reopen the list and add the track again. Entries already in the queue
-keep their original mode.
+Keep the [delivery mode](plugins.md#tracks-without-byte-ranges) and file extension the same
+in `metadata` and `resolve`. A mismatch can stop playback with `stream format changed`.
+To use a new mode for tracks already in the queue, reopen the list and add them again.
