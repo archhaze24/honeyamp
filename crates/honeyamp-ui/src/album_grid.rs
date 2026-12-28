@@ -25,6 +25,7 @@ pub mod layout;
 mod model;
 mod panel;
 mod playback;
+mod shadow;
 mod visual;
 use visual::Scope;
 pub use visual::{GroupMembers, VisualChanged, VisualCount};
@@ -587,7 +588,7 @@ const COVER_SHADOW_TAIL: f32 = COVER_SHADOW_Y + 3.0 * COVER_SHADOW_BLUR + 1.0;
 const SHADOW_FADE: usize = 14;
 
 fn cover_shadow() -> Vec<gpui::BoxShadow> {
-    theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -12., 0.75)
+    theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -shadow::INSET, shadow::ALPHA)
 }
 
 // GPUI rounds masks outwards. Keep each side just inside the shared device
@@ -726,6 +727,7 @@ pub struct AlbumGrid {
     liked_collection: bool,
     model: Model,
     portraits: bool,
+    shadow: shadow::Shadow,
     album_play: bool,
     album_queue_actions: bool,
     cursor_enabled: bool,
@@ -857,6 +859,7 @@ impl AlbumGrid {
         Self {
             model: Model::new(albums),
             portraits: false,
+            shadow: Default::default(),
             album_play: true,
             album_queue_actions: true,
             loading: Default::default(),
@@ -1831,6 +1834,9 @@ impl AlbumGrid {
         }
         let layout = &prepared.layout;
         let cols = layout.cols;
+        if !self.portraits && layout.rows > 0 {
+            self.shadow.prepare(layout.cover, cx);
+        }
 
         // Positions land on device pixels of the window, not only of the grid: the
         // grid itself moves by fractions of a pixel while a side panel slides, and
@@ -2394,19 +2400,29 @@ impl AlbumGrid {
         });
         let (cell, hover) = hover_surface(("album", key.0), window, cx, pointer);
         let fade = place.top < COVER_SHADOW_TAIL + SHADOW_FADE as f32;
-        let native_shadow = if fade { Vec::new() } else { cover_shadow() };
+        let cached = if self.portraits { None } else { self.shadow.image(side) };
+        let separate = fade || cached.is_some();
+        let native_shadow = if separate { Vec::new() } else { cover_shadow() };
         let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07 + hover * 0.26), native_shadow);
-        let shadow = fade.then(|| {
+        let shadow = separate.then(|| {
             let radius = gpui::Corners::all(px(if self.portraits { side / 2. } else { radius::COVER }));
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, _| {
-                    let shadow = cover_shadow();
-                    fade_shadow(window, bounds.top() - px(COVER_SHADOW_TAIL), |window, alpha| {
+                    let shadow = std::cell::LazyCell::new(cover_shadow);
+                    let paint = |window: &mut Window, alpha: f32| {
+                        if alpha == 1. && cached.as_ref().is_some_and(|image| shadow::paint(window, bounds, image)) {
+                            return;
+                        }
                         let mut layer = shadow[0].clone();
                         layer.color.a *= alpha;
                         window.paint_drop_shadows(bounds, radius, &[layer]);
-                    });
+                    };
+                    if fade {
+                        fade_shadow(window, bounds.top() - px(COVER_SHADOW_TAIL), paint);
+                    } else {
+                        paint(window, 1.);
+                    }
                 },
             )
             .absolute()
