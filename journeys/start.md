@@ -55,7 +55,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Cancel keeps the list. Removing a folder leaves files on disk. After adding a folder, open ? and press Esc. Continue still has focus.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L332) · [Files and history](files.md) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L332) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 
 - GIF · [Picking two music folders brings up the folder list and starts a scan](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-library.gif)
 - GIF · [Adding a third folder expands the list and moves focus to Continue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-added.gif)
@@ -233,6 +233,6 @@ Installation, setup, permissions and the first track.
 
 **Check** Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. Find plugins opens without installing anything.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81) · [Plugins](plugins.md) · [Route 17](routes.md#route-17)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81) · [Plugins](plugins.md) · [Route 17](routes.md#route-17)
 
 - GIF · [Music services leads to network consent and Connect catalog without adding a folder](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-services.gif)

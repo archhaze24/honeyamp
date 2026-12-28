@@ -166,9 +166,13 @@
 
 [A11 · Upgrade the app](start.md#a11) · [A12 · Upgrade an existing profile](start.md#a12)
 
+### [getting started / connect a music service](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service)
+
+[A14 · Music services](start.md#a14)
+
 ### [getting started / first start](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start)
 
-[A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A03 · Music folders](start.md#a03) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [A14 · Music services](start.md#a14) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S17 · Repeat setup](settings.md#s17)
+[A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S17 · Repeat setup](settings.md#s17)
 
 ### [getting started / linux](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)
 
@@ -177,6 +181,10 @@
 ### [getting started / macos](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#macos)
 
 [A08 · Install on macOS](start.md#a08)
+
+### [getting started / play local music offline](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline)
+
+[A03 · Music folders](start.md#a03)
 
 ### [getting started / where honeyamp keeps its files](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)
 

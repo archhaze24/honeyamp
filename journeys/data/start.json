@@ -111,7 +111,7 @@
       "state": "First step.",
       "response": "Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.",
       "check": "Cancel keeps the list. Removing a folder leaves files on disk. After adding a folder, open ? and press Esc. Continue still has focus.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L332",
       "see": [
         "files"
@@ -257,7 +257,7 @@
       "response": "The second step names GitHub and offers another catalog.",
       "check": "Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. Find plugins opens without installing anything.",
       "keys": "↓ · Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81",
       "see": [
         "plugins"

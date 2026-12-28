@@ -228,25 +228,34 @@ With the mouse, click an album once to open its tracks or double-click it to pla
 
 ### Connect a music service
 
-Choose **Music services**. You can leave the folder list empty. Turn on **Allow network access**,
+After an upgrade from 0.4.0, turn on **Allow network access** and choose **Open library**.
+If you finished setup offline, turn on **Settings → Network → Network access**.
+Open **Settings → Plugins → Find plugins**. If the list is empty, [connect a plugin catalog](plugins.md#connect-a-plugin-catalog).
+Then [install the plugin](#install-a-music-service-plugin).
+
+On a fresh installation, choose **Music services** during setup. You can leave the folder list empty. Turn on **Allow network access**,
 then choose **Connect catalog** to load the official plugin list from GitHub. For a different catalog,
 [check the publisher's URL and key](plugins.md#connect-a-plugin-catalog) and choose **Use another catalog…**.
 The other catalog receives a request only after **Trust and connect**.
 
-On the second step, you can also allow lyrics and artist photos. Going back keeps your choices on screen.
+On the second setup screen, you can also allow lyrics and artist photos.
 **Open library**, **Connect catalog** and **Use another catalog…** save your network choices.
 Finishing offline turns off network access. Previously approved plugins keep their permissions unless
 you clear their checkboxes. Canceling the catalog form or a failed download leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.
+
+#### Install a music service plugin
 
 Choose a plugin and select **Download and review** to [check its type and permissions](plugins.md#check-a-plugin-before-installing).
 For example, [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music)
 offers guest browsing. To play full tracks in honeyamp, sign in with a Client ID from
 [a developer registration with Music access](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#check-a-yandex-music-account).
-[Spotify](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify) needs Premium, a developer registration and a separate playback device or app.
+[Spotify](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify) needs Premium, a developer registration and a
+[separate playback device or app](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify#play-on-spotify-connect).
 
 Check the label next to the version. **Install** becomes available after five seconds for a **Sandboxed**
-plugin or ten seconds for an **External** plugin. External plugins run with all your
-permissions on this computer. Only install them if you trust the author.
+plugin or ten seconds for an **External** plugin. Sandboxed plugins can only use the data and features
+honeyamp gives them. External plugins run with all your permissions on this computer.
+Only install them if you trust the author.
 
 **Allow and enable** is checked by default. Choose **Install** to open the [plugin page](plugins.md#open-a-plugin).
 If you cleared the checkbox, choose **Enable** when you're ready.
