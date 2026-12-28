@@ -664,6 +664,8 @@ pub(crate) enum Input {
     },
     SyncPlayback(Sender<()>),
     PlaybackSynced(Sender<()>),
+    /// The saved local file still matches the cached catalog.
+    StartupFileReady(PathBuf),
     Library(library::LibraryMessage),
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),

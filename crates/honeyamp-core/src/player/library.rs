@@ -50,7 +50,7 @@ pub(crate) enum LibraryJob {
 /// What the library thread tells the player.
 pub(crate) enum LibraryMessage {
     /// The library as it was at the last run, read from the cache.
-    Opened(Arc<Catalog>),
+    Opened { catalog: Arc<Catalog>, scanning: bool },
     /// A named track has more than one FLAC master.
     Versions(honeyamp_library::TrackVersions),
     /// The library cache cannot be used at all; the player has no library.
@@ -232,7 +232,10 @@ pub(crate) fn run(
         player: player.clone(),
     };
     worker.available = available_roots(worker.store.library()).into();
-    send(LibraryMessage::Opened(worker.catalog(worker.store.library().clone())));
+    send(LibraryMessage::Opened {
+        catalog: worker.catalog(worker.store.library().clone()),
+        scanning: worker.setup.rescan,
+    });
     let (mut lyrics, report) = LyricsStore::load(worker.store.library(), &worker.setup.cache_dir);
     lyrics_notes(&send, &report);
     send(LibraryMessage::Lyrics(lyrics.clone()));

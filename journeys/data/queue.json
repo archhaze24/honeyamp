@@ -48,7 +48,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3542",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3549",
       "clips": [
         "queue-append.gif"
       ]
@@ -86,7 +86,7 @@
         "queue-random-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2236",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2239",
       "clips": [
         "queue-random.gif"
       ]
@@ -320,7 +320,7 @@
         "queue-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3578",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3585",
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
@@ -361,7 +361,7 @@
         "queue-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2651",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654",
       "clips": [
         "queue-clear.gif"
       ]
@@ -380,7 +380,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2557",
       "clips": [
         "replay-queue-range-after.gif",
         "queue-clear.gif",
@@ -394,12 +394,12 @@
       "box": [3200, 0, 452, 358],
       "color": "5",
       "title": "Restore the queue",
-      "trigger": "Quit with a queue. Reopen honeyamp.",
-      "state": "App restart.",
-      "response": "Playback returns paused at the saved position. After Stop or on streams that cannot seek, the same track starts at zero. Undo history resets.",
-      "check": "Space resumes playback. Expand the queue and check the visible covers. For another service, enable its plugin, select it with :source and run :resume-library. Reconnect missing drives or run :rescan-library.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4006",
+      "trigger": "Quit and reopen honeyamp. For a local track, also try moving the file within the library while closed.",
+      "state": "Queue saved on quit.",
+      "response": "Playback returns paused after finding the file. The position survives except after Stop or on streams that cannot seek. Queue edits can no longer be undone.",
+      "check": "Space resumes, even during a scan. Press again to pause. Missing drive? Reconnect it and run :rescan-library. For a service queue, enable its plugin, select it with :source and run :resume-library.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L76",
       "see": [
         "start"
       ]

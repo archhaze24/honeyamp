@@ -1019,6 +1019,117 @@ fn play_next_at_a_track_boundary_plays_every_track_once() {
     assert_eq!(failures(&h), 0);
 }
 
+/// Return after the catalog has moved an album. The index stays locked until
+/// the caller has exercised the player against the previous snapshot.
+fn delayed_startup(
+    fixture: &Fixture,
+    album: &str,
+    before_scan: impl FnOnce(&mut Harness),
+) -> (Harness, common::ManualPlayback, Duration) {
+    let (mut h, mut audio) = Harness::start_manual(fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::PlayTracks(vec![h.track("Bravo 1"), h.track("Alpha 1"), h.track("Bravo 1")]));
+    audio.advance(&mut h, 750);
+    let saved = h.player.position().unwrap().1;
+    h.player.shutdown();
+
+    let album = fixture.flac_root.join("Tin Foxes").join(album);
+    fs::rename(&album, album.with_file_name("Moved")).unwrap();
+    let blocker = rusqlite::Connection::open(fixture.cache.join("library/library.sqlite")).unwrap();
+    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (mut h, audio) = Harness::start_manual(fixture, fixture.config());
+    h.wait("cached album", |h| h.view.as_ref().is_some_and(|view| view.albums().count() == 3));
+    before_scan(&mut h);
+    h.sync_playback();
+    assert!(!h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    drop(blocker);
+    h.wait_ready();
+    h.sync_playback();
+    assert_eq!(failures(&h), 0);
+    (h, audio, saved)
+}
+
+#[test]
+fn a_moved_song_waits_for_the_startup_scan_without_skipping_or_losing_its_position() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio, saved) = delayed_startup(&fixture, "2004 - Blue Harbor", |_| {});
+    assert_eq!(h.now(), Some("Bravo 1"));
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.player.position().unwrap().1, saved);
+    assert_eq!(h.queue_titles(), ["Bravo 1", "Alpha 1", "Bravo 1"]);
+    h.player.command(Command::Play).unwrap();
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Bravo 1"));
+    assert_eq!(h.player.position().unwrap().1, saved + Duration::from_millis(100));
+}
+
+#[test]
+fn startup_plays_an_unchanged_file_before_a_slow_scan_finishes() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (h, _, saved) = delayed_startup(&fixture, "1999 - Amber Fields", |h| {
+        h.wait("resume before scan", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Paused);
+    });
+    assert_eq!(h.player.position().unwrap().1, saved);
+}
+
+#[test]
+fn startup_obeys_play_while_waiting_for_a_moved_track() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio, saved) = delayed_startup(&fixture, "2004 - Blue Harbor", |h| {
+        h.player.command(Command::PlayPause).unwrap();
+    });
+    audio.advance(&mut h, 100);
+    assert_eq!(h.state.playback, Playback::Playing);
+    assert_eq!(h.now(), Some("Bravo 1"));
+    assert_eq!(h.player.position().unwrap().1, saved + Duration::from_millis(100));
+}
+
+#[test]
+fn startup_keeps_the_saved_position_when_play_is_cancelled_during_the_scan() {
+    require_encoders!();
+    for cancel in [Command::PlayPause, Command::Pause, Command::Stop] {
+        let fixture = Fixture::new(3_000);
+        let (h, _, saved) = delayed_startup(&fixture, "2004 - Blue Harbor", |h| {
+            h.player.command(Command::PlayPause).unwrap();
+            h.player.command(cancel).unwrap();
+        });
+        assert_eq!(h.state.playback, Playback::Paused);
+        assert_eq!(h.now(), Some("Bravo 1"));
+        assert_eq!(h.player.position().unwrap().1, saved);
+    }
+}
+
+#[test]
+fn startup_does_not_revive_a_cleared_queue_after_a_late_scan() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (h, _, _) = delayed_startup(&fixture, "2004 - Blue Harbor", |h| {
+        h.player.command(Command::Play).unwrap();
+        h.player.command(Command::QueueClear).unwrap();
+    });
+    assert_eq!(h.state.queue.track_count, 0);
+    h.player.shutdown();
+    let (mut h, _) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 0);
+}
+
+#[test]
+fn startup_does_not_replace_a_new_queue_after_a_late_scan() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio, _) = delayed_startup(&fixture, "2004 - Blue Harbor", |h| {
+        h.player.send(Request::PlayTracks(vec![h.track("Alpha 2")]));
+    });
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(h.queue_titles(), ["Alpha 2"]);
+}
+
 #[test]
 fn cached_session_keeps_its_position_while_the_drive_is_away() {
     require_encoders!();

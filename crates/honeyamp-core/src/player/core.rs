@@ -55,7 +55,9 @@ use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
 use honeyamp_library::covers::{CoverCache, CoverOptions};
 
 mod preferences;
+mod restore;
 use super::stream_events::{Run, StreamPhase, decoded_format};
+use restore::Restore;
 
 /// How often the position is published while playing.
 const TICK: Duration = Duration::from_millis(33);
@@ -380,10 +382,7 @@ struct Core {
     position_updates: bool,
 
     next_settings_try: Option<Instant>,
-    restore_pending: bool,
-    /// The library is there to restore the session against.
-    restore_ready: bool,
-    next_restore_try: Instant,
+    restore: Option<Restore>,
     session_dirty: bool,
     session_queue: Option<Arc<QueueSnapshot>>,
     session_interval: Duration,
@@ -573,9 +572,7 @@ impl Core {
             position_slot: setup.position,
             position_updates: setup.position_updates,
             next_settings_try: waiting.then_some(now + Duration::from_secs(1)),
-            restore_pending: setup.restore_session,
-            restore_ready: false,
-            next_restore_try: now,
+            restore: setup.restore_session.then(Restore::default),
             session_dirty: false,
             session_queue: None,
             session_interval: setup.session_interval,
@@ -704,6 +701,7 @@ impl Core {
                         let _ = self.input.send(Input::PlaybackSynced(done));
                     }
                     Input::PlaybackSynced(done) => synced.push(done),
+                    Input::StartupFileReady(path) => self.startup_file_ready(&path),
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
                     Input::Preloaded(cancel, wave) => {
@@ -1442,8 +1440,8 @@ impl Core {
         if let Some(deadline) = self.next_settings_try {
             at(deadline);
         }
-        if self.restore_pending && self.restore_ready {
-            at(self.next_restore_try);
+        if let Some((retry, _)) = self.restore.as_ref().and_then(Restore::retry) {
+            at(retry);
         }
         wake.map(|at| at.saturating_duration_since(now))
     }
@@ -1483,8 +1481,10 @@ impl Core {
         if self.next_settings_try.is_some_and(|deadline| now >= deadline) {
             self.retry_settings(now);
         }
-        if self.restore_pending && self.restore_ready && now >= self.next_restore_try {
-            self.restore_session();
+        if let Some((at, scanning)) = self.restore.as_ref().and_then(Restore::retry)
+            && now >= at
+        {
+            self.restore_session(scanning);
         }
         if self.session_dirty && now >= self.next_save {
             self.save_session();
@@ -1794,6 +1794,9 @@ impl Core {
     }
 
     fn queue_changed(&mut self) {
+        if !self.queue.is_empty() {
+            self.restore = None;
+        }
         self.queue_dirty = true;
         self.session_dirty = true;
         if self.session_queue.as_ref().is_some_and(|saved| saved.entries.len() != self.queue.len()) {
@@ -2649,6 +2652,9 @@ impl Core {
     }
 
     fn command(&mut self, command: Command, steps: u16) {
+        if let Some(pending) = &mut self.restore {
+            pending.command(&command);
+        }
         match command {
             Command::PlayPause => {
                 if self.engine_active {
@@ -2713,6 +2719,7 @@ impl Core {
             }
             Command::Undo => self.undo(),
             Command::QueueClear => {
+                self.restore = None;
                 self.queue.clear();
                 self.stop_engine();
                 self.waveforms.cancel();
@@ -3684,13 +3691,12 @@ impl Core {
     fn library(&mut self, message: LibraryMessage) {
         self.state_dirty = true;
         match message {
-            LibraryMessage::Opened(catalog) => {
+            LibraryMessage::Opened { catalog, scanning } => {
                 let empty = catalog.albums().is_empty();
                 self.set_catalog(catalog);
                 // An empty cache means the first scan is still to come: restore after it.
                 if !empty {
-                    self.restore_ready = true;
-                    self.restore_session();
+                    self.restore_session(scanning);
                 }
             }
             LibraryMessage::Versions(versions) => {
@@ -3719,7 +3725,7 @@ impl Core {
                 if !moves.is_empty() {
                     self.move_keys(moves);
                 }
-                if (catalog.library().generation() != self.catalog.library().generation() || !self.restore_ready)
+                if (catalog.library().generation() != self.catalog.library().generation() || self.restore.is_some())
                     && let Err(error) = self.data.write(Write::ReclaimKeys(catalog.clone()))
                 {
                     self.error(format!("could not update the names of retagged tracks: {error}"));
@@ -3734,8 +3740,7 @@ impl Core {
                 {
                     self.set_catalog(catalog);
                 }
-                self.restore_ready = true;
-                self.restore_session();
+                self.restore_session(false);
                 self.send(Update::Event(PlayerEvent::LibraryScanned(summary)));
             }
             LibraryMessage::Coloured(catalog) => {
@@ -3798,6 +3803,9 @@ impl Core {
         }
         if let Some(undo) = &mut self.undo {
             undo.queue.retain_tracks(rename);
+        }
+        if let Some(pending) = &mut self.restore {
+            pending.remember(tracks);
         }
         for (old, new) in &moves.albums {
             if let Some(time) = self.last_played.remove(old) {
@@ -3892,7 +3900,7 @@ impl Core {
         if self.playing_library == library {
             return;
         }
-        if !self.queue.is_empty() || (self.session_dirty && !self.restore_pending) {
+        if !self.queue.is_empty() || (self.session_dirty && self.restore.is_none()) {
             self.session_dirty = true;
             let saved = self.before_edit();
             self.parked.insert(self.playing_library.clone(), (saved.queue, saved.position));
@@ -3900,7 +3908,7 @@ impl Core {
         self.save_session();
         self.parked.remove(library);
         self.playing_library = library.to_owned();
-        self.restore_pending = false;
+        self.restore = None;
         self.undo = None;
         self.session_queue = None;
         self.paused_at_zero_volume = false;
@@ -3999,85 +4007,10 @@ impl Core {
         self.start_current(position, false);
     }
 
-    /// Restores the saved session once the library is there. The saved session stays the
-    /// one worth keeping (and is not overwritten) until it was taken up; one whose tracks
-    /// are mostly missing from the library, as when a drive is not mounted, is not taken
-    /// up but kept for a later scan.
-    fn restore_session(&mut self) {
-        self.next_restore_try = Instant::now() + Duration::from_secs(1);
-        if !self.restore_pending {
-            return;
-        }
-        if !self.queue.is_empty() {
-            // The user has started something else: that is the session now.
-            self.restore_pending = false;
-            return;
-        }
-        let (library, session) = match self.data.load_session(None) {
-            // The store is busy: try again in a moment.
-            None => return,
-            Some(Ok(Some(session))) => session,
-            Some(Ok(None)) => {
-                self.restore_pending = false;
-                return;
-            }
-            Some(Err(error)) => {
-                // A busy store is tried again; a broken session is replaced by the next one.
-                self.restore_pending = error.is_busy();
-                if !self.restore_pending {
-                    self.notice(format!("the last session cannot be restored: {error}"));
-                }
-                return;
-            }
-        };
-        let mut queue = match Queue::from_snapshot(session.queue, fastrand::Rng::new()) {
-            Ok(queue) => queue,
-            Err(error) => {
-                self.restore_pending = false;
-                self.notice(format!("the last session cannot be restored: {error}"));
-                return;
-            }
-        };
-        let before = queue.len();
-        let catalog = self.catalog.clone();
-        let current_removed = queue.retain_tracks(|track| remap(&catalog, track));
-        let dropped = before - queue.len();
-        if dropped > 0 && (queue.is_empty() || dropped * 2 > before) {
-            // Kept as it is stored until a scan finds its tracks (or the user plays
-            // something else).
-            self.restore_ready = false;
-            self.notice(format!(
-                "{dropped} of the {before} tracks of the last session are not in the library right now; the \
-                 session is kept until they are back"
-            ));
-            return;
-        }
-        self.restore_pending = false;
-        if dropped > 0 {
-            self.notice(format!("{dropped} tracks of the last session are no longer in the library and were removed"));
-        }
-        if let Some(grants) = &self.stream_grants {
-            queue.upgrade_streams(grants);
-        }
-        self.playing_library = library;
-        self.queue = queue;
-        self.queue_view = Arc::default();
-        self.queue_changed();
-        if !current_removed && self.queue.current_index().is_some() {
-            self.preload_requested = false;
-            self.start_playback(session.position, true);
-        }
-    }
-
     fn save_session(&mut self) {
         self.next_save = Instant::now() + self.session_interval;
-        if self.restore_pending && !self.queue.is_empty() {
-            // The user started something else while the saved session waited for its
-            // tracks: that is the session now.
-            self.restore_pending = false;
-        }
         // Until the saved session was taken up, it is the one worth keeping.
-        if !self.session_dirty || self.restore_pending {
+        if !self.session_dirty || self.restore.is_some() {
             return;
         }
         // Every write can stand alone if it supersedes a pending save. Share

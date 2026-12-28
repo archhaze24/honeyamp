@@ -52,9 +52,21 @@ With repeat off, honeyamp stops at the end of the queue unless `queue_end` in th
 next album of the current view or with a random album. The album to go on with is queued as the last track starts,
 so the change is gapless too; a queue that goes on like this keeps only its 500 most recently played tracks.
 
-A file that cannot be played is skipped. The queue, the position in it, the volume and mute are kept when honeyamp
-quits; at the next start the queue is back, paused. Tracks that are no longer in the library are dropped from it,
-except when most of them are missing (a drive that is not mounted): then the queue waits until they are back.
+### Resume after quitting
+
+When you quit, honeyamp saves your queue, position, volume and mute setting. It reopens paused.
+If you used Stop or the stream cannot seek, the track starts at the beginning.
+
+Press Space once to resume. If you [moved the current file](library.md#correct-a-title-or-move-a-track),
+honeyamp scans the library first and plays the track as soon as it finds it. Press Space again to stay paused.
+Starting another queue or clearing the queue with `,c` cancels the restore.
+
+If more than half the tracks are missing after the scan, honeyamp keeps the saved queue. Reconnect the drive
+and run `:rescan-library`. If half or fewer are missing, honeyamp removes them. If that includes the current
+track, playback stays stopped.
+Press Space to play the next available track or start over if the queue has ended.
+
+### Playback controls
 
 Keys that change something the window does not plainly show (shuffle, volume, mute, zoom, the lyric offset, a
 random album) say what they did in a short message at the bottom of the window.
@@ -66,7 +78,7 @@ again does not resume: press Space when you want the music back. Muting never pa
 If a music service asks you to wait when a track starts, honeyamp shows the wait time and tries once more.
 Pause to hold the retry until you resume. Skipping the track or stopping playback cancels it.
 If the service asks you to wait again, playback pauses on that track. Press Space after the wait to resume.
-For other HTTP errors, select the track and press Enter to retry. If several tracks fail, open
+For other HTTP errors, select the track in the queue and press Enter to retry. If several tracks fail, open
 the [plugin page](plugins.md#open-a-plugin), check that the source is enabled and sign in if prompted.
 
 ## Gapless playback
