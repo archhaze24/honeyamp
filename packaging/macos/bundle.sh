@@ -42,13 +42,49 @@ ID=$(cargo pkgid -p honeyamp)
 VERSION=${ID##*#}
 VERSION=${VERSION##*@}
 
+bundle_notices() (
+  if [ -n "${CI:-}${HONEYAMP_RELEASE_BUILD:-}" ]; then
+    exec sh packaging/notices.sh "$1"
+  fi
+
+  # notices.sh covers every release target, so local builds share one copy.
+  cache=$TARGET/honeyamp-notices
+  mkdir -p "$cache"
+  work=$(mktemp -d "$cache/tmp.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  {
+    cargo --version
+    cargo about --version
+    shasum -a 256 Cargo.lock Cargo.toml crates/*/Cargo.toml LICENSE \
+      packaging/notices.sh packaging/about.toml packaging/third-party.hbs \
+      packaging/extra-attributions.txt crates/honeyamp-ui/assets/fonts/inter/LICENSE.txt \
+      crates/honeyamp-ui/assets/icons/lucide/LICENSE
+  } > "$work/inputs"
+
+  # Validate the exact copy that will go into the bundle.
+  if [ -s "$cache/THIRD-PARTY.txt" ] && cp "$cache/THIRD-PARTY.txt" "$work/cached"; then
+    cp "$work/inputs" "$work/stamp"
+    shasum -a 256 < "$work/cached" >> "$work/stamp"
+    if cmp -s "$work/stamp" "$cache/stamp"; then
+      mv "$work/cached" "$1"
+      exit 0
+    fi
+  fi
+
+  sh packaging/notices.sh "$work/THIRD-PARTY.txt"
+  shasum -a 256 < "$work/THIRD-PARTY.txt" >> "$work/inputs"
+  cp "$work/THIRD-PARTY.txt" "$1"
+  mv "$work/THIRD-PARTY.txt" "$cache/THIRD-PARTY.txt"
+  mv "$work/inputs" "$cache/stamp"
+)
+
 APP=$TARGET/release/honeyamp.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/honeyamp"
 cp "$HERE/honeyamp.icns" "$APP/Contents/Resources/honeyamp.icns"
 cp LICENSE "$APP/Contents/Resources/"
-sh "$ROOT/packaging/notices.sh" "$APP/Contents/Resources/THIRD-PARTY.txt"
+bundle_notices "$APP/Contents/Resources/THIRD-PARTY.txt"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
