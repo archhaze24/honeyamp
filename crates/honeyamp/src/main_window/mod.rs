@@ -356,7 +356,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 
 impl MainWindow {
     /// Opens the main window.
-    pub(crate) fn open(restore_browse: bool, cx: &mut App) -> Result<WindowHandle<MainWindow>, String> {
+    pub(crate) fn open(restore_browse: bool, cx: &mut App) -> Task<gpui::Result<WindowHandle<MainWindow>>> {
         let bounds = Bounds::centered(None, size(px(OPEN_SIZE.0), px(OPEN_SIZE.1)), cx);
         // Where it was last time, if anywhere.
         let (bounds, display_id) = crate::platform::window_state::placement(WindowBounds::Windowed(bounds), cx);
@@ -374,7 +374,7 @@ impl MainWindow {
         crate::platform::power::limit_frames(&mut options, cx);
         #[cfg(target_os = "macos")]
         let traffic_lights = options.titlebar.as_ref().and_then(|titlebar| titlebar.traffic_light_position);
-        cx.open_window(options, |window, cx| {
+        cx.open_window(options, move |window, cx| {
             #[cfg(target_os = "macos")]
             {
                 crate::platform::window_actions::install_native_full_screen(window, cx, traffic_lights);
@@ -384,7 +384,6 @@ impl MainWindow {
             }
             cx.new(|cx| MainWindow::new(window, restore_browse, cx))
         })
-        .map_err(|error| format!("{error:#}"))
     }
 
     fn new(window: &mut Window, restore_browse: bool, cx: &mut Context<Self>) -> Self {
@@ -3609,27 +3608,28 @@ impl MainWindow {
                 let main = cx.entity().downgrade();
                 let ran = command.to_string();
                 cx.defer(move |cx| {
-                    let outcome = dispatch::dispatch(Action::Command(command), Origin::CommandLine, cx);
-                    // The toasts give way to the palette: what became of the command
-                    // shows in it instead.
-                    let message = match &outcome {
-                        Ok(Some(message)) => PaletteHint::Done(feedback::sentence(message).into()),
-                        Ok(None) => PaletteHint::Done(
-                            honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into(),
-                        ),
-                        Err(error) => PaletteHint::Error(feedback::sentence(&error.to_string()).into()),
-                    };
-                    if let Err(error) = &outcome {
-                        log::info(error);
-                    }
-                    if let Some(main) = main.upgrade() {
-                        main.update(cx, |this, cx| {
-                            if this.command_open {
-                                this.palette.set_message(message);
-                                this.show_palette(cx);
-                            }
-                        });
-                    }
+                    dispatch::dispatch(Action::Command(command), Origin::CommandLine, None, cx, move |outcome, cx| {
+                        // The toasts give way to the palette: what became of the command
+                        // shows in it instead.
+                        let message = match &outcome {
+                            Ok(Some(message)) => PaletteHint::Done(feedback::sentence(message).into()),
+                            Ok(None) => PaletteHint::Done(
+                                honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into(),
+                            ),
+                            Err(error) => PaletteHint::Error(feedback::sentence(&error.to_string()).into()),
+                        };
+                        if let Err(error) = &outcome {
+                            log::info(error);
+                        }
+                        if let Some(main) = main.upgrade() {
+                            main.update(cx, |this, cx| {
+                                if this.command_open {
+                                    this.palette.set_message(message);
+                                    this.show_palette(cx);
+                                }
+                            });
+                        }
+                    });
                 });
             }
         }

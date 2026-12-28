@@ -963,7 +963,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** In the sample recording, focus returns to Sign in. If the database is busy, press Enter to retry. If removal of saved sign-in details fails, unlock your system password manager and choose Try again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L831) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L838) · [plugin](commands.md#plugin)
 
 - GIF · [After sign-out, focus returns to Sign in on the Web Music sample plugin page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ee094cc4e64552c76dfd4fe3b118b9312e0a8ec1/clips/settings-sign-out.gif)
 
@@ -999,7 +999,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Try `:toggle-gamepad` and its full form `:plugin honeyamp.gamepad listen`. Windows runs both without opening a console window.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1171) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1184) · [plugin](commands.md#plugin)
 
 - GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
 
@@ -1017,7 +1017,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** If the package changed after the menu opened, the user repeats the selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L552) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L557) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
 
 ### P59
 
@@ -1033,7 +1033,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** An artist action targets the header, never the first track. Undeclared links stay blocked. A late reply preserves the filter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1147) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1160) · [plugin](commands.md#plugin) · [Music services](service.md)
 
 - GIF · [Bookmark a track in Shelf, then replace it with an album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee/clips/svc-bookmark.gif)
 
@@ -1051,7 +1051,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Updating a plugin stops its tasks. Counter's monitor restarts if it was running and automatic startup is on. A manual stop still holds. Stopping a device task or using `:stop` restores the paused local queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L643) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L648) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
 
 ### P61
 
@@ -1065,7 +1065,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Stop Counter's monitor. Update it in Settings. With automatic startup on, it stays stopped until you run it, toggle that setting or reopen honeyamp.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L643) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L648) · [plugin](commands.md#plugin)
 
 ### P62
 

@@ -88,7 +88,7 @@
 
 ### [cli / running commands](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands)
 
-[X02 · Playback controls](automation.md#x02) · [X03 · Navigate on open](automation.md#x03) · [X06 · Quit from the terminal](automation.md#x06)
+[U34 · Open catalog search](service.md#u34) · [X02 · Playback controls](automation.md#x02) · [X03 · Navigate on open](automation.md#x03) · [X06 · Quit from the terminal](automation.md#x06)
 
 ### [cli / tab completion](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion)
 
@@ -401,10 +401,6 @@
 ### [plugins / updating a plugin with a saved account](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account)
 
 [P37 · Transfer an account](plugins.md#p37) · [P38 · Update a package](plugins.md#p38) · [P39 · Review a rollback](plugins.md#p39) · [P40 · Restore a previous version](plugins.md#p40) · [P41 · Keep focus during updates](plugins.md#p41)
-
-### [search.md](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md)
-
-[U34 · Open catalog search](service.md#u34)
 
 ### [search / commands in the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup)
 

@@ -63,7 +63,7 @@
         "toggle-panel"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1100",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1099",
       "clips": [
         "focus-lyric-panel.gif"
       ]
@@ -246,7 +246,7 @@
         "focus-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2093"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2092"
     },
     {
       "id": "T06",
@@ -322,7 +322,7 @@
         "copy-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L251",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L252",
       "clips": [
         "focus-lyric-copy.gif",
         "menu-line-key.gif"
@@ -378,7 +378,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3027",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3026",
       "see": [
         "library"
       ],
@@ -481,7 +481,7 @@
       "check": "The menu closes on a track change. A device track without local lyrics never offers another song's local file.",
       "keys": "Right-click · M · Shift+F10",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L721",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L722",
       "clips": [
         "focus-lyric-context.gif",
         "menu-line-key.gif"
@@ -497,7 +497,7 @@
       "response": "The menu copies the heading line and closes, even in full screen. Cursor position has no effect.",
       "check": "The copied line has no timestamp. With no lyrics, the menu shows the track title instead.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L195",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L196",
       "clips": [
         "menu-line-title.gif"
       ]
@@ -588,7 +588,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2250",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2249",
       "clips": [
         "focus-lyric-full.gif",
         "focus-full-back.gif",
@@ -611,7 +611,7 @@
       "response": "Lyrics fill the window. Widen it again to return to the same line in the panel.",
       "check": "Try widening the window mid-transition. Enter still seeks to the selected line. Esc in the narrow window closes lyrics and clears the selection.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L885",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L884",
       "see": [
         "window"
       ],
@@ -722,7 +722,7 @@
         "like"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1317",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1316",
       "see": [
         "service"
       ],

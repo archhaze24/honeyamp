@@ -215,25 +215,30 @@ impl Host for PlayerHost {
     }
 }
 
-pub(super) fn review(input: Value, cx: &mut App) -> Answer {
+pub(super) fn review(id: Value, input: Value, sender: SyncSender<Reply>, cx: &mut App) {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct File {
         path: std::path::PathBuf,
     }
-    let file: File = params(input)?;
-    if !file.path.is_absolute() || !app::is_package(&file.path) {
-        return Err(ApiError::invalid("Expected an absolute path to a .hamp file."));
-    }
-    app::show_main_window(cx).map_err(|e| ApiError::new("unavailable", e))?;
-    let opened = app::main_window(cx).is_some_and(|handle| {
-        handle.update(cx, |view, window, cx| view.review_local_file(file.path, window, cx)).unwrap_or(false)
+    let file = match params::<File>(input) {
+        Ok(file) if file.path.is_absolute() && app::is_package(&file.path) => file,
+        result => {
+            let error = result.err().unwrap_or_else(|| ApiError::invalid("Expected an absolute path to a .hamp file."));
+            let _ = sender.send(reply(&id, Err(error)));
+            return;
+        }
+    };
+    app::with_main_window(true, cx, move |opened, cx| {
+        let response = opened.map_err(|e| ApiError::new("unavailable", e)).and_then(|handle| {
+            if handle.update(cx, |view, window, cx| view.review_local_file(file.path, window, cx)).unwrap_or(false) {
+                Ok(json!({"accepted":true}))
+            } else {
+                Err(ApiError::new("busy", "Finish the current dialog before opening another package."))
+            }
+        });
+        let _ = sender.send(reply(&id, response));
     });
-    if opened {
-        Ok(json!({"accepted":true}))
-    } else {
-        Err(ApiError::new("busy", "Finish the current dialog before opening another package."))
-    }
 }
 
 pub(super) fn open_registry() -> Result<Registry, String> {
@@ -419,6 +424,7 @@ struct Directory {
     export_folders: BTreeMap<String, String>,
     loaded: bool,
     changes: rules::Changes,
+    search_revision: u64,
     rules: Option<SourceId>,
     local: bool,
     background: background::Actions,
@@ -570,6 +576,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let account_changed = !source_changed && previous_session != session;
     let settings_changed = directory.source_settings != previous_settings;
     if source_changed || settings_changed || account_changed {
+        directory.search_revision = directory.search_revision.wrapping_add(1);
         directory.external_service = Default::default();
     }
     if source_changed || settings_changed || grants_changed {
@@ -835,6 +842,11 @@ fn session_changed(cx: &mut App) {
     }
 }
 
+/// Changes whenever a pending query could reach a different library or account.
+pub(crate) fn search_revision(cx: &App) -> u64 {
+    cx.try_global::<Directory>().map_or(0, |d| d.search_revision)
+}
+
 pub(crate) fn active_library(cx: &App) -> Option<SourceId> {
     let d = cx.try_global::<Directory>()?;
     if d.local { None } else { d.source.clone() }
@@ -845,6 +857,7 @@ pub(crate) fn browse_local(local: bool, cx: &mut App) {
     if directory.local != local {
         directory.invalidate_pages();
         directory.local = local;
+        directory.search_revision = directory.search_revision.wrapping_add(1);
         directory.changes.invalidate();
         super::interrupt_playlists(true, cx);
         cx.defer(close_source_search);

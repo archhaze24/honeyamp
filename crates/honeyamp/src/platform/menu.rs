@@ -442,7 +442,14 @@ fn register_actions(cx: &mut App) {
     platform_action::<ZoomWindow>(window_actions::zoom_window, cx);
     platform_action::<HideOtherApps>(window_actions::hide_other_apps, cx);
     platform_action::<ShowAllApps>(window_actions::show_all_apps, cx);
-    platform_action::<ShowKeys>(show_keys, cx);
+    cx.on_action(|_: &ShowKeys, cx| {
+        cx.defer(|cx| {
+            app::with_main_window(true, cx, |opened, cx| {
+                let result = opened.and_then(|_| app::toggle_key_help(cx));
+                dispatch::report(result, Origin::System, cx);
+            })
+        });
+    });
     cx.on_action(|_: &BringAllToFront, cx| {
         cx.activate(true);
         #[cfg(target_os = "macos")]
@@ -487,12 +494,6 @@ fn platform_action<A: gpui::Action>(f: fn(&mut App) -> Outcome, cx: &mut App) {
             dispatch::report(outcome, Origin::System, cx);
         });
     });
-}
-
-/// Opens the main window with the sheet of keys over it.
-fn show_keys(cx: &mut App) -> Outcome {
-    app::show_main_window(cx)?;
-    app::toggle_key_help(cx)
 }
 
 #[cfg(test)]

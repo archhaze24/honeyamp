@@ -691,22 +691,79 @@ pub(crate) fn open_folder(pick: Pick, cx: &mut App) -> Outcome {
     Ok(None)
 }
 
-/// Carries out an action. Call it outside of any window update; inside one, [`post`]
-/// the action instead.
-pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
-    dispatch_with_activation(action, origin, None, cx)
+/// A query belongs to the source that was active when the user sent it.
+/// Opening a window may yield to a library switch or sign-in.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SearchScope(Option<u64>);
+
+impl SearchScope {
+    pub(crate) fn current(cx: &App) -> Self {
+        Self(Some(crate::api::search_revision(cx)))
+    }
+
+    fn requires_same_source(command: &Command) -> bool {
+        matches!(command, Command::Search(_) | Command::Filter(_) | Command::ToggleSearchPopup)
+    }
+
+    pub(crate) fn for_command(command: &Command, cx: &App) -> Self {
+        Self(Self::requires_same_source(command).then(|| crate::api::search_revision(cx)))
+    }
+
+    pub(crate) fn check(self, cx: &App) -> Result<(), DispatchError> {
+        if self.0.is_some_and(|revision| revision != crate::api::search_revision(cx)) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("source-search-changed")));
+        }
+        Ok(())
+    }
 }
 
-pub(crate) fn dispatch_with_activation(
+type MainCommand = Box<dyn FnOnce(gpui::WindowHandle<MainWindow>, &mut App) -> Outcome>;
+
+/// Window creation can finish on a later turn of the event loop. Keep the
+/// command and its reply together until the window is ready.
+pub(crate) enum Completion {
+    Done(Option<String>),
+    Main { restore: bool, run: MainCommand },
+    Popup(app::PopupRequest),
+}
+
+pub(crate) type Started = Result<Completion, DispatchError>;
+
+impl Completion {
+    pub(crate) fn main(
+        restore: bool,
+        run: impl FnOnce(gpui::WindowHandle<MainWindow>, &mut App) -> Outcome + 'static,
+    ) -> Self {
+        Self::Main { restore, run: Box::new(run) }
+    }
+}
+
+pub(crate) fn finish(result: Started, cx: &mut App, reply: impl FnOnce(Outcome, &mut App) + 'static) {
+    match result {
+        Err(err) => reply(Err(err), cx),
+        Ok(Completion::Done(message)) => reply(Ok(message), cx),
+        Ok(Completion::Main { restore, run }) => app::with_main_window(restore, cx, move |opened, cx| {
+            let result = opened.and_then(|main| run(main, cx));
+            reply(result, cx);
+        }),
+        Ok(Completion::Popup(request)) => request.open(cx, Box::new(reply)),
+    }
+}
+
+/// Carries out an action outside a window update. Inside one, [`post`]
+/// the action instead. A new window reports its result once it opens.
+pub fn dispatch(
     action: Action,
     origin: Origin,
     activation_token: Option<&str>,
     cx: &mut App,
-) -> Outcome {
-    dispatch_steps(action, origin, activation_token, 1, cx)
+    reply: impl FnOnce(Outcome, &mut App) + 'static,
+) {
+    let result = dispatch_steps(action, origin, activation_token, 1, cx);
+    finish(result, cx, reply);
 }
 
-fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>, steps: u32, cx: &mut App) -> Outcome {
+fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>, steps: u32, cx: &mut App) -> Started {
     // Reject local edits before showing a success toast. Source actions can
     // still ask the device to append a track through its own service.
     if crate::api::external::snapshot(cx).is_some()
@@ -735,7 +792,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
             if let Some(main) = app::main_window(cx)
                 && main.update(cx, |main, w, cx| main.source_view(command, steps, w, cx)).unwrap_or(false)
             {
-                return Ok(None);
+                return Ok(Completion::Done(None));
             }
             if streaming {
                 return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view")));
@@ -762,7 +819,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         }
     }
     if !prepare_lyrics_screen(&action, cx) {
-        return Ok(None);
+        return Ok(Completion::Done(None));
     }
     prepare_panel_in_place(&action, cx);
     match action {
@@ -775,14 +832,14 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
                 None => player.locate(pick, cx),
                 Some(facet) => player.locate_related(pick, facet, cx),
             });
-            open_target(target, cx)
+            return open_target(target, cx);
         }
         Action::FollowLink(link) => {
             let target = player::with(cx, |player, cx| player.follow_link(link, cx));
             if target.is_none() {
                 return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-broken")));
             }
-            open_target(target, cx)
+            return open_target(target, cx);
         }
         Action::Enqueue(pick, placement) => {
             player::with(cx, |player, cx| player.enqueue(pick, placement, cx))?;
@@ -809,7 +866,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
             if external || steps == 1 && crate::api::intercept_transport(&command, origin, cx) {
-                return Ok(None);
+                return Ok(Completion::Done(None));
             }
             match PlayerCommand::new(command) {
                 Ok(mut command) => player::with(cx, |player, cx| {
@@ -820,37 +877,32 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
                 })
                 .map(|()| None)
                 .map_err(Into::into),
-                Err(command) => match route(&command) {
-                    Route::Window => app::run_in_main_window(command, cx),
-                    Route::App | Route::Player => run_app_command(command, origin, activation_token, cx),
-                },
+                Err(command) => {
+                    return match route(&command) {
+                        Route::Window => app::run_in_main_window(command, cx),
+                        Route::App | Route::Player => run_app_command(command, origin, activation_token, cx),
+                    };
+                }
             }
         }
     }
+    .map(Completion::Done)
 }
 
 /// Brings the window forward and shows the destination, with Esc back.
-pub(crate) fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Outcome {
-    let already_open = app::main_window_open(cx);
-    if !already_open && target.is_some() {
+pub(crate) fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Started {
+    if !app::main_window_open(cx) && target.is_some() {
         // The text field belongs to the closed window, but its filter can still
         // hide the destination in the player. A new search destination starts clear.
         player::with(cx, |player, cx| player.filter("", cx));
     }
-    app::show_main_window_with_browse_restore(target.is_none(), cx)?;
-    if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
-        let navigate = move |cx: &mut App| {
-            window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
-        };
-        if already_open {
-            navigate(cx);
-        } else {
-            // Opening schedules the player's initial update. Let it fill the window
-            // before resolving the destination against the view it shows.
-            cx.defer(navigate);
+    Ok(Completion::main(target.is_none(), move |main, cx| {
+        if let Some(target) = target {
+            main.update(cx, |main, window, cx| main.show_target(target, window, cx))
+                .map_err(|_| DispatchError::NoWindow)?;
         }
-    }
-    Ok(None)
+        Ok(None)
+    }))
 }
 
 /// Runs `f` on the main window, if it is open.
@@ -861,9 +913,9 @@ fn with_main_window(cx: &mut App, f: impl FnOnce(&mut MainWindow, &mut gpui::Con
 }
 
 /// Carries out a command whose route is [`Route::App`].
-fn run_app_command(command: Command, origin: Origin, activation_token: Option<&str>, cx: &mut App) -> Outcome {
+fn run_app_command(command: Command, origin: Origin, activation_token: Option<&str>, cx: &mut App) -> Started {
     match command {
-        Command::ShowWindow | Command::ShowInWindow(None) => app::show_main_window(cx).map(|()| None),
+        Command::ShowWindow | Command::ShowInWindow(None) => return Ok(Completion::main(true, |_, _| Ok(None))),
         // Only the search popup can resolve a row or a link from that row.
         Command::ShowInWindow(Some(_)) | Command::PickResult { .. } => {
             Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result")))
@@ -894,7 +946,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
             Ok(Some(format!("{}: {}", spec.usage(), spec.description)))
         }
         // The popup speaks for itself in the window; the message is for the terminal.
-        Command::ToggleSearchPopup => app::toggle_popup(origin.in_main_window(), activation_token, cx),
+        Command::ToggleSearchPopup => return app::toggle_popup(origin.in_main_window(), activation_token, cx),
         Command::CloseWindow => window_actions::close_window(cx),
         Command::Minimize => window_actions::minimize_window(cx),
         Command::Hide => window_actions::hide_app(cx),
@@ -913,7 +965,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
             let status = tr(if enabled { "card-on" } else { "card-off" });
             Ok(Some(format!("{} · {status}", tr("settings-data-saver"))))
         }
-        Command::CacheBuild(_) => app::ask_cache_build(cx),
+        Command::CacheBuild(_) => return app::ask_cache_build(cx),
         Command::HistorySync | Command::HistorySyncOff => {
             let (roots, status) = player::with(cx, |player, _| player.history_sync())
                 .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-sync-local")))?;
@@ -926,35 +978,43 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
                 if roots.is_empty() && status.root.is_none() {
                     return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-sync-add")));
                 }
-                app::show_main_window(cx)?;
-                let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
-                main.update(cx, |view, _, cx| view.ask_history_sync(roots, status, cx))
-                    .map_err(|_| DispatchError::NoWindow)?;
+                return Ok(Completion::main(true, move |main, cx| {
+                    main.update(cx, |view, _, cx| view.ask_history_sync(roots, status, cx))
+                        .map_err(|_| DispatchError::NoWindow)?;
+                    Ok(None)
+                }));
             }
             Ok(None)
         }
         Command::Debug(action) => crate::profile::run(action, cx),
-        Command::Search(query) => app::show_popup(query, origin.in_main_window(), activation_token, cx),
+        Command::Search(query) => return app::show_popup(query, origin.in_main_window(), activation_token, cx),
         // `dispatch` sends everything else elsewhere.
         other => {
             log::warn(format_args!("`{other}` reached the app by mistake"));
             Ok(None)
         }
     }
+    .map(Completion::Done)
 }
 
 /// Dispatches an action once the current update is over, and shows or logs what
 /// became of it.
 pub fn post(action: Action, origin: Origin, cx: &mut App) {
+    let scope = match &action {
+        Action::Command(command) => SearchScope::for_command(command, cx),
+        _ => SearchScope::default(),
+    };
     // The window can switch songs between a pointer release and this deferred dispatch.
     let seek = matches!(action, Action::Command(Command::Seek(_))).then(|| crate::platform::media::displayed_track(cx));
     cx.defer(move |cx| {
         if seek.is_some_and(|id| id != crate::platform::media::displayed_track(cx)) {
             return;
         }
+        if let Err(error) = scope.check(cx) {
+            return report(Err(error), origin, cx);
+        }
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: command dispatch");
-        let outcome = dispatch(action, origin, cx);
-        report(outcome, origin, cx);
+        dispatch(action, origin, None, cx, move |outcome, cx| report(outcome, origin, cx));
     });
 }
 
@@ -980,7 +1040,7 @@ fn counted_adjustment(mut command: Command, count: u32) -> (Command, u32) {
 /// Commands that repeat stop at the first failure.
 pub fn post_counted(command: Command, count: u32, count_specified: bool, origin: Origin, cx: &mut App) {
     let (command, times) = counted_adjustment(command, count);
-    if matches!(command, Command::Seek(_)) {
+    if matches!(command, Command::Seek(_)) || SearchScope::requires_same_source(&command) {
         return post(Action::Command(command), origin, cx);
     }
     cx.defer(move |cx| {
@@ -1020,15 +1080,16 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
         }
         if times > 1 && matches!(command, Command::Next | Command::Previous | Command::Zoom(_) | Command::PreviousView)
         {
-            let outcome = dispatch_steps(Action::Command(command), origin, None, times, cx);
-            report(outcome, origin, cx);
+            let result = dispatch_steps(Action::Command(command), origin, None, times, cx);
+            finish(result, cx, move |outcome, cx| report(outcome, origin, cx));
             return;
         }
         for _ in 0..times {
-            let outcome = dispatch(Action::Command(command.clone()), origin, cx);
-            let failed = outcome.is_err();
-            report(outcome, origin, cx);
-            if failed {
+            let result = dispatch_steps(Action::Command(command.clone()), origin, None, 1, cx);
+            // Only completed navigation steps can repeat. Stop on failure or a pending window.
+            let repeat = matches!(result, Ok(Completion::Done(_)));
+            finish(result, cx, move |outcome, cx| report(outcome, origin, cx));
+            if !repeat {
                 break;
             }
         }
@@ -1056,6 +1117,17 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_searches_keep_their_source_even_when_triggered_by_a_counted_binding() {
+        for command in ["search", "search local title", "filter", "filter local artist", "search-popup"] {
+            let (action, times) = counted_adjustment(command::parse(command).unwrap(), 4);
+            assert!(SearchScope::requires_same_source(&action), "{command}");
+            assert_eq!(times, 1, "{command}");
+        }
+        assert!(!SearchScope::requires_same_source(&Command::ShowWindow));
+        assert!(!SearchScope::requires_same_source(&Command::NextView));
+    }
 
     #[test]
     fn running_cache_jobs_remain_controllable_in_services() {

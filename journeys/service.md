@@ -18,7 +18,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Check** After sign-in, Open service has focus. Switching sources leaves a paused track paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L788) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L795) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12) · [Route 18](routes.md#route-18)
 
 - Demo · [Choosing Orbit as the music source keeps the local track playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif)
 - Demo · [Open service switches to Orbit while the local track keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif)
@@ -107,7 +107,7 @@ Motion without a recording · Tab moves
 
 **Check** Esc cancels the transition or returns to the previous library.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1270) · [goto-playing-track](commands.md#goto-playing-track) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1269) · [goto-playing-track](commands.md#goto-playing-track) · [Route 14](routes.md#route-14)
 
 ### U07
 
@@ -601,15 +601,15 @@ Motion without a recording · Tab moves
 
 `⌘/Alt+Shift+F`
 
-**Start** Service page.
+**Start** Type `:source` in the player. Enter selects the highlighted service.
 
-**Event** The user clicks the magnifying glass on a service page.
+**Event** Click the search icon or run `honeyamp cmd search QUERY`.
 
-**Response** The search field gains focus. In lists, the scope selector expands. Esc cancels input.
+**Response** Clicking focuses the field. The command opens the window and submits when the catalog is ready.
 
-**Check** With the window closed, `honeyamp cmd search QUERY` waits for the service and submits once. Esc or a source switch before it opens cancels the query.
+**Check** Esc or a source switch cancels an unsent query. The terminal can print `popup shown` before submission. Check the service for results.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1780) · [search](commands.md#search)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1780) · [search](commands.md#search)
 
 - Demo · [The search icon opens catalog results grouped by section](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-catalog.gif)
 
@@ -695,7 +695,7 @@ Motion without a recording · Tab moves
 
 **Check** Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L593)
 
 - Demo · [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif)
 
@@ -750,7 +750,7 @@ Motion without a recording · Tab moves
 
 **Check** Enter opens playlists. For an artist, it plays popular tracks if available or opens the artist page when another device handles playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L851) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L852) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - Demo · [Enter starts Dawn Glow in the search popup and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif)
 
@@ -768,7 +768,7 @@ Motion without a recording · Tab moves
 
 **Check** Hold the shortcut's modifier to see the action. It disappears when there is no other action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L206) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L207) · [play-from-line](commands.md#play-from-line)
 
 - Demo · [Alt+Enter opens the third search result and Esc returns to the track list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-popup-alt.gif)
 
@@ -786,7 +786,7 @@ Motion without a recording · Tab moves
 
 **Check** In the main window, the configured modifier and a number select a tab. With Ctrl selected, Ctrl+1 in search uses the first result.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L772) · [open-in-window](commands.md#open-in-window)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L773) · [open-in-window](commands.md#open-in-window)
 
 - Demo · [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif)
 
@@ -823,7 +823,7 @@ Motion without a recording · Tab moves
 
 **Check** Data Saver skips preloading upcoming songs. The current track can still download in full. Run `:data-saver off` and search again for the rest of your collection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L593) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
 
 - Demo · [The command palette turns on data saver](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif)
 
@@ -1108,7 +1108,7 @@ Motion without a recording · Tab moves
 
 **Check** After gb, do the source, tab and scroll position match the previous view? The local track must keep playing through both transitions without restarting.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3144) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3143) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
 
 - Demo · [The gp shortcut opens a local album and gb returns to the service](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-switch.gif)
 

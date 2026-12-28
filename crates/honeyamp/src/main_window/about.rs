@@ -92,8 +92,8 @@ const BUILT_WITH: [Library; 10] = [
         name: "GPUI",
         role: "card-gpui",
         license: "Apache-2.0",
-        url: "https://github.com/zed-industries/zed",
-        includes: |name| name == "gpui-unofficial" || name.ends_with("-gpui-unofficial"),
+        url: "https://github.com/zed-industries/gpui",
+        includes: |name| matches!(name, "gpui" | "gpui-macros") || name.starts_with("gpui_"),
     },
     Library {
         name: "Symphonia",
@@ -1519,7 +1519,9 @@ mod tests {
         assert!(rows.iter().all(|row| row.url().is_some()), "every row opens a page");
         assert_eq!(rows.iter().filter(|row| matches!(row, ThanksRow::Library(_))).count(), BUILT_WITH.len());
         // The crates the card names are not counted again.
-        assert!((BUILT_WITH[0].includes)("gpui-unofficial") && (BUILT_WITH[0].includes)("collections-gpui-unofficial"));
+        for name in ["gpui", "gpui-macros", "gpui_platform", "gpui_renderer_wgpu"] {
+            assert!((BUILT_WITH[0].includes)(name));
+        }
         assert!(
             (BUILT_WITH[1].includes)("symphonia-codec-vorbis")
                 && !(BUILT_WITH[1].includes)("symphonia-adapter-libopus")

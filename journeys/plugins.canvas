@@ -628,7 +628,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Sign out of a plugin\n\n`Enter`\n\nChoose Sign out on the plugin page.\n\n**Response** Sign out disappears. Close Settings. Playback stays paused on the same song. Reopen the service to check that the previous search results are gone. Restart honeyamp. Sign out stays hidden.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ee094cc4e64552c76dfd4fe3b118b9312e0a8ec1/clips/settings-sign-out.gif) · [[plugins#P55|P55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L831)"
+      "text": "### Sign out of a plugin\n\n`Enter`\n\nChoose Sign out on the plugin page.\n\n**Response** Sign out disappears. Close Settings. Playback stays paused on the same song. Reopen the service to check that the previous search results are gone. Restart honeyamp. Sign out stays hidden.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ee094cc4e64552c76dfd4fe3b118b9312e0a8ec1/clips/settings-sign-out.gif) · [[plugins#P55|P55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L838)"
     },
     {
       "id": "P56",
@@ -648,7 +648,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Run a plugin command\n\n`Enter`\n\nThe user presses Enter on a plugin action.\n\n**Response** The response message appears in the main window. With eight actions running, the player rejects new ones.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif) · [[plugins#P57|P57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1171)"
+      "text": "### Run a plugin command\n\n`Enter`\n\nThe user presses Enter on a plugin action.\n\n**Response** The response message appears in the main window. With eight actions running, the player rejects new ones.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif) · [[plugins#P57|P57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1184)"
     },
     {
       "id": "P58",
@@ -658,7 +658,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Act on music\n\n`Right click → Enter`\n\nThe user selects a plugin action in an album or track context menu.\n\n**Response** The plugin receives the selected item. The menu shows only applicable actions that are idle.\n\n[[plugins#P58|P58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L552) · [[library.canvas|Library]]"
+      "text": "### Act on music\n\n`Right click → Enter`\n\nThe user selects a plugin action in an album or track context menu.\n\n**Response** The plugin receives the selected item. The menu shows only applicable actions that are idle.\n\n[[plugins#P58|P58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L557) · [[library.canvas|Library]]"
     },
     {
       "id": "P59",
@@ -668,7 +668,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Run a service action\n\n`Shift+F10 · Right click · Enter`\n\nRight-click an item or press Shift+F10. Choose a plugin action.\n\n**Response** The menu or like can change, or a link can open. In Shelf, bookmark a track, then an album. Reopen Bookmark to see the album.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee/clips/svc-bookmark.gif) · [[plugins#P59|P59]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1147) · [[service.canvas|Music services]]"
+      "text": "### Run a service action\n\n`Shift+F10 · Right click · Enter`\n\nRight-click an item or press Shift+F10. Choose a plugin action.\n\n**Response** The menu or like can change, or a link can open. In Shelf, bookmark a track, then an album. Reopen Bookmark to see the album.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee/clips/svc-bookmark.gif) · [[plugins#P59|P59]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1160) · [[service.canvas|Music services]]"
     },
     {
       "id": "P60",
@@ -678,7 +678,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Start a background task\n\n`Enter`\n\nStart a task in the palette or play music on a service's external player.\n\n**Response** The palette adds Stop to the command. Input prompts appear even in full screen. Windows opens no console window.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L643) · [[playback.canvas|Playback and audio]]"
+      "text": "### Start a background task\n\n`Enter`\n\nStart a task in the palette or play music on a service's external player.\n\n**Response** The palette adds Stop to the command. Input prompts appear even in full screen. Windows opens no console window.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L648) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "P61",
@@ -688,7 +688,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Stop a task\n\nHover over the task indicator for the plugin's message. Click to stop the task or choose Stop for that task in the command palette.\n\n**Response** The indicator disappears. A tool can still finish its current file after the stop request.\n\n[[plugins#P61|P61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L643)"
+      "text": "### Stop a task\n\nHover over the task indicator for the plugin's message. Click to stop the task or choose Stop for that task in the command palette.\n\n**Response** The indicator disappears. A tool can still finish its current file after the stop request.\n\n[[plugins#P61|P61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L648)"
     },
     {
       "id": "P62",

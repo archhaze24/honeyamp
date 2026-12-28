@@ -39,10 +39,10 @@
       "box": [640, 0, 452, 358],
       "color": "6",
       "title": "Open search",
-      "trigger": "The user clicks the magnifying glass or presses the search shortcut.",
+      "trigger": "Click the magnifying glass or use the search shortcut.",
       "state": "Main window.",
-      "response": "Local search opens the library. A service offers its catalog.",
-      "check": "Esc closes search. In a service list, Tab switches search scope.",
+      "response": "Search opens in the current source. In a service list, Tab switches between the list and the entire catalog.",
+      "check": "Esc closes search. Switching sources discards a pending query. Enter it again to search the new source.",
       "keys": "⌘+Shift+F / Alt+Shift+F",
       "commands": [
         "search"
@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3404"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3403"
     },
     {
       "id": "F03",
@@ -335,7 +335,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L672"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670"
     },
     {
       "id": "F17",
@@ -421,7 +421,7 @@
         "search-reverse.gif",
         "search-command-queue.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L284"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L280"
     },
     {
       "id": "F21",

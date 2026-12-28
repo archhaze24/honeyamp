@@ -135,8 +135,8 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
     let old = chrome.borderless.borrow_mut().buttons.take();
     drop(old);
     window.toggle_simple_fullscreen();
-    // GPUI 1.30.2 queues the entire style, frame and responder change on the
-    // same serial AppKit main queue. This runs after it even without a resize or draw.
+    // GPUI queues the style, frame and responder changes on the AppKit main queue.
+    // The following task runs after them even without a resize or draw.
     window
         .spawn(cx, async move |cx| {
             cx.update(|window, cx| {

@@ -303,6 +303,7 @@ struct Gallery {
 
     /// The search popup, while its window is open, and what is typed in it.
     popup: Option<Entity<SearchPopup>>,
+    popup_opening: bool,
     query: String,
     /// Albums shown in the popup whose covers have not arrived yet.
     popup_covers: HashSet<usize>,
@@ -529,6 +530,7 @@ impl Gallery {
             format_line: SharedString::default(),
             format_info: false,
             popup: None,
+            popup_opening: false,
             // With a library there is no telling what it holds: start from a common word.
             query: options.query.clone().unwrap_or_else(|| if has_library { "the" } else { "harbour" }.to_string()),
             popup_covers: HashSet::new(),
@@ -1287,45 +1289,61 @@ impl Gallery {
 
     /// Opens the second window with the search popup.
     fn open_popup(&mut self, cx: &mut Context<Self>) {
-        let mut failures = Vec::new();
-        // The same borderless overlay as the player's, a fifth of the way down the screen.
-        for (kind, options) in search_popup::window_candidates("honeyamp-gallery", false, cx) {
-            let gallery = cx.entity();
-            let query = self.query.clone();
-            let opened = cx.open_window(options, move |window, cx| {
-                search_popup::prepare_window(window);
-                let popup = cx.new(|cx| SearchPopup::new(window, cx));
-                popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(&query, window, cx)));
-                let handle = window.window_handle();
-                cx.subscribe(&popup, move |_, event: &SearchPopupEvent, cx| match event {
-                    SearchPopupEvent::QueryChanged(query) => gallery.update(cx, |gallery, cx| {
-                        gallery.query = query.clone();
-                        gallery.refresh_popup(true, cx);
-                    }),
-                    SearchPopupEvent::Dismissed => {
-                        handle.update(cx, |_, window, _| window.remove_window()).ok();
-                    }
-                    SearchPopupEvent::Activated { .. }
-                    | SearchPopupEvent::ContextMenu { .. }
-                    | SearchPopupEvent::SelectionChanged(_)
-                    | SearchPopupEvent::CommandPicked(_) => {}
-                })
-                .detach();
-                popup.read(cx).focus_handle(cx).focus(window, cx);
-                // On macOS the window opens hidden and shows once activated.
-                window.activate_window();
-                cx.new(|_| PopupWindow { popup })
-            });
-            match opened.and_then(|window| window.read_with(cx, |root, _| root.popup.clone())) {
-                Ok(popup) => {
-                    self.popup = Some(popup);
-                    self.refresh_popup(true, cx);
-                    return;
-                }
-                Err(error) => failures.push(format!("{kind}: {error}")),
-            }
+        if self.popup_opening {
+            return;
         }
-        eprintln!("gallery: cannot open the popup window: {}", failures.join("; "));
+        self.popup_opening = true;
+        let candidates = search_popup::window_candidates("honeyamp-gallery", false, cx);
+        let query = self.query.clone();
+        cx.spawn(async move |this, cx| {
+            let mut failures = Vec::new();
+            for (kind, options) in candidates {
+                let gallery = this.clone();
+                let query = query.clone();
+                let opened = cx.open_window(options, move |window, cx| {
+                    search_popup::prepare_window(window);
+                    let popup = cx.new(|cx| SearchPopup::new(window, cx));
+                    popup.update(cx, |popup, cx| {
+                        popup.input().update(cx, |input, cx| input.set_text(&query, window, cx))
+                    });
+                    let handle = window.window_handle();
+                    cx.subscribe(&popup, move |_, event: &SearchPopupEvent, cx| match event {
+                        SearchPopupEvent::QueryChanged(query) => {
+                            let _ = gallery.update(cx, |gallery, cx| {
+                                gallery.query = query.clone();
+                                gallery.refresh_popup(true, cx);
+                            });
+                        }
+                        SearchPopupEvent::Dismissed => {
+                            handle.update(cx, |_, window, _| window.remove_window()).ok();
+                        }
+                        SearchPopupEvent::Activated { .. }
+                        | SearchPopupEvent::ContextMenu { .. }
+                        | SearchPopupEvent::SelectionChanged(_)
+                        | SearchPopupEvent::CommandPicked(_) => {}
+                    })
+                    .detach();
+                    popup.read(cx).focus_handle(cx).focus(window, cx);
+                    // On macOS the window opens hidden and shows once activated.
+                    window.activate_window();
+                    cx.new(|_| PopupWindow { popup })
+                });
+                match opened.await.and_then(|window| window.read_with(cx, |root, _| root.popup.clone())) {
+                    Ok(popup) => {
+                        let _ = this.update(cx, |gallery, cx| {
+                            gallery.popup_opening = false;
+                            gallery.popup = Some(popup);
+                            gallery.refresh_popup(true, cx);
+                        });
+                        return;
+                    }
+                    Err(error) => failures.push(format!("{kind}: {error}")),
+                }
+            }
+            let _ = this.update(cx, |gallery, _| gallery.popup_opening = false);
+            eprintln!("gallery: cannot open the popup window: {}", failures.join("; "));
+        })
+        .detach();
     }
 }
 
@@ -1416,26 +1434,32 @@ fn main() -> ExitCode {
             ..shell::window_options("honeyamp gallery")
         };
         let with_popup = options.popup;
-        let opened = cx.open_window(window_options, |window, cx| cx.new(|cx| Gallery::new(&options, window, cx)));
-        match opened {
-            Ok(window) => {
-                if with_popup {
-                    let _ = window.update(cx, |gallery, _, cx| gallery.open_popup(cx));
+        let opened = cx.open_window(window_options, move |window, cx| cx.new(|cx| Gallery::new(&options, window, cx)));
+        cx.spawn(async move |cx| {
+            let result = opened.await;
+            cx.update(|cx| {
+                match result {
+                    Ok(window) => {
+                        if with_popup {
+                            let _ = window.update(cx, |gallery, _, cx| gallery.open_popup(cx));
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("gallery: cannot open a window: {error}");
+                        cx.quit();
+                        return;
+                    }
                 }
-            }
-            Err(error) => {
-                eprintln!("gallery: cannot open a window: {error}");
-                cx.quit();
-                return;
-            }
-        }
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
+                cx.on_window_closed(|cx, _| {
+                    if cx.windows().is_empty() {
+                        cx.quit();
+                    }
+                })
+                .detach();
+                cx.activate(true);
+            });
         })
         .detach();
-        cx.activate(true);
     });
     ExitCode::SUCCESS
 }

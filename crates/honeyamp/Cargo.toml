@@ -3,6 +3,7 @@ name = "honeyamp"
 description = "An album-centric, keyboard-first music player"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -25,8 +26,7 @@ honeyamp-i18n = { path = "../honeyamp-i18n" }
 honeyamp-core = { path = "../honeyamp-core" }
 honeyamp-search = { path = "../honeyamp-search" }
 honeyamp-ui = { path = "../honeyamp-ui" }
-# The same pinned version as the UI crate: GPUI changes its API between minor releases.
-gpui = { package = "gpui-unofficial", version = "=1.30.2" }
+gpui.workspace = true
 async-channel = "2"
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }

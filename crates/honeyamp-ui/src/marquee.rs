@@ -275,8 +275,10 @@ fn back_offset(from: f32, t: f32) -> f32 {
 /// before the ellipsis).
 fn cut_index(text: &str, width: f32, font: gpui::Font, size: gpui::Pixels, cx: &gpui::App) -> usize {
     let mut wrapper = cx.text_system().line_wrapper(font, size);
-    match wrapper.should_truncate_line(text, px(width), ELLIPSIS, gpui::TruncateFrom::End) {
-        Some(index) => text[..index].trim_end_matches(|c: char| c.is_whitespace() || c.is_ascii_punctuation()).len(),
+    match wrapper.truncation_range(text, px(width), ELLIPSIS, gpui::TruncateFrom::End) {
+        Some(range) => {
+            text[..range.start].trim_end_matches(|c: char| c.is_whitespace() || c.is_ascii_punctuation()).len()
+        }
         None => text.len(),
     }
 }

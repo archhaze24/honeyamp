@@ -36,7 +36,7 @@ use honeyamp_ui::search_popup::{
 use honeyamp_ui::toast::{Toast, ToastText};
 
 use crate::app::{self, APP_ID};
-use crate::dispatch::{self, Action, Origin};
+use crate::dispatch::{self, Action, DispatchError, Origin, SearchScope};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::main_window::feedback::{STATE_TIME, ToastSlot, copied, sentence};
 use crate::main_window::{mouse, setup};
@@ -52,6 +52,7 @@ pub struct PopupWindow {
     gnome_overlay: bool,
     /// What the results shown are for.
     query: String,
+    scope: SearchScope,
     service: Option<service::Service>,
     /// Whether the window goes away when it loses the keyboard focus.
     autohide: bool,
@@ -80,7 +81,8 @@ impl gpui::EventEmitter<SearchClosed> for PopupWindow {}
 
 impl PopupWindow {
     pub(crate) fn embedded(query: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let this = Self::new(query, false, false, true, window, cx);
+        let mut this = Self::new(false, false, true, window, cx);
+        this.show_search(Some(query.as_deref().unwrap_or_default()), window, cx);
         window.focus(&this.popup.read(cx).focus_handle(cx), cx);
         this
     }
@@ -97,14 +99,7 @@ impl PopupWindow {
         (!self.is_hiding() && self.context_menu.is_none()).then(|| self.popup.read(cx).input().clone())
     }
 
-    fn new(
-        query: Option<String>,
-        autohide: bool,
-        gnome_overlay: bool,
-        embedded: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn new(autohide: bool, gnome_overlay: bool, embedded: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let return_focus = if embedded { window.focused(cx) } else { None };
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         if !embedded {
@@ -149,6 +144,7 @@ impl PopupWindow {
             return_focus,
             gnome_overlay,
             query: String::new(),
+            scope: SearchScope::current(cx),
             service: None,
             autohide,
             was_active: window.is_window_active(),
@@ -164,7 +160,6 @@ impl PopupWindow {
             toast: None,
             _subscriptions: subscriptions,
         };
-        this.show_search(Some(query.as_deref().unwrap_or_default()), window, cx);
         this.refresh_shortcuts(cx);
         this
     }
@@ -214,6 +209,7 @@ impl PopupWindow {
 
     /// Brings back a popup that is fading out (its key pressed again meanwhile).
     pub(crate) fn reappear(&mut self, cx: &mut Context<Self>) {
+        self.scope = SearchScope::current(cx);
         if self.hide_task.take().is_some() {
             self.popup.update(cx, |popup, cx| popup.reappear(cx));
         }
@@ -396,14 +392,14 @@ impl PopupWindow {
                 if dispatch::needs_window(&command) {
                     self.hide(window, cx);
                     let restore = !dispatch::changes_view(&command);
-                    cx.defer(move |cx| match app::show_main_window_with_browse_restore(restore, cx) {
-                        // A window that has just opened is filled right after; the
-                        // command waits for that, typed as if in the window.
-                        Ok(()) => cx.defer(move |cx| {
-                            let outcome = dispatch::dispatch(Action::Command(command), Origin::CommandLine, cx);
-                            dispatch::report(outcome, Origin::CommandLine, cx);
-                        }),
-                        Err(error) => log::info(&error),
+                    let scope = SearchScope::for_command(&command, cx);
+                    cx.defer(move |cx| {
+                        app::with_main_window(restore, cx, move |opened, cx| {
+                            match opened.and_then(|_| scope.check(cx)) {
+                                Ok(()) => dispatch::post(Action::Command(command), Origin::CommandLine, cx),
+                                Err(error) => log::info(&error),
+                            }
+                        })
                     });
                     return;
                 }
@@ -420,19 +416,20 @@ impl PopupWindow {
                 let popup = cx.entity().downgrade();
                 let handle = window.window_handle();
                 cx.defer(move |cx| {
-                    let outcome = dispatch::dispatch(Action::Command(command), Origin::Popup, cx);
-                    if let Err(error) = &outcome {
-                        log::info(error);
-                    }
-                    handle
-                        .update(cx, |_, window, cx| {
-                            popup
-                                .update(cx, |this, cx| {
-                                    this.command_done(outcome, stay || answer_to_read, &ran, window, cx);
-                                })
-                                .ok();
-                        })
-                        .ok();
+                    dispatch::dispatch(Action::Command(command), Origin::Popup, None, cx, move |outcome, cx| {
+                        if let Err(error) = &outcome {
+                            log::info(error);
+                        }
+                        handle
+                            .update(cx, |_, window, cx| {
+                                popup
+                                    .update(cx, |this, cx| {
+                                        this.command_done(outcome, stay || answer_to_read, &ran, window, cx);
+                                    })
+                                    .ok();
+                            })
+                            .ok();
+                    });
                 });
             }
         }
@@ -534,7 +531,8 @@ impl PopupWindow {
     ) {
         // A popup on its way out has already done what it was for: a click on a row
         // as it fades does nothing more.
-        if self.is_hiding() {
+        // The text field can still have an event queued when its source changes.
+        if self.is_hiding() || self.scope.check(cx).is_err() {
             return;
         }
         match event {
@@ -1253,31 +1251,46 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
 }
 
 /// Opens the popup window with `query` typed in it and gives it the keyboard.
-pub(crate) fn open(
+pub(crate) async fn open(
     query: Option<String>,
+    scope: SearchScope,
     autohide: bool,
     activation_token: Option<&str>,
-    cx: &mut App,
-) -> Result<WindowHandle<PopupWindow>, String> {
+    cx: &mut gpui::AsyncApp,
+) -> Result<WindowHandle<PopupWindow>, DispatchError> {
+    cx.update(|cx| scope.check(cx))?;
     let mut failures = Vec::new();
-    for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, cx) {
+    for (kind, mut options) in cx.update(|cx| search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, cx))
+    {
         let gnome_overlay = matches!(options.window_bounds, Some(gpui::WindowBounds::Maximized(_)));
-        crate::platform::power::limit_frames(&mut options, cx);
-        let query = query.clone();
-        match cx.open_window(options, move |window, cx| {
-            cx.new(|cx| PopupWindow::new(query, autohide, gnome_overlay, false, window, cx))
-        }) {
+        cx.update(|cx| crate::platform::power::limit_frames(&mut options, cx));
+        match cx
+            .open_window(options, move |window, cx| {
+                cx.new(|cx| PopupWindow::new(autohide, gnome_overlay, false, window, cx))
+            })
+            .await
+        {
             Ok(handle) => {
                 if !failures.is_empty() {
                     log::info(format_args!("search popup opened as {kind}; {}", failures.join("; ")));
                 }
-                handle.update(cx, |popup, window, cx| popup.take_focus(window, activation_token, cx)).ok();
+                handle
+                    .update(cx, |popup, window, cx| {
+                        if let Err(error) = scope.check(cx) {
+                            window.remove_window();
+                            return Err(error);
+                        }
+                        popup.show_search(Some(query.as_deref().unwrap_or_default()), window, cx);
+                        popup.take_focus(window, activation_token, cx);
+                        Ok(())
+                    })
+                    .map_err(|_| DispatchError::NoWindow)??;
                 return Ok(handle);
             }
             Err(error) => failures.push(format!("{kind}: {error:#}")),
         }
     }
-    Err(failures.join("; "))
+    Err(DispatchError::Popup(failures.join("; ")))
 }
 
 #[cfg(test)]

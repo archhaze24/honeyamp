@@ -175,7 +175,8 @@ fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool, export: bool,
 fn open(source: SourceId, id: String, artist: Option<String>, cx: &mut App) {
     cx.defer(move |cx| {
         if api::active_library(cx).as_ref() == Some(&source) {
-            let _ = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
+            let opened = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
+            dispatch::finish(opened, cx, |result, cx| dispatch::report(result, dispatch::Origin::Popup, cx));
         }
     });
 }

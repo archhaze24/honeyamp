@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open search\n\n`⌘+Shift+F / Alt+Shift+F`\n\nThe user clicks the magnifying glass or presses the search shortcut.\n\n**Response** Local search opens the library. A service offers its catalog.\n\n[[search#F01|F01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [[routes#Route 03|↗03]]"
+      "text": "### Open search\n\n`⌘+Shift+F / Alt+Shift+F`\n\nClick the magnifying glass or use the search shortcut.\n\n**Response** Search opens in the current source. In a service list, Tab switches between the list and the entire catalog.\n\n[[search#F01|F01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F02",
@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3404) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3403) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L672)"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670)"
     },
     {
       "id": "F17",
@@ -280,7 +280,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Switch search modes\n\n`: · ? · Backspace`\n\nIn empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.\n\n**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [[search#F20|F20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L284)"
+      "text": "### Switch search modes\n\n`: · ? · Backspace`\n\nIn empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.\n\n**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [[search#F20|F20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L280)"
     },
     {
       "id": "F21",

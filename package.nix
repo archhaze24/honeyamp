@@ -1,5 +1,5 @@
 # honeyamp for Nix, in the style of nixpkgs: `pkgs.callPackage ./package.nix { }`.
-# default.nix, shell.nix and flake.nix use this file. The locked dependencies require Rust 1.95 or newer.
+# default.nix, shell.nix and flake.nix use this file. GPUI requires Rust 1.100 or newer.
 {
   lib,
   rustPlatform,

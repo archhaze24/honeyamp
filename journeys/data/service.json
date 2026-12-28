@@ -58,7 +58,7 @@
       "response": "Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.",
       "check": "After sign-in, Open service has focus. Switching sources leaves a paused track paused.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L788",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L795",
       "see": [
         "plugins"
       ],
@@ -224,7 +224,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1270"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1269"
     },
     {
       "id": "U62",
@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3144",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3143",
       "see": [
         "library"
       ],
@@ -1072,15 +1072,15 @@
       "id": "U34",
       "box": [640, 1080, 452, 358],
       "title": "Open catalog search",
-      "trigger": "The user clicks the magnifying glass on a service page.",
-      "state": "Service page.",
-      "response": "The search field gains focus. In lists, the scope selector expands. Esc cancels input.",
-      "check": "With the window closed, `honeyamp cmd search QUERY` waits for the service and submits once. Esc or a source switch before it opens cancels the query.",
+      "trigger": "Click the search icon or run `honeyamp cmd search QUERY`.",
+      "state": "Type `:source` in the player. Enter selects the highlighted service.",
+      "response": "Clicking focuses the field. The command opens the window and submits when the catalog is ready.",
+      "check": "Esc or a source switch cancels an unsent query. The terminal can print `popup shown` before submission. Check the service for results.",
       "keys": "⌘/Alt+Shift+F",
       "commands": [
         "search"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands",
       "clips": [
         "svc-catalog.gif"
       ],
@@ -1177,7 +1177,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L593",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1197,7 +1197,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L593",
       "see": [
         "settings"
       ],
@@ -1259,7 +1259,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L851",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L852",
       "see": [
         "playback"
       ],
@@ -1282,7 +1282,7 @@
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L206",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L207",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1302,7 +1302,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L772",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L773",
       "clips": [
         "svc-popup-link.gif"
       ],

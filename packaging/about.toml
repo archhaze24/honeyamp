@@ -68,15 +68,3 @@ license = "MIT"
 [[taffy.clarify.git]]
 path = "LICENSE"
 checksum = "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a"
-
-[xim-ctext.clarify]
-license = "MIT"
-[[xim-ctext.clarify.git]]
-path = "LICENSE"
-checksum = "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
-
-[xim-parser.clarify]
-license = "MIT"
-[[xim-parser.clarify.git]]
-path = "LICENSE"
-checksum = "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"

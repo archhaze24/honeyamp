@@ -37,7 +37,7 @@
       "trigger": "Run `honeyamp` or `honeyamp show`. Use `--background` for no window.",
       "state": "Terminal.",
       "response": "A second launch shows the running player unless you use `--background`. Quit first to switch to `--null-audio` or back.",
-      "check": "On Linux, `env -u XDG_RUNTIME_DIR honeyamp show` restores the same window.",
+      "check": "Overlapping `show` calls open one window. On Linux, `env -u XDG_RUNTIME_DIR honeyamp show` restores the same window.",
       "commands": [
         "show-window"
       ],
@@ -71,10 +71,10 @@
       "box": [1280, 540, 452, 358],
       "color": "4",
       "title": "Navigate on open",
-      "trigger": "The user runs `honeyamp cmd -w goto-playing`.",
+      "trigger": "Run `honeyamp cmd -w goto-playing`.",
       "state": "Main window closed.",
-      "response": "The player shows the window and locates the current cover. The explicit command determines the destination.",
-      "check": "`-w search QUERY` uses the library or service you were browsing. A local command refused in a service leaves the window closed even with `-w`.",
+      "response": "`-w` opens the window first and `goto-playing` finds the playing album. `search QUERY` can open its own window.",
+      "check": "Use `honeyamp show` and type `:source` to check the destination. A source change cancels an unsent query with or without `-w`.",
       "commands": [
         "goto-playing"
       ],

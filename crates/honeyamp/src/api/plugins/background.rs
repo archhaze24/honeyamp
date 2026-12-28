@@ -291,6 +291,11 @@ fn notify(text: String, error: bool, cx: &mut App) {
     }
 }
 
+fn notify_completion(label: &str, message: &str, error: bool, cx: &mut App) {
+    let text: String = message.chars().filter(|c| !c.is_control()).take(180).collect();
+    notify(format!("{label} · {text}"), error, cx);
+}
+
 fn completion_message(result: &Result<Value, String>, stopped: bool, device_login: bool) -> Option<&str> {
     match result {
         _ if stopped && device_login => None,
@@ -668,13 +673,19 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
             if !current {
                 return;
             }
-            if app::show_main_window(cx).is_ok()
-                && let Some(window) = app::main_window(cx)
-                && window.update(cx, |main, w, cx| main.prompt_web_session(&manifest, digest, w, cx)).unwrap_or(false)
-            {
-                return;
-            }
-            app::notify_main_window(honeyamp_i18n::tr("plugins-busy").into(), cx);
+            app::with_main_window(true, cx, move |opened, cx| {
+                // A package can be disabled or replaced while its window opens.
+                if !cx.default_global::<Directory>().background.specs.get(&key).is_some_and(|s| s.digest == digest) {
+                    return;
+                }
+                if let Ok(window) = opened
+                    && !window
+                        .update(cx, |main, w, cx| main.prompt_web_session(&manifest, digest, w, cx))
+                        .unwrap_or(false)
+                {
+                    app::notify_main_window(honeyamp_i18n::tr("plugins-busy").into(), cx);
+                }
+            });
         });
         return Ok(());
     }
@@ -751,7 +762,7 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
                 match update {
                     Update::DeviceCode(code, url) => {
                         run.device = Some(device::Code::new(code, display.clone(), url));
-                        let _ = app::show_main_window(cx);
+                        return app::with_main_window(true, cx, |_, cx| refresh(cx));
                     }
                     Update::Progress(p) if !device_login && run.progress.as_ref() != Some(&p) => {
                         let prompt = p.prompt(mode, run.progress.as_ref()).map(|text| format!("{display} · {text}"));
@@ -805,24 +816,33 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
             if !from_settings
                 && result.as_ref().is_err_and(|e| e == honeyamp_core::net::account::NEED_CLIENT)
                 && let Some(endpoint) = registration
-                && app::show_main_window(cx).is_ok()
-                && let Some(window) = app::main_window(cx)
-                && window
-                    .update(cx, |main, w, cx| {
-                        main.prompt_login_client(key.0.clone(), digest, endpoint, key.1.clone(), w, cx)
-                    })
-                    .unwrap_or(false)
             {
+                app::with_main_window(true, cx, move |opened, cx| {
+                    let actions = &cx.default_global::<Directory>().background;
+                    if !actions.specs.get(&key).is_some_and(|s| s.digest == digest)
+                        || actions.running.contains_key(&key)
+                    {
+                        return;
+                    }
+                    if let Ok(window) = opened
+                        && window
+                            .update(cx, |main, w, cx| main.prompt_login_client(key.0, digest, endpoint, key.1, w, cx))
+                            .unwrap_or(false)
+                    {
+                        return;
+                    }
+                    if let Some(message) = completion_message(&result, stopped, device_login) {
+                        notify_completion(&display, message, true, cx);
+                    }
+                });
                 return;
             }
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));
             }
             if let Some(message) = completion_message(&result, stopped, device_login) {
-                let text: String = message.chars().filter(|c| !c.is_control()).take(180).collect();
                 let label = if stopped { &stopped_label } else { &display };
-                let text = format!("{label} · {text}");
-                notify(text, !stopped && result.is_err(), cx);
+                notify_completion(label, message, !stopped && result.is_err(), cx);
             }
         });
     })

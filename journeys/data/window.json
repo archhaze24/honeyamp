@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L834"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L833"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L885"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L884"
     },
     {
       "id": "W06",
@@ -409,7 +409,7 @@
         "launch-at-login"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L871"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L927"
     },
     {
       "id": "W20",
@@ -481,7 +481,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3098",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3097",
       "see": [
         "yandex"
       ],
@@ -497,7 +497,7 @@
       "trigger": "Run `:crash-logs`.",
       "state": "Reopen the player after an unexpected exit.",
       "response": "The file manager opens the reports folder. It can be empty.",
-      "check": "If there is a report, check the UTC time and version. Reports omit error text and library paths.",
+      "check": "Check the UTC time and version. Reports omit error text and library paths. On Sway, if the first window crashes, press and release Shift, then try again.",
       "keys": ":crash-logs",
       "commands": [
         "crash-logs"

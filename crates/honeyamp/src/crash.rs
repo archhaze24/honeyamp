@@ -139,11 +139,15 @@ fn source(file: &str) -> Option<String> {
         "std"
         | "core"
         | "alloc"
-        | "gpui-unofficial"
-        | "gpui-windows-gpui-unofficial"
-        | "gpui-linux-gpui-unofficial"
-        | "gpui-macos-gpui-unofficial"
-        | "gpui-wgpu-gpui-unofficial" => Some(format!("{crate_name}/{}", path.rsplit('/').next()?)),
+        | "gpui"
+        | "gpui_platform"
+        | "gpui_platform_apple"
+        | "gpui_platform_windows"
+        | "gpui_platform_linux"
+        | "gpui_platform_macos"
+        | "gpui_renderer_d3d11"
+        | "gpui_renderer_wgpu"
+        | "gpui_scheduler" => Some(format!("{crate_name}/{}", path.rsplit('/').next()?)),
         _ => None,
     }
 }
@@ -197,15 +201,19 @@ mod tests {
             Some("honeyamp/src/main_window/swipe.rs")
         );
         assert_eq!(
-            source(r"C:\Users\someone\.cargo\registry\src\index\gpui-unofficial-1.30.2\src\window.rs").as_deref(),
-            Some("gpui-unofficial/window.rs")
+            source(r"C:\Users\someone\.cargo\registry\src\index\gpui-0.3.0\src\window.rs").as_deref(),
+            Some("gpui/window.rs")
+        );
+        assert_eq!(
+            source("/tmp/registry/gpui_platform_linux-0.3.0/src/linux/wayland/client.rs").as_deref(),
+            Some("gpui_platform_linux/client.rs")
         );
         for path in [
             "/home/someone/song.rs",
             "honeyamp-other/src/private.rs",
             "honeyamp/src/../private.rs",
             "honeyamp/src/a\nprivate.rs",
-            "gpui-unofficial-private/src/input.rs",
+            "gpui_platform_private/src/input.rs",
         ] {
             assert_eq!(source(path), None);
         }

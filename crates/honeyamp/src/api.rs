@@ -9,7 +9,7 @@ pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
     context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
     load_directory, mp3_export_folder, music_sources, playlist_preview, playlists_changed, plugin_action,
-    plugin_actions, plugin_aliases, plugin_focus, plugin_name, rule_job, rule_provider, select_source,
+    plugin_actions, plugin_aliases, plugin_focus, plugin_name, rule_job, rule_provider, search_revision, select_source,
     select_source_then, selected_source, set_directory, source_job, source_login, start_account, stop_plugins,
     stream_like, stream_like_actions, subject_action, supports_likes, supports_playing_like,
 };
@@ -693,20 +693,30 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
             json!({"methods":METHODS,"version":VERSION,
             "player_version":crate::build_info::VERSION,"max_page_size":500})
         }),
-        "command.run" => params::<Run>(input).and_then(|run| {
-            let command = command::parse(&run.command).map_err(ApiError::invalid)?;
-            if matches!(
-                command,
-                command::Command::MergeData(_) | command::Command::CacheBuild(command::CacheBuildAction::Ask)
-            ) {
-                return Err(ApiError::invalid("Use honeyamp cmd for this command."));
+        "command.run" => {
+            match params::<Run>(input).and_then(|run| command::parse(&run.command).map_err(ApiError::invalid)) {
+                Err(error) => Err(error),
+                Ok(command::Command::MergeData(_) | command::Command::CacheBuild(command::CacheBuildAction::Ask)) => {
+                    Err(ApiError::invalid("Use honeyamp cmd for this command."))
+                }
+                Ok(command) => {
+                    return dispatch::dispatch(
+                        Action::Command(command),
+                        Origin::Remote,
+                        None,
+                        cx,
+                        move |outcome, _| {
+                            let result = outcome
+                                .map(|message| json!({"accepted":true,"message":message}))
+                                .map_err(|e| ApiError::new("command_failed", e));
+                            let _ = sender.send(reply(&id, result));
+                        },
+                    );
+                }
             }
-            dispatch::dispatch(Action::Command(command), Origin::Remote, cx)
-                .map(|message| json!({"accepted":true,"message":message}))
-                .map_err(|e| ApiError::new("command_failed", e))
-        }),
+        }
         "events.read" => queries::events(input, cx),
-        "plugins.review" => plugins::review(input, cx),
+        "plugins.review" => return plugins::review(id, input, sender, cx),
         "plugins.list" | "plugins.call" | "source.describe" | "source.browse" | "source.detail" | "source.search"
         | "source.resolve" => {
             plugins::answer(id, method, input, sender, cx);

@@ -116,6 +116,8 @@ impl Platform for Desktop {
         fn background_executor(&self) -> BackgroundExecutor;
         fn foreground_executor(&self) -> ForegroundExecutor;
         fn text_system(&self) -> Arc<dyn PlatformTextSystem>;
+        fn text_scale_factor(&self) -> f32;
+        fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>);
         fn run(&self, on_finish_launching: Box<dyn 'static + FnOnce()>);
         fn quit(&self);
         fn set_initial_windowing(&self, _request: WindowingRequest);
@@ -217,6 +219,10 @@ impl PlatformWindow for ScaledWindow {
         self.0.mouse_position() / SCALE.get()
     }
 
+    fn on_hit_test_native_view(&self, mut callback: Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>) {
+        self.0.on_hit_test_native_view(Box::new(move |point| callback(point / SCALE.get())));
+    }
+
     fn on_input(&self, mut callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>) {
         self.0.on_input(Box::new(move |input| {
             let input = logical_input(input, SCALE.get());
@@ -313,6 +319,9 @@ impl PlatformWindow for ScaledWindow {
         fn on_hit_test_window_control(&self, callback: Box<dyn FnMut() -> Option<WindowControlArea>>);
         fn on_close(&self, callback: Box<dyn FnOnce()>);
         fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
+        fn set_focused_native_view(&self, id: Option<NativeViewId>);
+        fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>);
+        fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>);
         fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>);
         fn draw(&self, scene: &Scene);
         fn schedule_frame(&self);
@@ -322,6 +331,8 @@ impl PlatformWindow for ScaledWindow {
         fn tabbed_windows(&self) -> Option<Vec<SystemWindowTab>>;
         fn tab_bar_visible(&self) -> bool;
         fn set_document_path(&self, _path: Option<&std::path::Path>);
+        fn can_preview_files(&self) -> bool;
+        fn preview_file(&self, path: &Path, dismiss_keystrokes: Vec<KeybindingKeystroke>);
         fn toggle_simple_fullscreen(&self);
         fn is_simple_fullscreen(&self) -> bool;
         #[cfg(target_os = "macos")]

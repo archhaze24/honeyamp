@@ -75,7 +75,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Navigate on open\n\nThe user runs `honeyamp cmd -w goto-playing`.\n\n**Response** The player shows the window and locates the current cover. The explicit command determines the destination.\n\n[[automation#X03|X03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [[library.canvas|Library]]"
+      "text": "### Navigate on open\n\nRun `honeyamp cmd -w goto-playing`.\n\n**Response** `-w` opens the window first and `goto-playing` finds the playing album. `search QUERY` can open its own window.\n\n[[automation#X03|X03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [[library.canvas|Library]]"
     },
     {
       "id": "X04",

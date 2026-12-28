@@ -39,8 +39,11 @@ sudo ln -sf /Applications/honeyamp.app/Contents/MacOS/honeyamp /usr/local/bin/ho
 
 #### Building on macOS
 
-You need [Rust](https://rustup.rs), CMake (`brew install cmake`) and `cargo-about` for the bundle's license notices.
-Install `cargo-about` and build the app:
+Install the Xcode Command Line Tools with `xcode-select --install` for Git and the C compiler.
+You also need [Rust 1.100 or newer](#rust-for-source-builds) and [CMake](https://cmake.org/download/).
+If you use [Homebrew](https://brew.sh), `brew install cmake` installs CMake.
+
+Install `cargo-about` to collect license notices, then build the app.
 
 ```sh
 cargo install --locked cargo-about --version 0.9.3
@@ -50,9 +53,7 @@ sh packaging/macos/bundle.sh
 cp -R target/release/honeyamp.app /Applications/
 ```
 
-The Xcode Command Line Tools are enough (`xcode-select --install`); full Xcode is not needed. To update later,
-run `git pull` and the same build and copy steps again. Link the `honeyamp` command as above. A bundle built on your
-own Mac opens normally. [packaging/README.md](../packaging/README.md) has the details.
+To update, run `git pull` in the repository and repeat the build and copy steps. For terminal access, see the [optional link above](#macos). [packaging/README.md](../packaging/README.md) has the details.
 
 ### Linux
 
@@ -97,34 +98,46 @@ With a build that supports plugins, choose **Open with → honeyamp** in your fi
 
 #### Nix
 
-From a clone of the repository (`git clone https://github.com/archhaze24/honeyamp`), without flakes:
+Nix provides Rust. To try honeyamp with the version pinned in the repository, run
 
 ```sh
-nix-build          # builds ./result/bin/honeyamp
-nix-env -if .      # installs it into your profile
-nix-shell          # a shell for working on honeyamp
+nix --extra-experimental-features 'nix-command flakes' run github:archhaze24/honeyamp
 ```
 
-On NixOS, add `(pkgs.callPackage /path/to/the/clone/package.nix { })` to `environment.systemPackages`. This needs a nixpkgs with
-Rust 1.95 or newer, such as nixos-unstable. `nix-instantiate --eval -E '(import <nixpkgs> {}).rustc.version'` shows
-yours. With flakes, `nix run github:archhaze24/honeyamp` starts it
-and `nix profile add github:archhaze24/honeyamp` installs it; the flake also has `overlays.default`.
+Replace `run` with `profile add` to install it. If you already have flakes enabled, you can omit
+`--extra-experimental-features 'nix-command flakes'`.
 
-#### Building on Linux
-
-You need [Rust](https://rustup.rs) 1.95 or newer and CMake. On Debian or Ubuntu, install the build and desktop tools.
-
-```sh
-sudo apt install cmake clang pkg-config libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-  libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev shared-mime-info desktop-file-utils
-```
-
-Keep `~/.local/bin` on your `PATH` so the desktop launcher can start honeyamp. Then build and install for your user.
+Prefer `nix-build`? It uses Rust from your nixpkgs channel. Check the version with
+`nix-instantiate --eval -E '(import <nixpkgs> {}).rustc.version'`.
+If it's below 1.100, use `nix run` as shown above. Otherwise, install [Git](https://git-scm.com/install/) and run
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
 cd honeyamp
-cargo build --release -p honeyamp
+nix-build
+./result/bin/honeyamp
+```
+
+To install it in your profile, run `nix-env -if .` in the same folder. On NixOS you can instead add
+`(pkgs.callPackage /path/to/the/clone/package.nix { })` to `environment.systemPackages`.
+
+#### Building on Linux
+
+You need [Rust 1.100 or newer](#rust-for-source-builds), Git and CMake.
+Install Clang, pkg-config and the development files for ALSA, Wayland, X11, XCB, xkbcommon, Fontconfig and FreeType.
+The desktop launcher also uses shared-mime-info and desktop-file-utils. On Debian or Ubuntu, run
+
+```sh
+sudo apt install git cmake clang pkg-config libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev shared-mime-info desktop-file-utils
+```
+
+Build and install honeyamp for your user account.
+
+```sh
+git clone https://github.com/archhaze24/honeyamp
+cd honeyamp
+cargo build --release --locked -p honeyamp
 install -Dm755 target/release/honeyamp ~/.local/bin/honeyamp
 install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.desktop ~/.local/share/applications/io.github.archhaze24.honeyamp.desktop
 install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.xml -t ~/.local/share/mime/packages
@@ -134,8 +147,9 @@ update-mime-database ~/.local/share/mime
 update-desktop-database ~/.local/share/applications
 ```
 
-If you have more than one version installed, quit honeyamp and run `~/.local/bin/honeyamp` to open this copy.
-Use **Settings → Plugins → Install from file…** there to avoid launching the older version.
+Run `command -v honeyamp`. If it doesn't point to `~/.local/bin/honeyamp`, add
+`export PATH="$HOME/.local/bin:$PATH"` to `~/.profile` on Debian or Ubuntu, then sign out and back in.
+Quit any other copy of honeyamp before starting this one.
 
 `sh packaging/linux/package.sh` builds the `.deb`, `.rpm` and `.tar.gz` instead: see
 [packaging/README.md](../packaging/README.md).
@@ -163,16 +177,25 @@ with `Unblock-File honeyamp-*-windows-x86_64.zip`.
 
 #### Building on Windows
 
-You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools that `rustup` offers to install, and
-[CMake](https://cmake.org) (it compiles the Opus decoder). Then:
+Install [Git for Windows](https://git-scm.com/install/windows), [CMake](https://cmake.org/download/) and
+[Rust 1.100 or newer](#rust-for-source-builds). Accept the Visual Studio C++ build tools when `rustup` offers them.
+If there is no prompt, install [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+with **Desktop development with C++**. For an existing installation, open Visual Studio Installer and choose **Modify** to check this option.
+Open a new PowerShell window and run
 
 ```powershell
 git clone https://github.com/archhaze24/honeyamp
 cd honeyamp
-cargo build --release -p honeyamp
+cargo build --release --locked -p honeyamp
 ```
 
-The program is `target\release\honeyamp.exe`; it needs nothing next to it.
+Run `target\release\honeyamp.exe`.
+
+### Rust for source builds
+
+[Install Rust with rustup](https://rustup.rs). It includes Cargo, the build tool.
+Check `rustc --version` in a new terminal. If it's below 1.100, run `rustup update stable` and check again.
+To use the updated compiler in this checkout only, run `rustup override set stable` after `cd honeyamp`.
 
 ### Development builds
 

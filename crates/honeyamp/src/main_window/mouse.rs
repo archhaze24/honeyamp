@@ -109,8 +109,9 @@ fn queue_menu_action(
             // Validate when dispatch runs, since another action may have shifted the track indices.
             let current = player::with(cx, |player, _| player.queue_menu_entries(block));
             if current.as_deref() == Some(entries.as_ref()) {
-                let outcome = dispatch::dispatch(action, Origin::Window, cx);
-                dispatch::report(outcome, Origin::Window, cx);
+                dispatch::dispatch(action, Origin::Window, None, cx, |outcome, cx| {
+                    dispatch::report(outcome, Origin::Window, cx);
+                });
             }
         });
     })

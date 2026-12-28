@@ -868,16 +868,16 @@ fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOpti
 
 /// Opens the panel under `anchor` (or in the corner of the screen without one) and
 /// gives it the keyboard.
-pub(crate) fn open(
+pub(crate) async fn open(
     anchor: Option<Anchor>,
     activation_token: Option<&str>,
-    cx: &mut App,
+    cx: &mut gpui::AsyncApp,
 ) -> Result<WindowHandle<TrayPanel>, String> {
     let mut failures = Vec::new();
-    for (kind, mut options) in candidates(anchor, cx) {
-        super::power::limit_frames(&mut options, cx);
+    for (kind, mut options) in cx.update(|cx| candidates(anchor, cx)) {
+        cx.update(|cx| super::power::limit_frames(&mut options, cx));
         let gnome_overlay = matches!(options.window_bounds, Some(WindowBounds::Maximized(_)));
-        match cx.open_window(options, |window, cx| cx.new(|cx| TrayPanel::new(gnome_overlay, window, cx))) {
+        match cx.open_window(options, move |window, cx| cx.new(|cx| TrayPanel::new(gnome_overlay, window, cx))).await {
             Ok(handle) => {
                 if !failures.is_empty() {
                     log::info(format_args!("menu bar panel opened as {kind}; {}", failures.join("; ")));

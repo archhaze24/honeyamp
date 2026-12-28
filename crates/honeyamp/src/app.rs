@@ -32,7 +32,7 @@ use honeyamp_ui::motion::Clock;
 use honeyamp_ui::theme::Theme;
 
 use crate::covers::{self, CoverProvider, NoCovers};
-use crate::dispatch::{self, Action, DispatchError, Origin, Outcome};
+use crate::dispatch::{self, Action, Completion, DispatchError, Origin, Outcome, SearchScope, Started};
 use crate::hotkey::{self, HotkeyGuard};
 use crate::instance::{Claim, Endpoint, Guard, Primary, Reply, Request, SendError};
 use crate::log;
@@ -153,12 +153,17 @@ pub(crate) struct AppState {
     /// so.
     config_notice: Option<ConfigNotice>,
     main: Option<WindowHandle<MainWindow>>,
+    /// Commands waiting for the same window, in the order they arrived.
+    opening_main: Vec<MainReady>,
     /// Notes where the main window is, while it is open.
     main_frame: Option<Subscription>,
     popup: Option<WindowHandle<PopupWindow>>,
+    opening_popup: Option<Vec<(PopupRequest, PopupReply)>>,
     /// The panel of the menu bar icon, while it is shown, and when it last closed.
     panel: Option<WindowHandle<TrayPanel>>,
     panel_closed: Option<Instant>,
+    /// Desired visibility while GPUI creates the tray panel.
+    pending_panel_visibility: Option<bool>,
     pub(crate) events: async_channel::Sender<AppEvent>,
     instance: Guard,
     tray: Option<Tray>,
@@ -295,9 +300,12 @@ pub fn start(
             config_path,
             config_notice,
             main: None,
+            opening_main: Vec::new(),
             main_frame: None,
             popup: None,
+            opening_popup: None,
             panel: None,
+            pending_panel_visibility: None,
             panel_closed: None,
             instance,
             tray,
@@ -326,21 +334,32 @@ pub fn start(
             // In the menu bar only: out of the Dock and the app switcher (macOS) until
             // the window opens.
             cx.set_activation_policy(ActivationPolicy::Accessory);
-        } else if let Err(error) = show_main_window(cx) {
-            log::warn(&error);
         }
-        if let Some(path) = package {
-            handle_event(AppEvent::Package(path), cx);
-        }
-        cx.spawn(async move |cx: &mut AsyncApp| {
-            while let Ok(event) = receiver.recv().await {
-                cx.update(|cx| {
-                    let _work = honeyamp_ui::debug::ui_work(cx, "task: app event pump");
-                    handle_event(event, cx);
-                });
+        let background = state(cx).options.background && package.is_none();
+        let start_events = move |cx: &mut App| {
+            if let Some(path) = package {
+                handle_event(AppEvent::Package(path), cx);
             }
-        })
-        .detach();
+            cx.spawn(async move |cx: &mut AsyncApp| {
+                while let Ok(event) = receiver.recv().await {
+                    cx.update(|cx| {
+                        let _work = honeyamp_ui::debug::ui_work(cx, "task: app event pump");
+                        handle_event(event, cx);
+                    });
+                }
+            })
+            .detach();
+        };
+        if background {
+            start_events(cx);
+        } else {
+            with_main_window(true, cx, move |opened, cx| {
+                if let Err(error) = opened {
+                    log::warn(&error);
+                }
+                start_events(cx);
+            });
+        }
     });
     ExitCode::SUCCESS
 }
@@ -490,28 +509,25 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             }
         }
         AppEvent::Credential(request) => request.enqueue(cx),
-        AppEvent::Package(path) => {
-            if show_main_window(cx).is_ok()
-                && let Some(handle) = main_window(cx)
-            {
+        AppEvent::Package(path) => with_main_window(true, cx, move |opened, cx| {
+            if let Ok(handle) = opened {
                 let _ = handle.update(cx, |view, window, cx| view.review_local_file(path, window, cx));
             }
-        }
+        }),
         AppEvent::PluginInput(input) => input.apply(cx),
         AppEvent::Panel(update) => update.apply(cx),
         AppEvent::TogglePanel(activation_token) => toggle_panel(activation_token.as_deref(), cx),
         AppEvent::Hotkey { command, activation_token } => {
-            let outcome = dispatch::dispatch_with_activation(
+            dispatch::dispatch(
                 Action::Command(command),
                 Origin::Hotkey,
                 activation_token.as_deref(),
                 cx,
+                |outcome, cx| dispatch::report(outcome, Origin::Hotkey, cx),
             );
-            dispatch::report(outcome, Origin::Hotkey, cx);
         }
         AppEvent::Dispatch { action, origin } => {
-            let outcome = dispatch::dispatch(action, origin, cx);
-            dispatch::report(outcome, origin, cx);
+            dispatch::dispatch(action, origin, None, cx, move |outcome, cx| dispatch::report(outcome, origin, cx));
         }
         // The window first, then the command: a window that has just opened is filled
         // by the player right after (deferred), so the command waits for that too.
@@ -522,7 +538,7 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             }
             Ok(command) => {
                 match dispatch::validate_source(&command, cx).and_then(|()| dispatch::validate_view(&command, cx)) {
-                    Ok(()) => show_then_answer(text, !dispatch::changes_view(&command), reply, cx),
+                    Ok(()) => show_then_answer(text, &command, reply, cx),
                     Err(error) => {
                         let _ = reply.send(Reply::Error(error.to_string()));
                     }
@@ -533,20 +549,22 @@ fn handle_event(event: AppEvent, cx: &mut App) {
         AppEvent::Remote { request: Request::Api(text), reply } => crate::api::answer(&text, reply, cx),
         AppEvent::Remote { request, reply } => {
             // The client may have given up waiting; nothing to do about that.
-            let _ = reply.send(answer_remote(request, cx));
+            answer_remote(request, reply, cx);
         }
     }
 }
 
 /// Brings the main window forward (opening it), then runs a command from a `honeyamp
 /// cmd --show-window` and replies.
-fn show_then_answer(text: String, restore: bool, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
-    match show_main_window_with_browse_restore(restore, cx) {
-        Ok(()) => cx.defer(move |cx| answer_command(text, reply, cx)),
+fn show_then_answer(text: String, command: &Command, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
+    let scope = SearchScope::for_command(command, cx);
+    let restore = !dispatch::changes_view(command);
+    with_main_window(restore, cx, move |opened, cx| match opened.and_then(|_| scope.check(cx)) {
+        Ok(()) => answer_command(text, reply, cx),
         Err(error) => {
             let _ = reply.send(Reply::Error(error.to_string()));
         }
-    }
+    });
 }
 
 fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
@@ -584,13 +602,13 @@ fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
             }
         }
         _ => {
-            let _ = reply.send(answer_remote(Request::Command(text), cx));
+            answer_remote(Request::Command(text), reply, cx);
         }
     }
 }
 
 /// Carries out a request from a `honeyamp` command.
-fn answer_remote(request: Request, cx: &mut App) -> Reply {
+fn answer_remote(request: Request, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
     let mut activation_token = None;
     let action = match request {
         Request::Api(_) => unreachable!("API requests have a separate reply channel"),
@@ -604,16 +622,22 @@ fn answer_remote(request: Request, cx: &mut App) -> Reply {
         // `handle_event` shows the window of this one first.
         Request::Command(text) | Request::ShowAndCommand(text) => match command::parse(&text) {
             Ok(command) => Action::Command(command),
-            Err(error) => return Reply::Error(error.to_string()),
+            Err(error) => {
+                let _ = reply.send(Reply::Error(error.to_string()));
+                return;
+            }
         },
     };
-    match dispatch::dispatch_with_activation(action, Origin::Remote, activation_token.as_deref(), cx) {
-        Ok(message) => Reply::Ok(message),
-        Err(error) => {
-            log::info(&error);
-            Reply::Error(error.to_string())
-        }
-    }
+    dispatch::dispatch(action, Origin::Remote, activation_token.as_deref(), cx, move |outcome, _| {
+        let response = match outcome {
+            Ok(message) => Reply::Ok(message),
+            Err(error) => {
+                log::info(&error);
+                Reply::Error(error.to_string())
+            }
+        };
+        let _ = reply.send(response);
+    });
 }
 
 /// Reads the config file; a broken one is logged and the defaults are used.
@@ -812,43 +836,75 @@ pub(crate) fn panel_window(cx: &App) -> Option<AnyWindowHandle> {
     state(cx).panel.map(Into::into)
 }
 
-/// Brings the main window to the front, opening it if it is closed.
-pub(crate) fn show_main_window(cx: &mut App) -> Result<(), DispatchError> {
-    show_main_window_with_browse_restore(true, cx)
-}
+type OpenedMain = Result<WindowHandle<MainWindow>, DispatchError>;
+type MainReady = Box<dyn FnOnce(OpenedMain, &mut App)>;
 
-pub(crate) fn show_main_window_with_browse_restore(restore_browse: bool, cx: &mut App) -> Result<(), DispatchError> {
-    let shown = state(cx).main.is_some_and(|main| main.update(cx, |_, window, _| window.activate_window()).is_ok());
-    if !shown {
-        // Back in the Dock and the app switcher (macOS); `activate` below brings the
-        // menu bar back with it.
-        cx.set_activation_policy(ActivationPolicy::Regular);
-        let main = MainWindow::open(restore_browse, cx).map_err(DispatchError::Window)?;
-        let frame = main.update(cx, |_, window, cx| window_state::watch(window, cx)).ok();
-        let state = cx.global_mut::<AppState>();
-        state.main = Some(main);
-        state.main_frame = frame;
-        crate::file_share::windows_changed(cx);
-        // A new window knows nothing yet: the player fills it.
-        if let Ok((window, visible)) = main.update(cx, |_, window, cx| (cx.entity().downgrade(), window.is_visible())) {
-            player::with(cx, |player, cx| {
-                player.main_visibility(visible);
-                player.window_opened(window, cx);
+/// Bring the main window forward. Requests that arrive during creation share
+/// the first request's window and run after the player has filled it.
+pub(crate) fn with_main_window(restore_browse: bool, cx: &mut App, ready: impl FnOnce(OpenedMain, &mut App) + 'static) {
+    if let Some(main) = main_window(cx)
+        && main.update(cx, |_, window, _| window.activate_window()).is_ok()
+    {
+        cx.activate(true);
+        ready(Ok(main), cx);
+        return;
+    }
+    let waiting = &mut cx.global_mut::<AppState>().opening_main;
+    waiting.push(Box::new(ready));
+    if waiting.len() > 1 {
+        return;
+    }
+    cx.set_activation_policy(ActivationPolicy::Regular);
+    let opening = MainWindow::open(restore_browse, cx);
+    cx.spawn(async move |cx| {
+        let opened = opening.await.map_err(|error| format!("{error:#}"));
+        cx.update(|cx| {
+            let waiting = std::mem::take(&mut cx.global_mut::<AppState>().opening_main);
+            if let Ok(main) = opened
+                && let Ok((frame, window, visible)) = main.update(cx, |_, window, cx| {
+                    (window_state::watch(window, cx), cx.entity().downgrade(), window.is_visible())
+                })
+            {
+                let state = cx.global_mut::<AppState>();
+                state.main = Some(main);
+                state.main_frame = Some(frame);
+                crate::file_share::windows_changed(cx);
+                player::with(cx, |player, cx| {
+                    player.main_visibility(visible);
+                    player.window_opened(window, cx);
+                });
+                show_config_notice(cx);
+                cx.activate(true);
+            }
+            cx.defer(move |cx| {
+                for ready in waiting {
+                    let result = match &opened {
+                        Ok(main) if main_window(cx) == Some(*main) => Ok(*main),
+                        Ok(_) => Err(DispatchError::NoWindow),
+                        Err(error) => Err(DispatchError::Window(error.clone())),
+                    };
+                    ready(result, cx);
+                }
             });
-        }
-        show_config_notice(cx);
-    }
-    cx.activate(true);
-    Ok(())
+        });
+    })
+    .detach();
 }
 
-/// Runs a command in the main window, opening it for commands that show a card or palette.
-pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Outcome {
-    if matches!(command, Command::CommandLine | Command::About | Command::Settings) && !main_window_open(cx) {
-        show_main_window(cx)?;
+/// Commands that open a card or palette can bring back the closed window.
+/// Other window commands still require an existing selection.
+pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Started {
+    let can_open = matches!(command, Command::CommandLine | Command::About | Command::Settings);
+    let run = move |main: WindowHandle<MainWindow>, cx: &mut App| {
+        main.update(cx, |view, window, cx| view.run(command, window, cx)).unwrap_or(Err(DispatchError::NoWindow))
+    };
+    if let Some(main) = main_window(cx) {
+        run(main, cx).map(Completion::Done)
+    } else if can_open {
+        Ok(Completion::main(true, run))
+    } else {
+        Err(DispatchError::NoWindow)
     }
-    let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
-    main.update(cx, |view, window, cx| view.run(command, window, cx)).unwrap_or(Err(DispatchError::NoWindow))
 }
 
 /// Change launch at login and undo the tray's automatic check on failure.
@@ -923,23 +979,23 @@ fn request_launch_at_login(
 /// `cache-build` without `start`: says how far a build that runs is; otherwise brings
 /// the main window forward with the card that asks first, which the estimate fills in
 /// a second later.
-pub(crate) fn ask_cache_build(cx: &mut App) -> Outcome {
+pub(crate) fn ask_cache_build(cx: &mut App) -> Started {
     if let Some(progress) = player::with(cx, |player, cx| player.task(TaskKind::CacheBuild, cx)) {
-        return Ok(Some(building(&progress, ":")));
+        return Ok(Completion::Done(Some(building(&progress, ":"))));
     }
-    show_main_window(cx)?;
-    let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
-    main.update(cx, |view, _, cx| view.ask_cache_build(cx)).map_err(|_| DispatchError::NoWindow)?;
-    // Outside of the window's update: the answer may come at once.
-    player::with(cx, |player, cx| {
-        player.estimate_caches(
-            Box::new(move |estimate, cx| {
-                main.update(cx, |view, _, cx| view.set_cache_estimate(estimate, cx)).ok();
-            }),
-            cx,
-        );
-    });
-    Ok(None)
+    Ok(Completion::main(true, |main, cx| {
+        main.update(cx, |view, _, cx| view.ask_cache_build(cx)).map_err(|_| DispatchError::NoWindow)?;
+        // Outside of the window's update: the answer may come at once.
+        player::with(cx, |player, cx| {
+            player.estimate_caches(
+                Box::new(move |estimate, cx| {
+                    main.update(cx, |view, _, cx| view.set_cache_estimate(estimate, cx)).ok();
+                }),
+                cx,
+            );
+        });
+        Ok(None)
+    }))
 }
 
 /// What to say of a cache build that runs.
@@ -1040,94 +1096,163 @@ pub(crate) fn notify_main_window(text: String, cx: &mut App) {
     }
 }
 
-/// Shows the search popup, or hides it if it is shown.
-pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Outcome {
-    if from_player
-        && state(cx)
-            .main
-            .is_some_and(|main| main.update(cx, |view, window, cx| view.close_search(window, cx)).unwrap_or(false))
-    {
-        return Ok(None);
-    }
-    // A popup that is fading out counts as hidden: the key brings it back.
-    let shown = state(cx).popup.and_then(|open| {
-        open.update(cx, |popup, window, cx| {
-            let shown = !popup.is_hiding();
-            if shown {
-                popup.hide(window, cx);
-            }
-            shown
-        })
-        .ok()
-    });
-    if shown == Some(true) {
-        return Ok((!from_player).then(|| "popup hidden".into()));
-    }
-    open_popup(None, from_player, activation_token, cx)
+/// Shows the search popup or hides it if it is already visible.
+pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Started {
+    PopupRequest::start(None, true, from_player, activation_token, cx)
 }
 
-/// Shows the search popup, with `query` typed in it if one is given.
+/// A service owns its search page in the main window. Local search can
+/// instead have a standalone window, even while the player is in the tray.
 pub(crate) fn show_popup(
     query: Option<String>,
     from_player: bool,
     activation_token: Option<&str>,
     cx: &mut App,
-) -> Outcome {
-    let shown = || Ok((!from_player).then(|| "popup shown".into()));
-    if crate::api::active_library(cx).is_some() {
-        if !main_window_open(cx) {
-            show_main_window(cx)?;
-        }
-        let main = main_window(cx).ok_or(DispatchError::NoWindow)?;
+) -> Started {
+    if crate::api::active_library(cx).is_none() {
+        return PopupRequest::start(query, false, from_player, activation_token, cx);
+    }
+    let scope = SearchScope::current(cx);
+    let token = activation_token.map(str::to_owned);
+    let search = move |main: WindowHandle<MainWindow>, cx: &mut App| {
+        scope.check(cx)?;
         main.update(cx, |view, window, cx| {
             view.search_source(query, window, cx)?;
             if !from_player {
-                crate::platform::activate_window(window, activation_token);
+                crate::platform::activate_window(window, token.as_deref());
             }
             Ok(())
         })
         .map_err(|_| DispatchError::NoWindow)?
         .map_err(DispatchError::NotHere)?;
-        return shown();
+        Ok((!from_player).then(|| "popup shown".into()))
+    };
+    match main_window(cx) {
+        Some(main) => search(main, cx).map(Completion::Done),
+        None => Ok(Completion::main(true, search)),
     }
-    open_popup(query, from_player, activation_token, cx)
 }
 
-fn open_popup(query: Option<String>, from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Outcome {
-    let shown = || Ok((!from_player).then(|| "popup shown".into()));
-    // Both hosts use the same search worker. Retire the previous host before
-    // submitting the new query, so its close callback cannot clear new results.
-    if let Some(main) = state(cx).main {
-        if from_player {
-            if let Some(open) = cx.global_mut::<AppState>().popup.take() {
-                open.update(cx, |popup, window, cx| popup.hide(window, cx)).ok();
-                player::with(cx, |player, _| player.end_search());
-                crate::file_share::windows_changed(cx);
+type PopupReply = Box<dyn FnOnce(Outcome, &mut App)>;
+
+pub(crate) struct PopupRequest {
+    scope: SearchScope,
+    query: Option<String>,
+    toggle: bool,
+    from_player: bool,
+    token: Option<String>,
+}
+
+impl PopupRequest {
+    fn start(query: Option<String>, toggle: bool, from_player: bool, token: Option<&str>, cx: &mut App) -> Started {
+        let mut request =
+            Self { scope: SearchScope::current(cx), query, toggle, from_player, token: token.map(str::to_owned) };
+        if state(cx).opening_popup.is_none()
+            && let Some(result) = request.reuse(cx)
+        {
+            return result.map(Completion::Done);
+        }
+        Ok(Completion::Popup(request))
+    }
+
+    fn shown(&self) -> Outcome {
+        Ok((!self.from_player).then(|| "popup shown".into()))
+    }
+
+    /// Keep a second shortcut behind the first. It may close the window
+    /// that is still being opened, or replace its query.
+    pub(crate) fn open(mut self, cx: &mut App, reply: PopupReply) {
+        let state = cx.global_mut::<AppState>();
+        if let Some(waiting) = &mut state.opening_popup {
+            waiting.push((self, reply));
+            return;
+        }
+        state.opening_popup = Some(Vec::new());
+        let autohide = state.options.autohide;
+        cx.spawn(async move |cx| {
+            let opened = popup::open(self.query.take(), self.scope, autohide, self.token.as_deref(), cx).await;
+            cx.update(|cx| {
+                let state = cx.global_mut::<AppState>();
+                let waiting = state.opening_popup.take().unwrap_or_default();
+                let result = match opened {
+                    Ok(popup) => {
+                        state.popup = Some(popup);
+                        crate::file_share::windows_changed(cx);
+                        self.shown()
+                    }
+                    Err(error) => Err(error),
+                };
+                reply(result, cx);
+                for (mut request, reply) in waiting {
+                    if let Some(result) = request.reuse(cx) {
+                        reply(result, cx);
+                    } else {
+                        request.open(cx, reply);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn reuse(&mut self, cx: &mut App) -> Option<Outcome> {
+        if let Err(error) = self.scope.check(cx) {
+            return Some(Err(error));
+        }
+        if self.toggle {
+            if self.from_player
+                && main_window(cx).is_some_and(|main| {
+                    main.update(cx, |view, window, cx| view.close_search(window, cx)).unwrap_or(false)
+                })
+            {
+                return Some(Ok(None));
             }
-            main.update(cx, |view, window, cx| view.open_search(query, window, cx))
-                .map_err(|_| DispatchError::NoWindow)?;
-            return shown();
+            // A popup that is fading out counts as hidden: the key brings it back.
+            if let Some(open) = state(cx).popup
+                && open
+                    .update(cx, |popup, window, cx| {
+                        if popup.is_hiding() {
+                            return false;
+                        }
+                        popup.hide(window, cx);
+                        true
+                    })
+                    .unwrap_or(false)
+            {
+                return Some(Ok((!self.from_player).then(|| "popup hidden".into())));
+            }
         }
-        main.update(cx, |view, window, cx| view.close_search(window, cx)).ok();
-    }
-    if let Some(open) = state(cx).popup {
-        let reused = open.update(cx, |popup, window, cx| {
-            popup.reappear(cx);
-            popup.show_search(query.as_deref(), window, cx);
-            crate::platform::activate_window(window, activation_token);
-        });
-        if reused.is_ok() {
-            return shown();
+        // Both hosts use the same search worker. Retire the previous host before
+        // submitting a query, so its close callback cannot clear the new results.
+        if let Some(main) = main_window(cx) {
+            if self.from_player {
+                if let Some(open) = cx.global_mut::<AppState>().popup.take() {
+                    open.update(cx, |popup, window, cx| popup.hide(window, cx)).ok();
+                    player::with(cx, |player, _| player.end_search());
+                    crate::file_share::windows_changed(cx);
+                }
+                let result = main
+                    .update(cx, |view, window, cx| view.open_search(self.query.take(), window, cx))
+                    .map_err(|_| DispatchError::NoWindow)
+                    .and_then(|_| self.shown());
+                return Some(result);
+            }
+            main.update(cx, |view, window, cx| view.close_search(window, cx)).ok();
         }
-        // The retiring window's close notification must not end the new search.
-        cx.global_mut::<AppState>().popup = None;
-        player::with(cx, |player, _| player.end_search());
+        if let Some(open) = state(cx).popup {
+            let reused = open.update(cx, |popup, window, cx| {
+                popup.reappear(cx);
+                popup.show_search(self.query.as_deref(), window, cx);
+                crate::platform::activate_window(window, self.token.as_deref());
+            });
+            if reused.is_ok() {
+                return Some(self.shown());
+            }
+            cx.global_mut::<AppState>().popup = None;
+            player::with(cx, |player, _| player.end_search());
+        }
+        None
     }
-    let autohide = state(cx).options.autohide;
-    let popup = popup::open(query, autohide, activation_token, cx).map_err(DispatchError::Popup)?;
-    cx.global_mut::<AppState>().popup = Some(popup);
-    crate::file_share::windows_changed(cx);
-    shown()
 }
 
 /// Shows the panel of the menu bar icon under the icon, or hides it if it is shown.
@@ -1139,11 +1264,31 @@ fn toggle_panel(activation_token: Option<&str>, cx: &mut App) {
     if state(cx).panel_closed.is_some_and(|closed| closed.elapsed() < PANEL_REOPEN_DELAY) {
         return;
     }
-    let anchor = state(cx).tray.as_ref().and_then(Tray::anchor);
-    match panel::open(anchor, activation_token, cx) {
-        Ok(panel) => cx.global_mut::<AppState>().panel = Some(panel),
-        Err(error) => log::warn(format_args!("cannot open the menu bar panel: {error}")),
+    let state = cx.global_mut::<AppState>();
+    if let Some(visible) = &mut state.pending_panel_visibility {
+        *visible = !*visible;
+        return;
     }
+    state.pending_panel_visibility = Some(true);
+    let anchor = state.tray.as_ref().and_then(Tray::anchor);
+    let token = activation_token.map(str::to_owned);
+    cx.spawn(async move |cx| {
+        let opened = panel::open(anchor, token.as_deref(), cx).await;
+        cx.update(|cx| {
+            let state = cx.global_mut::<AppState>();
+            let hide = state.pending_panel_visibility.take() == Some(false);
+            match opened {
+                Ok(panel) => {
+                    state.panel = Some(panel);
+                    if hide {
+                        let _ = panel.update(cx, |view, window, cx| view.hide(window, cx));
+                    }
+                }
+                Err(error) => log::warn(format_args!("cannot open the menu bar panel: {error}")),
+            }
+        });
+    })
+    .detach();
 }
 
 /// Shows new results in the search popup, if it is open and still shows `query`:

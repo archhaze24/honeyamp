@@ -5,10 +5,14 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.4.0"
 edition = "2024"
+rust-version = "1.100"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/archhaze24/honeyamp"
 
 [workspace.dependencies]
+# Keep GPUI and its platform backends on the same release.
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
 honeyamp-lrclib = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "77356aaf11d786268f8abf19a58968bd3863b117" }
 honeyamp-artist-pictures = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "77356aaf11d786268f8abf19a58968bd3863b117" }
 
