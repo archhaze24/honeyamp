@@ -372,7 +372,7 @@
       "check": "On Installed, press End in the list and Enter to open the picker. Cancel leaves the list unchanged.",
       "keys": "End then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L827"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L838"
     },
     {
       "id": "P21",
@@ -384,7 +384,7 @@
       "check": "A different source, the installed version or an older version causes an error. Moving to another row discards a late result. For a file opened on the Installed tab, Back selects the new package after installation.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L827",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L838",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -399,7 +399,7 @@
       "check": "An open menu, dialog or busy player blocks drops. One file can wait during setup.",
       "keys": "Drag and drop",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L779",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L790",
       "clips": [
         "interrupt-drop.gif"
       ]
@@ -416,7 +416,7 @@
       "clips": [
         "settings-startup.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L803"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L814"
     },
     {
       "id": "P24",
@@ -458,7 +458,7 @@
       "check": "Space or Enter toggles the checkbox. Press Tab for Cancel and Tab again for Install. Clearing the box keeps the countdown. Esc discards the choice.",
       "keys": "← then Space or Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L426",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L423",
       "clips": [
         "settings-package.gif"
       ]
@@ -474,7 +474,7 @@
       "check": "Early clicks and Enter do nothing. Cancel stays in place. If you cleared the box, Enable has focus. Otherwise check the first setting or account action. Switching to a service takes another step. Reopen the review if the installed package changes.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L353",
       "clips": [
         "settings-external.gif",
         "settings-service-install.gif",
@@ -526,7 +526,7 @@
       "check": "Press Enter or Space for the ID, license and links. Esc returns to the same row without changing access. Even mid-expansion, the text fades in place.",
       "keys": "p · Shift+Tab · Enter or Space · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L453",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L450",
       "clips": [
         "settings-install.gif",
         "settings-technical.gif",
@@ -560,7 +560,7 @@
       "check": "A changed package needs a new review. For a service, check the account action or Open service. Go back and check that the same plugin has focus. Enabling a plugin does not select it as the lyrics or photo provider.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L353",
       "clips": [
         "settings-enable.gif"
       ]
@@ -572,11 +572,11 @@
       "title": "Review dependent plugins",
       "trigger": "Choose Disable on the plugin page.",
       "state": "Enabled plugin.",
-      "response": "The confirmation lists other plugins that would lose a required provider. Cancel has focus.",
+      "response": "The dialog lists plugins that would stop working and warns if disabling them clears saved sign-ins. Cancel has focus.",
       "check": "Esc returns to Disable without changing access. Plugins with an optional dependency should stay enabled.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L263",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L274",
       "clips": [
         "settings-disable.gif"
       ]
@@ -592,7 +592,7 @@
       "check": "A selected service falls back to Local library. Enabling it again restores that choice unless you chose another source. Sign in again to reload personal results.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L353",
       "clips": [
         "settings-disable.gif"
       ]
@@ -624,37 +624,37 @@
       "check": "If the original row disappeared, focus returns to the sections. Reinstall Playlist Rules after migrating one of two playlists. Only the migrated rules return. Both song lists remain.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L353"
     },
     {
       "id": "P37",
       "box": [640, 2700, 452, 358],
       "color": "6",
-      "title": "Transfer an account",
-      "trigger": "Review the checkbox before updating.",
+      "title": "Keep a plugin enabled",
+      "trigger": "In Settings → Plugins, select the update in Find plugins. For a local file, choose Install from file…",
       "state": "An enabled plugin has an update.",
-      "response": "Compatible catalog updates keep access by default. Local OAuth transfers and new audio redirects need your approval.",
-      "check": "Clearing the checkbox installs the update disabled. A changed web form or new permission to read sign-in data blocks transfer. Only an eligible Sandboxed plugin with OAuth can add audio redirects and keep its account. That box starts unchecked.",
-      "keys": "Shift+Tab from Cancel · Space",
+      "response": "Review the permissions even if the box is already checked. A checkmark keeps the plugin on with any saved sign-in. For a file, check the box if available.",
+      "check": "If the box is missing or unchecked, Update disables the plugin and clears its saved sign-in. Enabling it again does not restore the sign-in. File updates have no checkbox if you enter sign-in details in honeyamp's own form.",
+      "keys": "Shift+Tab from Cancel · Space to toggle · Tab back to Cancel",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L228"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L239"
     },
     {
       "id": "P38",
       "box": [640, 3240, 452, 358],
       "color": "4",
       "title": "Update a package",
-      "trigger": "Check the new type. Confirm Update after five seconds for Sandboxed or ten for External.",
+      "trigger": "Choose Update after five seconds for Sandboxed or ten for External.",
       "state": "A newer package from the original catalog or a local file from the same source.",
-      "response": "A switch to External appears under New access with a red warning above it. After the update, the page shows the new version. Without renewed access, Enable takes focus.",
-      "check": "Esc keeps the old version. A web form update from a file requires a new sign-in. Check queue order, covers and saved plugin data. With Playlist Rules 1.2.0, save one older smart playlist. Add a matching song and run `:rescan-library`. Only the saved playlist should gain it.",
+      "response": "Sandboxed plugins only have the access you grant in honeyamp. A switch to External adds a red warning. The program can then use your computer permissions, including access to your files.",
+      "check": "Esc keeps the old version. After updating, check the version. If the plugin is off, Enable has focus. You can enable it as a guest.",
       "keys": "Tab from Cancel then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
       "clips": [
         "settings-update.gif",
         "settings-service-update.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L545"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L556"
     },
     {
       "id": "P39",
@@ -683,7 +683,7 @@
       "check": "Only compatible settings carry over. The rollback action disappears. Review permissions again and sign in if the plugin needs an account.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L353",
       "clips": [
         "settings-rollback.gif"
       ]
@@ -698,7 +698,7 @@
       "response": "The refresh keeps the new focus. If a plugin page disappears, the player returns to the previous list.",
       "check": "Refresh a catalog and select a release in Find plugins. The same plugin stays selected if its version changes. If a reviewed version changes, the review closes with an error. Open the package again.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L545",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L556",
       "see": [
         "settings"
       ]

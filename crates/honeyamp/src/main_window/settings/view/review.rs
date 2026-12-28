@@ -2,7 +2,7 @@
 use honeyamp_plugins::{Manifest, Permission, Runtime};
 
 use super::*;
-use crate::main_window::settings::Review;
+use crate::main_window::settings::{Review, plugins::sign_in_effect};
 
 fn purpose(manifest: &Manifest) -> String {
     if let Some(description) = &manifest.description {
@@ -287,7 +287,9 @@ impl View<'_> {
         };
         if !review.shows_access() || review.updating() {
             let mut effects = Vec::new();
-            if review.disabling() {
+            if review.updating() {
+                effects.push(tr("plugins-update-disabled").to_owned());
+            } else if review.disabling() {
                 effects.push(tr("plugins-stop-info").to_owned());
             } else if review.restoring() {
                 effects.push(tr("plugins-rollback-info").to_owned());
@@ -312,17 +314,12 @@ impl View<'_> {
                     effects.push(tr("plugins-remove-rules").to_owned());
                 }
             }
-            if let Some(entry) = installed.filter(|entry| entry.enabled && entry.manifest.has_account()) {
-                let info = tr("plugins-sign-in-again");
-                effects.push(
-                    entry
-                        .manifest
-                        .account
-                        .as_ref()
-                        .map_or_else(|| info.into(), |account| format!("{} · {info}", account.api_host)),
-                );
+            if let Some(info) =
+                installed.filter(|entry| entry.enabled).and_then(|entry| sign_in_effect(&entry.manifest))
+            {
+                effects.push(info);
             }
-            if review.account_update.is_some() && (!effects.is_empty() || !review.affected.is_empty()) {
+            if review.account_update.is_some() {
                 // Keep the checkbox stationary when the user changes their mind.
                 let mut consequences = list(effects);
                 if !review.affected.is_empty() {

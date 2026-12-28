@@ -353,7 +353,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `→ then Enter`   [P34 · Disable a plugin](plugins.md#p34)
 - `Enter`   [P35 · Review removal](plugins.md#p35)
 - `→ then Enter`   [P36 · Remove a package](plugins.md#p36)
-- `Shift+Tab from Cancel · Space`   [P37 · Transfer an account](plugins.md#p37)
+- `Shift+Tab from Cancel · Space to toggle · Tab back to Cancel`   [P37 · Keep a plugin enabled](plugins.md#p37)
 - `Tab from Cancel then Enter`   [P38 · Update a package](plugins.md#p38)
 - `Enter`   [P39 · Review a rollback](plugins.md#p39)
 - `→ then Enter`   [P40 · Restore a previous version](plugins.md#p40)

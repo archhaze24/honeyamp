@@ -1733,8 +1733,8 @@
   },
   "settings-service-update.gif": {
     "caption": "Canceling a file update leaves the earlier version of Yandex Music installed",
-    "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
-    "sha256": "d8abbbc6dddb6390a9f4f06ecac836ed29aaacd83680dc14fdeb87583e44a9b9",
+    "revision": "f3ea5acf53db46ec934f9011d548687d26eba8c9",
+    "sha256": "180c4132a08b9ff8366098c81afad5ab7b2d15a46d79313618a9d259af3e9ba4",
     "size": [892, 720]
   },
   "settings-shortcut.gif": {
@@ -1799,8 +1799,8 @@
   },
   "settings-update.gif": {
     "caption": "After a five-second wait, the local update installs with Echo disabled",
-    "revision": "552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb",
-    "sha256": "c81c1c6e6a2af328ff0c183abf1453fea0bff56a69f4e7f10057cbe7af0ded26",
+    "revision": "f3ea5acf53db46ec934f9011d548687d26eba8c9",
+    "sha256": "c4b18ff59d73aa3c988ef79ddb348dfa0ca0997f1eaefab986dd655d1e58c4e7",
     "size": [1120, 720]
   },
   "settings-web-sign-in.gif": {

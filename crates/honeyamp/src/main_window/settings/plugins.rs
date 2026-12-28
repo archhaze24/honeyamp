@@ -141,6 +141,17 @@ pub(in crate::main_window) struct Review {
     started: Instant,
 }
 
+pub(super) fn sign_in_effect(manifest: &Manifest) -> Option<String> {
+    if !manifest.has_account() {
+        return None;
+    }
+    let info = tr("plugins-sign-in-again");
+    Some(match &manifest.account {
+        Some(account) => format!("{} · {info}", account.api_host),
+        None => info.to_owned(),
+    })
+}
+
 impl Review {
     pub(super) fn install(package: impl Into<Arc<Package>>, installed: &[Installed]) -> Self {
         let package = package.into();
@@ -277,8 +288,8 @@ impl Review {
         {
             let Some(index) = enabled.iter().position(|m| m.id == caller) else { break };
             let plugin = enabled.remove(index);
-            self.affected.push(match plugin.account {
-                Some(account) => format!("{} · {} · {}", plugin.name, account.api_host, tr("plugins-sign-in-again")),
+            self.affected.push(match sign_in_effect(&plugin) {
+                Some(effect) => format!("{} · {effect}", plugin.name),
                 None => plugin.name,
             });
         }
@@ -1023,6 +1034,14 @@ mod tests {
         review.refresh(&rows);
         assert!(!review.shows_access());
         assert_eq!(review.affected, ["Caller"]);
+        let mut web =
+            Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/web_music.json")).unwrap();
+        web.requires.clone_from(&rows.installed[1].manifest.requires);
+        web.permissions.insert(honeyamp_plugins::Permission::Interface(interface.into()));
+        web.validate().unwrap();
+        rows.installed[1].manifest = web;
+        review.refresh(&rows);
+        assert_eq!(review.affected, [format!("Web Music · {}", tr("plugins-sign-in-again"))]);
         rows.installed[1].manifest.requires.get_mut(interface).unwrap().optional = true;
         review.refresh(&rows);
         assert!(review.affected.is_empty());

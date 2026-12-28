@@ -408,7 +408,7 @@
 
 ### [plugins / updating a plugin with a saved account](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account)
 
-[P37 · Transfer an account](plugins.md#p37) · [P38 · Update a package](plugins.md#p38) · [P39 · Review a rollback](plugins.md#p39) · [P40 · Restore a previous version](plugins.md#p40) · [P41 · Keep focus during updates](plugins.md#p41)
+[P37 · Keep a plugin enabled](plugins.md#p37) · [P38 · Update a package](plugins.md#p38) · [P39 · Review a rollback](plugins.md#p39) · [P40 · Restore a previous version](plugins.md#p40) · [P41 · Keep focus during updates](plugins.md#p41)
 
 ### [search / commands in the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup)
 
