@@ -230,14 +230,17 @@
       "color": "4",
       "title": "Demo mode",
       "trigger": "Quit honeyamp and run the new build with `--demo`.",
-      "state": "Terminal. An older library can be present.",
+      "state": "On Linux, open a terminal in the folder with the honeyamp executable.",
       "response": "Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.",
-      "check": "`:crash-logs` opens a temporary folder. After quitting the demo, reopen the old library. No demo tracks appear.",
-      "keys": "./honeyamp --demo (Linux)",
+      "check": "In the demo, type `:crash-logs` and press Enter. It opens a temporary folder. Quit and reopen your library. No demo tracks appear.",
+      "keys": "./honeyamp --demo",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25",
       "see": [
         "library"
+      ],
+      "clips": [
+        "demo-album.gif"
       ]
     },
     {

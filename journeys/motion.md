@@ -6,6 +6,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 
 ## First launch
 
+- [In the silent demo, keyboard focus moves from the cover to two tracks. The album closes and reopens in the grid.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/543b96115070ac3cc6690302ec90d774f2db37d7/clips/demo-album.gif) · [A13 · Demo mode](start.md#a13)
 - [Running library-add fills the empty library with six sample albums](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-first-albums.gif) · [A07 · Empty library](start.md#a07)
 - [Adding a third folder expands the list and moves focus to Continue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4c31e4878d38ae1e406b555552c11d7eccdfb6bb/clips/settings-intro-added.gif) · [A03 · Music folders](start.md#a03)
 - [Clicking the X removes a folder from the setup list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4c31e4878d38ae1e406b555552c11d7eccdfb6bb/clips/settings-intro-drop.gif) · [A03 · Music folders](start.md#a03)

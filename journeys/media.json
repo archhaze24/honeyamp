@@ -143,6 +143,12 @@
     "sha256": "bdf9eff8ca68133df8271abe65ce8d0de8759ab33cbd7ebc69ef07fc5cdc6e08",
     "size": [500, 78]
   },
+  "demo-album.gif": {
+    "caption": "In the silent demo, keyboard focus moves from the cover to two tracks. The album closes and reopens in the grid.",
+    "revision": "543b96115070ac3cc6690302ec90d774f2db37d7",
+    "sha256": "4b6a0c369066e980410502ea981a1c8ae23e57630326aade224065d18b446a20",
+    "size": [1472, 904]
+  },
   "files-cache.gif": {
     "caption": "A cache size estimate appears before cancellation",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",

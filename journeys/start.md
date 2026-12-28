@@ -204,17 +204,19 @@ Installation, setup, permissions and the first track.
 
 **Demo mode**
 
-`./honeyamp --demo (Linux)`
+`./honeyamp --demo`
 
-**Start** Terminal. An older library can be present.
+**Start** On Linux, open a terminal in the folder with the honeyamp executable.
 
 **Event** Quit honeyamp and run the new build with `--demo`.
 
 **Response** Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.
 
-**Check** `:crash-logs` opens a temporary folder. After quitting the demo, reopen the old library. No demo tracks appear.
+**Check** In the demo, type `:crash-logs` and press Enter. It opens a temporary folder. Quit and reopen your library. No demo tracks appear.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25) · [Library](library.md)
+
+- GIF · [In the silent demo, keyboard focus moves from the cover to two tracks. The album closes and reopens in the grid.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/543b96115070ac3cc6690302ec90d774f2db37d7/clips/demo-album.gif)
 
 ### A14
 
