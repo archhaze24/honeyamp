@@ -179,9 +179,9 @@ impl MainWindow {
             }
         }
         if command == &Command::Download && !self.source.active {
-            return context == Keys::Grid
-                && self.playlists.active
-                && self.playlists.focused_cover(cx).is_some_and(|list| collection::playlist_downloadable(list, cx));
+            return self.playlists.active
+                && matches!(context, Keys::Grid | Keys::Album)
+                && self.playlists.file_commands(cx).contains(command);
         }
         if !self.source.active || context == Keys::CommandLine {
             return true;

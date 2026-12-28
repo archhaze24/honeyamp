@@ -8,6 +8,7 @@ use gpui::AsyncApp;
 use honeyamp_core::{
     catalog::Catalog,
     command::Command,
+    keymap::Context as Keys,
     library::TrackKey,
     net::playback::Mp3Transfer,
     share_archive::{CollectionZip, portable_component},
@@ -69,15 +70,18 @@ fn saved(list: &Playlist) -> Batch {
 }
 
 fn export_source(list: &Playlist, cx: &App) -> io::Result<Option<api::SourceId>> {
-    let source = playlist_source(list.entries.iter().map(|e| &e.track), api::selected_source(cx))?;
-    if source.as_ref().is_some_and(|s| remote::Export::new(s, cx).is_none()) {
-        return Err(failed());
-    }
-    Ok(source)
+    playlist_source(list.entries.iter().map(|entry| &entry.track), |id| playlist_export(id, cx))
 }
 
-pub(crate) fn playlist_downloadable(list: &Playlist, cx: &App) -> bool {
-    matches!(export_source(list, cx), Ok(Some(_)))
+pub(crate) fn playlist_commands(list: &Playlist, cx: &App) -> &'static [Command] {
+    if list.entries.is_empty() {
+        return &[];
+    }
+    match export_source(list, cx) {
+        Ok(Some(_)) => &[Command::CopyFile, Command::Download],
+        Ok(None) => &[Command::CopyFile],
+        Err(_) => &[],
+    }
 }
 
 pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
@@ -98,29 +102,78 @@ pub(crate) fn playlist_shortcut(list: &Playlist, save: bool, w: &Window, cx: &mu
         }
         Ok(None) if !save => saved(list).start(None, None, w, cx),
         Ok(None) => {}
-        Err(_) => notice(w.window_handle(), ToastText::Error(tr("plugins-stream-unavailable").into()), cx),
+        Err(_) => notice(w.window_handle(), ToastText::Error(export_unavailable(cx).into()), cx),
     }
     true
 }
 
-// A bare provider reference resolves against the selected package. A saved stream pins its own digest.
+pub(crate) fn export_unavailable(cx: &App) -> &'static str {
+    if setup::plugin_network(cx).allowed() { tr("plugins-stream-unavailable") } else { tr("plugins-source-offline") }
+}
+
+fn provider(track: &PlaylistTrack) -> Option<&str> {
+    match track {
+        PlaylistTrack::Provider { provider, .. } => Some(provider),
+        PlaylistTrack::Stream(track) => Some(&track.provider),
+        PlaylistTrack::Local(_) => None,
+    }
+}
+
+fn playlist_export(provider: &str, cx: &App) -> Option<api::SourceId> {
+    if !setup::plugin_network(cx).allowed() {
+        return None;
+    }
+    api::playlist_export_source(provider, cx)
+}
+
+// A bare reference uses the approved package. A saved stream pins its own digest.
+fn track_id<'a>(track: &'a PlaylistTrack, source: &api::SourceId) -> Option<&'a str> {
+    match track {
+        PlaylistTrack::Provider { provider, id } if provider == &source.0 => Some(id),
+        PlaylistTrack::Stream(t) if t.provider == source.0 && t.digest == source.1 => Some(&t.id),
+        _ => None,
+    }
+}
+
+pub(crate) fn playlist_row<'a>(track: &'a PlaylistTrack, cx: &App) -> Option<(api::SourceId, &'a str)> {
+    let source = playlist_export(provider(track)?, cx)?;
+    let id = track_id(track, &source)?;
+    Some((source, id))
+}
+
+pub(crate) fn row_actions(track: &PlaylistTrack, context: Option<Keys>, cx: &App) -> Vec<MenuItem> {
+    let Some((source, id)) = playlist_row(track, cx) else { return Vec::new() };
+    let Some(export) = remote::Export::new(&source, cx) else { return Vec::new() };
+    let id = id.to_owned();
+    remote::menu(
+        "source-export-copy",
+        context,
+        move |root, w, cx| {
+            if source_changed(&export, cx) {
+                return notice(w.window_handle(), ToastText::Error(export_unavailable(cx).into()), cx);
+            }
+            remote::start(export.clone(), id.clone(), root, w, cx)
+        },
+        cx,
+    )
+}
+
 fn playlist_source<'a>(
-    tracks: impl Iterator<Item = &'a PlaylistTrack>,
-    selected: Option<api::SourceId>,
+    mut tracks: impl Iterator<Item = &'a PlaylistTrack>,
+    approved: impl FnOnce(&str) -> Option<api::SourceId>,
 ) -> io::Result<Option<api::SourceId>> {
-    let mut remote = false;
-    for track in tracks {
-        let (provider, digest) = match track {
-            PlaylistTrack::Local(_) => continue,
-            PlaylistTrack::Provider { provider, .. } => (provider, None),
-            PlaylistTrack::Stream(t) => (&t.provider, Some(t.digest)),
-        };
-        if selected.as_ref().is_none_or(|(id, hash)| provider != id || digest.is_some_and(|d| d != *hash)) {
+    let Some(first) = tracks.find(|t| !matches!(t, PlaylistTrack::Local(_))) else { return Ok(None) };
+    let source = provider(first).and_then(approved).ok_or_else(failed)?;
+    for track in std::iter::once(first).chain(tracks) {
+        if !matches!(track, PlaylistTrack::Local(_)) && track_id(track, &source).is_none() {
             return Err(failed());
         }
-        remote = true;
     }
-    Ok(if remote { selected } else { None })
+    Ok(Some(source))
+}
+
+fn source_changed(export: &remote::Export, cx: &App) -> bool {
+    api::playlist_export_source(&export.source.0, cx).as_ref() != Some(&export.source)
 }
 
 fn failed() -> io::Error {
@@ -148,19 +201,19 @@ impl Batch {
         if let Some(source) = source {
             let Some(export) = remote::Export::new(&source, cx) else { return vec![] };
             let disabled = self.playlist && !app::state(cx).config.library.playlists;
-            let mut items =
-                remote::menu(copy, move |root, w, cx| self.clone().start(Some(export.clone()), root, w, cx), cx);
+            let mut items = remote::menu(
+                copy,
+                Some(Keys::Global),
+                move |root, w, cx| self.clone().start(Some(export.clone()), root, w, cx),
+                cx,
+            );
             if disabled {
                 items.truncate(1);
                 items.push(MenuItem::new(tr("source-export-save"), None, |w, cx| playlists_disabled(w, cx)));
             }
             items
         } else {
-            let hint = crate::main_window::mouse::shortcut_hint(
-                cx,
-                honeyamp_core::keymap::Context::Global,
-                &Command::CopyFile,
-            );
+            let hint = crate::main_window::mouse::shortcut_hint(cx, Keys::Global, &Command::CopyFile);
             vec![MenuItem::new(tr(copy), hint, move |w, cx| self.clone().start(None, None, w, cx))]
         }
     }
@@ -185,11 +238,9 @@ impl Batch {
             return playlists_disabled(w, cx);
         }
         let online = setup::plugin_network(cx);
-        let require_selected = matches!(self.selection, Selection::Playlist(_));
+        let from_playlist = matches!(self.selection, Selection::Playlist(_));
         if export.as_ref().is_some_and(|export| {
-            !online.allowed()
-                || export.folder(cx).is_none()
-                || (require_selected && api::selected_source(cx).as_ref() != Some(&export.source))
+            !online.allowed() || export.folder(cx).is_none() || (from_playlist && source_changed(export, cx))
         }) {
             return notice(owner, ToastText::Error(tr("collection-failed").into()), cx);
         }
@@ -204,7 +255,7 @@ impl Batch {
         #[cfg(not(target_os = "linux"))]
         let generation = clipboard::generation();
         let mut job =
-            Job { id, cancel, root, export, require_selected, saving_playlist, online, changed: false, skipped: 0 };
+            Job { id, cancel, root, export, from_playlist, saving_playlist, online, changed: false, skipped: 0 };
         cx.spawn(async move |cx| {
             let mut runner = cx.clone();
             let result = await_copy(id, job.run(self, &mut runner), cx).await;
@@ -251,7 +302,7 @@ struct Job {
     cancel: Arc<AtomicBool>,
     root: Option<PathBuf>,
     export: Option<remote::Export>,
-    require_selected: bool,
+    from_playlist: bool,
     saving_playlist: bool,
     online: setup::Online,
     changed: bool,
@@ -273,9 +324,7 @@ impl Job {
             return Err(failed());
         }
         let Some(export) = &self.export else { return Ok(None) };
-        if !self.online.allowed()
-            || (self.require_selected && api::selected_source(cx).as_ref() != Some(&export.source))
-        {
+        if !self.online.allowed() || (self.from_playlist && source_changed(export, cx)) {
             return Err(failed());
         }
         export.folder(cx).map(Some).ok_or_else(failed)
@@ -737,14 +786,31 @@ mod tests {
             "three".into(),
             serde_json::from_value(metadata).unwrap(),
         )));
-        let selected = Some(("music".to_owned(), [1; 32]));
-        assert_eq!(playlist_source([&local].into_iter(), selected.clone()).unwrap(), None);
-        assert!(playlist_source([&reference].into_iter(), None).is_err());
+        let package = ("music".to_owned(), [1; 32]);
+        assert_eq!(track_id(&local, &package), None);
+        assert_eq!(track_id(&reference, &package), Some("two"));
+        assert_eq!(track_id(&stream, &package), Some("three"));
+        let updated = ("music".to_owned(), [2; 32]);
+        assert_eq!(track_id(&stream, &updated), None);
+        assert_eq!(track_id(&reference, &updated), Some("two"));
+        let other = ("other".to_owned(), [1; 32]);
+        assert_eq!(track_id(&reference, &other), None);
+        assert_eq!(track_id(&stream, &other), None);
+        let selected = Some(package);
+        assert_eq!(playlist_source([&local].into_iter(), |_| panic!("local export needs no service")).unwrap(), None);
+        assert!(playlist_source([&reference].into_iter(), |_| None).is_err());
         let mixed = [&local, &reference, &stream];
-        assert_eq!(playlist_source(mixed.into_iter(), selected.clone()).unwrap(), selected);
-        assert!(playlist_source(mixed.into_iter(), Some(("music".into(), [2; 32]))).is_err());
+        assert_eq!(
+            playlist_source(mixed.into_iter(), |provider| {
+                assert_eq!(provider, "music");
+                selected.clone()
+            })
+            .unwrap(),
+            selected
+        );
+        assert!(playlist_source(mixed.into_iter(), |_| Some(updated)).is_err());
         let other = PlaylistTrack::Provider { provider: "other".into(), id: "two".into() };
-        assert!(playlist_source([&stream, &other].into_iter(), selected).is_err());
+        assert!(playlist_source([&stream, &other].into_iter(), |_| selected).is_err());
     }
 
     #[test]

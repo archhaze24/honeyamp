@@ -3,6 +3,7 @@ use super::*;
 use crate::api;
 use honeyamp_core::{
     command::Command,
+    keymap::Context as Keys,
     library::{Library, RootProbe},
     net::playback::Mp3Transfer,
     share_archive::portable_component,
@@ -58,11 +59,17 @@ pub(super) fn run_shortcut(
 pub(crate) fn actions(source: &api::SourceId, track: &str, cx: &App) -> Vec<MenuItem> {
     let Some(export) = Export::new(source, cx) else { return Vec::new() };
     let track = track.to_owned();
-    menu("source-export-copy", move |root, w, cx| start(export.clone(), track.clone(), root, w, cx), cx)
+    menu(
+        "source-export-copy",
+        Some(Keys::Global),
+        move |root, w, cx| start(export.clone(), track.clone(), root, w, cx),
+        cx,
+    )
 }
 
 pub(super) fn menu(
     copy: &'static str,
+    context: Option<Keys>,
     run: impl Fn(Option<PathBuf>, &Window, &mut App) + Clone + 'static,
     cx: &App,
 ) -> Vec<MenuItem> {
@@ -73,7 +80,7 @@ pub(super) fn menu(
         let hint = if root.is_some() && roots.len() != 1 {
             None
         } else {
-            crate::main_window::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Global, &command)
+            context.and_then(|ctx| crate::main_window::mouse::shortcut_hint(cx, ctx, &command))
         };
         MenuItem::new(label, hint, move |w, cx| run(root.clone(), w, cx))
     };
@@ -97,7 +104,7 @@ pub(super) fn menu(
     items
 }
 
-fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, cx: &mut App) {
+pub(super) fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
     let online = crate::main_window::setup::plugin_network(cx);
     let Some(folder) = export.folder(cx) else {

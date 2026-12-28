@@ -194,17 +194,24 @@ If a rule won't load, check that the plugin that saved it is still enabled and s
 The Playlist Rules example stops updating a smart playlist when you manually add, move or remove tracks. To keep automatic updates, edit the conditions instead.
 
 Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
-Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.
+Press `j` or ↓ to move to the first track.
 Esc clears marks first. With no marks, Esc closes the playlist. Browsing leaves the queue alone.
 Press `gp` to select the playing playlist's cover without changing whether it's open.
 
-To share a playlist, select its cover and press ⌘⇧C on Mac or Ctrl+Shift+C on Windows and Linux.
+To share a playlist, select its cover in the library or service where you saved it.
+Press ⌘⇧C on Mac or Ctrl+Shift+C on Windows and Linux.
 You can also right-click the cover and choose **Copy playlist as ZIP**.
 If **Copy ZIP** appears, click it or repeat the shortcut on the same cover. Paste into a folder.
 If the clipboard fails, click **Show ZIP** to open the folder that holds the archive.
 Extract the ZIP and open `Playlist.m3u8` to play the tracks in order, including repeats.
-If a local file is missing, reconnect its drive and try again. All service tracks must come from the
-[selected music source](plugins.md#music-sources), which must allow [MP3 downloads](library.md#yandex-music).
+If a local file is missing, reconnect its drive and try again. All service tracks in one ZIP must
+come from the same [enabled plugin](plugins.md#music-sources) with [MP3 downloads](library.md#yandex-music).
+If another service is selected, type `:source` and choose **Local library** to copy a local playlist.
+This keeps the service enabled. Playlists you created in a service stay there.
+
+To copy just one track, move the cursor to its row and use the same shortcut.
+To save a service track in your library instead, press ⌘⇧D on Mac or Ctrl+Shift+D on Windows and Linux.
+If you have several music folders, choose one and press Enter. Esc cancels the choice.
 
 With the cursor on the cover, press `M` or right-click it, then select **Choose cover…**.
 Pick a JPEG or PNG up to 8 MiB and 4096 pixels per side. The player saves a copy.

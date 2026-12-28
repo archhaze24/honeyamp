@@ -1,4 +1,5 @@
 use super::*;
+use crate::file_share::{collection, remote};
 use honeyamp_core::library::TrackKey;
 use honeyamp_ui::album_grid::GridStep;
 
@@ -64,6 +65,22 @@ impl Board {
 
     pub(super) fn row_track(&self, row: usize) -> Option<&PlaylistTrack> {
         Some(&self.editor.as_ref()?.playlist.entries.get(row)?.track)
+    }
+
+    pub(in crate::main_window) fn file_commands(&self, cx: &App) -> &'static [Command] {
+        let Some(row) = self.focused_row(cx) else {
+            return self.focused_cover(cx).map_or(&[], |list| collection::playlist_commands(list, cx));
+        };
+        if self.editor.as_ref().is_some_and(|editor| editor.group_at(row)) {
+            return &[];
+        }
+        if self.row_file_key(row).is_some() {
+            &[Command::OpenFolder, Command::CopyFile, Command::CopyOriginal]
+        } else if self.row_track(row).and_then(|track| collection::playlist_row(track, cx)).is_some() {
+            &[Command::CopyFile, Command::Download]
+        } else {
+            &[]
+        }
     }
 
     pub(super) fn row_file_key(&self, row: usize) -> Option<TrackKey> {
@@ -278,22 +295,32 @@ impl MainWindow {
             }
             Command::CopyFile | Command::Download if row.is_none() => {
                 if let Some(list) = self.playlists.focused_cover(cx)
-                    && !crate::file_share::collection::playlist_shortcut(list, *cmd == Command::Download, window, cx)
+                    && !collection::playlist_shortcut(list, *cmd == Command::Download, window, cx)
                 {
                     self.playlist_menu(None, menu, cx);
                 }
             }
             Command::CopyFile | Command::CopyOriginal | Command::Download => {
-                if *cmd != Command::Download
-                    && self.can_copy_at_cursor(window, cx)
-                    && let Some(i) = row
-                    && let Some(PlaylistTrack::Local(key)) = self.playlists.row_track(i)
-                {
-                    if let Some(item) = playlist_file(*key, cx) {
-                        crate::file_share::copy_item(Ok(item), *cmd == Command::CopyOriginal, window, cx);
-                    } else {
-                        self.missing_playlist_file(i, cx);
+                let Some(i) = row.filter(|_| self.can_copy_at_cursor(window, cx)) else { return true };
+                let Some(track) = self.playlists.row_track(i) else { return true };
+                match track {
+                    PlaylistTrack::Local(key) if *cmd != Command::Download => {
+                        if let Some(item) = playlist_file(*key, cx) {
+                            crate::file_share::copy_item(Ok(item), *cmd == Command::CopyOriginal, window, cx);
+                        } else {
+                            self.missing_playlist_file(i, cx);
+                        }
                     }
+                    PlaylistTrack::Provider { .. } | PlaylistTrack::Stream(_) if *cmd != Command::CopyOriginal => {
+                        if let Some((source, id)) = collection::playlist_row(track, cx) {
+                            if !remote::shortcut(&source, id, *cmd == Command::Download, window, cx) {
+                                self.playlist_menu(Some(i), menu, cx);
+                            }
+                        } else {
+                            self.notify_error(collection::export_unavailable(cx).to_owned(), cx);
+                        }
+                    }
+                    _ => {}
                 }
             }
             Command::TagNotes => {}

@@ -3461,6 +3461,8 @@ impl MainWindow {
                 palette.hide_unavailable(|cmd| self.source_shortcut_allowed(context, cmd, cx));
             }
             palette.service_keys(self.source_shortcuts(context, cx), cx);
+        } else if self.playlists.active && matches!(context, KeyContext::Grid | KeyContext::Album) {
+            palette.playlist_files(self.playlists.file_commands(cx), cx);
         } else if !self.source_shortcut_allowed(context, &Command::Download, cx) {
             palette.hide_download();
         }

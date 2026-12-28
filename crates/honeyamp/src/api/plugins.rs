@@ -729,6 +729,41 @@ pub(crate) fn mp3_export_folder(source: &SourceId, cx: &App) -> Option<String> {
     directory.export_folders.get(&source.0).cloned()
 }
 
+/// Opening the local library with :source clears the default service, not its grants.
+pub(crate) fn playlist_export_source(provider: &str, cx: &App) -> Option<SourceId> {
+    cx.try_global::<Directory>()?.playlist_export_source(provider)
+}
+
+impl Directory {
+    fn playlist_export_source(&self, provider: &str) -> Option<SourceId> {
+        self.export_folders.get(provider)?;
+        let &(digest, _) = self.approved.get(provider)?;
+        if self.source.as_ref().is_some_and(|(id, hash)| id != provider || *hash != digest) {
+            return None;
+        }
+        Some((provider.to_owned(), digest))
+    }
+}
+
+#[test]
+fn local_playlist_export_requires_the_same_enabled_package_and_an_export_grant() {
+    let source = ("music".to_owned(), [1; 32]);
+    let mut directory = Directory::default();
+    directory.approved.insert(source.0.clone(), (source.1, 7));
+    assert_eq!(directory.playlist_export_source("music"), None);
+    directory.export_folders.insert(source.0.clone(), "Music".into());
+    assert_eq!(directory.playlist_export_source("music").as_ref(), Some(&source));
+    directory.source = Some(source.clone());
+    assert_eq!(directory.playlist_export_source("music").as_ref(), Some(&source));
+    directory.source = Some(("other".to_owned(), source.1));
+    assert_eq!(directory.playlist_export_source("music"), None);
+    directory.source = Some(("music".to_owned(), [2; 32]));
+    assert_eq!(directory.playlist_export_source("music"), None);
+    directory.source = None;
+    directory.approved.clear();
+    assert_eq!(directory.playlist_export_source("music"), None);
+}
+
 pub(crate) fn music_sources(cx: &App) -> BTreeMap<String, String> {
     let Some(directory) = cx.try_global::<Directory>() else { return BTreeMap::new() };
     directory.sources.clone()

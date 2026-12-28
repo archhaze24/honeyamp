@@ -243,8 +243,6 @@ the entire selection in the order shown by Shift+Space. `i` plays them next in t
 In the local library, press `g` then `s`. Use the arrow keys to select a cover.
 Press Enter to open the playlist, then `j` or ↓ to select the first track.
 [Playlist edits](browsing.md#playlists) save automatically. They leave the copy in the queue alone.
-With a playlist selected, press `?`, type `r` and press Enter to rename it.
-You can type shortcuts like `,c` or `]` in a name without running them.
 With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+Z leaves the queue alone, even on a closed cover.
 
 | Key | What it does |
@@ -252,7 +250,8 @@ With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+
 | `n` | Create an empty playlist. Type a name and press Enter. In other library tabs, use `,` then `n` |
 | `r` or F2 | Rename the playlist. Type to replace the selected name. Enter saves and Esc cancels. A custom F2 binding takes priority |
 | Command+C on macOS, Ctrl+C on Windows and Linux | Copy the playlist name on a cover or `Title - Artist` on a track |
-| Command+Shift+C on macOS, Ctrl+Shift+C on Windows and Linux | [Copy the playlist as a ZIP](#copying-music-files) on a cover or the audio file on a local track |
+| Command+Shift+C on macOS, Ctrl+Shift+C on Windows and Linux | [Copy the playlist as a ZIP](#copying-music-files) on a cover or one audio file on a track |
+| Command+Shift+D on macOS, Ctrl+Shift+D on Windows and Linux | [Save a service track](library.md#yandex-music) as an MP3 in your library. On the cover, save the playlist |
 | `o` | Open the folder containing the selected local track |
 | `v` | Mark or unmark a track |
 | Shift+V | Start a range. Move to the last track and press Shift+V again |
@@ -261,8 +260,9 @@ With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+
 | Command+Z on macOS, Ctrl+Z on Windows and Linux | Undo a move or removal, even after removing the last track. Closing the playlist clears its undo history |
 | Shift+D | Ask to delete the playlist. Enter cancels by default. Choose **Delete** and press Enter to confirm. Your music files stay in place |
 
-Copying follows the cursor, even when a different track is marked. If the cursor is in a marked group, press Esc first.
-The cursor stays on the same track. Press Esc with no marks to return to the cover.
+Copying a track uses the row under the cursor. If that row is one of several marked tracks,
+the player asks you to press Esc to clear the marks. The cursor stays in place. Repeat the shortcut to copy that track.
+Press Esc with no marks to return to the cover.
 Press Shift+Space to list your marked tracks. In `?`, look for **Selection order** next to the shortcuts for this list.
 Here `x`, Delete and Backspace unmark a track without removing it from the playlist.
 Shift+↑ and Shift+↓ reorder the selection without changing the playlist or the queue.
@@ -381,9 +381,11 @@ If preparation fails, honeyamp tells you and uses the original.
 
 Select an album and use ⌘⇧C or Ctrl+Shift+C or **Copy album as ZIP** to prepare a ZIP with the original
 music, cover and lyrics from the library folder. A queue header offers this action only for a complete album.
-To copy a whole [playlist](browsing.md#playlists), press Esc to return to its cover. If you marked tracks, the first Esc clears the marks.
+In [Local playlists](#local-playlists), the same shortcuts work on individual tracks. If a service
+allows MP3 downloads, you can copy a track or save it to a music folder without changing the playlist.
+To copy the whole [playlist](browsing.md#playlists), press Esc to return to its cover. If you marked tracks, the first Esc clears the marks.
 Press ⌘⇧C or Ctrl+Shift+C on the cover. The ZIP contains the original local files and MP3s for service tracks.
-To play them in order, extract the ZIP and open `Playlist.m3u8` in a music player that reads M3U playlists.
+To play them in order, extract the ZIP and open `Playlist.m3u8` in a music player that supports M3U8.
 A missing local file stops the copy. Check the track number in the error, reconnect the drive or add its folder and try again.
 In the Artists view or search, use the same shortcut on an artist, or right-click and choose **Copy artist as ZIP**.
 The ZIP includes full albums where the artist has an album credit, including collaborations. Guest appearances

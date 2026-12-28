@@ -118,7 +118,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** For an incomplete album, a playlist track can be in a different folder from the one shown in the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L137) · [open-folder](commands.md#open-folder)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L154) · [open-folder](commands.md#open-folder)
 
 ### D08
 
@@ -134,7 +134,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** A menu targets the clicked item without moving the cursor. In search, selected query text takes priority outside the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L91) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L108) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
 
 ### D09
 
@@ -142,7 +142,7 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C`
 
-**Start** Local file or a service with MP3 export.
+**Start** A local track or a service track with MP3 export, including in Local library → Playlists.
 
 **Event** Copy a single track from a playlist, library, catalog, search or queue.
 
@@ -366,15 +366,15 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+D`
 
-**Start** Service with MP3 export.
+**Start** Online with MP3 export enabled for that service.
 
-**Event** Select a track, album or playlist and press ⌘/Ctrl+Shift+D.
+**Event** Press ⌘/Ctrl+Shift+D on a song, album or playlist. In a local playlist, use the cover for the list or a row for one track.
 
 **Response** Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.
 
 **Check** Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L288) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L295) · [download](commands.md#download) · [Music services](service.md)
 
 ### D23
 

@@ -233,6 +233,12 @@ impl Palette {
         self.chord.is_some()
     }
 
+    pub(crate) fn playlist_files(&mut self, available: &[Command], cx: &mut App) {
+        let files = [Command::OpenFolder, Command::CopyFile, Command::CopyOriginal, Command::Download];
+        self.hidden_actions.extend(files.into_iter().filter(|command| !available.contains(command)));
+        self.refresh("", cx);
+    }
+
     pub(crate) fn hide_download(&mut self) {
         self.hidden_actions.push(Command::Download);
     }
@@ -309,8 +315,8 @@ impl Palette {
             if !crate::api::supports_likes(cx) {
                 self.rows.retain(|row| row.action.command() != Some(&Command::Like));
             }
-            if self.hidden_actions.contains(&Command::Download) {
-                self.rows.retain(|row| row.action.command() != Some(&Command::Download));
+            if !self.hidden_actions.is_empty() {
+                self.rows.retain(|row| row.action.command().is_none_or(|cmd| !self.hidden_actions.contains(cmd)));
             }
             if !crate::api::supports_playing_like(cx) {
                 self.rows.retain(|row| row.action.command() != Some(&Command::LikePlaying));

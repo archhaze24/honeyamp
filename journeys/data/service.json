@@ -58,7 +58,7 @@
       "response": "On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.",
       "check": "After sign-in, Open service has focus. Switching sources leaves a paused track paused.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L753",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L788",
       "see": [
         "plugins"
       ],

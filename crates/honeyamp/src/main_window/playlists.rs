@@ -652,6 +652,8 @@ impl MainWindow {
             let remove = item("playlist-remove", key("x"), Action::Remove);
             if let Some(key) = file {
                 items.extend(super::mouse::file_menu_items(move |cx| navigation::playlist_file(key, cx), target, cx));
+            } else if !group {
+                items.extend(crate::file_share::collection::row_actions(&entry.track, target, cx));
             }
             items.push(remove);
             if group {

@@ -162,7 +162,7 @@
         "open-folder"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L137"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L154"
     },
     {
       "id": "files-copy",
@@ -187,14 +187,14 @@
       "see": [
         "lyrics"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L91"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L108"
     },
     {
       "id": "D09",
       "box": [1280, 0, 452, 358],
       "title": "Copy an audio file",
       "trigger": "Copy a single track from a playlist, library, catalog, search or queue.",
-      "state": "Local file or a service with MP3 export.",
+      "state": "A local track or a service track with MP3 export, including in Local library → Playlists.",
       "response": "Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.",
       "check": "Esc cancels preparation. If the local copy fails, look for a warning that honeyamp used the original. A failed download leaves no partial file on the clipboard.",
       "keys": "⌘/Ctrl+Shift+C",
@@ -267,11 +267,11 @@
       "box": [1280, 1080, 452, 358],
       "color": "4",
       "title": "Download to the library",
-      "trigger": "Select a track, album or playlist and press ⌘/Ctrl+Shift+D.",
-      "state": "Service with MP3 export.",
+      "trigger": "Press ⌘/Ctrl+Shift+D on a song, album or playlist. In a local playlist, use the cover for the list or a row for one track.",
+      "state": "Online with MP3 export enabled for that service.",
       "response": "Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.",
       "check": "Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L288",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L295",
       "keys": "⌘/Ctrl+Shift+D",
       "commands": ["download"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",
