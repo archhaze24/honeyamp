@@ -193,7 +193,7 @@ impl MainWindow {
             cx.defer(move |cx| {
                 let _ = handle.update(cx, |_, window, cx| {
                     let _ = owner.update(cx, |main, cx| {
-                        if !main.source.busy {
+                        if main.source.in_flight.is_none() {
                             main.refresh_recent(window, cx);
                             main.center.update(cx, |_, cx| cx.notify());
                         }

@@ -181,7 +181,7 @@ impl MainWindow {
             });
             return;
         }
-        if self.source.descriptor.is_none() && self.source.busy {
+        if self.source.descriptor.is_none() && self.source.in_flight.is_some() {
             self.source.pending_detail = Some((album, artist));
             return;
         }
@@ -203,7 +203,7 @@ impl MainWindow {
             self.open_source_detail(provider, album, window, cx);
         }
         if returning {
-            self.source.opening_destination = self.source.busy;
+            self.source.opening_destination = self.source.in_flight.is_some();
         }
     }
 
@@ -218,10 +218,10 @@ impl MainWindow {
             return false;
         }
         if self.source.descriptor.is_none() {
-            if self.source.busy {
+            if self.source.in_flight.is_some() {
                 self.source.pending_detail = Some((id, None));
             }
-            return self.source.busy;
+            return self.source.in_flight.is_some();
         }
         if !self.source.active {
             self.source_tab(self.source.tab, window, cx);

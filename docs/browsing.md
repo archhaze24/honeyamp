@@ -162,14 +162,25 @@ play a track to start one.
 If the saved track is unavailable or less than half the queue remains, honeyamp keeps the saved queue
 intact. Your current music keeps playing and you can retry later.
 
-Press `P` (Shift+P) on an album, a track or a [selection](#selecting-several-albums-or-tracks).
-**New playlist** starts selected. Press Enter, type a name and press Enter again to create it.
+Press Shift+P on an album cover to add the whole album. On a track row, Shift+P adds just that song.
+If you [marked any items](#selecting-several-albums-or-tracks), even one, Shift+P uses the marks instead of the cursor.
+In a music service, select an album cover for the whole album. For one song, select its row,
+its tile or the heading on its page. The service must support playback in honeyamp.
+
+**New playlist** starts selected. Press Enter, type a name and press Enter again to save your selection in it.
 To add to an existing playlist, press ↓ to choose it and Enter to add the tracks in selection order, including duplicates.
 You can also right-click an album or track and choose **Add to playlist…**. On a marked item this adds
-all marked items. On an unmarked item it adds only that item.
+all marked items. Right-clicking an unmarked item clears the marks and selects only that item.
+Clicking a playlist saves immediately.
 
-With nothing marked, the first `P` brings a track or album you scrolled past back into view. Press `P` again to choose a playlist.
-If you scroll past the highlighted playlist in the picker, Enter shows it again. A second Enter adds the tracks.
+With nothing marked, the first Shift+P brings a track or album you scrolled past back into view.
+Press Shift+P again to choose a playlist. If you scroll past the highlighted playlist, Enter shows
+it again. A second Enter adds the tracks.
+
+Press Esc to cancel. Marks you made with `v` before Shift+P stay in place. Esc also works while
+you wait for a music service or the list of playlists. If you move to another track or tab while
+waiting, the picker stays closed.
+
 To start with an empty playlist, press `,` then `n` in the grid.
 
 For a smart playlist, [choose a rules plugin](plugins.md#smart-playlists) first. In the Local grid, press `,` then `n` and choose **Smart playlist**.

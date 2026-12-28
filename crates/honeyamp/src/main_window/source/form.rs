@@ -107,7 +107,7 @@ impl MainWindow {
     }
 
     fn submit_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(loc) = self.source.current.as_ref().filter(|_| !self.source.busy) else { return };
+        let Some(loc) = self.source.current.as_ref().filter(|_| self.source.in_flight.is_none()) else { return };
         let Some(form) = &loc.page.form else { return };
         let fields = form
             .fields

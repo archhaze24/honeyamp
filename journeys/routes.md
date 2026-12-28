@@ -40,7 +40,7 @@
 
 **From selection to playlist**. The user saves marked tracks, edits the playlist and plays the saved copy.
 
-[B03 · Move the grid cursor](library.md#b03) → [L01 · Mark an album](playlists.md#l01) → [L19 · Choose a playlist](playlists.md#l19) → [L21 · Create a playlist from marks](playlists.md#l21) → [L26 · Browse playlists](playlists.md#l26) → [L27 · Expand a playlist](playlists.md#l27) → [L35 · Play a playlist](playlists.md#l35) → [Q04 · Focus the queue](queue.md#q04)
+[B03 · Move the grid cursor](library.md#b03) → [L01 · Mark an album](playlists.md#l01) → [L19 · Choose a playlist](playlists.md#l19) → [L21 · Save a new playlist](playlists.md#l21) → [L26 · Browse playlists](playlists.md#l26) → [L27 · Expand a playlist](playlists.md#l27) → [L35 · Play a playlist](playlists.md#l35) → [Q04 · Focus the queue](queue.md#q04)
 
 **Edit the list** · [L26 · Browse playlists](playlists.md#l26) → [L44 · Rename a playlist](playlists.md#l44) → [L27 · Expand a playlist](playlists.md#l27) → [L40 · Remove playlist tracks](playlists.md#l40) → [L41 · Undo a playlist edit](playlists.md#l41) → [Q04 · Focus the queue](queue.md#q04)
 

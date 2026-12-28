@@ -593,6 +593,7 @@ impl MainWindow {
     /// view of the config has changes nothing.
     pub fn show_view(&mut self, name: &str, cx: &mut Context<Self>) {
         if !name.eq_ignore_ascii_case(&self.view_name) {
+            self.cancel_playlist_picker(cx);
             if self.navigation_swipe_preview == Some(SwipeSurface::Views) {
                 self.interrupt_panel_swipe(cx);
             }

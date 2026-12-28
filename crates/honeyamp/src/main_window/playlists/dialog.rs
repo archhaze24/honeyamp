@@ -31,7 +31,7 @@ pub(super) enum Kind {
     New(Vec<PlaylistTrack>),
     Rename(PlaylistSummary),
     Delete(PlaylistSummary),
-    AddTo(Vec<PlaylistTrack>),
+    AddTo { tracks: Vec<PlaylistTrack>, destinations: Vec<PlaylistSummary> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +53,6 @@ pub(in crate::main_window) struct Dialog {
     rules: Option<Rules>,
     // Keep the count visible while the save already owns the tracks and the card fades out.
     pick_count: usize,
-    destinations: Vec<PlaylistSummary>,
     scroll: UniformListScrollHandle,
     motion: PopupMotion,
     shown: Tween,
@@ -89,14 +88,14 @@ impl Dialog {
                 let name = self.input.read(cx).text().trim();
                 !name.is_empty() && !name.contains('\0')
             }
-            Kind::AddTo(_) => false,
+            Kind::AddTo { .. } => false,
             Kind::Delete(_) => true,
         }
     }
 
     fn rows(&self) -> usize {
         match self.kind {
-            Kind::AddTo(_) => self.destinations.len() + 1,
+            Kind::AddTo { ref destinations, .. } => destinations.len() + 1,
             _ => 0,
         }
     }
@@ -173,22 +172,17 @@ impl MainWindow {
             }
         })
         .detach();
-        let destinations = if matches!(kind, Kind::AddTo(_)) {
-            self.playlists.lists.iter().map(|list| list.summary.clone()).collect()
-        } else {
-            Vec::new()
-        };
         let clock = Clock::global(cx);
         let now = clock.now();
         let shown = self
             .playlists
             .fading_picker
             .take()
-            .filter(|_| matches!(kind, Kind::AddTo(_)))
+            .filter(|_| matches!(kind, Kind::AddTo { .. }))
             .map_or(0.0, |picker| picker.shown.value(now));
         let mut dialog = Dialog {
             pick_count: match &kind {
-                Kind::New(tracks) | Kind::AddTo(tracks) => tracks.len(),
+                Kind::New(tracks) | Kind::AddTo { tracks, .. } => tracks.len(),
                 _ => 0,
             },
             kind,
@@ -197,7 +191,6 @@ impl MainWindow {
             input,
             focus: Focus::Cancel,
             rules: None,
-            destinations,
             scroll: UniformListScrollHandle::new(),
             motion: PopupMotion::default(),
             shown: clock.tween_at(now, shown, 1.0, Motion::CARD_SHOW),
@@ -208,7 +201,7 @@ impl MainWindow {
         }
         let first = match dialog.kind {
             Kind::Delete(_) => Focus::Cancel,
-            Kind::AddTo(_) => Focus::Row(0),
+            Kind::AddTo { .. } => Focus::Row(0),
             _ => Focus::Input,
         };
         dialog.focus(first, window, cx);
@@ -235,14 +228,14 @@ impl MainWindow {
                 return;
             }
             Focus::Row(index) => match &mut dialog.kind {
-                Kind::AddTo(tracks) if index == 0 => {
+                Kind::AddTo { tracks, .. } if index == 0 => {
                     dialog.kind = Kind::New(std::mem::take(tracks));
                     dialog.motion.layer(1);
                     dialog.focus(Focus::Input, window, cx);
                     return;
                 }
-                Kind::AddTo(tracks) => {
-                    let Some(list) = dialog.destinations.get(index - 1) else { return };
+                Kind::AddTo { tracks, destinations } => {
+                    let Some(list) = destinations.get(index - 1) else { return };
                     Some(Change::Append(list.clone(), std::mem::take(tracks)))
                 }
                 _ => return,
@@ -253,7 +246,7 @@ impl MainWindow {
                     Kind::New(tracks) => Change::Create(name, std::mem::take(tracks)),
                     Kind::Rename(list) => Change::Rename(list.clone(), name),
                     Kind::Delete(list) => Change::Delete(list.clone()),
-                    Kind::AddTo(_) => return,
+                    Kind::AddTo { .. } => return,
                 })
             }
             Focus::Confirm => return,
@@ -323,7 +316,7 @@ impl MainWindow {
             let prior = dialog.prior.take();
             // The picker reads its destinations off the UI thread. Keep painting
             // the old list until the new one arrives or the fade ends.
-            if matches!(dialog.kind, Kind::AddTo(_)) && !dialog.shown.done(Clock::global(cx).now()) {
+            if matches!(dialog.kind, Kind::AddTo { .. }) && !dialog.shown.done(Clock::global(cx).now()) {
                 self.playlists.fading_picker = Some(Box::new(dialog));
             }
             if let Some(prior) = prior {
@@ -365,7 +358,7 @@ impl MainWindow {
             Kind::New(_) => ("playlist-new", "playlist-create"),
             Kind::Rename(_) => ("playlist-rename", "playlist-save"),
             Kind::Delete(_) => ("playlist-delete", "playlist-delete"),
-            Kind::AddTo(_) => ("playlist-add", ""),
+            Kind::AddTo { .. } => ("playlist-add", ""),
         };
         let viewport = window.viewport_size();
         let max_width = if dialog.rules.is_some() { 620.0 } else { 460.0 };
@@ -392,7 +385,7 @@ impl MainWindow {
         );
         let target = match &dialog.kind {
             Kind::Delete(list) => Some(list.name.clone()),
-            Kind::AddTo(_) | Kind::New(_) if dialog.pick_count > 0 => Some(count(dialog.pick_count)),
+            Kind::AddTo { .. } | Kind::New(_) if dialog.pick_count > 0 => Some(count(dialog.pick_count)),
             _ => None,
         };
         if let Some(target) = target {
@@ -424,7 +417,7 @@ impl MainWindow {
                     .child(dialog.input.clone()),
             );
         }
-        if matches!(dialog.kind, Kind::AddTo(_)) {
+        if matches!(dialog.kind, Kind::AddTo { .. }) {
             let rows = dialog.rows();
             let height = (f32::from(viewport.height) - 250.0).clamp(ROW, ROW * rows.min(MAX_ROWS) as f32);
             card = card.child(
@@ -497,7 +490,8 @@ impl Dialog {
         let (title, meta) = if index == 0 {
             (format!("+  {}", tr("playlist-new")), None)
         } else {
-            let list = self.destinations.get(index - 1)?;
+            let Kind::AddTo { destinations, .. } = &self.kind else { return None };
+            let list = destinations.get(index - 1)?;
             (list.name.clone(), Some(count(list.entry_count)))
         };
         let (row, hover) = hover_surface(("playlist-dialog-row", index), window, cx, |_, _, _| {});

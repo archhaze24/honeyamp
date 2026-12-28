@@ -98,7 +98,7 @@ impl Browser {
     // and backed by the same occurrence in the original list can play.
     pub(in crate::main_window) fn filter_match(&self, input: &str) -> Option<&Item> {
         let query = input.trim();
-        if query.is_empty() || self.catalog_search || !self.searchable_list() || (self.busy && !self.prefetch) {
+        if query.is_empty() || self.catalog_search || !self.searchable_list() || self.blocks_input() {
             return None;
         }
         let loc = self.current.as_ref()?;
@@ -753,9 +753,9 @@ mod tests {
         browser.catalog_search = true;
         assert!(browser.filter_match("sea").is_none());
         browser.catalog_search = false;
-        browser.busy = true;
+        browser.in_flight = Some(browser.generation);
         assert!(browser.filter_match("sea").is_none());
-        browser.busy = false;
+        browser.in_flight = None;
         browser.history[0].page.items.swap(0, 2);
         assert!(browser.filter_match("sea").is_none());
     }

@@ -38,6 +38,7 @@ pub(super) struct Board {
     pub(super) active: bool,
     pub(super) dialog: Option<Dialog>,
     fading_picker: Option<Box<Dialog>>,
+    pending_picker: Option<Arc<()>>,
     pub(super) filter: String,
     art: artwork::Pictures,
     metadata: view::Metadata,
@@ -292,6 +293,7 @@ impl MainWindow {
         board.saving = false;
         board.pending_open = None;
         board.pending_refresh = false;
+        board.pending_picker = None;
         board.fading_picker = None;
         if let Some(dialog) = &mut board.dialog {
             dialog.close(cx);
@@ -347,10 +349,10 @@ impl MainWindow {
             self.playlists.pending_refresh = true;
             return;
         }
-        self.load_playlists(None, cx);
+        self.load_playlists(cx);
     }
 
-    fn load_playlists(&mut self, dialog: Option<Kind>, cx: &mut Context<Self>) {
+    fn load_playlists(&mut self, cx: &mut Context<Self>) {
         self.playlists.generation += 1;
         let generation = self.playlists.generation;
         let library = self.playlists.library.clone();
@@ -368,7 +370,7 @@ impl MainWindow {
         let handle = self.window_handle;
         cx.spawn(async move |this, cx| {
             let result = job.await;
-            let _ = handle.update(cx, |_, window, cx| {
+            let _ = handle.update(cx, |_, _, cx| {
                 let _ = this.update(cx, |this, cx| {
                     if this.playlists.generation != generation || !app::state(cx).config.library.playlists {
                         return;
@@ -398,11 +400,6 @@ impl MainWindow {
                                         g.land(false, cx);
                                     });
                                 }
-                            }
-                            if let Some(kind) = dialog
-                                && !this.dialog_open()
-                            {
-                                this.open_playlist_dialog(kind, window, cx);
                             }
                         }
                         Err(e) => this.notify_error(e, cx),
@@ -505,9 +502,56 @@ impl MainWindow {
         .detach();
     }
 
+    pub(super) fn cancel_playlist_picker(&mut self, cx: &mut Context<Self>) -> bool {
+        let pending = self.playlists.pending_picker.take().is_some();
+        self.cancel_source_picker(cx) || pending
+    }
+
+    // The picker needs names, counts and revisions. It must not replace the
+    // Playlists tab's lists or wait for every track and cover to load.
+    fn request_playlist_picker(&mut self, tracks: Vec<PlaylistTrack>, cx: &mut Context<Self>) {
+        use crate::api;
+        let library = api::active_library(cx);
+        let session = library.as_ref().and_then(|id| api::active_session(id, cx));
+        let provider = library.as_ref().map(|id| id.0.clone());
+        if self.playlists.library != provider || library.is_some() && session.is_none() {
+            return;
+        }
+        let ticket = Arc::new(());
+        self.playlists.pending_picker = Some(ticket.clone());
+        let job = cx.background_spawn(async move {
+            let mut db = store()?;
+            db.playlists_for(true, provider.as_deref()).list().map_err(|e| e.to_string())
+        });
+        let handle = self.window_handle;
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if !this.playlists.pending_picker.as_ref().is_some_and(|p| Arc::ptr_eq(p, &ticket)) {
+                        return;
+                    }
+                    this.playlists.pending_picker = None;
+                    if !this.panel_available()
+                        || !app::state(cx).config.library.playlists
+                        || library != api::active_library(cx)
+                        || session != library.as_ref().and_then(|id| api::active_session(id, cx))
+                    {
+                        return;
+                    }
+                    match result {
+                        Ok(destinations) => this.open_playlist_dialog(Kind::AddTo { tracks, destinations }, window, cx),
+                        Err(error) => this.notify_error(error, cx),
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn add_source_to_playlist(&mut self, tracks: Vec<PlaylistTrack>, cx: &mut Context<Self>) {
         if app::state(cx).config.library.playlists {
-            self.load_playlists(Some(Kind::AddTo(tracks)), cx);
+            self.request_playlist_picker(tracks, cx);
         }
     }
 
@@ -517,7 +561,7 @@ impl MainWindow {
             return;
         }
         if let Some(tracks) = player::with(cx, |p, _| p.playlist_tracks(picks)) {
-            self.load_playlists(Some(Kind::AddTo(tracks)), cx);
+            self.request_playlist_picker(tracks, cx);
         } else {
             self.notify_error(tr("playlist-unavailable").to_owned(), cx);
         }
@@ -788,7 +832,8 @@ impl MainWindow {
                     tracks = e.playlist.entries.get(e.cursor).map(|t| t.track.clone()).into_iter().collect();
                 }
                 if !tracks.is_empty() {
-                    self.open_playlist_dialog(Kind::AddTo(tracks), window, cx);
+                    let destinations = board.lists.iter().map(|list| list.summary.clone()).collect();
+                    self.open_playlist_dialog(Kind::AddTo { tracks, destinations }, window, cx);
                 }
             }
             Action::ChooseCover | Action::RemoveCover => {

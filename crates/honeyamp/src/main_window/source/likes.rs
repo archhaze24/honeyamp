@@ -94,7 +94,7 @@ impl MainWindow {
     }
 
     pub(crate) fn like_source_item(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.source.active || (self.source.busy && !self.source.prefetch) {
+        if !self.source.active || self.source.blocks_input() {
             return false;
         }
         self.toggle_like(self.source.action_item(cx).cloned(), cx)

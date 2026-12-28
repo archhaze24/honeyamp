@@ -1325,7 +1325,7 @@ impl MainWindow {
                     })
                     .collect::<Vec<_>>();
                 let picks = if picks.is_empty() {
-                    vec![self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)?]
+                    vec![self.navigation_pick(Area::Grid, cx).ok_or(DispatchError::NothingSelected)?]
                 } else {
                     picks
                 };
@@ -2477,6 +2477,7 @@ impl MainWindow {
     }
 
     fn dismiss_transients(&mut self, cx: &mut Context<Self>) {
+        self.cancel_playlist_picker(cx);
         self.dismiss_menu(cx);
         self.title.update(cx, TitleView::close_more);
         self.keys.cancel(Clock::global(cx));
@@ -2600,6 +2601,13 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(key, layout, context.is_text_input()) else {
             return;
         };
+        // A slow picker must not steal the second key of a chord or open
+        // over another panel. Escape cancels just the request, like a visible picker.
+        if !held && self.cancel_playlist_picker(cx) && stroke == KeyStroke::plain(Key::Escape) {
+            self.awaiting_key_up = Some(key.key.clone());
+            cx.stop_propagation();
+            return;
+        }
         if stroke == KeyStroke::plain(Key::Escape)
             && (self.center.update(cx, CenterView::cancel_order_drag)
                 || self.cancel_playlist_drag(cx)
@@ -3736,17 +3744,18 @@ impl MainWindow {
                     zoom_by(steps.unwrap_or(0), cx);
                     cx.stop_propagation();
                 });
-                #[cfg(not(target_os = "macos"))]
-                {
-                    let click = entity.clone();
-                    window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Capture
-                            && click.upgrade().is_some_and(|e| e.read(cx).panel_swipe.is_some())
-                        {
-                            click.update(cx, |this, cx| this.cancel_pointer_swipe(cx)).ok();
-                        }
-                    });
-                }
+                let click = entity.clone();
+                window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        let _ = click.update(cx, |this, cx| {
+                            this.cancel_playlist_picker(cx);
+                            #[cfg(not(target_os = "macos"))]
+                            if this.panel_swipe.is_some() {
+                                this.cancel_pointer_swipe(cx);
+                            }
+                        });
+                    }
+                });
                 let scroll = entity.clone();
                 window.on_mouse_event(move |_event: &ScrollEvent, phase, _window, cx| {
                     if phase != DispatchPhase::Capture {

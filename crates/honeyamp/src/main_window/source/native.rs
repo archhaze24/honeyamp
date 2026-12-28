@@ -731,7 +731,7 @@ impl MainWindow {
 
     pub(super) fn prepare_source(&mut self, cx: &mut Context<Self>) {
         let s = &mut self.source;
-        if !s.busy && !s.resolving() {
+        if s.in_flight.is_none() && !s.resolving() {
             s.show_loading(None, false, cx);
         }
         let Some(loc) = &s.current else { return };
@@ -839,7 +839,7 @@ impl MainWindow {
             && !loc.page.sections.is_empty()
             && loc.page.sections.len() < 8
             && matches!(&loc.request, Request::Browse {tab,..} if s.descriptor.as_ref().and_then(|d| d.roles.get("home")) == Some(tab));
-        if !s.busy
+        if s.in_flight.is_none()
             && !s.resolving()
             && s.retry.is_none()
             && let Some(next) = loc.panel_page(data_saver, cx).or_else(|| {
@@ -856,7 +856,7 @@ impl MainWindow {
                     if s.active
                         && s.generation == generation
                         && app::state(cx).config.network.data_saver == data_saver
-                        && !s.busy
+                        && s.in_flight.is_none()
                         && !s.resolving()
                         && s.retry.is_none()
                         && s.current.as_ref().is_some_and(|l| {
@@ -1175,8 +1175,11 @@ impl MainWindow {
         self.source.resolving = true;
         self.center.update(cx, |_, cx| cx.notify());
         let worker = self.source.playback.clone();
+        self.source.picker = (cmd == Command::AddToPlaylist).then(Arc::default);
+        let picker = self.source.picker.as_ref().map(Arc::downgrade);
         let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, move || {
             worker.as_ref().is_some_and(api::PlaybackChoice::superseded)
+                || picker.as_ref().is_some_and(|picker| picker.strong_count() == 0)
         });
         let session = list.as_ref().map(|list| (id.clone(), list.session));
         cx.spawn(async move |this, cx| {
@@ -1187,10 +1190,14 @@ impl MainWindow {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.source.generation != generation || api::active_library(cx).as_ref() != Some(&id) {
+                if this.source.generation != generation {
                     return;
                 }
+                this.source.picker = None;
                 this.source.resolving = false;
+                if api::active_library(cx).as_ref() != Some(&id) {
+                    return;
+                }
                 this.center.update(cx, |_, cx| cx.notify());
                 if this.source.playback_superseded() {
                     return;

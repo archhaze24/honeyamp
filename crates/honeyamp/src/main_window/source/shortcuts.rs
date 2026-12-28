@@ -78,7 +78,7 @@ pub(crate) fn related(item: &Item, facet: Facet) -> Option<&str> {
 
 impl Browser {
     pub(super) fn export_target(&self, cx: &App) -> Option<(&api::SourceId, &Item)> {
-        if self.preview.is_some() || self.waiting_for_destination() || self.busy && !self.prefetch {
+        if self.preview.is_some() || self.waiting_for_destination() || self.blocks_input() {
             return None;
         }
         let loc = self.current.as_ref()?;

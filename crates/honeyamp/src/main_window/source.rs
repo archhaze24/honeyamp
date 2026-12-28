@@ -205,7 +205,10 @@ pub(super) struct Browser {
     station_light: std::rc::Rc<station::Light>,
     reloading: bool,
     generation: u64,
-    busy: bool,
+    // Only one source request runs at a time. A cancelled request may still
+    // own the worker, but it no longer owns mouse or keyboard input.
+    in_flight: Option<u64>,
+    picker: Option<Arc<()>>,
     retry: Option<(Request, Option<Command>)>,
     failure: PageFailure,
     pending: Option<(Request, Option<Command>)>,
@@ -441,8 +444,30 @@ impl Browser {
         }
     }
 
+    fn blocks_input(&self) -> bool {
+        self.in_flight
+            .is_some_and(|generation| self.pending.is_some() || (generation == self.generation && !self.prefetch))
+    }
+
+    // A mouse press can cancel a pending picker before the row handles it.
+    // The request generation changes, but the page and filtered row do not.
+    fn accepts_row(&self, index: usize, key: (u64, Option<usize>)) -> bool {
+        self.active
+            && !self.blocks_input()
+            && self.preview.is_none()
+            && self.current.as_ref().is_some_and(|loc| index < loc.page.items.len() && loc.row_key(index) == key)
+    }
+
+    fn picking(&self) -> bool {
+        self.picker.is_some()
+            || matches!(
+                self.current.as_ref().and_then(|loc| loc.native.after_load.as_ref()),
+                Some((_, Command::AddToPlaylist))
+            )
+    }
+
     fn waiting_for_destination(&self) -> bool {
-        self.busy && (self.opening_destination || (self.position.is_some() && !self.reloading))
+        self.in_flight.is_some() && (self.opening_destination || (self.position.is_some() && !self.reloading))
     }
 
     fn show_loading(&mut self, target: Option<(AlbumKey, Option<usize>)>, page: bool, cx: &App) {
@@ -475,6 +500,7 @@ impl Browser {
     }
 
     fn cancel_requests(&mut self) {
+        self.picker = None;
         self.catalog_pending = false;
         self.prefetch_page = None;
         self.release = None;
@@ -937,7 +963,7 @@ impl MainWindow {
 
     pub(super) fn resume_source_read(&mut self, cx: &mut Context<Self>) {
         if self.source.active
-            && !self.source.busy
+            && self.source.in_flight.is_none()
             && self.source.resume_first_page()
             && self.source.selected == api::selected_source(cx)
         {
@@ -1019,6 +1045,16 @@ impl MainWindow {
         });
     }
 
+    pub(super) fn cancel_source_picker(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.source.picking() {
+            return false;
+        }
+        self.source.cancel_requests();
+        self.source.show_loading(None, false, cx);
+        self.center.update(cx, |_, cx| cx.notify());
+        true
+    }
+
     fn fetch_source(&mut self, req: Request, cx: &mut Context<Self>) {
         self.fetch_source_at(req, None, cx)
     }
@@ -1075,6 +1111,7 @@ impl MainWindow {
         self.source.retry = None;
         self.source.failure = PageFailure::Retry;
         self.source.resolving = false;
+        self.source.picker = (action == Some(Command::AddToPlaylist)).then(Arc::default);
         self.source.generation += 1;
         self.source.catalog_pending = matches!(req, Request::Search { cursor: None, .. });
         self.source.opening_page =
@@ -1089,7 +1126,7 @@ impl MainWindow {
         {
             loc.native.after_load = None;
         }
-        if self.source.busy {
+        if self.source.in_flight.is_some() {
             self.source.pending = Some((req, action));
             return;
         }
@@ -1106,7 +1143,7 @@ impl MainWindow {
             .as_ref()
             .is_some_and(|l| l.next().as_ref() == Some(&req) || l.more_tracks().as_ref() == Some(&req));
         let panel_page = self.source.current.as_ref().is_some_and(|l| l.more_tracks().as_ref() == Some(&req));
-        self.source.busy = true;
+        self.source.in_flight = Some(generation);
         let target = self.source.current.as_ref().and_then(|loc| {
             if let Some(target) = loc.pending_track() {
                 return Some(target);
@@ -1139,7 +1176,8 @@ impl MainWindow {
             let result = local.map_or_else(job, Ok);
             let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
         }) {
-            self.source.busy = false;
+            self.source.in_flight = None;
+            self.source.picker = None;
             self.source.opening_page = false;
             self.source.catalog_pending = false;
             self.source.prefetch_page = None;
@@ -1154,7 +1192,10 @@ impl MainWindow {
                 rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), Default::default(), None));
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
-                    this.source.busy = false;
+                    this.source.in_flight = None;
+                    if this.source.generation == generation {
+                        this.source.picker = None;
+                    }
                     this.source.opening_page = false;
                     this.source.catalog_pending = false;
                     this.source.prefetch = false;
@@ -1217,10 +1258,10 @@ impl MainWindow {
                                 this.enter_source_tab(0, detail.is_some(), window, cx);
                                 if let Some((detail, artist)) = detail {
                                     this.open_source_release(&id, detail, artist, window, cx);
-                                    this.source.opening_destination = this.source.busy;
+                                    this.source.opening_destination = this.source.in_flight.is_some();
                                 } else if let Some(view) = view {
                                     this.source_view(&view, window, cx);
-                                    this.source.opening_destination = this.source.busy;
+                                    this.source.opening_destination = this.source.in_flight.is_some();
                                 }
                             }
                         }
@@ -1360,7 +1401,7 @@ impl MainWindow {
                             }
                         }
                     }
-                    if !this.source.busy {
+                    if this.source.in_flight.is_none() {
                         this.source.opening_destination = false;
                     }
                     this.center.update(cx, |_, cx| cx.notify());
@@ -1378,6 +1419,7 @@ impl MainWindow {
     }
 
     pub(super) fn source_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_playlist_picker(cx);
         self.source.return_source = None;
         self.enter_source_tab(index, false, window, cx);
     }
@@ -1471,8 +1513,9 @@ impl MainWindow {
     }
 
     pub(crate) fn source_view(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.cancel_playlist_picker(cx);
         let Some(d) = &self.source.descriptor else {
-            if self.source.active && self.source.busy {
+            if self.source.active && self.source.in_flight.is_some() {
                 self.source.pending_detail = None;
                 self.source.pending_view = Some(command.clone());
             }
@@ -1590,7 +1633,7 @@ impl MainWindow {
         let query = self.filter.read(cx).text().to_owned();
         if submit && !query.trim().is_empty() {
             self.source_filter(window, cx);
-            self.source.opening_destination = returning && self.source.busy;
+            self.source.opening_destination = returning && self.source.in_flight.is_some();
         } else {
             window.focus(&self.filter.read(cx).focus_handle(cx), cx);
         }
@@ -1646,7 +1689,7 @@ impl MainWindow {
     }
 
     fn source_pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.source.busy && !self.source.prefetch {
+        if self.source.blocks_input() {
             return;
         }
         let playback = self.source.playback_options(cx);
@@ -1764,7 +1807,7 @@ impl MainWindow {
 
     pub(crate) fn selected_source_item(&self, source: &api::SourceId, cx: &App) -> Option<Item> {
         let s = &self.source;
-        if !s.active || (s.busy && !s.prefetch) || s.selected.as_ref() != Some(source) {
+        if !s.active || s.blocks_input() || s.selected.as_ref() != Some(source) {
             return None;
         }
         s.action_item(cx).cloned()
@@ -1812,8 +1855,11 @@ impl MainWindow {
         use crate::dispatch::{Action, Origin};
         use honeyamp_ui::context_menu::ContextMenu;
         let Some(source) = self.source.selected.clone() else { return };
+        if self.source.blocks_input() {
+            return;
+        }
         let Some(loc) = self.source.current.as_mut() else { return };
-        if self.source.busy && !self.source.prefetch || index >= loc.page.items.len() {
+        if index >= loc.page.items.len() {
             return;
         }
         loc.cursor = index;
@@ -2043,7 +2089,7 @@ impl MainWindow {
                 if matches!(cmd, Command::AddToPlaylist) && !app::state(cx).config.library.playlists {
                     return true;
                 }
-                if (!self.source.busy || self.source.prefetch)
+                if !self.source.blocks_input()
                     && let Some(item) = self.source.current.as_ref().and_then(Location::page_track)
                 {
                     self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd.clone()), cx);
@@ -2075,7 +2121,7 @@ impl MainWindow {
                     if !matches!(cmd, Command::Activate)
                         && let Some(item) = loc.page.items.get(loc.cursor).filter(|i| i.open)
                     {
-                        if !self.source.busy || self.source.prefetch {
+                        if !self.source.blocks_input() {
                             self.fetch_source(Request::Detail { id: item.id.clone(), cursor: None }, cx);
                         }
                     } else {
@@ -2160,9 +2206,9 @@ fn glyph(item: &Item, color: Rgba) -> Svg {
 pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let source = &owner.read(cx).source;
     let playlists = source.current.is_some() && source.retry.is_none() && source.needs_first_page();
-    if source.waiting_for_destination() || (source.busy && source.needs_first_page()) || playlists {
+    if source.waiting_for_destination() || (source.in_flight.is_some() && source.needs_first_page()) || playlists {
         owner.update(cx, |main, cx| {
-            if playlists && !main.source.busy {
+            if playlists && main.source.in_flight.is_none() {
                 main.prepare_source(cx);
             }
             main.source.page_loading.show_now();
@@ -2533,13 +2579,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let pick = owner.clone();
                 let menu = owner.clone();
                 let row_key = loc.row_key(i);
-                let generation = s.generation;
-                let still_visible = move |s: &Browser| {
-                    s.active
-                        && s.generation == generation
-                        && s.preview.is_none()
-                        && s.current.as_ref().is_some_and(|l| l.row_key(i) == row_key)
-                };
+                let still_visible = move |s: &Browser| s.accepts_row(i, row_key);
                 let (surface, hover) = hover_surface(("source-row", i), window, cx, |_, _, _| {});
                 let selected = loc.native.navigation.is_none() && loc.cursor == i;
                 let mut row = surface
@@ -3016,14 +3056,14 @@ mod tests {
     fn back_during_detail_keeps_the_current_page_and_invalidates_the_reply() {
         let mut b = browser();
         b.current = Some(location(2));
-        b.busy = true;
+        b.in_flight = Some(b.generation);
         assert!(!b.cancel_navigation());
         b.opening_page = true;
         let generation = b.generation;
         assert!(b.cancel_navigation());
         assert_ne!(b.generation, generation);
         assert_eq!(b.current.as_ref().unwrap().cursor, 2);
-        assert!(b.busy);
+        assert!(b.in_flight.is_some());
         assert!(!b.cancel_navigation());
     }
 
@@ -3032,7 +3072,7 @@ mod tests {
         let mut b = browser();
         b.current = Some(location(1));
         b.catalog_pending = true;
-        b.busy = true;
+        b.in_flight = Some(b.generation);
         b.pending = Some((Request::Search { query: "new".into(), cursor: None }, None));
         let generation = b.generation;
         assert!(b.cancel_navigation());
@@ -3183,13 +3223,13 @@ mod tests {
     fn jump_hides_the_restored_page_until_the_target_arrives_or_the_jump_is_cancelled() {
         let mut b = browser();
         b.current = Some(location(12));
-        b.busy = true;
+        b.in_flight = Some(b.generation);
         assert!(!b.waiting_for_destination());
         b.opening_destination = true;
         assert!(b.waiting_for_destination());
-        b.busy = false;
+        b.in_flight = None;
         assert!(!b.waiting_for_destination());
-        b.busy = true;
+        b.in_flight = Some(b.generation);
         b.cancel_requests();
         assert!(!b.waiting_for_destination());
         assert_eq!(b.current.unwrap().cursor, 12);
@@ -3455,7 +3495,7 @@ mod tests {
     fn clearing_catalog_invalidates_the_query_but_not_ordinary_pagination() {
         let mut b = browser();
         let started = b.generation;
-        b.busy = true;
+        b.in_flight = Some(b.generation);
         b.cancel_catalog();
         assert_eq!(b.generation, started);
         b.catalog_pending = true;
@@ -3464,7 +3504,48 @@ mod tests {
         assert_ne!(b.generation, started);
         assert!(b.pending.is_none());
         assert!(!b.catalog_pending);
-        assert!(b.busy);
+        assert!(b.in_flight.is_some());
+    }
+
+    #[test]
+    fn cancelling_a_picker_frees_the_same_row_before_the_worker_returns() {
+        let mut b = browser();
+        let mut loc = location(1);
+        loc.page = serde_json::from_value(serde_json::json!({"items":[
+            {"kind":"track", "id":"a", "title":"One"}, {"kind":"track", "id":"b", "title":"Two"}
+        ]}))
+        .unwrap();
+        let key = loc.row_key(1);
+        b.current = Some(loc);
+        b.in_flight = Some(b.generation);
+        b.picker = Some(Default::default());
+        let ticket = std::sync::Arc::downgrade(b.picker.as_ref().unwrap());
+        assert!(b.picking());
+        assert!(!b.accepts_row(1, key));
+        b.cancel_requests();
+        assert!(!b.picking());
+        assert!(ticket.upgrade().is_none());
+        assert!(b.in_flight.is_some());
+        assert!(b.accepts_row(1, key));
+        assert!(!b.accepts_row(2, key));
+        assert!(!b.accepts_row(1, (key.0 + 1, None)));
+        assert!(!b.accepts_row(1, (key.0, Some(0))));
+        b.pending = Some((Request::Detail { id: "other".into(), cursor: None }, None));
+        assert!(!b.accepts_row(1, key));
+    }
+
+    #[test]
+    fn only_a_pending_add_to_playlist_claims_the_next_page_for_the_picker() {
+        let mut b = browser();
+        let mut page = location(1);
+        page.native.after_load = Some((1, Command::PlayNext));
+        b.current = Some(page);
+        assert!(!b.picking());
+        b.current.as_mut().unwrap().native.after_load = Some((1, Command::AddToPlaylist));
+        assert!(b.picking());
+        b.cancel_requests();
+        assert!(!b.picking());
+        assert!(b.current.unwrap().native.after_load.is_none());
     }
 
     #[test]
