@@ -198,6 +198,7 @@ impl MainWindow {
         if query.is_empty() {
             self.restore_list(cx);
             self.source.refresh_history();
+            self.reload_changed_tab(cx);
             return true;
         }
         if self.source.matches().is_some_and(|m| m.query == query) {

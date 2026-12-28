@@ -51,6 +51,10 @@ pub(super) struct Pages {
 }
 
 impl Directory {
+    pub(super) fn invalidate_tabs(&self, tabs: &[&str]) {
+        self.pages.cache.invalidate(|(_, req)| matches!(req, Request::Browse {tab,..} if tabs.contains(&tab.as_str())));
+    }
+
     pub(super) fn invalidate_pages(&mut self) {
         self.pages.retired.store(true, Ordering::Release);
         self.pages = Arc::default();

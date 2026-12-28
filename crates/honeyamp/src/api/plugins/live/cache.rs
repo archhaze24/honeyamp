@@ -17,6 +17,12 @@ impl<K, T> Default for Cache<K, T> {
 }
 
 impl<K: Eq, T: Clone> Cache<K, T> {
+    // Detach matching flights, including unfinished ones. An older reader may
+    // finish, but its result cannot repopulate the cache after a write.
+    pub(super) fn invalidate(&self, matches: impl Fn(&K) -> bool) {
+        self.0.lock().expect("live pages").retain(|(key, _)| !matches(key));
+    }
+
     // A scan must never reserve a slot or wait for an in-flight network request.
     pub(super) fn ready(&self, key: &K) -> Option<T> {
         let entries = self.0.lock().expect("live pages");
@@ -106,6 +112,20 @@ mod tests {
         assert_eq!(cache.load("album", || panic!()), Ok(42));
         assert!(cache.warm("other", || Err("busy".into())).is_err());
         assert_eq!(cache.load("other", || Ok(43)), Ok(43));
+    }
+
+    #[test]
+    fn a_late_read_cannot_replace_the_page_after_an_item_action() {
+        let cache = Cache::default();
+        cache.load("other", || Ok(1)).unwrap();
+        let old = cache.load("bookmark", || {
+            cache.invalidate(|key| *key == "bookmark");
+            assert_eq!(cache.load("bookmark", || Ok(3)), Ok(3));
+            Ok(2)
+        });
+        assert_eq!(old, Ok(2));
+        assert_eq!(cache.ready(&"bookmark"), Some(3));
+        assert_eq!(cache.ready(&"other"), Some(1));
     }
 
     #[test]

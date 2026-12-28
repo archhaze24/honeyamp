@@ -25,7 +25,7 @@ fn handle(request: Request) -> Result<Value, String> {
     }
     if request.method == "resume" {
         if input["state"] == "saved" {
-            return Ok(json!({"message":"Bookmark saved."}));
+            return Ok(json!({"message":"Bookmark saved.","refresh_tabs":["bookmark"]}));
         }
         if input["state"] == "bookmark" {
             let row = input["result"]["value"].take();
@@ -145,6 +145,29 @@ mod tests {
             method: "interface.call".into(),
             params: json!({"interface":interface,"method":method,"params":params}),
         })
+    }
+
+    #[test]
+    fn a_saved_bookmark_refreshes_only_its_tab() {
+        let selection = json!({"kind":"album","id":"a","title":"Rain","open":true});
+        let write = handle(Request {
+            method: "action.run".into(),
+            params: json!({"action":"bookmark","context":{"selection":selection}}),
+        })
+        .unwrap();
+        assert_eq!(write["$call"]["params"]["value"], selection);
+        let done =
+            handle(Request { method: "resume".into(), params: json!({"state":write["$call"]["state"],"result":null}) })
+                .unwrap();
+        assert_eq!(done["refresh_tabs"], json!(["bookmark"]));
+        let read = call("honeyamp.music-source", "browse", json!({"tab":"bookmark"})).unwrap();
+        assert_eq!(read["$call"]["params"]["key"], write["$call"]["params"]["key"]);
+        let page = handle(Request {
+            method: "resume".into(),
+            params: json!({"state":read["$call"]["state"],"result":{"value":selection}}),
+        })
+        .unwrap();
+        assert_eq!(page["items"], json!([selection]));
     }
 
     #[test]

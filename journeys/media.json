@@ -1839,6 +1839,12 @@
     "sha256": "7b337456df848504fa30b0796a56130a2508b597390b98535162e465b4d0d85a",
     "size": [666, 367]
   },
+  "svc-bookmark.gif": {
+    "caption": "Bookmark a track in Shelf, then replace it with an album",
+    "revision": "a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee",
+    "sha256": "785fbae8c1b4613670d6b61fb1a1349e40d0f585e49abdaad8bdb6e09cdb1287",
+    "size": [816, 382]
+  },
   "svc-catalog.gif": {
     "caption": "The search icon opens catalog results grouped by section",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1931,8 +1937,8 @@
   },
   "svc-liked-playlists.gif": {
     "caption": "My playlists waits for liked playlists when you have none of your own",
-    "revision": "1369e60b08889c683a682c487255686d208037d0",
-    "sha256": "4f865b0bf004cfa591b2b1573d7ad24359e2115427068a6c9f76d0ab56ccb9c3",
+    "revision": "a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee",
+    "sha256": "282057198d5560d084cdfdfafe063238a2121e83006f0b695bfbba4fee3d6f23",
     "size": [1280, 800]
   },
   "svc-menu.gif": {
@@ -1997,8 +2003,8 @@
   },
   "svc-playlist-groups.gif": {
     "caption": "Liked playlists appear below your own without moving the selected cover",
-    "revision": "1369e60b08889c683a682c487255686d208037d0",
-    "sha256": "f457753e57cb36d1aead3235460228e2a870ffb1c5a2fa4f5461d5e3aa466a90",
+    "revision": "a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee",
+    "sha256": "44d1768d4d59210c4fbb36a93d7c8b22e43e627118b18b06c70a85eebe540255",
     "size": [1280, 800]
   },
   "svc-playlist-picker.gif": {

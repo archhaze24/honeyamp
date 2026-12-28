@@ -550,7 +550,7 @@ If the service times out, crashes or loses permission, the device may keep playi
 ## Smart playlists
 
 Build [Playlist Rules](../crates/honeyamp-plugin-sdk/examples/rules.rs) with the
-[Shelf commands](#music-sources), replacing `shelf` with `rules` throughout. Install and enable
+[Shelf commands](#build-the-shelf-example), replacing `shelf` with `rules` throughout. Install and enable
 `rules.hamp`. Select `example.rules` under Settings → Plugins → Installed → Smart playlists.
 In Local, [create a smart playlist](browsing.md#playlists). The example saves up to 5000 matches.
 The example refuses to overwrite a manually changed list. If you know the original tracks
@@ -638,9 +638,10 @@ In `interface.call` examples below, `params` means `request.params["params"]`.
 
 ### Build the Shelf example
 
-[The Shelf example](../crates/honeyamp-plugin-sdk/examples/shelf.rs) shows your local tracks and an album grid in
-separate tabs. From the repository root, build an optimized module so a full page fits within
-the Wasm instruction limit.
+[Shelf](../crates/honeyamp-plugin-sdk/examples/shelf.rs) shows your local tracks and albums in separate tabs.
+Shelf works offline. To run honeyamp from the checkout, follow the [build instructions](getting-started.md#install)
+and run `cargo run --locked -p honeyamp` from the repository root. [Add a music folder](library.md#folders).
+In another terminal at the same root, build Shelf in release mode so a full page fits within the Wasm instruction limit.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -648,26 +649,44 @@ cargo build --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unk
 cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/shelf.json target/wasm32-unknown-unknown/release/examples/shelf.wasm shelf.hamp
 ```
 
-In Settings → Plugins → Install from file…, choose `shelf.hamp` and review its access to your library.
-Install it with **Allow and enable** checked, then choose **Open service**.
-Run `:search`, type a query and press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
-Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
-Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
+1. In **Settings → Plugins → Install from file…**, choose `shelf.hamp`. Check that it asks to read your library.
+   Leave **Allow and enable** checked, choose **Install**, then **Open service**.
+2. Run `:search`, type part of a track title and press Enter. Use `j` and `k` to select a result.
+   Enter replaces the queue with that track. To keep the queue, press `i` to play it next or `a` to append it.
+3. Press Esc to leave the search results. Right-click a track and choose **Bookmark in Shelf**.
+   Open **Bookmark** to see the track.
+   Open **Albums** and bookmark an album. Return to **Bookmark**. The album replaces the track.
+4. Type `:source`, choose **Local library** and press Enter. Your music keeps playing.
+   The player remembers your choice on the next launch.
 
-Right-click a Shelf track or album and choose **Bookmark in Shelf**. Open the **Bookmark** tab to see it.
-To handle a row in your own source, add `"targets":["item"]` to an action and omit `mode`.
-In `action.run`, `params.context.selection` is the current item object without the artwork URL,
+### Handle an action on a track or album
+
+In the [manifest](../crates/honeyamp-plugin-sdk/examples/shelf.json), add `"targets":["item"]` to an action and omit `mode`.
+In `action.run`, read the action ID from `request.params["action"]`, for example `"bookmark"`.
+`request.params["context"]["selection"]` holds the item without the artwork URL,
 for example `{"kind":"album","id":"a1","title":"Rain","open":true,"play":false,"subtitle":null,"duration_ms":null}`.
 The same action works from the palette, a shortcut or the item's menu.
 
-With `honeyamp.music-source` version `1.2.0`, check for `params.item_actions: true` before adding
-`"actions":["like"]` to an item. Omit the field for older players, including on cached pages.
+Shelf saves the item with [`storage.set`](#plugin-data) under `{"area":"data","key":"bookmark"}`.
+When the write succeeds, Shelf returns `{"message":"Bookmark saved.","refresh_tabs":["bookmark"]}`.
+On `browse` for `tab: "bookmark"`, Shelf calls `storage.get` with the same area and key.
+It returns the saved row in `items`, or `{"items":[]}` if there's no bookmark.
+
+Since honeyamp 0.5.0, an item action can return `refresh_tabs` with up to 12 tab IDs from `describe`.
+The player refreshes the open list immediately unless the user is searching or filling out a form.
+It reloads other affected tabs on the next visit. Older players ignore this field.
+
+With `honeyamp.music-source` 1.2 or later, check for `params.item_actions: true` on `browse`, `search`,
+`detail` and `submit` before adding `"actions":["like"]` to an item.
+If the flag is absent, omit `actions`, even on cached pages.
 Omitting it allows all declared item actions. An empty array allows none. Unknown IDs grant no access.
 Always check eligibility in `action.run`, since older players cannot filter actions.
 When `context.selection.actions` is present, a successful `action.run` can return
 `{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu and heart.
 For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
 If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known value for a subject and rows with the same kind and ID. An explicit `false` means the item has no like.
+
+### Describe a source and its pages
 
 Declare one `honeyamp.music-source` version under `provides`. Hosts that support music sources
 accept stable 1.x versions of this interface. A single package can declare `1.3.0` and check
@@ -716,7 +735,19 @@ Handle `interface.call` with these methods. You can [try them from the command l
 - `describe` returns a name, one to twelve tabs with unique IDs, and a boolean indicating search support.
   The first tab opens by default. The player remembers the last tab and position. If your plugin offers a start tab
   setting, move the chosen tab to the front. A change to the first tab overrides the remembered tab.
-  For example, return `{"name":"Shelf","tabs":[{"id":"tracks","title":"Tracks"}],"search":true}`.
+  Shelf returns the following tabs.
+
+  ```json
+  {
+    "name": "Shelf", "icon": "disc", "search": true,
+    "tabs": [
+      {"id": "tracks", "title": "Tracks"},
+      {"id": "albums", "title": "Albums"},
+      {"id": "bookmark", "title": "Bookmark"}
+    ]
+  }
+  ```
+
 - `browse` receives a tab ID in `tab`, `search` receives a `query` and `detail` receives an item ID in `id`.
   Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
   Set `open` to let the user request details. Include a string `next_cursor` for another page.

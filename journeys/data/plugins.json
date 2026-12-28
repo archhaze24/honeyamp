@@ -978,18 +978,21 @@
       "box": [-640, 6480, 452, 358],
       "color": "4",
       "title": "Run a service action",
-      "trigger": "Press Shift+F10 on an item in the active service and select a plugin action.",
+      "trigger": "Right-click an item or press Shift+F10. Choose a plugin action.",
       "state": "Service item.",
-      "response": "After the response, the like and available actions change or an allowed link opens.",
-      "check": "Try the same command with the artist header focused. It must target the artist. Without a header item, it cannot act on the first track. Undeclared links stay blocked.",
-      "keys": "Enter",
+      "response": "The menu or like can change, or a link can open. In Shelf, bookmark a track, then an album. Reopen Bookmark to see the album.",
+      "check": "An artist action targets the header, never the first track. Undeclared links stay blocked. A late reply preserves the filter.",
+      "keys": "Shift+F10 · Right click · Enter",
       "commands": [
         "plugin"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1147",
       "see": [
         "service"
+      ],
+      "clips": [
+        "svc-bookmark.gif"
       ]
     },
     {

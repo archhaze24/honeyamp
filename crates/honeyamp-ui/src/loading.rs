@@ -12,15 +12,6 @@ impl<K> Default for Loading<K> {
     }
 }
 
-impl Loading<()> {
-    /// An empty page shows progress without a delay. Keep the same phase
-    /// and opacity when its contents arrive and the ring starts fading.
-    pub fn show_now(&mut self) {
-        self.0.clear();
-        self.0.push(((), Time(0.), Tween::fixed(1.)));
-    }
-}
-
 impl<K: Eq> Loading<K> {
     /// Follow the requested occurrence even when the selection moves away.
     pub fn set(&mut self, target: Option<K>, clock: &Clock, now: Time) {
@@ -59,15 +50,6 @@ pub struct Indicator {
 }
 
 impl Indicator {
-    /// Show progress immediately when there is no previous content to display.
-    pub fn immediate(now: Time, window: &Window, cx: &App) -> Self {
-        let rotate = !Clock::global(cx).reduce_motion();
-        if rotate {
-            crate::debug::animate(window, cx, "loading");
-        }
-        Self { alpha: 1., phase: if rotate { now.0 as f32 * 1.25 } else { 0. } }
-    }
-
     /// Draw a trail of dots in a fixed square without moving adjacent labels.
     pub fn ring(self, side: f32, ink: Rgba) -> Div {
         let dot = side * 0.16;
@@ -108,17 +90,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn empty_page_progress_fades_from_full_strength_even_for_a_fast_page() {
+    fn first_page_does_not_flash_or_restart_between_requests() {
         let clock = Clock::new();
         let mut loading = Loading::default();
         loading.set(Some(()), &clock, Time(2.));
-        loading.show_now();
+        loading.set(Some(()), &clock, Time(2.02));
         loading.set(None, &clock, Time(2.03));
+        assert!(loading.0.is_empty());
+
+        loading.set(Some(()), &clock, Time(3.));
+        loading.set(Some(()), &clock, Time(3.1));
+        loading.set(Some(()), &clock, Time(3.2));
         let (_, start, fade) = loading.0[0];
-        assert_eq!(start, Time(0.));
-        assert_eq!(fade.value(Time(2.03)), 1.);
-        assert!(fade.value(Time(2.09)) > 0. && fade.value(Time(2.09)) < 1.);
-        assert_eq!(fade.value(Time(2.3)), 0.);
+        assert_eq!(start, Time(3.));
+        let visible = fade.value(Time(3.2));
+        assert!(visible > 0. && visible < 1.);
+        loading.set(None, &clock, Time(3.2));
+        assert_eq!(loading.0[0].2.value(Time(3.2)), visible);
+        assert_eq!(loading.0[0].2.value(Time(3.4)), 0.);
     }
 
     #[test]

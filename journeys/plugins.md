@@ -1021,17 +1021,19 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Run a service action**
 
-`Enter`
+`Shift+F10 · Right click · Enter`
 
 **Start** Service item.
 
-**Event** Press Shift+F10 on an item in the active service and select a plugin action.
+**Event** Right-click an item or press Shift+F10. Choose a plugin action.
 
-**Response** After the response, the like and available actions change or an allowed link opens.
+**Response** The menu or like can change, or a link can open. In Shelf, bookmark a track, then an album. Reopen Bookmark to see the album.
 
-**Check** Try the same command with the artist header focused. It must target the artist. Without a header item, it cannot act on the first track. Undeclared links stay blocked.
+**Check** An artist action targets the header, never the first track. Undeclared links stay blocked. A late reply preserves the filter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1147) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1147) · [plugin](commands.md#plugin) · [Music services](service.md)
+
+- GIF · [Bookmark a track in Shelf, then replace it with an album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee/clips/svc-bookmark.gif)
 
 ### P60
 

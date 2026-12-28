@@ -348,7 +348,7 @@
 
 ### [plugins / actions and shortcuts](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts)
 
-[P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59)
+[P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58)
 
 ### [plugins / check a plugin before installing](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing)
 
@@ -357,6 +357,10 @@
 ### [plugins / connect a plugin catalog](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog)
 
 [P02 · Find plugins](plugins.md#p02) · [P03 · Manage catalogs](plugins.md#p03) · [P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a catalog](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Refresh a catalog](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a catalog](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19) · [P28 · Cancel installation](plugins.md#p28)
+
+### [plugins / handle an action on a track or album](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album)
+
+[P59 · Run a service action](plugins.md#p59)
 
 ### [plugins / interactive panels](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)
 

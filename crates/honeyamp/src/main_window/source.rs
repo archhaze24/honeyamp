@@ -204,6 +204,8 @@ pub(super) struct Browser {
     query: String,
     saved: HashMap<String, Saved>,
     recent: Vec<VisitedTab>,
+    // Only a completed read started after this generation can refresh the tab.
+    tab_changed_at: Option<u64>,
     listened: history::History,
     selected: Option<api::SourceId>,
     position: Option<position::Position>,
@@ -263,6 +265,14 @@ struct Saved {
     query: String,
     current: Option<Location>,
     history: Vec<Location>,
+}
+
+impl Saved {
+    fn reload_on_return(&mut self) {
+        self.current = None;
+        self.history.clear();
+        self.query.clear();
+    }
 }
 
 impl Browser {
@@ -334,12 +344,34 @@ impl Browser {
         self.history.push(location);
     }
 
+    fn invalidate_tabs(&mut self, source: &api::SourceId, tabs: &[&str]) {
+        // The listener may have switched sources while the action was running.
+        // Keep their last tab, but drop its old rows without opening the service.
+        if let Some(saved) = self.saved.get_mut(&source.0)
+            && saved.digest == source.1
+            && tabs.contains(&saved.tab.as_str())
+        {
+            saved.reload_on_return();
+        }
+        if self.selected.as_ref() != Some(source) || !self.active {
+            return;
+        }
+        let Some(d) = self.descriptor.as_ref() else { return };
+        let changed = |index: usize| d.tabs.get(index).is_some_and(|tab| tabs.contains(&tab.id.as_str()));
+        self.recent.retain(|tab| !changed(tab.index));
+        if changed(self.tab) {
+            self.tab_changed_at = Some(self.generation);
+        }
+    }
+
     // Keep the grid entities themselves so the open album and exact scroll offset survive.
     fn swap_tab(&mut self, index: usize) {
         self.recent.retain(|tab| tab.left.elapsed().as_secs() < 600);
         let next = self.recent.iter().position(|tab| tab.index == index).map(|i| self.recent.remove(i));
         let history = std::mem::take(&mut self.history);
+        let stale = self.tab_changed_at.take().is_some();
         if let Some(current) = self.current.take()
+            && !stale
             && self.tab != index
             && history.len() < 8
             && history.iter().chain([&current]).all(|l| l.page.form.is_none() && l.page.items.len() <= 2048)
@@ -414,19 +446,20 @@ impl Browser {
         let Some((id, digest)) = &self.selected else { return };
         let Some(tab) = self.descriptor.as_ref().and_then(|d| d.tabs.get(self.tab)) else { return };
         let Some(session) = self.listened.session else { return };
-        self.query = text.into();
-        self.saved.insert(
-            id.clone(),
-            Saved {
-                left: std::time::Instant::now(),
-                session,
-                digest: *digest,
-                tab: tab.id.clone(),
-                query: std::mem::take(&mut self.query),
-                current: self.current.take(),
-                history: std::mem::take(&mut self.history),
-            },
-        );
+        self.query.clear();
+        let mut saved = Saved {
+            left: std::time::Instant::now(),
+            session,
+            digest: *digest,
+            tab: tab.id.clone(),
+            query: text.into(),
+            current: self.current.take(),
+            history: std::mem::take(&mut self.history),
+        };
+        if self.tab_changed_at.take().is_some() {
+            saved.reload_on_return();
+        }
+        self.saved.insert(id.clone(), saved);
     }
 
     fn restore(&mut self) -> usize {
@@ -587,6 +620,24 @@ impl Location {
             && self.page.form.is_none()
             && self.page == *page
     }
+}
+
+// Reveal a fresh list or its new tail. A refresh must not blink the existing
+// rows when metadata, the order or the number of loaded pages changes.
+fn fresh_tab_rows(request: &Request, page: &Page, visible: Option<&Location>) -> Option<usize> {
+    if !matches!(request, Request::Browse { cursor: None, .. })
+        || page.layout != Layout::Rows
+        || !page.sections.is_empty()
+        || page.form.is_some()
+    {
+        return None;
+    }
+    let old = visible.filter(|l| l.request == *request).map_or(&[][..], |l| l.page.items.as_slice());
+    let rows = &page.items;
+    if old.len() == 1 && rows.len() == 1 && rows[0].id != old[0].id {
+        return Some(0);
+    }
+    (old.len() < rows.len() && old.iter().zip(rows).all(|(a, b)| a.id == b.id)).then_some(old.len())
 }
 
 // A precise scroll can overshoot before GPUI clamps it during layout. Use
@@ -1258,8 +1309,11 @@ impl MainWindow {
                         && !this.source.current.as_ref().is_some_and(|l| l.more_tracks().as_ref() == Some(&req));
                     if this.source.generation != generation || !same_source || panel_closed {
                         // Only the filter that claimed this request still holds a receiver.
-                        if same_source && let Some(send) = forward {
-                            let _ = send.try_send(result);
+                        if same_source {
+                            if let Some(send) = forward {
+                                let _ = send.try_send(result);
+                            }
+                            this.reload_changed_tab(cx);
                         }
                         this.center.update(cx, |_, cx| cx.notify());
                         return;
@@ -1274,6 +1328,17 @@ impl MainWindow {
                     } else {
                         action
                     };
+                    // An action changed this collection after the read started.
+                    // Keep the loading state until the new first page arrives.
+                    if action.is_none() && matches!(req, Request::Browse { cursor: None, .. }) {
+                        if this.source.tab_changed_at == Some(generation) {
+                            this.fetch_source(req, cx);
+                            return;
+                        }
+                        if matches!(result, Ok(Reply::Page(_))) {
+                            this.source.tab_changed_at = None;
+                        }
+                    }
                     let preview = this.source.preview.take();
                     if matches!(result, Ok(Reply::Descriptor(_))) {
                         // Remember a page only under the sign-in that opened it.
@@ -1317,14 +1382,20 @@ impl MainWindow {
                                 if let Some(loc) = &mut this.source.current {
                                     loc.land_on_release(index, cx);
                                 }
-                            } else if let Some(old) =
-                                preview.filter(|old| action.is_none() && old.reusable(&req, &page))
+                            } else if action.is_none() && preview.as_ref().is_some_and(|old| old.reusable(&req, &page))
                             {
-                                this.source.current = Some(old);
+                                this.source.current = preview;
                             } else {
+                                let first =
+                                    fresh_tab_rows(&req, &page, preview.as_ref().or(this.source.current.as_ref()));
                                 let play_rows = matches!(action, Some(Command::PlayAlbum))
                                     && this.source.current.as_ref().is_some_and(|loc| loc.native.grid.is_none());
                                 this.accept_source_page(req, *page, recent_count, action, window, cx);
+                                if let Some(first) = first
+                                    && let Some(loc) = &mut this.source.current
+                                {
+                                    loc.fade_appended_rows(first, Clock::global(cx));
+                                }
                                 if play_rows
                                     && let Some(loc) = &this.source.current
                                     && let Some(index) =
@@ -1437,6 +1508,7 @@ impl MainWindow {
                     }
                     if this.source.in_flight.is_none() {
                         this.source.opening_destination = false;
+                        this.reload_changed_tab(cx);
                     }
                     this.center.update(cx, |_, cx| cx.notify());
                 });
@@ -1761,6 +1833,7 @@ impl MainWindow {
         if self.source.matches().is_some() {
             self.restore_list(cx);
             self.source.refresh_history();
+            self.reload_changed_tab(cx);
             self.filter.update(cx, |input, cx| input.set_text(self.source.current_query(), window, cx));
             self.focus_grid(window, cx);
             return;
@@ -1792,6 +1865,7 @@ impl MainWindow {
         self.source.position = None;
         if let Some(old) = self.source.history.pop() {
             self.source.current = Some(old);
+            self.reload_changed_tab(cx);
             self.refresh_recent(window, cx);
             self.continue_filter(cx);
             self.filter.update(cx, |field, cx| field.set_text(self.source.current_query(), window, cx));
@@ -1924,6 +1998,47 @@ impl MainWindow {
             return None;
         }
         s.action_item(cx).cloned()
+    }
+
+    pub(crate) fn expire_source_page(&mut self, source: &api::SourceId) {
+        if let Some(saved) = self.source.saved.get_mut(&source.0)
+            && saved.digest == source.1
+            && saved.current.as_ref().is_some_and(|l| matches!(l.request, Request::Browse { .. }))
+        {
+            saved.reload_on_return();
+        }
+    }
+
+    pub(crate) fn refresh_source_collections(&mut self, source: &api::SourceId, tabs: &[&str], cx: &mut Context<Self>) {
+        self.source.invalidate_tabs(source, tabs);
+        if self.source.selected.as_ref() == Some(source) {
+            self.reload_changed_tab(cx);
+        }
+    }
+
+    // Leave navigation, playback, forms and filters alone. For a late reply on a
+    // visible collection, reuse the normal refresh path to retain the selected row.
+    fn reload_changed_tab(&mut self, cx: &mut Context<Self>) {
+        let s = &mut self.source;
+        if s.tab_changed_at.is_none()
+            || !s.active
+            || s.in_flight.is_some()
+            || s.retry.is_some()
+            || s.position.is_some()
+            || s.playback.is_some()
+            || !s.history.is_empty()
+        {
+            return;
+        }
+        let Some(loc) = s.current.as_ref() else { return };
+        let Request::Browse { tab, cursor: None } = &loc.request else { return };
+        if loc.page.form.is_some() || loc.native.filter.is_some() || loc.native.panel.is_some() {
+            return;
+        }
+        let request = loc.request.clone();
+        s.position = Some(position::Position { tab: tab.clone(), ..position::Position::capture(loc, cx) });
+        s.reloading = true;
+        self.fetch_source(request, cx);
     }
 
     pub(crate) fn update_source_item(
@@ -2333,23 +2448,21 @@ fn glyph(item: &Item, color: Rgba) -> Svg {
 pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let source = &owner.read(cx).source;
     let playlists = source.current.is_some() && source.retry.is_none() && source.needs_first_page();
-    if source.waiting_for_destination() || (source.in_flight.is_some() && source.needs_first_page()) || playlists {
-        owner.update(cx, |main, cx| {
-            if playlists && main.source.in_flight.is_none() {
-                main.prepare_source(cx);
-            }
-            main.source.page_loading.show_now();
-        });
-        let frame = Frame::begin(window, cx);
-        return div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(honeyamp_ui::loading::Indicator::immediate(frame.now, window, cx).ring(24., frame.palette.accent))
-            .into_any_element();
-    }
-    let content = render_page(owner.clone(), window, cx);
+    let content =
+        if source.waiting_for_destination() || (source.in_flight.is_some() && source.needs_first_page()) || playlists {
+            owner.update(cx, |main, cx| {
+                if playlists && main.source.in_flight.is_none() {
+                    main.prepare_source(cx);
+                }
+                // Keep one progress ring through all requests for the first page.
+                // A fast reply can finish before the ring becomes visible.
+                let clock = Clock::global(cx);
+                main.source.page_loading.set(Some(()), clock, clock.now());
+            });
+            div().size_full().into_any_element()
+        } else {
+            render_page(owner.clone(), window, cx)
+        };
     let frame = Frame::begin(window, cx);
     let source = &owner.read(cx).source;
     let preview = source.preview.is_some();
@@ -3429,6 +3542,85 @@ mod tests {
         b.cancel_requests();
         assert!(!b.waiting_for_destination());
         assert_eq!(b.current.unwrap().cursor, 12);
+    }
+
+    #[test]
+    fn a_changed_tab_fades_new_rows_without_blinking_the_selection() {
+        let request = Request::Browse { tab: "saved".into(), cursor: None };
+        let row =
+            |id| serde_json::from_value(serde_json::json!({"kind":"album","id":id,"title":"Mix","open":true})).unwrap();
+        let mut old = location(0);
+        old.request = request.clone();
+        old.page.items = vec![row("a")];
+        let mut page = old.page.clone();
+        assert_eq!(super::fresh_tab_rows(&request, &page, None), Some(0));
+        assert_eq!(super::fresh_tab_rows(&request, &page, Some(&old)), None);
+        page.items.push(row("b"));
+        assert_eq!(super::fresh_tab_rows(&request, &page, Some(&old)), Some(1));
+        page.items.reverse();
+        assert_eq!(super::fresh_tab_rows(&request, &page, Some(&old)), None);
+        page.items.pop();
+        assert_eq!(super::fresh_tab_rows(&request, &page, Some(&old)), Some(0));
+        page.layout = super::Layout::Grid;
+        assert_eq!(super::fresh_tab_rows(&request, &page, None), None);
+    }
+
+    #[test]
+    fn item_action_refreshes_the_changed_collection_but_keeps_other_tabs() {
+        let mut b = browser();
+        b.descriptor.as_mut().unwrap().tabs.push(Tab { id: "saved".into(), title: "Saved".into() });
+        b.current = Some(location(9));
+        b.history.push(location(4));
+        b.swap_tab(2);
+        b.current = Some(location(0));
+        b.swap_tab(0);
+        b.current = Some(location(3));
+
+        b.invalidate_tabs(&b.selected.clone().unwrap(), &["missing", "saved"]);
+        assert!(b.tab_changed_at.is_none());
+        assert_eq!(b.current.as_ref().unwrap().cursor, 3);
+        b.swap_tab(1);
+        assert_eq!(b.current.as_ref().unwrap().cursor, 9);
+        assert_eq!(b.history[0].cursor, 4);
+        b.swap_tab(2);
+        assert!(b.current.is_none());
+        assert!(b.preview.is_none());
+        b.swap_tab(0);
+        assert_eq!(b.current.as_ref().unwrap().cursor, 3);
+    }
+
+    #[test]
+    fn late_item_action_cannot_keep_a_stale_page_when_leaving() {
+        let mut b = browser();
+        b.current = Some(location(8));
+        let source = b.selected.clone().unwrap();
+        b.invalidate_tabs(&source, &["mix"]);
+        assert_eq!(b.tab_changed_at, Some(b.generation));
+        assert_eq!(b.current.as_ref().unwrap().cursor, 8);
+        b.swap_tab(0);
+        assert!(b.tab_changed_at.is_none());
+        assert!(b.recent.is_empty());
+        b.current = Some(location(7));
+        b.invalidate_tabs(&source, &["artists"]);
+        b.remember("");
+        assert!(b.tab_changed_at.is_none());
+        assert!(b.saved["one"].current.is_none());
+        assert_eq!(b.restore(), 0);
+
+        b.tab = 1;
+        b.current = Some(location(8));
+        b.history.push(location(5));
+        b.remember("night");
+        b.selected = None;
+        b.invalidate_tabs(&("one".into(), [2; 32]), &["mix"]);
+        b.invalidate_tabs(&source, &["artists"]);
+        assert!(b.saved["one"].current.is_some());
+        b.invalidate_tabs(&source, &["mix"]);
+        b.selected = Some(source);
+        assert_eq!(b.restore(), 1);
+        assert!(b.current.is_none());
+        assert!(b.history.is_empty());
+        assert!(b.query.is_empty());
     }
 
     #[test]

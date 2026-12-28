@@ -273,6 +273,13 @@ impl ItemState {
     }
 }
 
+/// An item action can name the tabs whose first page or continuations changed.
+/// This is a hint, never a request to navigate to a guest-supplied ID.
+pub fn refresh_tabs(value: &Value) -> Option<Vec<&str>> {
+    let ids = value.as_array().filter(|v| (1..=12).contains(&v.len()))?;
+    ids.iter().map(|id| id.as_str().filter(|s| valid_text(s, 64))).collect()
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RadioPage {
@@ -870,6 +877,23 @@ fn valid_key(key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_refresh_accepts_a_bounded_list_of_ids() {
+        assert_eq!(refresh_tabs(&json!(["saved", "recent"])), Some(vec!["saved", "recent"]));
+        for value in [
+            Value::Null,
+            json!("saved"),
+            json!([]),
+            json!(["saved", false]),
+            json!([" "]),
+            json!(["a\nb"]),
+            json!(["a".repeat(65)]),
+            json!(vec!["saved"; 13]),
+        ] {
+            assert_eq!(refresh_tabs(&value), None);
+        }
+    }
 
     #[test]
     fn round_trips_methods_and_rejects_mismatched_interfaces() {

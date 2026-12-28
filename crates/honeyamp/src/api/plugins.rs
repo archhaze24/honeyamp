@@ -1218,27 +1218,45 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
             {
                 return;
             }
-            let local = directory.local;
-            if let Some((source, kind, item)) = source
-                && directory.source.as_ref() == Some(&source)
-                && (!local || track_like)
-                && let Ok(value) = &result
+            if let Some((source, ..)) = &source
+                && directory.source.as_ref() != Some(source)
             {
-                directory.invalidate_pages();
+                // A source switch rejects the reply, even if the service has
+                // already handled the action. Never replay it on return.
+                if let Some(window) = app::main_window(cx) {
+                    let _ = window.update(cx, |main, _, _| main.expire_source_page(source));
+                }
+                return;
+            }
+            let local = directory.local;
+            if let (Some((source, kind, item)), Ok(value)) = (source, &result) {
+                let active = !local || track_like;
+                let state = if active { source::ItemState::parse(&value["item_state"]) } else { None };
+                let tabs = source::refresh_tabs(&value["refresh_tabs"]);
+                if state.is_none()
+                    && let Some(tabs) = tabs.as_deref()
+                {
+                    directory.invalidate_tabs(tabs);
+                } else if active {
+                    directory.invalidate_pages();
+                }
+                if kind == source::Kind::Track && state.is_some() {
+                    directory.metadata.lock().expect("playlist metadata").remove(&(source.0.clone(), item.clone()));
+                }
                 if !local && let Some(url) = value["open_url"].as_str() {
                     cx.open_url(url);
                 }
-                if let Some(state) = source::ItemState::parse(&value["item_state"])
+                if (state.is_some() || tabs.is_some())
                     && let Some(window) = app::main_window(cx)
                 {
-                    if kind == source::Kind::Track {
-                        cx.default_global::<Directory>()
-                            .metadata
-                            .lock()
-                            .expect("playlist metadata")
-                            .remove(&(source.0.clone(), item.clone()));
-                    }
-                    let _ = window.update(cx, |main, _, cx| main.update_source_item(&source, kind, &item, &state, cx));
+                    let _ = window.update(cx, |main, _, cx| {
+                        if let Some(state) = state {
+                            main.update_source_item(&source, kind, &item, &state, cx);
+                        }
+                        if let Some(tabs) = tabs {
+                            main.refresh_source_collections(&source, &tabs, cx);
+                        }
+                    });
                 }
             }
             if let Some(window) = app::main_window(cx) {
