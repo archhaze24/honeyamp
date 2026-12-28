@@ -55,7 +55,11 @@ check_runs() {
   shift
   : > runs
   sh packaging/macos/bundle.sh "$@" > /dev/null
-  test "$(wc -l < runs)" -eq "$count"
+  actual=$(wc -l < runs)
+  if [ "$actual" -ne "$count" ]; then
+    echo "Expected $count notice generations, got $actual." >&2
+    exit 1
+  fi
 }
 
 check_runs 1
@@ -68,8 +72,9 @@ cmp expected "$notices"
 echo damage >> "$cache/stamp"
 check_runs 1
 cmp expected "$notices"
-CI=true check_runs 1
-HONEYAMP_RELEASE_BUILD=1 check_runs 1
+# The Mac's sh can keep a function's variable assignments after it returns.
+(export CI=true; check_runs 1)
+(export HONEYAMP_RELEASE_BUILD=1; check_runs 1)
 check_runs 0
 echo changed >> Cargo.lock
 if FAIL_GENERATION=1 sh packaging/macos/bundle.sh; then exit 1; fi
@@ -80,5 +85,5 @@ for file do
   check_runs 1
 done
 grep -q changed "$notices"
-ABOUT_VERSION=2 check_runs 1
-ABOUT_VERSION=2 CARGO_VERSION=2 check_runs 1
+(export ABOUT_VERSION=2; check_runs 1)
+(export ABOUT_VERSION=2 CARGO_VERSION=2; check_runs 1)
