@@ -29,6 +29,7 @@ use crate::queue::{AlbumGroup, Cursor, QueueSnapshot, Shuffle, SnapshotEntry, Tr
 mod history_sync;
 mod merge;
 mod playlists;
+mod recordings;
 mod setup;
 pub use merge::MergeReport;
 pub use playlists::{

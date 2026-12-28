@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use honeyamp_library::mounts::{self, MountWatcher};
 use honeyamp_library::watch::{self, LibraryWatcher, WatchOptions};
 use honeyamp_library::{
-    CoverKey, Library, LibraryStore, LyricsStore, ProblemKind, Rgb, ScanOptions, ScanOutcome, ScanProgress,
-    available_roots, is_audio_extension,
+    CoverKey, Library, LibraryStore, LyricsStore, ProblemKind, RecordingProfile, Rgb, ScanOptions, ScanOutcome,
+    ScanProgress, available_roots, is_audio_extension,
 };
 
 use crate::catalog::Catalog;
@@ -50,7 +50,7 @@ pub(crate) enum LibraryJob {
 /// What the library thread tells the player.
 pub(crate) enum LibraryMessage {
     /// The library as it was at the last run, read from the cache.
-    Opened { catalog: Arc<Catalog>, scanning: bool },
+    Opened { catalog: Arc<Catalog>, scanning: bool, moves: Option<honeyamp_library::KeyMoves> },
     /// A named track has more than one FLAC master.
     Versions(honeyamp_library::TrackVersions),
     /// The library cache cannot be used at all; the player has no library.
@@ -59,7 +59,8 @@ pub(crate) enum LibraryMessage {
     SessionFiles { request: Arc<str>, files: HashSet<PathBuf> },
     /// A rescan finished.
     /// `moves` follow tag corrections and new MusicBrainz IDs.
-    Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: honeyamp_library::KeyMoves },
+    /// A busy profile defers the moves and the saved queue until the next scan.
+    Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: Option<honeyamp_library::KeyMoves> },
     /// The same library with cover colours filled in.
     Coloured(Arc<Catalog>),
     /// The same library with other folders reachable: a drive came or went.
@@ -144,6 +145,7 @@ impl ScanSummary {
 /// How the library thread starts.
 pub(crate) struct LibrarySetup {
     pub(crate) versions: Receiver<honeyamp_library::TrackVersions>,
+    pub(crate) user_store: PathBuf,
     pub(crate) cache_dir: PathBuf,
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) rescan: bool,
@@ -200,19 +202,28 @@ pub(crate) fn run(
         // The player may be gone when a scan outlived its shutdown: nothing to tell then.
         let _ = player.send(Input::Library(message));
     };
-    let mut store =
-        match LibraryStore::open_with_versions(&setup.cache_dir, || setup.versions.recv().unwrap_or_default()) {
-            Ok((store, report)) => {
-                for note in report.notes {
-                    send(LibraryMessage::Notice(note));
-                }
-                store
+    let profile = setup.user_store.clone();
+    let notify = player.clone();
+    let mut store = match LibraryStore::open_with_profile(
+        &setup.cache_dir,
+        || setup.versions.recv().unwrap_or_default(),
+        move || {
+            read_recordings(&profile, &|message| {
+                let _ = notify.send(Input::Library(message));
+            })
+        },
+    ) {
+        Ok((store, report)) => {
+            for note in report.notes {
+                send(LibraryMessage::Notice(note));
             }
-            Err(error) => {
-                send(LibraryMessage::Failed(error.to_string()));
-                return;
-            }
-        };
+            store
+        }
+        Err(error) => {
+            send(LibraryMessage::Failed(error.to_string()));
+            return;
+        }
+    };
     if let Some(versions) = store.take_version_changes() {
         send(LibraryMessage::Versions(versions));
     }
@@ -235,6 +246,8 @@ pub(crate) fn run(
     send(LibraryMessage::Opened {
         catalog: worker.catalog(worker.store.library().clone()),
         scanning: worker.setup.rescan,
+        moves: (!worker.store.waiting_for_profile())
+            .then(|| honeyamp_library::KeyMoves { tracks: worker.store.recording_moves(), ..Default::default() }),
     });
     let (mut lyrics, report) = LyricsStore::load(worker.store.library(), &worker.setup.cache_dir);
     lyrics_notes(&send, &report);
@@ -250,7 +263,27 @@ pub(crate) fn run(
     }
     // The watcher holds a sender of `jobs`, so the channel stays open: the player ends
     // this loop with `Shutdown`.
-    'jobs: while let Ok(job) = jobs.recv() {
+    let mut retry_at = None;
+    'jobs: loop {
+        // Cover and watcher jobs must not postpone a profile retry indefinitely.
+        let job = if worker.store.waiting_for_profile() {
+            let at = *retry_at.get_or_insert_with(|| Instant::now() + Duration::from_secs(1));
+            if let Some(wait) = at.checked_duration_since(Instant::now()) {
+                match jobs.recv_timeout(wait) {
+                    Ok(job) => job,
+                    Err(RecvTimeoutError::Disconnected) => break,
+                    Err(RecvTimeoutError::Timeout) => continue,
+                }
+            } else {
+                retry_at = None;
+                let Some(profile) = read_recordings(&worker.setup.user_store, &send) else { continue };
+                worker.store.resume_rebuild(profile);
+                LibraryJob::Rescan(None)
+            }
+        } else {
+            let Ok(job) = jobs.recv() else { break };
+            job
+        };
         let mut pending = vec![job];
         pending.extend(jobs.try_iter());
         for job in coalesce(pending) {
@@ -300,6 +333,30 @@ pub(crate) fn run(
     }
     if let Err(error) = worker.store.flush() {
         send(LibraryMessage::Notice(format!("the library cache was not saved: {error}")));
+    }
+}
+
+// The library thread reads these only for a rebuild. A locked profile must
+// not block browsing, but the queue has to wait until the keys are verified.
+fn read_recordings(path: &std::path::Path, send: &dyn Fn(LibraryMessage)) -> Option<RecordingProfile> {
+    if !path.is_file() {
+        return Some(RecordingProfile::default());
+    }
+    let result = crate::store::UserStore::open_with_patience(path, Duration::ZERO).and_then(|store| {
+        let versions = store
+            .setting(super::core::TRACK_VERSIONS)?
+            .and_then(|value| serde_json::from_str(&value).ok())
+            .unwrap_or_default();
+        let tracks = store.saved_recordings()?;
+        Ok(RecordingProfile { versions, tracks })
+    });
+    match result {
+        Ok(profile) => Some(profile),
+        Err(error) if error.is_busy() => None,
+        Err(error) => {
+            send(LibraryMessage::Notice(format!("could not read saved FLAC recordings: {error}")));
+            Some(RecordingProfile::default())
+        }
     }
 }
 
@@ -483,10 +540,17 @@ impl Worker {
         self.available = available_roots(&outcome.library).into();
         // Without changes the library value is the same and the player keeps what it has,
         // but still learns that the rescan is done.
+        let moves = (!self.store.waiting_for_profile()).then(|| {
+            let mut moves = outcome.changes.key_moves(&outcome.previous, &outcome.library);
+            if outcome.previous.tracks.is_empty() {
+                moves.tracks.extend(self.store.recording_moves());
+            }
+            moves
+        });
         send(LibraryMessage::Rescanned {
             catalog: self.catalog(outcome.library.clone()),
             summary: ScanSummary::of(outcome),
-            moves: outcome.changes.key_moves(&outcome.previous, &outcome.library),
+            moves,
         });
     }
 
@@ -581,6 +645,7 @@ mod tests {
         let (player, _input) = mpsc::channel();
         let setup = LibrarySetup {
             versions: mpsc::channel().1,
+            user_store: PathBuf::new(),
             cache_dir,
             roots,
             rescan: false,

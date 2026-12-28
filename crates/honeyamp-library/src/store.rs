@@ -23,11 +23,12 @@ use crate::assemble::{FileRecord, assemble};
 use crate::db::{Db, Delta, Stored, is_damage};
 use crate::diff::{Changes, diff};
 use crate::error::{Error, Result};
+use crate::ids::TrackKey;
 use crate::model::{CoverKey, Library, Rgb, index_u32};
 use crate::problem::{Problem, ProblemKind};
 use crate::scan::{self, ScanOptions, ScanProgress, ScanStats, Scope};
 use crate::snapshot::{self, Format, SnapshotError};
-use crate::versions::TrackVersions;
+use crate::versions::{SavedRecording, TrackVersions};
 
 /// The most threads a scan starts when the caller does not say how many.
 const MAX_SCAN_THREADS: usize = 32;
@@ -100,6 +101,7 @@ pub struct LibraryStore {
     cache_dir: PathBuf,
     versions: TrackVersions,
     versions_changed: bool,
+    saved: RecordingHistory,
     /// The roots to scan. They differ from the library's roots between a call to
     /// [`LibraryStore::set_roots`] and the next rescan.
     roots: Vec<PathBuf>,
@@ -112,6 +114,47 @@ pub struct LibraryStore {
     /// older than the library in memory. The next rescan walks everything and plans
     /// against the database, which writes the missing changes.
     database_behind: bool,
+}
+
+type Recordings = Vec<(TrackKey, SavedRecording)>;
+
+/// Saved FLAC identities used when a scan encounters new files. A profile
+/// that was busy at startup may also have reservations missing from the cache.
+#[derive(Default)]
+pub struct RecordingProfile {
+    /// Recordings known to share a name with another master.
+    pub versions: TrackVersions,
+    /// FLACs still used by the queue, playlists and other saved data.
+    pub tracks: Vec<(TrackKey, SavedRecording)>,
+}
+
+// Keep warm, unchanged scans off the profile database. A changed scan needs
+// the same evidence as a full rebuild if a file was absent on the last scan.
+enum RecordingHistory {
+    Unread(Box<dyn FnOnce() -> Option<RecordingProfile> + Send>),
+    Busy { previous: Arc<Library>, versions: TrackVersions },
+    Ready(Recordings),
+}
+
+impl RecordingHistory {
+    fn load(&mut self, previous: &Arc<Library>, versions: &mut TrackVersions) -> &[(TrackKey, SavedRecording)] {
+        if matches!(self, Self::Unread(_))
+            && let Self::Unread(read) = std::mem::replace(self, Self::Ready(Vec::new()))
+        {
+            *self = match read() {
+                Some(mut profile) => {
+                    profile.versions.include_cached(versions);
+                    *versions = profile.versions;
+                    Self::Ready(profile.tracks)
+                }
+                None => Self::Busy { previous: previous.clone(), versions: versions.clone() },
+            };
+        }
+        match self {
+            Self::Ready(entries) => entries,
+            _ => &[],
+        }
+    }
 }
 
 impl LibraryStore {
@@ -141,6 +184,21 @@ impl LibraryStore {
         cache_dir: impl Into<PathBuf>,
         versions: impl FnOnce() -> TrackVersions,
     ) -> Result<(LibraryStore, OpenReport)> {
+        Self::open_with_profile(cache_dir, versions, || Some(RecordingProfile::default()))
+    }
+
+    /// Like [`Self::open_with_versions`], but also consult the recordings
+    /// kept by the listener when assembling fresh file tags. Return `None`
+    /// from `recordings` for a busy profile, then call [`Self::resume_rebuild`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::open`].
+    pub fn open_with_profile(
+        cache_dir: impl Into<PathBuf>,
+        versions: impl FnOnce() -> TrackVersions,
+        recordings: impl FnOnce() -> Option<RecordingProfile> + Send + 'static,
+    ) -> Result<(LibraryStore, OpenReport)> {
         let started = Instant::now();
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(|source| Error::CacheDir { path: cache_dir.clone(), source })?;
@@ -148,6 +206,7 @@ impl LibraryStore {
             cache_dir,
             versions: TrackVersions::default(),
             versions_changed: false,
+            saved: RecordingHistory::Unread(Box::new(recordings)),
             roots: Vec::new(),
             library: Arc::default(),
             db: None,
@@ -179,7 +238,8 @@ impl LibraryStore {
                 } else {
                     let Stored { roots, files, covers, colours } = stored;
                     let mut library = assemble(roots, files, &covers, &colours);
-                    store.versions_changed |= store.versions.assign(&store.library, &mut library);
+                    let saved = store.saved.load(&store.library, &mut store.versions);
+                    store.versions_changed |= store.versions.assign(&store.library, &mut library, saved);
                     store.library = Arc::new(library);
                     if let Err(error) = store.write_snapshot() {
                         notes.push(error.to_string());
@@ -192,10 +252,40 @@ impl LibraryStore {
         Ok((store, OpenReport { source, notes, elapsed: started.elapsed() }))
     }
 
+    /// Whether a cold rebuild still needs access to the saved recordings.
+    pub fn waiting_for_profile(&self) -> bool {
+        matches!(self.saved, RecordingHistory::Busy { .. })
+    }
+
+    /// The profile became readable. The next scan reuses the database's
+    /// file tags, but never transfers user data from the provisional keys.
+    pub fn resume_rebuild(&mut self, profile: RecordingProfile) {
+        let RecordingProfile { mut versions, tracks } = profile;
+        if let RecordingHistory::Busy { previous, versions: cached } = &self.saved {
+            self.versions_changed = versions.include_cached(cached);
+            self.versions = versions;
+            self.library = previous.clone();
+            self.saved = RecordingHistory::Ready(tracks);
+            self.snapshot_stale = false;
+            // A second change could have undone the first while the database
+            // was locked. Compare the walk with the files on disk either way.
+            self.database_behind = true;
+        }
+    }
+
+    /// Recover title edits when the previous scan had no songs. A warm
+    /// scan can use the more complete evidence in [`Changes::key_moves`].
+    pub fn recording_moves(&self) -> Vec<(TrackKey, TrackKey)> {
+        match &self.saved {
+            RecordingHistory::Ready(saved) => SavedRecording::corrections(saved, &self.library),
+            _ => Vec::new(),
+        }
+    }
+
     /// Save these choices with the profile, separately from the rebuildable index.
     /// Returns a value only once per batch of new conflicts.
     pub fn take_version_changes(&mut self) -> Option<TrackVersions> {
-        std::mem::take(&mut self.versions_changed).then(|| self.versions.clone())
+        (!self.waiting_for_profile() && std::mem::take(&mut self.versions_changed)).then(|| self.versions.clone())
     }
 
     /// The library as of the last rescan (or as loaded from the cache).
@@ -326,6 +416,9 @@ impl LibraryStore {
     }
 
     fn write_snapshot(&mut self) -> Result<u64> {
+        if self.waiting_for_profile() {
+            return Ok(0);
+        }
         let path = self.snapshot_path();
         let size = snapshot::write(&path, SNAPSHOT_FORMAT, &(self.library.as_ref(), &self.versions))
             .map_err(|source| Error::Write { path, source })?;
@@ -500,7 +593,8 @@ impl LibraryStore {
             records.extend(plan.updated);
             records.extend(read);
             let mut library = assemble(roots, records, &plan.covers, &colours);
-            self.versions_changed |= self.versions.assign(&previous, &mut library);
+            let saved = self.saved.load(&previous, &mut self.versions);
+            self.versions_changed |= self.versions.assign(&previous, &mut library, saved);
             self.forget_stale_colours(&library, &colours);
             self.library = Arc::new(library);
             stats.build_time = phase.elapsed();
@@ -766,6 +860,36 @@ mod tests {
         store.library = Arc::new(assemble(roots.clone(), records, &covers, &HashMap::new()));
         store.roots = roots.clone();
         (store, roots)
+    }
+
+    #[test]
+    fn provisional_keys_never_enter_a_snapshot_and_warm_opens_skip_saved_recordings() {
+        let cache = tempfile::tempdir().unwrap();
+        drop(store_with_an_album(cache.path()));
+        let snapshot = cache.path().join(SNAPSHOT_FILE);
+        let (mut provisional, report) =
+            LibraryStore::open_with_profile(cache.path(), TrackVersions::default, || None).unwrap();
+        assert_eq!(report.source, OpenSource::Database);
+        assert!(provisional.waiting_for_profile());
+        assert_eq!(provisional.library().tracks.len(), 1);
+        assert!(provisional.take_version_changes().is_none());
+        let key = provisional.library().albums[0].cover.as_ref().unwrap().key;
+        provisional.set_cover_colours(&[(key, Rgb { r: 12, g: 34, b: 56 })]).unwrap();
+        provisional.flush().unwrap();
+        drop(provisional);
+        assert!(!snapshot.exists());
+
+        let (store, report) = LibraryStore::open(cache.path()).unwrap();
+        assert_eq!(report.source, OpenSource::Database);
+        assert_eq!(store.library().tracks.len(), 1);
+        drop(store);
+        assert!(snapshot.exists());
+        let (store, report) = LibraryStore::open_with_profile(cache.path(), TrackVersions::default, || {
+            panic!("an unchanged snapshot does not need to read the profile")
+        })
+        .unwrap();
+        assert_eq!(report.source, OpenSource::Snapshot);
+        assert!(!store.waiting_for_profile());
     }
 
     #[test]

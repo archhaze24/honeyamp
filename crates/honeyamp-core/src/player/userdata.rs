@@ -83,6 +83,7 @@ pub(crate) enum Write {
     /// Follow confirmed retags, then stop redirecting any names in use again.
     MoveKeys(honeyamp_library::KeyMoves),
     ReclaimKeys(Arc<crate::catalog::Catalog>),
+    RememberRecordings(Arc<crate::catalog::Catalog>),
     Merge {
         path: PathBuf,
         input: Sender<Input>,
@@ -313,6 +314,7 @@ impl UserData {
             | Write::Session { .. }
             | Write::SearchPick(_)
             | Write::ReclaimKeys(_)
+            | Write::RememberRecordings(_)
             | Write::Merge { .. } => {}
         }
         match &mut self.backend {
@@ -388,6 +390,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, St
         }
         Write::MoveKeys(moves) => store.move_keys(moves),
         Write::ReclaimKeys(catalog) => store.reclaim_keys(catalog),
+        Write::RememberRecordings(catalog) => store.remember_recordings(catalog),
         Write::Merge { path, .. } => return store.merge_from(path).map(Some),
     }
     .map(|()| None)
@@ -432,7 +435,7 @@ impl Backlog {
             Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
                 !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
-            Write::Play(_) | Write::PendingPlay { .. } | Write::SyncedPlay { .. } | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::Merge { .. } => {}
+            Write::Play(_) | Write::PendingPlay { .. } | Write::SyncedPlay { .. } | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::RememberRecordings(_) | Write::Merge { .. } => {}
         }
         self.0.push_back(write);
     }
@@ -555,6 +558,7 @@ fn describe(write: &Write) -> &'static str {
         Write::OutputDelayCorrection { .. } => "the output delay correction",
         Write::MoveKeys(_) => "the move of retagged tracks' data to their new keys",
         Write::ReclaimKeys(_) => "the removal of old track and album names",
+        Write::RememberRecordings(_) => "the saved FLAC recordings",
         Write::Merge { .. } => "the user data merge",
     }
 }

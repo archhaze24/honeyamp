@@ -399,7 +399,7 @@
       "response": "Playback returns paused after finding the file. The position survives except after Stop or on streams that cannot seek. Queue edits can no longer be undone.",
       "check": "Space resumes, even during a scan. Press again to pause. Missing drive? Reconnect it and run :rescan-library. For a service queue, enable its plugin, select it with :source and run :resume-library.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L76",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L80",
       "see": [
         "start"
       ]

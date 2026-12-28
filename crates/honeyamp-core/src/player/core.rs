@@ -83,7 +83,7 @@ const USER_DATA_PATIENCE: Duration = Duration::from_secs(5);
 const KEEP_PLAYED: usize = 500;
 
 /// The keys of the settings kept in the user data.
-const TRACK_VERSIONS: &str = "library.flac_versions.v1";
+pub(super) const TRACK_VERSIONS: &str = "library.flac_versions.v1";
 const VOLUME_SETTING: &str = "volume";
 const MUTED_SETTING: &str = "muted";
 const REPEAT_SETTING: &str = "repeat";
@@ -3691,11 +3691,12 @@ impl Core {
     fn library(&mut self, message: LibraryMessage) {
         self.state_dirty = true;
         match message {
-            LibraryMessage::Opened { catalog, scanning } => {
+            LibraryMessage::Opened { catalog, scanning, moves } => {
+                let profile_ready = self.follow_recordings(moves);
                 let empty = catalog.albums().is_empty();
                 self.set_catalog(catalog);
                 // An empty cache means the first scan is still to come: restore after it.
-                if !empty {
+                if !empty && profile_ready {
                     self.restore_session(scanning);
                 }
             }
@@ -3722,10 +3723,9 @@ impl Core {
             }
             LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
             LibraryMessage::Rescanned { catalog, summary, moves } => {
-                if !moves.is_empty() {
-                    self.move_keys(moves);
-                }
-                if (catalog.library().generation() != self.catalog.library().generation() || self.restore.is_some())
+                let profile_ready = self.follow_recordings(moves);
+                if profile_ready
+                    && (catalog.library().generation() != self.catalog.library().generation() || self.restore.is_some())
                     && let Err(error) = self.data.write(Write::ReclaimKeys(catalog.clone()))
                 {
                     self.error(format!("could not update the names of retagged tracks: {error}"));
@@ -3740,7 +3740,9 @@ impl Core {
                 {
                     self.set_catalog(catalog);
                 }
-                self.restore_session(false);
+                if profile_ready {
+                    self.restore_session(false);
+                }
                 self.send(Update::Event(PlayerEvent::LibraryScanned(summary)));
             }
             LibraryMessage::Coloured(catalog) => {
@@ -3774,6 +3776,21 @@ impl Core {
             }
             LibraryMessage::Notice(text) => self.notice(text),
         }
+    }
+
+    // A provisional catalog can be browsed while the profile is busy, but
+    // must not take over a queue that was waiting for a file or a reader.
+    fn follow_recordings(&mut self, moves: Option<honeyamp_library::KeyMoves>) -> bool {
+        let Some(moves) = moves else {
+            if let Some(pending) = &mut self.restore {
+                pending.wait_for_scan();
+            }
+            return false;
+        };
+        if !moves.is_empty() {
+            self.move_keys(moves);
+        }
+        true
     }
 
     /// Follow confirmed tag corrections in live queues and saved user data.
@@ -4054,6 +4071,11 @@ impl Core {
         self.count_play();
         self.history_worker = None;
         self.save_session();
+        if self.data.file().is_some()
+            && let Err(error) = self.data.write(Write::RememberRecordings(self.catalog.clone()))
+        {
+            self.error(format!("could not save the FLAC recordings: {error}"));
+        }
         self.data.shutdown(USER_DATA_PATIENCE);
         self.waveforms.cancel();
         // Stops the cache build and waits for it: a waveform or a cover at most.

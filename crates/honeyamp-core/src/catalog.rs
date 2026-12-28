@@ -164,6 +164,14 @@ impl Catalog {
         self.track_by_key.get(&key).copied()
     }
 
+    /// A playlist may select an Opus copy even when the FLAC is still present.
+    pub(crate) fn saved_recording(&self, key: TrackKey) -> Option<honeyamp_library::SavedRecording> {
+        self.track(key)
+            .into_iter()
+            .chain(self.other_copies.get(&key).into_iter().flatten().copied())
+            .find_map(|id| honeyamp_library::SavedRecording::from_track(&self.library, self.library.track(id)?))
+    }
+
     /// A playlist names a track independently of the album grid. If the
     /// preferred release is incomplete, look for this exact key in the other
     /// folders. Keep the album and its track numbers unchanged in the grid.

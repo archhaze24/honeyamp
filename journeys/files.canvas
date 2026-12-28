@@ -94,7 +94,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Correct a FLAC title\n\n`,R`\n\nNote :lyrics-offset. Edit the title, rename the FLAC and its .lrc, then press comma and Shift+R.\n\n**Response** The queue and saved playlist each show the new title twice. Playback continues.\n\n[[files#D23|D23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)"
+      "text": "### Correct a FLAC title\n\n`,R`\n\nCheck the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press comma and Shift+R.\n\n**Response** Playback continues. Both lists show the new title twice. Check :lyrics-offset again.\n\n[[files#D23|D23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)"
     },
     {
       "id": "D05",

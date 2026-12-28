@@ -382,12 +382,12 @@ Library scans, tags, archives, caches and listening history.
 
 `,R`
 
-**Start** One FLAC, no copies or MusicBrainz ID, with an audio checksum. It plays and appears twice in each list.
+**Start** Use one FLAC, no copies, with a track number tag, checksum and no MusicBrainz ID. Add it twice to a playlist and queue. Press Play.
 
-**Event** Note :lyrics-offset. Edit the title, rename the FLAC and its .lrc, then press comma and Shift+R.
+**Event** Check the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press comma and Shift+R.
 
-**Response** The queue and saved playlist each show the new title twice. Playback continues.
+**Response** Playback continues. Both lists show the new title twice. Check :lyrics-offset again.
 
-**Check** Check the lyrics and offset. A different recording at the same path must not inherit the plays.
+**Check** After the scan, quit. Clear the cache and edit the title again. Reopen and press Space once. The same song resumes.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track) · [rescan-library](commands.md#rescan-library)

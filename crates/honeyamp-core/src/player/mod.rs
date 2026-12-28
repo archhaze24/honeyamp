@@ -805,6 +805,7 @@ impl Player {
         let (version_sender, version_receiver) = mpsc::channel();
         let setup = library::LibrarySetup {
             versions: version_receiver,
+            user_store: options.user_store.clone(),
             cache_dir: options.cache_dir.join("library"),
             roots: options.config.library.resolved_roots(),
             rescan: options.rescan_on_start,

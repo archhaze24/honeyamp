@@ -345,4 +345,4 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Space resumes, even during a scan. Press again to pause. Missing drive? Reconnect it and run :rescan-library. For a service queue, enable its plugin, select it with :source and run :resume-library.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L76) · [First launch](start.md) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14) · [Route 16](routes.md#route-16)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L80) · [First launch](start.md) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14) · [Route 16](routes.md#route-16)

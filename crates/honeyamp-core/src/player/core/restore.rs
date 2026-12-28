@@ -21,6 +21,10 @@ impl Restore {
         }
     }
 
+    pub(super) fn wait_for_scan(&mut self) {
+        self.phase = RestorePhase::AfterScan;
+    }
+
     pub(super) fn retry(&self) -> Option<(Instant, bool)> {
         match self.phase {
             RestorePhase::Retry { at, scanning } => Some((at, scanning)),

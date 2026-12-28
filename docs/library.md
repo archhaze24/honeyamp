@@ -72,8 +72,12 @@ If you rename the file, keep its tags and [rescan the library](#scanning).
 You can play the track from the saved playlist even if you cleared the queue before renaming it.
 
 Tracks already in the queue keep using their current files while they remain available.
-To try the new priority, start a song from the album tile. Press Shift+I to show the format in the player bar.
-If you unplug the FLAC drive, playback continues at the same position in the Opus copy when available.
+To try the new priority, select the album tile and press `o` to check its folder before you queue it.
+Press Shift+I during playback to see the format in the player bar.
+If you unplug the FLAC drive, playback continues at the same position in an Opus file with
+[matching track tags](#correct-a-title-or-move-a-track). honeyamp cannot compare the audio across
+formats. For different performances, use distinct MusicBrainz release track IDs. If you have no
+MusicBrainz IDs, give the tracks different titles.
 Albums found only on the disconnected drive stay visible. They play again when you reconnect it.
 
 ## Tags
@@ -170,25 +174,33 @@ Without those tags it matches the album artist, album title, disc and track numb
 If your tag editor adds MusicBrainz IDs, keep those names and numbers intact for the first scan.
 
 To correct a FLAC title without a MusicBrainz ID, let the first scan finish before editing the file.
-Leave the [cache](#the-cache) in place so honeyamp can compare the old and new tags.
 
-1. With the track playing, type `:lyrics-offset` to see its current timing. Press Esc.
-2. Change just the title in your tag editor. If you rename the file, rename its `.lrc` to match.
+1. If you adjusted the lyrics, play the track and type `:lyrics-offset` to see the current timing. Press Esc.
+2. Change just the title in your tag editor. If you rename the file, give any `.lrc` lyrics file the same base name.
    Save, then press `,` and Shift+R in honeyamp.
-3. Check both the queue and your saved playlist for the new title. Try `:lyrics-offset` again.
-   Your [listening history](playback.md#play-counts) follows the song. Recently played shows the album.
+3. Check the new title in the queue and any saved playlists. Your [listening history](playback.md#play-counts)
+   and lyrics offset follow the song.
 
 honeyamp compares the audio checksums stored in both versions of the FLAC file. If you have the FLAC tools,
 `metaflac --show-md5sum "song.flac"` prints that checksum. All zeros mean the file has none.
-If the checksum is missing or another copy still uses the old title, the playlist, play count and
-lyrics offset stay with that title. The playlist can still play a matching copy, even an Opus file.
+If the checksum is missing or a second copy of the same recording still has the old title, the playlist,
+play count and lyrics offset stay with that title. The playlist can still play that copy, even an Opus file.
 If no copy remains, the entry is unavailable. Restore the original tags and rescan to get it back.
 
-Two FLAC recordings with identical names and numbers can sound different. If their audio checksums
-differ and neither has a MusicBrainz track ID, honeyamp remembers which one you queued. Even if the
-other copy appears on the [album tile](#the-same-album-in-two-library-folders), it won't take over the first
-recording's plays. If you remove the original, its playlist entry stays unavailable until you reconnect
-its drive or put the file back and rescan.
+Two FLAC recordings can have the same names and numbers. Without the MusicBrainz IDs listed above,
+honeyamp uses different audio checksums to tell them apart. It remembers which one you queued. Even if the
+other recording appears on the album tile, it won't take over the first recording's plays.
+To queue a different copy, [put its library folder first](#the-same-album-in-two-library-folders).
+If you remove the original, its playlist entry stays unavailable until you reconnect its drive or
+put the file back and rescan.
+
+If you also need to clear the [cache](#the-cache), **quit honeyamp first**. It saves checksums for FLACs in your
+queue, playlists and history when you quit. Keep the [data folder](getting-started.md#where-honeyamp-keeps-its-files).
+With honeyamp closed, remove just `library/` from the cache and edit the title. Keep the album, disc and track number tags.
+[Reopen honeyamp and press Space once](playback.md#resume-after-quitting). You can do this while
+the automatic scan runs. The new title carries over only if a single FLAC matches the saved checksum
+and album position. Two matching files, even identical copies, leave the playlist under the old title.
+If that title is gone, restore it on one copy and rescan.
 
 ## Yandex Music
 
@@ -251,7 +263,7 @@ Try one track before saving a large playlist. Only save music you have permissio
 What honeyamp learns from the music folders is kept in its cache folder (`~/Library/Caches/honeyamp` on macOS,
 `~/.cache/honeyamp` on Linux; see [Getting started](getting-started.md#where-honeyamp-keeps-its-files)):
 
-- `library/`: the index of the library, which opens it in a moment at the next start;
+- `library/`: the library index that honeyamp reads at startup;
 - `covers/`: three images of each cover (the grid thumbnail, the large cover, a tiny blurred one that tints the
   window), made when the cover first shows; the colour of each cover goes into the index;
 - `waveforms/`: the waveform of each track for the seek bar, about 12 KB per track, made when the track first plays.

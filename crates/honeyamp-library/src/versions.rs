@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::TrackKey;
+use crate::ids::{AlbumKey, Mbid, TrackKey};
 use crate::model::{Album, Library, Track};
 
 pub(crate) fn keyed_by_ids(albums: &[Album], track: &Track) -> bool {
@@ -32,8 +32,66 @@ pub(crate) fn samples(track: &Track) -> Option<Samples> {
     })
 }
 
+/// A FLAC referenced by the listener's saved data. Keep only the evidence
+/// needed to recognise a recording if both library indexes disappear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SavedRecording {
+    audio: Samples,
+    album: AlbumKey,
+    disc: u16,
+    number: Option<u16>,
+    recording: Option<Mbid>,
+}
+
+impl SavedRecording {
+    /// Tracks identified by MusicBrainz or without an audio checksum keep
+    /// the usual ID and cross-codec matching rules.
+    pub fn from_track(library: &Library, track: &Track) -> Option<Self> {
+        if keyed_by_ids(&library.albums, track) {
+            return None;
+        }
+        Some(Self {
+            audio: samples(track)?,
+            album: library.album(track.album)?.key,
+            disc: track.disc,
+            number: track.number,
+            recording: track.recording_mbid,
+        })
+    }
+
+    /// Without the previous index a title correction must keep the same
+    /// album, disc, track number and samples. Never merge two saved tracks.
+    pub(crate) fn corrections(saved: &[(TrackKey, Self)], library: &Library) -> Vec<(TrackKey, TrackKey)> {
+        if saved.is_empty() {
+            return Vec::new();
+        }
+        let mut old = HashMap::new();
+        let mut keys = HashSet::new();
+        for &(key, recording) in saved {
+            keys.insert(key);
+            if recording.number.is_some_and(|number| number > 0) {
+                old.entry(recording).and_modify(|candidate| *candidate = None).or_insert(Some(key));
+            }
+        }
+        let mut matches = HashMap::new();
+        for track in &library.tracks {
+            let Some(recording) = Self::from_track(library, track) else { continue };
+            if let Some(&Some(before)) = old.get(&recording) {
+                matches.entry(before).and_modify(|candidate| *candidate = None).or_insert(Some(track.key));
+            }
+        }
+        matches
+            .into_iter()
+            .filter_map(|(before, after)| {
+                let after = after?;
+                (!keys.contains(&after) && library.track_by_key(before).is_none()).then_some((before, after))
+            })
+            .collect()
+    }
+}
+
 /// The first master to own each disputed name. Keep only conflicts so a
-/// library with no alternate masters needs no extra profile data.
+/// library with no alternate masters needs no reservations for missing files.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrackVersions(Vec<(TrackKey, Samples)>);
 
@@ -53,10 +111,18 @@ impl TrackVersions {
 
     /// The original keeps its key even when a rename changes folder order.
     /// Returning true means the profile should remember a new conflict.
-    pub(crate) fn assign(&mut self, previous: &Library, current: &mut Library) -> bool {
+    pub(crate) fn assign(
+        &mut self,
+        previous: &Library,
+        current: &mut Library,
+        saved: &[(TrackKey, SavedRecording)],
+    ) -> bool {
         let mut first: HashMap<_, _> = self.0.iter().copied().collect();
         let mut known: HashSet<_> = first.keys().copied().collect();
         let before = self.0.len();
+        for &(key, recording) in saved {
+            first.entry(key).or_insert(recording.audio);
+        }
         for track in &previous.tracks {
             if let Some(audio) = samples(track)
                 && !keyed_by_ids(&previous.albums, track)
@@ -86,7 +152,6 @@ impl TrackVersions {
 mod tests {
     use super::*;
     use crate::assemble::tests::{build, record};
-    use crate::ids::Mbid;
     use crate::model::Codec;
 
     fn copies(spec: &[(&str, u8)]) -> Library {
@@ -104,25 +169,79 @@ mod tests {
         )
     }
 
+    fn numbered(title: &str, signature: u8) -> Library {
+        build(vec![record("Dusk", "One.flac", |tags| {
+            tags.album = Some("Dusk".into());
+            tags.artist = Some("Juniper".into());
+            tags.title = Some(title.into());
+            tags.track_number = Some(1);
+            tags.audio.codec = Codec::Flac;
+            tags.flac_signature = Some([signature; 16]);
+        })])
+    }
+
+    #[test]
+    fn a_rebuild_recognises_the_saved_master_without_marking_every_track_as_disputed() {
+        let before = numbered("One", 1);
+        let key = before.tracks[0].key;
+        let saved = [(key, SavedRecording::from_track(&before, &before.tracks[0]).unwrap())];
+        let mut versions = TrackVersions::default();
+        let mut original = numbered("One", 1);
+        assert!(!versions.assign(&Library::default(), &mut original, &saved));
+        assert_eq!(versions, TrackVersions::default());
+        let mut other = numbered("One", 2);
+        assert!(versions.assign(&Library::default(), &mut other, &saved));
+        assert_ne!(other.tracks[0].key, key);
+        assert!(SavedRecording::corrections(&saved, &other).is_empty());
+        assert!(!versions.assign(&other, &mut original, &[]));
+        assert_eq!(original.tracks[0].key, key);
+    }
+
+    #[test]
+    fn a_cold_title_correction_requires_a_unique_saved_song_at_the_same_album_position() {
+        let old = numbered("One", 1);
+        let from = old.tracks[0].key;
+        let saved = (from, SavedRecording::from_track(&old, &old.tracks[0]).unwrap());
+        let new = numbered("Revised", 1);
+        let to = new.tracks[0].key;
+        assert_eq!(SavedRecording::corrections(&[saved], &new), [(from, to)]);
+        assert!(SavedRecording::corrections(&[saved], &numbered("Revised", 2)).is_empty());
+        assert!(SavedRecording::corrections(&[saved, (to, saved.1)], &new).is_empty());
+        let mut different_slot = numbered("Revised", 1);
+        different_slot.tracks[0].number = Some(2);
+        assert!(SavedRecording::corrections(&[saved], &different_slot).is_empty());
+        different_slot.tracks[0].number = None;
+        assert!(SavedRecording::corrections(&[saved], &different_slot).is_empty());
+        let mut duplicate = numbered("Revised", 1);
+        duplicate.tracks.push(duplicate.tracks[0].clone());
+        assert!(SavedRecording::corrections(&[saved], &duplicate).is_empty());
+        let mut shared = numbered("Revised", 1);
+        shared.tracks.push(old.tracks[0].clone());
+        assert!(SavedRecording::corrections(&[saved], &shared).is_empty());
+        let mut explicit = numbered("Revised", 1);
+        explicit.tracks[0].release_track_mbid = Some(Mbid([1; 16]));
+        assert!(SavedRecording::corrections(&[saved], &explicit).is_empty());
+    }
+
     #[test]
     fn conflicting_masters_keep_their_keys_when_the_folder_order_changes() {
         let mut versions = TrackVersions::default();
         let original = copies(&[("B", 1)]);
         let mut both = copies(&[("A", 2), ("B", 1)]);
-        assert!(versions.assign(&original, &mut both));
+        assert!(versions.assign(&original, &mut both, &[]));
         let primary = original.tracks[0].key;
         let alternate = both.tracks[0].key;
         assert_ne!(alternate, primary);
         assert_eq!(both.tracks[1].key, primary);
         let mut reordered = copies(&[("B", 1), ("C", 2), ("D", 2)]);
-        assert!(!versions.assign(&both, &mut reordered));
+        assert!(!versions.assign(&both, &mut reordered, &[]));
         assert_eq!(reordered.tracks.iter().map(|t| t.key).collect::<Vec<_>>(), [primary, alternate, alternate]);
 
         let mut rebuilt = copies(&[("A", 2)]);
-        assert!(!versions.assign(&Library::default(), &mut rebuilt));
+        assert!(!versions.assign(&Library::default(), &mut rebuilt, &[]));
         assert_eq!(rebuilt.tracks[0].key, alternate);
         let mut returned = copies(&[("B", 1)]);
-        assert!(!versions.assign(&rebuilt, &mut returned));
+        assert!(!versions.assign(&rebuilt, &mut returned, &[]));
         assert_eq!(returned.tracks[0].key, primary);
     }
 
@@ -132,14 +251,14 @@ mod tests {
         let mut cached = TrackVersions::default();
         let mut first = copies(&[("A", 1), ("B", 2)]);
         let mut second = copies(&[("A", 2), ("B", 1)]);
-        assert!(profile.assign(&Library::default(), &mut first));
-        assert!(cached.assign(&Library::default(), &mut second));
+        assert!(profile.assign(&Library::default(), &mut first, &[]));
+        assert!(cached.assign(&Library::default(), &mut second, &[]));
         let mut recovered = TrackVersions::default();
         assert!(recovered.include_cached(&cached));
         assert_eq!(recovered, cached);
         assert!(!profile.include_cached(&cached));
         let mut rebuilt = copies(&[("A", 2), ("B", 1)]);
-        assert!(!profile.assign(&Library::default(), &mut rebuilt));
+        assert!(!profile.assign(&Library::default(), &mut rebuilt, &[]));
         assert_eq!(first.tracks[0].key, rebuilt.tracks[1].key);
     }
 
@@ -149,7 +268,7 @@ mod tests {
         let mut known = copies(&[("A", 1), ("B", 1), ("C", 0), ("D", 2)]);
         known.tracks[3].flac_signature = None;
         known.tracks[3].audio.codec = Codec::Opus;
-        assert!(!versions.assign(&Library::default(), &mut known));
+        assert!(!versions.assign(&Library::default(), &mut known, &[]));
         assert!(known.tracks.iter().all(|t| t.key == known.tracks[0].key));
         let mut releases = copies(&[("A", 1), ("B", 2)]);
         let id = Mbid([1; 16]);
@@ -157,7 +276,7 @@ mod tests {
             track.release_track_mbid = Some(id);
             track.key = TrackKey::from_mbid(id);
         }
-        assert!(!versions.assign(&known, &mut releases));
+        assert!(!versions.assign(&known, &mut releases, &[]));
         assert_eq!(releases.tracks[0].key, releases.tracks[1].key);
     }
 }
