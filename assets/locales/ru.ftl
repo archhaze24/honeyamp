@@ -1012,8 +1012,6 @@ platform-login-remove-failed = не удалось удалить запись �
 platform-config-write-failed = не удалось записать исходные настройки в { $path }: { $error }
 platform-config-opened = Открыт файл { $path }. Сохраните его и выполните `reload-config`.
 
-card-about-slogan = Пожалуй, самый своенравный, дотошный и красивый плеер в мире.
-card-about-albums = Для тех, кто слушает музыку альбомами.
 card-friends = Друзья, которые тестировали плеер
 card-inspired = Чем мы вдохновлялись
 card-built = Библиотеки

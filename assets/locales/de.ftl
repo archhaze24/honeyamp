@@ -1001,8 +1001,6 @@ platform-login-remove-failed = Anmeldeeintrag kann nicht entfernt werden
 platform-config-write-failed = Standardkonfiguration kann nicht in { $path } geschrieben werden: { $error }
 platform-config-opened = { $path } geöffnet. Speichere die Datei und führe `reload-config` aus.
 
-card-about-slogan = Wahrscheinlich der eigenwilligste, nerdigste und schönste Musikplayer aller Zeiten.
-card-about-albums = Für alle, die Alben hören.
 card-friends = Freunde, die mitgetestet haben
 card-inspired = Inspiriert von
 card-built = Entwickelt mit

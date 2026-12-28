@@ -1001,8 +1001,6 @@ platform-login-remove-failed = cannot remove the login entry
 platform-config-write-failed = cannot write the default config to { $path }: { $error }
 platform-config-opened = Opened { $path }. Save the file and run `reload-config`.
 
-card-about-slogan = Probably the most opinionated, nerdy and beautiful music player ever created.
-card-about-albums = For people who listen to albums.
 card-friends = Friends who tested it
 card-inspired = Inspired by
 card-built = Built with

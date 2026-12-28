@@ -1004,8 +1004,6 @@ platform-login-remove-failed = impossibile rimuovere la voce di avvio
 platform-config-write-failed = impossibile scrivere la configurazione predefinita in { $path }: { $error }
 platform-config-opened = Aperto { $path }. Salva il file ed esegui `reload-config`.
 
-card-about-slogan = Probabilmente il lettore musicale più testardo, nerd e bello di sempre.
-card-about-albums = Per chi ascolta gli album.
 card-friends = Amici che l’hanno provato
 card-inspired = Ispirato da
 card-built = Realizzato con

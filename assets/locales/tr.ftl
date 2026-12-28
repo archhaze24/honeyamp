@@ -1001,8 +1001,6 @@ platform-login-remove-failed = başlangıç kaydı kaldırılamıyor
 platform-config-write-failed = varsayılan yapılandırma { $path } konumuna yazılamıyor: { $error }
 platform-config-opened = { $path } açıldı. Dosyayı kaydedip `reload-config` komutunu çalıştırın.
 
-card-about-slogan = Muhtemelen şimdiye kadar yapılmış en inatçı, en teknoloji meraklısı ve en güzel müzik çalar.
-card-about-albums = Albüm dinleyenler için.
 card-friends = Deneyen arkadaşlar
 card-inspired = İlham kaynakları
 card-built = Kullanılan araçlar

@@ -1083,16 +1083,7 @@ fn about_card(
                 .text_size(px(13.0))
                 .line_height(px(18.0))
                 .text_color(palette.text_2)
-                .child(tr("card-about-slogan")),
-        )
-        .child(
-            div()
-                .mt(px(4.0))
-                .text_center()
-                .text_size(px(12.5))
-                .line_height(px(17.0))
-                .text_color(palette.text_3)
-                .child(tr("card-about-albums")),
+                .child("a damn good music player for nerds"),
         );
     div()
         .flex()

@@ -1004,8 +1004,6 @@ platform-login-remove-failed = no se puede eliminar la entrada de inicio
 platform-config-write-failed = no se puede guardar la configuración predeterminada en { $path } ({ $error })
 platform-config-opened = Se abrió { $path }. Guarda el archivo y ejecuta `reload-config`.
 
-card-about-slogan = Probablemente el reproductor de música más inconformista, friki y bonito jamás creado.
-card-about-albums = Para quienes escuchan álbumes.
 card-friends = Amigos que lo probaron
 card-inspired = Inspirado en
 card-built = Creado con

@@ -1004,8 +1004,6 @@ platform-login-remove-failed = impossible de supprimer l’entrée de démarrage
 platform-config-write-failed = impossible d’enregistrer la configuration par défaut dans { $path } ({ $error })
 platform-config-opened = Fichier { $path } ouvert. Enregistrez le fichier et exécutez `reload-config`.
 
-card-about-slogan = Probablement le lecteur de musique le plus anticonformiste, le plus geek et le plus beau jamais créé.
-card-about-albums = Pour celles et ceux qui écoutent des albums.
 card-friends = Les amis qui l’ont testé
 card-inspired = Sources d’inspiration
 card-built = Développé avec

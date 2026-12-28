@@ -998,8 +998,6 @@ platform-login-remove-failed = 로그인 항목을 제거할 수 없습니다
 platform-config-write-failed = { $path }에 기본 설정 쓰기 실패: { $error }
 platform-config-opened = { $path } 파일을 열었습니다. 파일을 저장한 후 `reload-config` 명령을 실행하세요.
 
-card-about-slogan = 아마도 세상에서 가장 취향이 확고하고, 덕후 기질이 넘치고, 아름다운 음악 플레이어.
-card-about-albums = 앨범을 통째로 듣는 분들을 위해.
 card-friends = 테스트에 참여한 친구들
 card-inspired = 영감을 준 앱
 card-built = 사용한 기술

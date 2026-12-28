@@ -998,8 +998,6 @@ platform-login-remove-failed = ログイン項目を削除できません
 platform-config-write-failed = { $path } にデフォルト設定を書き込めません：{ $error }
 platform-config-opened = { $path } を開きました。ファイルを保存して `reload-config` を実行してください。
 
-card-about-slogan = たぶん史上いちばんこだわりが強くて、マニアックで、美しい音楽プレーヤー。
-card-about-albums = アルバムを通して聴く人へ。
 card-friends = テストに協力してくれた友人たち
 card-inspired = 影響を受けたアプリ
 card-built = 使用技術

@@ -998,8 +998,6 @@ platform-login-remove-failed = tidak dapat menghapus entri masuk
 platform-config-write-failed = tidak dapat menulis konfigurasi bawaan ke { $path }: { $error }
 platform-config-opened = { $path } dibuka. Simpan berkas dan jalankan `reload-config`.
 
-card-about-slogan = Mungkin pemutar musik paling keras kepala, paling kutu komputer, dan paling indah yang pernah dibuat.
-card-about-albums = Untuk mereka yang mendengarkan album.
 card-friends = Teman yang ikut menguji
 card-inspired = Terinspirasi oleh
 card-built = Dibuat dengan

@@ -209,7 +209,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622) · [about](commands.md#about)
 
-- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7a8c87c3d48378d99cc8cbc0116d4db79b69be2d/clips/window-about.gif)
+- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f9ef83f95407e244be9d2003e43684128337a30a/clips/window-about.gif)
 - GIF · [Hold j in Thanks and reverse direction with k](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-thanks-scroll.gif)
 
 ### W12

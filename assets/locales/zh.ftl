@@ -998,8 +998,6 @@ platform-login-remove-failed = 无法移除登录项
 platform-config-write-failed = 无法将默认配置写入 { $path }：{ $error }
 platform-config-opened = 已打开 { $path }。请保存文件并运行 `reload-config`。
 
-card-about-slogan = 这可能是有史以来最有主见、最极客、也最漂亮的音乐播放器。
-card-about-albums = 献给整张听专辑的人。
 card-friends = 参与测试的朋友
 card-inspired = 灵感来源
 card-built = 使用的技术

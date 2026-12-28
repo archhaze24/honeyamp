@@ -1004,8 +1004,6 @@ platform-login-remove-failed = não foi possível remover a entrada de inicializ
 platform-config-write-failed = não foi possível gravar a configuração padrão em { $path } ({ $error })
 platform-config-opened = Arquivo { $path } aberto. Salve o arquivo e execute `reload-config`.
 
-card-about-slogan = Provavelmente o player de música mais teimoso, nerd e bonito já criado.
-card-about-albums = Para quem ouve álbuns.
 card-friends = Amigos que testaram
 card-inspired = Inspirado em
 card-built = Feito com

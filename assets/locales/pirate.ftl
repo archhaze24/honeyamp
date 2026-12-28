@@ -1001,8 +1001,6 @@ platform-login-remove-failed = can’t tear up login papers
 platform-config-write-failed = can’t write stock articles to { $path } · { $error }
 platform-config-opened = Opened { $path }. Save, then `reload-config`.
 
-card-about-slogan = One ear. Impeccable taste.
-card-about-albums = Whole kegs only.
 card-friends = Survivors
 card-inspired = Bearings from
 card-built = Rigged with
