@@ -147,12 +147,12 @@ Section
     WriteRegDWORD HKCU "${Uninstall}" "EstimatedSize" $0
     WriteRegDWORD HKCU "${Uninstall}" "NoModify" 1
     WriteRegDWORD HKCU "${Uninstall}" "NoRepair" 1
-    IfErrors failed
-    Return
+    IfErrors failed installed
     failed:
     MessageBox MB_OK|MB_ICONSTOP "Could not install honeyamp in $INSTDIR. Check that you can write to this folder and try again." /SD IDOK
     SetErrorLevel 1
     Abort
+    installed:
 SectionEnd
 
 Function un.onInit
