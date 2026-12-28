@@ -44,7 +44,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The player shows the window and locates the current cover. The explicit command determines the destination.
 
-**Check** Without `-w`, navigation needs an open window. A local command refused in a service leaves the window closed even with `-w`.
+**Check** `-w search QUERY` uses the library or service you were browsing. A local command refused in a service leaves the window closed even with `-w`.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
 

@@ -473,14 +473,14 @@
       "title": "Return from the background",
       "trigger": "The user shows the player from the Dock or tray or runs `honeyamp show`.",
       "state": "Main window closed.",
-      "response": "The service tab returns. The current song and play or pause button appear at once. If you control another device, you see its song and lyrics.",
-      "check": "An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.",
+      "response": "The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.",
+      "check": "An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.",
       "keys": "honeyamp show",
       "commands": [
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3112",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3114",
       "see": [
         "yandex"
       ],

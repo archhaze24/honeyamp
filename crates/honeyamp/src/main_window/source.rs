@@ -165,6 +165,34 @@ impl PageFailure {
     }
 }
 
+// A reopened window can receive several commands before the service describes its tabs.
+// Only the latest destination should run when the reply arrives.
+enum Destination {
+    Detail(String, Option<String>),
+    View(Command, u32),
+    Search(Option<String>),
+    Filter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TabEntry {
+    Browse,
+    Direct,
+    KeepFilter,
+}
+
+impl Destination {
+    fn entry(&self, d: &Descriptor) -> TabEntry {
+        match self {
+            Self::Detail(..) => TabEntry::Direct,
+            Self::Filter => TabEntry::KeepFilter,
+            Self::View(command, steps) if view_tab(d, 0, command, *steps).is_some() => TabEntry::Direct,
+            Self::Search(Some(text)) if d.search && !text.trim().is_empty() => TabEntry::Direct,
+            _ => TabEntry::Browse,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Browser {
     // Display only. History, actions and navigation always use the live location.
@@ -183,13 +211,11 @@ pub(super) struct Browser {
     descriptor: Option<Descriptor>,
     // Only the explicit release request may redirect to its album on a miss.
     release: Option<(String, String)>,
-    /// A popup can open the main window before Describe returns.
-    pending_detail: Option<(String, Option<String>)>,
+    destination: Option<Destination>,
     // The restored page is a Back destination, not the target of this jump.
     opening_destination: bool,
     opening_page: bool,
     return_source: Option<SourceReturn>,
-    pending_view: Option<(Command, u32)>,
     tab: usize,
     current: Option<Location>,
     history: Vec<Location>,
@@ -483,6 +509,20 @@ impl Browser {
         self.page_loading.set(page.then_some(()), clock, now);
     }
 
+    pub(super) fn edit_filter(&mut self) {
+        if self.descriptor.is_none() && self.in_flight.is_some() {
+            self.destination = Some(Destination::Filter);
+        }
+        self.cancel_catalog();
+    }
+
+    pub(super) fn awaiting_filter_scope(&self) -> bool {
+        self.active
+            && !self.catalog_search
+            && self.in_flight.is_some()
+            && (self.current.is_none() || self.position.is_some())
+    }
+
     pub(super) fn cancel_catalog(&mut self) {
         if self.catalog_pending {
             self.cancel_requests();
@@ -490,6 +530,10 @@ impl Browser {
     }
 
     fn cancel_navigation(&mut self) -> bool {
+        if self.destination.take().is_some() {
+            // Keep Describe running so the service can still open its usual tab.
+            return true;
+        }
         let searching = self.catalog_pending && self.current.is_some() && !self.reloading;
         if !self.opening_page && !searching {
             return false;
@@ -507,10 +551,9 @@ impl Browser {
         if let Some(loc) = &mut self.current {
             loc.native.after_load = None;
         }
-        self.pending_detail = None;
+        self.destination = None;
         self.opening_destination = false;
         self.opening_page = false;
-        self.pending_view = None;
         self.preview = None;
         self.generation += 1;
         self.playback = None;
@@ -992,7 +1035,12 @@ impl MainWindow {
             self.source.saved.retain(|name, saved| name != id || saved.digest == *digest);
         }
         if self.source.selected.is_some() {
-            api::browse_local(false, cx);
+            // The service may still own playback while the listener browses local albums.
+            // Keep that scope for commands arriving as the window reopens.
+            if api::active_library(cx).is_none() {
+                self.fetch_source(Request::Describe, cx);
+                return;
+            }
             self.switch_playlist_library(cx);
             self.source.active = true;
             self.title.update(cx, |title, cx| {
@@ -1245,30 +1293,10 @@ impl MainWindow {
                                     && p.matches(&id, &d)
                                     && !this.source.saved.contains_key(&id.0)
                             });
-                            let detail = this.source.pending_detail.take();
-                            let view = this.source.pending_view.take();
-                            // Avoid browsing the default tab before an explicit tab jump.
-                            let tab_jump =
-                                view.as_ref().is_some_and(|(cmd, steps)| view_tab(&d, 0, cmd, *steps).is_some());
-                            let local =
-                                detail.is_none() && view.is_none() && position.as_ref().is_some_and(|p| p.local);
-                            this.source.position = position;
-                            this.source.descriptor = Some(d);
-                            if local {
-                                this.leave_source(window, cx);
-                            } else {
-                                this.source.active = false;
-                                this.enter_source_tab(0, detail.is_some() || tab_jump, window, cx);
-                                if let Some((detail, artist)) = detail {
-                                    this.open_source_release(&id, detail, artist, window, cx);
-                                    this.source.opening_destination = this.source.in_flight.is_some();
-                                } else if let Some((view, steps)) = view {
-                                    this.source_view(&view, steps, window, cx);
-                                    this.source.opening_destination = this.source.in_flight.is_some();
-                                }
-                            }
+                            this.open_source_destination(&id, d, position, window, cx);
                         }
                         Ok(Reply::Page(mut page)) => {
+                            let opening = this.source.current.is_none() || this.source.position.is_some();
                             let recent_count = stream_likes::add_recent(&mut page, &this.source.listened.items);
                             if let Some((artist, album)) = this.source.release.take() {
                                 let Some(index) = release_index(&page, &album) else {
@@ -1309,7 +1337,8 @@ impl MainWindow {
                             let refilter = this.source.position.as_ref().is_some_and(|p| p.refilter);
                             if let Some(next) = this.source.restore_position(cx) {
                                 this.fetch_source(next, cx);
-                            } else if refilter {
+                            } else if refilter || (opening && this.filter.read(cx).focus_handle(cx).is_focused(window))
+                            {
                                 this.filter_source_list(window, cx);
                             }
                             this.schedule_save(cx);
@@ -1377,6 +1406,8 @@ impl MainWindow {
                             }
                         }
                         Err(e) => {
+                            // Retrying Describe must not submit an earlier query.
+                            this.source.destination = None;
                             if let Some((_, album)) = this.source.release.take()
                                 && e != honeyamp_core::net::account::SIGN_IN
                             {
@@ -1414,6 +1445,47 @@ impl MainWindow {
         .detach();
     }
 
+    fn open_source_destination(
+        &mut self,
+        id: &api::SourceId,
+        descriptor: Descriptor,
+        position: Option<position::Position>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let destination = self.source.destination.take();
+        let entry = destination.as_ref().map_or(TabEntry::Browse, |target| target.entry(&descriptor));
+        let local = api::active_library(cx).is_none() || position.as_ref().is_some_and(|p| p.local);
+        self.source.position = position;
+        self.source.descriptor = Some(descriptor);
+        if local && matches!(destination, None | Some(Destination::Search(_) | Destination::Filter)) {
+            self.leave_source(window, cx);
+            if destination.is_some() {
+                self.notify_error(tr("source-search-changed").to_owned(), cx);
+            }
+            return;
+        }
+
+        self.source.active = false;
+        self.enter_source_tab(0, entry, window, cx);
+        match destination {
+            Some(Destination::Detail(detail, artist)) => self.open_source_release(id, detail, artist, window, cx),
+            Some(Destination::View(command, steps)) => {
+                self.source_view(&command, steps, window, cx);
+            }
+            Some(Destination::Search(query)) => {
+                if let Err(message) = self.search_source(query, window, cx) {
+                    self.notify_error(message.to_owned(), cx);
+                }
+            }
+            Some(Destination::Filter) => {
+                self.filter_source_list(window, cx);
+            }
+            None => return,
+        }
+        self.source.opening_destination = entry == TabEntry::Direct && self.source.in_flight.is_some();
+    }
+
     pub(crate) fn return_to_service(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.source.active {
             self.prepare_navigation(window, cx);
@@ -1424,10 +1496,11 @@ impl MainWindow {
     pub(super) fn source_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.cancel_playlist_picker(cx);
         self.source.return_source = None;
-        self.enter_source_tab(index, false, window, cx);
+        self.enter_source_tab(index, TabEntry::Browse, window, cx);
     }
 
-    fn enter_source_tab(&mut self, index: usize, direct_jump: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn enter_source_tab(&mut self, index: usize, entry: TabEntry, window: &mut Window, cx: &mut Context<Self>) {
+        let direct_jump = entry == TabEntry::Direct;
         // The extra tab in Local always emits index zero, regardless of where we left.
         let returning = !self.source.showing();
         if returning {
@@ -1480,7 +1553,9 @@ impl MainWindow {
             self.refresh_recent(window, cx);
             self.continue_filter(cx);
         }
-        self.filter.update(cx, |field, cx| field.set_text(&self.source.query, window, cx));
+        if entry != TabEntry::KeepFilter {
+            self.filter.update(cx, |field, cx| field.set_text(&self.source.query, window, cx));
+        }
         let owner = cx.weak_entity();
         self.center.update(cx, |center, cx| {
             center.source = Some(owner);
@@ -1541,8 +1616,7 @@ impl MainWindow {
         self.cancel_playlist_picker(cx);
         let Some(d) = &self.source.descriptor else {
             if self.source.active && self.source.in_flight.is_some() {
-                self.source.pending_detail = None;
-                self.source.pending_view = Some((command.clone(), steps));
+                self.source.destination = Some(Destination::View(command.clone(), steps));
             }
             return self.source.active;
         };
@@ -1631,16 +1705,29 @@ impl MainWindow {
         self.focus_grid(window, cx);
     }
 
-    pub(crate) fn search_source(&mut self, query: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if api::active_library(cx).is_none() || !self.source.descriptor.as_ref().is_some_and(|d| d.search) {
-            return false;
+    pub(crate) fn search_source(
+        &mut self,
+        query: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), &'static str> {
+        if self.source.selected.is_none() || self.source.selected != api::active_library(cx) {
+            return Err(tr("source-search-changed"));
+        }
+        if self.source.descriptor.is_none() && self.source.active && self.source.in_flight.is_some() {
+            self.source.destination = Some(Destination::Search(query));
+            return Ok(());
+        }
+        if !self.source.descriptor.as_ref().ok_or_else(|| tr("app-unavailable"))?.search {
+            return Err(tr("source-search-unsupported"));
         }
         let submit = query.is_some();
         let returning = !self.source.active;
         if returning {
             self.source.return_source = None;
             let searching = query.as_deref().is_some_and(|text| !text.trim().is_empty());
-            self.enter_source_tab(self.source.tab, searching, window, cx);
+            let entry = if searching { TabEntry::Direct } else { TabEntry::Browse };
+            self.enter_source_tab(self.source.tab, entry, window, cx);
         }
         self.set_source_scope(true, window, cx);
         if let Some(query) = query {
@@ -1653,11 +1740,17 @@ impl MainWindow {
         } else {
             window.focus(&self.filter.read(cx).focus_handle(cx), cx);
         }
-        true
+        Ok(())
     }
 
     pub(super) fn source_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.source.catalog_search = false;
+        if self.source.current.is_none()
+            && (self.source.catalog_pending || matches!(self.source.retry, Some((Request::Search { .. }, _))))
+        {
+            self.source_tab(self.source.tab, window, cx);
+            return;
+        }
         if self.source.cancel_navigation() {
             self.filter.update(cx, |input, cx| input.set_text(self.source.current_query(), window, cx));
             self.focus_grid(window, cx);
@@ -1689,6 +1782,10 @@ impl MainWindow {
             return;
         }
         if self.source.history.is_empty() {
+            // A direct search in a reopened window has no previous page to pop.
+            if self.source.current.as_ref().is_some_and(|loc| matches!(loc.request, Request::Search { .. })) {
+                self.source_tab(self.source.tab, window, cx);
+            }
             return;
         }
         self.source.cancel_requests();
@@ -3083,6 +3180,57 @@ mod tests {
             assert_eq!(loc.native.row_ring.get().unwrap().value(Time(4.)), 30. * pitch);
             assert_eq!(scroll.value(Time(4.)), 22. * pitch);
         }
+    }
+
+    #[test]
+    fn only_a_supported_query_or_destination_can_replace_the_initial_tab_request() {
+        use super::{Destination, TabEntry};
+        let mut d = browser().descriptor.unwrap();
+        let query = Destination::Search(Some("night".into()));
+        assert_eq!(query.entry(&d), TabEntry::Direct);
+        assert_eq!(Destination::Search(None).entry(&d), TabEntry::Browse);
+        assert_eq!(Destination::Search(Some("  ".into())).entry(&d), TabEntry::Browse);
+        assert_eq!(Destination::Filter.entry(&d), TabEntry::KeepFilter);
+        d.search = false;
+        assert_eq!(query.entry(&d), TabEntry::Browse);
+        assert_eq!(Destination::Detail("track".into(), None).entry(&d), TabEntry::Direct);
+        assert_eq!(Destination::View(Command::PreviousView, 2).entry(&d), TabEntry::Direct);
+        assert_eq!(Destination::View(Command::View("8".into()), 1).entry(&d), TabEntry::Browse);
+    }
+
+    #[test]
+    fn back_drops_the_queued_query_without_cancelling_describe() {
+        let mut b = browser();
+        b.descriptor = None;
+        b.in_flight = Some(b.generation);
+        b.destination = Some(super::Destination::Search(Some("night".into())));
+        assert!(b.cancel_navigation());
+        assert_eq!(b.in_flight, Some(b.generation));
+        assert!(b.destination.is_none());
+        assert!(!b.cancel_navigation());
+
+        b.destination = Some(super::Destination::Search(Some("day".into())));
+        b.cancel_requests();
+        assert!(b.destination.is_none());
+        assert_ne!(b.in_flight, Some(b.generation));
+    }
+
+    #[test]
+    fn a_list_filter_supersedes_a_pending_catalog_search_and_waits_for_its_scope() {
+        let mut b = browser();
+        let d = b.descriptor.take();
+        b.in_flight = Some(b.generation);
+        b.destination = Some(super::Destination::Search(Some("night".into())));
+        b.edit_filter();
+        assert!(matches!(b.destination, Some(super::Destination::Filter)));
+        assert!(b.awaiting_filter_scope());
+        b.descriptor = d;
+        assert!(b.awaiting_filter_scope());
+        b.catalog_search = true;
+        assert!(!b.awaiting_filter_scope());
+        b.catalog_search = false;
+        b.current = Some(location(0));
+        assert!(!b.awaiting_filter_scope());
     }
 
     #[test]

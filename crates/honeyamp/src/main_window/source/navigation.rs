@@ -182,12 +182,12 @@ impl MainWindow {
             return;
         }
         if self.source.descriptor.is_none() && self.source.in_flight.is_some() {
-            self.source.pending_detail = Some((album, artist));
+            self.source.destination = Some(Destination::Detail(album, artist));
             return;
         }
         let returning = !self.source.active;
         if returning {
-            self.enter_source_tab(self.source.tab, true, window, cx);
+            self.enter_source_tab(self.source.tab, TabEntry::Direct, window, cx);
             self.source.return_source = Some(SourceReturn { selected: Some(provider.clone()), local: true, depth: 0 });
         }
         if let Some(back) = &mut self.source.return_source {
@@ -219,7 +219,7 @@ impl MainWindow {
         }
         if self.source.descriptor.is_none() {
             if self.source.in_flight.is_some() {
-                self.source.pending_detail = Some((id, None));
+                self.source.destination = Some(Destination::Detail(id, None));
             }
             return self.source.in_flight.is_some();
         }

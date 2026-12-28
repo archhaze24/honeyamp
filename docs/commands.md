@@ -171,9 +171,9 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 
 | Command | Aliases | What it does |
 |---|---|---|
-| `search [QUERY]` | | Search the service catalog or open local search, optionally with a query |
+| `search [QUERY]` | | Open local search or the service catalog. In a service, [send `QUERY`](cli.md#running-commands) without waiting for Enter |
 | `search-popup` | `toggle-search-popup`, `toggle-popup` | Open or close the search popup for the current music source |
-| `filter [QUERY]` | | Filter the current service list or local view, optionally with a starting query |
+| `filter [QUERY]` | | Filter the current list or local view. On a service's Home page, press Enter to submit the [catalog search](search.md) |
 | `filter-clear` | | Clear the filter in the current view |
 | `filter-order [relevance\|view]` | | Sort filter matches by relevance or keep the view's order. Without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |

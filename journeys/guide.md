@@ -60,7 +60,7 @@
 
 ### [browsing / the live filter](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter)
 
-[B21 · Filter a tab](library.md#b21) · [B22 · Select a match](library.md#b22) · [B23 · Apply the filter](library.md#b23) · [B24 · Order matches](library.md#b24) · [B25 · Inspect a match](library.md#b25) · [B26 · Clear the filter](library.md#b26) · [B27 · Play while filtering](library.md#b27) · [U26 · Filter a list](service.md#u26) · [U27 · Find initial matches](service.md#u27) · [U28 · Show more matches](service.md#u28) · [U29 · Move focus to results](service.md#u29) · [U30 · Play a filtered track](service.md#u30) · [U31 · Clear the filter](service.md#u31) · [U32 · Preview a search option](service.md#u32) · [U33 · Switch between list and catalog](service.md#u33) · [U34 · Open catalog search](service.md#u34) · [U35 · Submit a catalog query](service.md#u35) · [U36 · Switch result categories](service.md#u36) · [U52 · Handle a page failure](service.md#u52) · [U53 · Retry opening an item](service.md#u53) · [U54 · Retry the next page](service.md#u54) · [U55 · Retry an empty result](service.md#u55)
+[B21 · Filter a tab](library.md#b21) · [B22 · Select a match](library.md#b22) · [B23 · Apply the filter](library.md#b23) · [B24 · Order matches](library.md#b24) · [B25 · Inspect a match](library.md#b25) · [B26 · Clear the filter](library.md#b26) · [B27 · Play while filtering](library.md#b27) · [U26 · Filter a list](service.md#u26) · [U27 · Find initial matches](service.md#u27) · [U28 · Show more matches](service.md#u28) · [U29 · Move focus to results](service.md#u29) · [U30 · Play a filtered track](service.md#u30) · [U31 · Clear the filter](service.md#u31) · [U32 · Preview a search option](service.md#u32) · [U33 · Switch between list and catalog](service.md#u33) · [U35 · Submit a catalog query](service.md#u35) · [U36 · Switch result categories](service.md#u36) · [U52 · Handle a page failure](service.md#u52) · [U53 · Retry opening an item](service.md#u53) · [U54 · Retry the next page](service.md#u54) · [U55 · Retry an empty result](service.md#u55)
 
 ### [browsing / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue)
 
@@ -377,6 +377,10 @@
 ### [plugins / updating a plugin with a saved account](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account)
 
 [P37 · Transfer an account](plugins.md#p37) · [P38 · Update a package](plugins.md#p38) · [P39 · Review a rollback](plugins.md#p39) · [P40 · Restore a previous version](plugins.md#p40) · [P41 · Keep focus during updates](plugins.md#p41)
+
+### [search.md](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md)
+
+[U34 · Open catalog search](service.md#u34)
 
 ### [search / commands in the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup)
 

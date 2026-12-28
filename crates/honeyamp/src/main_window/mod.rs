@@ -1363,6 +1363,7 @@ impl MainWindow {
             Command::Settings => self.open_settings(window, cx),
             Command::Filter(query) => {
                 if self.source.active {
+                    self.source.edit_filter();
                     if query.is_none() && self.source.catalog_search && self.source.searchable_list() {
                         self.set_source_scope(false, window, cx);
                     }
@@ -1372,7 +1373,8 @@ impl MainWindow {
                 if let Some(query) = query {
                     self.filter.update(cx, |input, cx| input.set_text(&query, window, cx));
                     if self.source.active {
-                        self.source_filter(window, cx);
+                        // A starting filter is typed text. Only Enter submits a catalog search.
+                        self.filter_source_list(window, cx);
                     } else {
                         player::with(cx, |player, cx| player.filter(&query, cx));
                     }
@@ -3329,6 +3331,9 @@ impl MainWindow {
 
     /// Enter in the filter field gives the grid the keyboard at the highlighted match.
     fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.source.awaiting_filter_scope() {
+            return;
+        }
         self.focus_grid(window, cx);
         if self.source.active {
             self.source_filter(window, cx);
@@ -3365,7 +3370,7 @@ impl MainWindow {
         match event {
             TextInputEvent::Changed => {
                 if self.source.active {
-                    self.source.cancel_catalog();
+                    self.source.edit_filter();
                     self.filter_source_list(window, cx);
                 } else {
                     let text = input.read(cx).text().to_string();

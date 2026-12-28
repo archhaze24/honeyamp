@@ -89,9 +89,17 @@ to see the available modes.
 Run `honeyamp show` and type `:source` in the main window to see the current source highlighted.
 Press Esc to keep it or select another source and press Enter. You can't switch sources with `honeyamp cmd`.
 
-With **Local library** selected, `honeyamp cmd search [QUERY]` opens the search popup even with the main window closed.
-For a music service, open the window first and wait for the service page. `honeyamp cmd search QUERY`
-sends the query to the service immediately. Omit the query to open the search field.
+Where `honeyamp cmd search QUERY` sends your query depends on what you're browsing.
+
+- In **Local library**, it opens the search popup and searches your files. The main window can stay closed.
+- In a music service, it opens the main window and submits the query to that service as soon as the catalog
+  is ready. Press Esc to return to the service tab. If the service doesn't support catalog search,
+  the player tells you and sends no query.
+
+`popup shown` confirms that the player accepted the command. It doesn't tell you whether the service
+received the query. Switching sources cancels a query still waiting to go out. The new source never receives it.
+
+Omit `QUERY` to focus the search field without submitting a query.
 
 `cmd` joins its arguments with spaces. In a shell, preserve the quotes in a local search with
 `honeyamp cmd search 'artist:"sigur ros"'`.
@@ -104,7 +112,12 @@ honeyamp cmd search
 honeyamp cmd help seek
 ```
 
-`honeyamp search-popup` toggles the popup. `honeyamp cmd filter [QUERY]` filters the current view.
+Use `honeyamp cmd filter QUERY` to filter a local view or a service list. In a list, this switches
+back to list filtering even if you selected **Entire catalog**. On a service's Home page, the command
+fills the catalog search field. Press Enter to send the query or Esc to clear it.
+
+`honeyamp search-popup` opens or closes the [search popup](search.md#the-popup). When you're browsing
+a service that supports catalog search, a pause in typing sends the text so far to that service.
 
 `honeyamp cmd` checks for typos even when the player is closed. Every command is listed
 in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the

@@ -1,6 +1,6 @@
 # Search
 
-The search popup finds albums, artists, tracks, playlists and lyric lines in your local library. When a music service is selected, the popup groups its results by category. An exact album match puts **Albums** first. Within each category, matches from your collection come first if the service supports collection search.
+The search popup finds albums, artists, tracks, playlists and lyric lines in your local library. When a music service is selected, the popup groups its results by category. An exact album match puts **Albums** first. If the service can search your saved music, those matches come first within each category.
 Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
@@ -18,17 +18,22 @@ Press `i` to play it next if honeyamp handles playback. External players only al
 end of their queue.
 
 If the service asks you to wait, press Enter in the search field after the wait to try again.
-The [popup](#the-popup) is a separate way to search while you type.
+In the [popup](#the-popup), a service that supports catalog search receives the text so far
+after a pause in typing. The delay is 180 ms, or 550 ms with **Data Saver** on in **Settings → Network**.
 
 To [filter the current list](browsing.md#the-live-filter), press `/` or Command+F on macOS,
 Ctrl+F on Windows and Linux. In a service list, press Tab to switch between the list and the
-catalog without retyping your query. The service's Home page always searches the catalog.
+catalog without retyping your query. On the service's Home page, the field searches the catalog.
+`honeyamp cmd filter slowdive` fills the same field. In a list, honeyamp matches the words locally.
+In the catalog, press Enter to send them to the service.
 
 In the main window, press comma then `f` to open the popup. Once the field has focus, those keys type `,f`.
 Run `:search-popup` to open it. Running the command in the empty search field closes it.
 The global shortcut and `honeyamp search-popup` open a separate window. Honeyamp requests the primary
 display. On Wayland your desktop controls placement. For example, sway uses the display with keyboard focus.
-The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
+With the [command line](cli.md#running-commands), `honeyamp cmd search slowdive` opens local results
+in the popup. If you're browsing a music service, the same command opens the main window and sends
+`slowdive` to that service for a catalog search.
 
 ## The popup
 

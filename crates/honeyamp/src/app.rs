@@ -1123,22 +1123,17 @@ pub(crate) fn show_popup(
         if !main_window_open(cx) {
             show_main_window(cx)?;
         }
-        if let Some(main) = main_window(cx)
-            && main
-                .update(cx, |view, window, cx| {
-                    if !view.search_source(query.clone(), window, cx) {
-                        return false;
-                    }
-                    if !from_player {
-                        crate::platform::activate_window(window, activation_token);
-                    }
-                    true
-                })
-                .unwrap_or(false)
-        {
-            return shown();
-        }
-        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+        let main = main_window(cx).ok_or(DispatchError::NoWindow)?;
+        main.update(cx, |view, window, cx| {
+            view.search_source(query, window, cx)?;
+            if !from_player {
+                crate::platform::activate_window(window, activation_token);
+            }
+            Ok(())
+        })
+        .map_err(|_| DispatchError::NoWindow)?
+        .map_err(DispatchError::NotHere)?;
+        return shown();
     }
     open_popup(query, from_player, activation_token, cx)
 }

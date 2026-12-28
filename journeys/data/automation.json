@@ -74,7 +74,7 @@
       "trigger": "The user runs `honeyamp cmd -w goto-playing`.",
       "state": "Main window closed.",
       "response": "The player shows the window and locates the current cover. The explicit command determines the destination.",
-      "check": "Without `-w`, navigation needs an open window. A local command refused in a service leaves the window closed even with `-w`.",
+      "check": "`-w search QUERY` uses the library or service you were browsing. A local command refused in a service leaves the window closed even with `-w`.",
       "commands": [
         "goto-playing"
       ],
