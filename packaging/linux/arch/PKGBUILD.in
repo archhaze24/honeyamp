@@ -1,0 +1,34 @@
+# Maintainer: archhaze24 <https://github.com/archhaze24>
+
+pkgname=honeyamp-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='An album-centric, keyboard-first music player'
+arch=('x86_64' 'aarch64')
+url='https://github.com/archhaze24/honeyamp'
+license=('GPL-3.0-or-later')
+# The player uses desktop and MIME caches even on desktops without GTK.
+depends=('alsa-lib' 'desktop-file-utils' 'glibc' 'hicolor-icon-theme' 'libgcc'
+         'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'shared-mime-info'
+         'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+optdepends=('org.freedesktop.secrets: save plugin sign-ins'
+            'perl-file-mimeinfo: open .hamp files with xdg-open on minimal desktops'
+            'xdg-desktop-portal: global shortcuts on Wayland'
+            'xdg-utils: open links and folders')
+provides=("honeyamp=$pkgver")
+conflicts=('honeyamp')
+# Keep function names in local crash reports.
+options=('!strip' '!debug')
+_archive="honeyamp-$pkgver-linux"
+source_x86_64=("$url/releases/download/v$pkgver/$_archive-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/$_archive-aarch64.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    cd "$_archive-$CARCH"
+    install -Dm755 bin/honeyamp "$pkgdir/usr/bin/honeyamp"
+    cp -r share "$pkgdir/usr/"
+    install -Dm644 LICENSE THIRD-PARTY.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname"
+}

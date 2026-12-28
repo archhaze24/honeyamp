@@ -43,7 +43,7 @@
       "id": "A09",
       "box": [640, 540, 452, 358],
       "title": "Install on Linux",
-      "trigger": "Install the Flatpak, use Nix or unpack the archive.",
+      "trigger": "Install a Linux package, build one with makepkg on Arch, use Nix or unpack the archive.",
       "state": "Linux.",
       "response": "Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.",
       "check": "The player requires Vulkan. If Flatpak misses changes, the user runs `:rescan-library`.",

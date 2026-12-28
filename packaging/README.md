@@ -75,6 +75,41 @@ goes into the `.deb` and the `.rpm` is set in `crates/honeyamp/Cargo.toml`.
 | `linux/package.sh` | Builds the `.deb`, `.rpm` and `.tar.gz` (POSIX `sh`). |
 | `linux/rpm-requires.sh` | Lists the `.rpm`'s library dependencies: the libraries the binary links directly. |
 
+### Arch Linux
+
+The `honeyamp-bin` package uses the Linux release archive for your CPU. To build it locally,
+install `base-devel`, `curl` and `git`. As a regular user, run these commands from the
+root of the current `main` branch. To get a copy, run
+`git clone --depth 1 https://github.com/archhaze24/honeyamp.git` and `cd honeyamp`.
+
+Choose a [stable release](https://github.com/archhaze24/honeyamp/releases) and set `tag`
+below. The example installs 0.4.0. For plugins before 0.5.0 ships,
+[build from source](../docs/getting-started.md#building-on-linux).
+The script generates a package recipe from the release checksums.
+
+```sh
+tag=v0.4.0
+dir="target/arch/$tag"
+mkdir -p "$dir"
+curl -fL "https://github.com/archhaze24/honeyamp/releases/download/$tag/SHA256SUMS" -o "$dir/SHA256SUMS"
+bash .github/scripts/render-aur.sh "$tag" "$dir" "$dir"
+cat "$dir/PKGBUILD"
+```
+
+Check that the version and download URLs in `PKGBUILD` match the release. In the same shell,
+run `makepkg -si` to download and verify the archive, install missing dependencies and install
+the package.
+
+```sh
+(cd "$dir" && makepkg -si)
+honeyamp --version
+```
+
+To update, refresh your checkout and repeat both steps with the new tag. Pacman updates
+`/usr/bin/honeyamp`. A copy in `~/.local/bin` or `/usr/local/bin` stays in place.
+Run `type -a honeyamp` to see which copy starts first. On a minimal desktop, install
+`perl-file-mimeinfo` if `xdg-open ./plugin.hamp` cannot find honeyamp.
+
 ## Windows
 
 ```powershell
@@ -108,14 +143,17 @@ the GitHub release with the tag's section of `CHANGELOG.md` as its notes. A tag 
 `v0.2.0-rc.1`, makes a pre-release. Started by hand (Actions, Release, Run workflow), it only builds, and keeps the
 files as artifacts of the run.
 
-Only the tag's run makes release builds, by setting `HONEYAMP_RELEASE_BUILD=1`. Every other build, the manual run
-and the scripts above included, is a development build: `honeyamp --version` adds the commit (`0.1.0-dev+a3b75ad`,
-or `0.1.0-dev` without a git checkout), and the window shows a `dev` badge in the title bar. Releases before 1.0 show
-an `early` badge. To package a release from a source archive, set `HONEYAMP_RELEASE_BUILD=1`
-for the build.
+The tag workflow sets `HONEYAMP_RELEASE_BUILD=1`. Local builds from source and manual runs default to
+development builds. The title bar shows `dev` and `honeyamp --version` includes the commit, for example
+`0.1.0-dev+a3b75ad`. Without a git checkout it shows `0.1.0-dev`. Releases before 1.0 show an `early` badge.
+To build a release from a source archive, set `HONEYAMP_RELEASE_BUILD=1`.
 
 The run's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),
 ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homebrew-tap) as `Casks/honeyamp.rb`.
 `.github/scripts/render-cask.sh vX.Y.Z` renders the same file from a published release. Likewise the Scoop manifest
 (the `scoop-manifest` artifact) goes to [archhaze24/scoop-bucket](https://github.com/archhaze24/scoop-bucket) as
 `bucket/honeyamp.json`, and `.github/scripts/render-scoop.sh vX.Y.Z` renders it from a published release.
+
+For a stable tag, the `honeyamp-bin` artifact contains `PKGBUILD` and `.SRCINFO` for the
+Arch User Repository. You can also [generate both files locally](#arch-linux). Publishing
+them to the AUR is a separate step.

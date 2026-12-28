@@ -150,7 +150,7 @@ Installation, setup, permissions and the first track.
 
 **Start** Linux.
 
-**Event** Install the Flatpak, use Nix or unpack the archive.
+**Event** Install a Linux package, build one with makepkg on Arch, use Nix or unpack the archive.
 
 **Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.
 

@@ -235,11 +235,45 @@ jobs:
           test -f /usr/share/icons/hicolor/scalable/apps/io.github.archhaze24.honeyamp.svg
           test -s /usr/share/doc/honeyamp/THIRD-PARTY.txt
           tar -tzf dist/*.tar.gz | grep '/THIRD-PARTY.txt$'
+          tar -tzf dist/*.tar.gz | grep '/share/mime/packages/io.github.archhaze24.honeyamp.xml$'
 
       - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: dist/*
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux package files
+    needs: [version, linux]
+    if: (github.event_name == 'push' || inputs.platform == 'all') && !contains(needs.version.outputs.version, '-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-*
+          path: dist
+          merge-multiple: true
+      - name: Render the AUR files and verify both archives
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends makepkg pacman-package-manager libarchive-tools
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+          bash .github/scripts/render-aur.sh "v$VERSION" dist dist
+          cd dist
+          CARCH=x86_64 makepkg --verifysource
+          CARCH=aarch64 makepkg --verifysource
+      - uses: actions/upload-artifact@v7
+        with:
+          name: honeyamp-bin
+          path: |
+            dist/PKGBUILD
+            dist/.SRCINFO
+          include-hidden-files: true
           if-no-files-found: error
 
   windows:

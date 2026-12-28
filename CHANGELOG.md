@@ -8,10 +8,11 @@ All notable changes to honeyamp are documented here. The format follows
 
 Before upgrading, quit honeyamp and [back up your config file and data folder](docs/getting-started.md#where-honeyamp-keeps-its-files).
 On first launch outside demo mode, preferences saved in the player overwrite [these settings](docs/configuration.md#editing-the-file) in `config.toml`.
-To keep a manual edit, copy that value back from your backup after the upgrade and run `:reload-config`.
+To keep a manual edit, copy that value back from your backup after the upgrade and type `:reload-config` in the player.
 Older builds cannot open the upgraded database. To go back, quit honeyamp and restore both the config file and the data folder together.
-In the new player, [update the Playlist Rules example in place](docs/plugins.md#smart-playlists) if you use it.
-Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling first can erase the old rules.
+
+On Arch Linux, [use `makepkg`](packaging/README.md#arch-linux) to install a published release on x86_64 or ARM64.
+To try changes before release, [build from source](docs/getting-started.md#building-on-linux).
 
 ### Added
 

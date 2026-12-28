@@ -219,7 +219,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Install on Linux\n\nInstall the Flatpak, use Nix or unpack the archive.\n\n**Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
+      "text": "### Install on Linux\n\nInstall a Linux package, build one with makepkg on Arch, use Nix or unpack the archive.\n\n**Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
     },
     {
       "id": "A10",

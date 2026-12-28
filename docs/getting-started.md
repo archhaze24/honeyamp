@@ -74,6 +74,7 @@ The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has
   To update, install the new file the same way.
 - **Debian and Ubuntu:** `sudo apt install ./honeyamp_*_amd64.deb` (`arm64` on ARM).
 - **Fedora:** `sudo dnf install ./honeyamp-*.x86_64.rpm` (`aarch64` on ARM).
+- **Arch Linux:** [Build a local package with `makepkg`](../packaging/README.md#arch-linux).
 - **Other systems:** the `.tar.gz` is laid out like `/usr/local`, with `bin/` and `share/`. To install it for your
   user, put `~/.local/bin` on your `PATH`. Install `shared-mime-info` and `desktop-file-utils` to register
   plugin packages with your file manager. Start in a folder containing only the new archive.
@@ -91,7 +92,7 @@ The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has
 Each package installs the desktop entry and icons. Wayland uses the entry for
 [global hotkeys](linux.md#global-hotkeys).
 
-With a build that supports plugins, choose **Open with** in your file manager or use
+With a build that supports plugins, choose **Open with → honeyamp** in your file manager or use
 [Settings → Plugins → Install from file…](plugins.md#open-a-plugin) to review a `.hamp` file before installing it.
 
 #### Nix
