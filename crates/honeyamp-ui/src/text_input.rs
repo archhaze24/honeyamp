@@ -357,6 +357,7 @@ impl TextInput {
         self.set_text(text, window, cx);
         self.selected_range.start = 0;
         window.notify_text_selection_changed(&self.focus_handle);
+        self.restart_blink(window, cx);
     }
 
     /// Replaces what the field shows while it is empty.
@@ -412,9 +413,7 @@ impl TextInput {
         }
     }
 
-    /// Shows the caret and starts the blinking from its lit phase. The caret blinks
-    /// only while the field has the focus in an active window, so a field nobody
-    /// types in costs no frames; with reduced motion it stays lit.
+    /// Start with a visible caret. A selection hides the caret, so it needs no timer.
     fn restart_blink(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.blink = None;
         self.caret_visible = true;
@@ -444,6 +443,7 @@ impl TextInput {
 
     fn should_blink(&self, window: &Window, cx: &App) -> bool {
         !self.is_selecting
+            && self.selected_range.is_empty()
             && !Clock::global(cx).reduce_motion()
             && window.is_window_active()
             && self.focus_handle.is_focused(window)

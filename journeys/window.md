@@ -308,7 +308,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Esc closes the artist list. During a seek, Esc cancels the drag. Release the mouse button before pressing Esc again to close the panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L202) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L213) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
 - GIF · [Esc cancels a seek in the mini player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/tray-cancel.gif)

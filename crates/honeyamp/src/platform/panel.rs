@@ -82,10 +82,21 @@ const TICK_MIN: Duration = Duration::from_millis(250);
 
 /// Keep both time readings on the same second. For long tracks the next
 /// second arrives before a whole pixel of the waveform has played.
-fn tick_delay(position: Duration, duration: Duration) -> Duration {
+fn tick_delay(now: &NowShowing) -> Option<Duration> {
+    // External devices report their own time. The Media observer handles each change.
+    if !now.running_clock {
+        return None;
+    }
+    let position = now.position;
+    let duration = now.track.as_ref()?.duration.unwrap_or_default();
+    // The local estimate can reach the end before the decoder. Check for clock
+    // corrections without repeatedly waiting for an unreachable second boundary.
+    if !duration.is_zero() && position >= duration {
+        return Some(Duration::from_secs(1));
+    }
     let second = Duration::from_secs(1) - Duration::from_nanos(u64::from(position.subsec_nanos()));
     let step = if duration.is_zero() { second } else { duration.div_f32(seek_bar_width()).max(TICK_MIN) };
-    second.min(step).max(Duration::from_millis(8))
+    Some(second.min(step).max(Duration::from_millis(8)))
 }
 
 fn remaining_time(position: Duration, duration: Duration) -> String {
@@ -256,11 +267,10 @@ impl TrayPanel {
 
     /// Keep the seek bar and clocks current without a continuous redraw.
     fn schedule_tick(&mut self, now: &NowShowing, cx: &mut Context<Self>) {
-        let duration = now.track.as_ref().and_then(|track| track.duration).unwrap_or_default();
-        if now.status != Status::Playing || now.track.is_none() || self.tick.is_some() || self.closing.is_some() {
+        if self.tick.is_some() || self.closing.is_some() {
             return;
         }
-        let delay = tick_delay(now.position, duration);
+        let Some(delay) = tick_delay(now) else { return };
         self.tick = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             this.update(cx, |this, cx| {
@@ -897,8 +907,10 @@ mod tests {
     #[test]
     fn long_tracks_tick_each_second_and_both_labels_change_together() {
         let duration = Duration::from_millis(900_600);
-        assert_eq!(tick_delay(Duration::from_millis(8_750), duration), Duration::from_millis(250));
-        assert_eq!(tick_delay(Duration::from_secs(10), duration), Duration::from_secs(1));
+        let mut now = showing(10, Some(901));
+        assert_eq!(tick_delay(&now), Some(Duration::from_secs(1)));
+        now.position = Duration::from_millis(8_750);
+        assert_eq!(tick_delay(&now), Some(Duration::from_millis(250)));
         assert_eq!(remaining_time(Duration::from_millis(8_750), duration), "-14:53");
         assert_eq!(remaining_time(Duration::from_secs(9), duration), "-14:52");
         assert_eq!(remaining_time(duration, duration), "-0:00");
@@ -960,14 +972,14 @@ mod tests {
         assert_eq!(seek.preview, None);
     }
 
-    #[test]
-    fn the_seek_bar_shows_the_played_share_of_the_track() {
+    fn showing(position: u64, duration: Option<u64>) -> NowShowing {
         use crate::platform::remote::Track;
-        let showing = |position: u64, duration: Option<u64>| NowShowing {
+        NowShowing {
             available: Default::default(),
             status: Status::Playing,
             track: Some(Track { duration: duration.map(Duration::from_secs), ..Track::default() }),
             position: Duration::from_secs(position),
+            running_clock: true,
             next: None,
             cover: None,
             colors: None,
@@ -975,7 +987,28 @@ mod tests {
             waveform_shown: true,
             links: media::TrackLinks::default(),
             task: None,
-        };
+        }
+    }
+
+    #[test]
+    fn only_a_running_clock_needs_ticks_between_reports() {
+        let mut now = showing(8, None);
+        now.position = Duration::from_millis(8_999);
+        assert_eq!(tick_delay(&now), Some(Duration::from_millis(8)));
+        now.running_clock = false;
+        assert_eq!(tick_delay(&now), None);
+        now.status = Status::Paused;
+        assert_eq!(tick_delay(&now), None);
+        now.running_clock = true;
+        now.status = Status::Playing;
+        now.track.as_mut().unwrap().duration = Some(now.position);
+        assert_eq!(tick_delay(&now), Some(Duration::from_secs(1)));
+        now.track = None;
+        assert_eq!(tick_delay(&now), None);
+    }
+
+    #[test]
+    fn the_seek_bar_shows_the_played_share_of_the_track() {
         assert_eq!(played_share(&showing(30, Some(120))), 0.25);
         assert_eq!(played_share(&showing(500, Some(120))), 1.0, "past the end");
         assert_eq!(played_share(&showing(30, None)), 0.0, "without a length");

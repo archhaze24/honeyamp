@@ -375,7 +375,7 @@
         "tray-cancel.gif",
         "window-tray-seek.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L202",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L213",
       "see": [
         "lyrics"
       ]

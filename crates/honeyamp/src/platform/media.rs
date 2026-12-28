@@ -145,6 +145,8 @@ pub(crate) struct NowShowing {
     pub track: Option<Track>,
     /// The position now.
     pub position: Duration,
+    /// Whether the position advances between reports from the player.
+    pub running_clock: bool,
     /// The track after it.
     pub next: Option<NextTrack>,
     /// The cover, once loaded.
@@ -355,6 +357,7 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
             status: snapshot.status,
             track: snapshot.track.clone(),
             position: snapshot.position,
+            running_clock: false,
             next: None,
             cover: held.external_art.as_ref().and_then(|art| art.cover.clone()),
             colors: held.external_art.as_ref().and_then(|art| art.hero.as_ref()?.colors),
@@ -378,6 +381,7 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
         status: held.snapshot.status,
         track: held.snapshot.track.clone(),
         position: held.position_now(),
+        running_clock: held.snapshot.status == Status::Playing && held.at.is_some(),
         next: held.next.clone(),
         cover,
         colors: held.colors,

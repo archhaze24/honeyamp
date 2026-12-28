@@ -3979,7 +3979,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Mini player\n\n`Click · Space · ← → · Esc`\n\nClick the tray or menu bar icon.\n\n**Response** Space toggles playback. Left and Right change tracks. Click the count beside a name, then use Up, Down and Enter to choose an artist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [[window#W17|W17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L202) · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Mini player\n\n`Click · Space · ← → · Esc`\n\nClick the tray or menu bar icon.\n\n**Response** Space toggles playback. Left and Right change tracks. Click the count beside a name, then use Up, Down and Enter to choose an artist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [[window#W17|W17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L213) · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "W18",
