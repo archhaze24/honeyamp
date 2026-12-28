@@ -167,11 +167,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Keyboard navigation.
 
-**Event** The user presses `g` or a comma and pauses.
+**Event** Press `g` or comma and pause.
 
-**Response** A list of possible second keys fades in at the bottom.
+**Response** Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.
 
-**Check** The second key completes the sequence. Esc cancels it.
+**Check** Hold `g`, then release it. Press `g` again to move to the top, or Esc to cancel. A key with its own command runs that command after one second unless you finish or cancel the sequence.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)
 
@@ -258,7 +258,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The system expands the window and the grid resizes.
 
-**Check** Repeating the shortcut restores windowed mode. The `f` key opens lyrics separately.
+**Check** Hold the shortcut. The window stays full screen until you press it again. The `f` key opens lyrics separately.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [toggle-fullscreen](commands.md#toggle-fullscreen)
 
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3114) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3086) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 

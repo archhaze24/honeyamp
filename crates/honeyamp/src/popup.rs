@@ -125,7 +125,7 @@ impl PopupWindow {
                     this.was_active = true;
                 } else {
                     if !this.is_hiding() {
-                        *cx.default_global::<keyseq::EnterPress>() = Default::default();
+                        *cx.default_global::<keyseq::ShortcutPress>() = Default::default();
                     }
                     this.dismiss_context_menu(cx);
                     crate::file_share::release_file_key(None, window, cx);
@@ -926,23 +926,25 @@ impl PopupWindow {
             }
         }
         let context = if command_mode { KeyContext::CommandLine } else { KeyContext::Search };
-        let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
+        let (step, wait_for_release) = self.keys.feed_press(&app::state(cx).config.keymap, context, stroke, alternate);
+        // A leading : or ? switches modes through QueryChanged, outside the keymap.
+        let opens_palette = !command_mode
+            && matches!(step, Step::Unhandled)
+            && matches!(stroke.key, Key::Char(':' | '?'))
+            && self.popup.read(cx).input().read(cx).text().is_empty();
+        if wait_for_release || opens_palette {
+            cx.default_global::<keyseq::ShortcutPress>().capture(&keystroke.key);
+        }
         let taken = match step {
             Step::Unhandled => false,
             Step::Pending => true,
             Step::Run(resolved) => {
+                let mut fresh = None;
                 for resolved in resolved {
-                    if matches!(
-                        resolved.command,
-                        Command::Activate
-                            | Command::ContextMenu
-                            | Command::CopyFile
-                            | Command::Download
-                            | Command::CopyOriginal
-                            | Command::CopySelection
-                            | Command::OpenFolder
-                            | Command::ShowInWindow(_)
-                    ) && !crate::file_share::claim_file_key(&keystroke.key, window, cx)
+                    let once = keyseq::single_press_action(&resolved.command)
+                        || matches!(resolved.command, Command::Activate | Command::ShowInWindow(_));
+                    if once
+                        && !*fresh.get_or_insert_with(|| crate::file_share::claim_file_key(&keystroke.key, window, cx))
                     {
                         continue;
                     }
@@ -1103,9 +1105,7 @@ impl Render for PopupWindow {
             .size_full()
             .relative()
             .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {
-                if event.keystroke.key == "enter" {
-                    cx.default_global::<keyseq::EnterPress>().release();
-                }
+                cx.default_global::<keyseq::ShortcutPress>().release(&event.keystroke.key);
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .when(!self.embedded, |root| root.child(crate::profile::phase_marks()))
@@ -1243,7 +1243,7 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
     let Some(Some(popup)) = window.root::<PopupWindow>() else { return };
     // Each window checks a physical press exactly once. Embedded search has
     // already gone through MainWindow's interceptor.
-    if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key)
+    if cx.default_global::<keyseq::ShortcutPress>().consume_repeat(&event.keystroke.key)
         || popup.update(cx, |popup, cx| popup.on_keystroke(&event.keystroke, window, cx))
     {
         cx.stop_propagation();

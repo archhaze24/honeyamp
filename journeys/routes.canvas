@@ -86,7 +86,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3005) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2977) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r01-a-6-B11",
@@ -96,7 +96,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play an album\n\n`p · Shift+Enter`\n\nDouble-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.\n\n**Response** Playback starts as the old queue fades out. The new list fades in without sliding. Track shuffle starts with a random song. Other modes start with the first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [[library#B11|B11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955) · [[playback.canvas|Playback and audio]] · [[routes#Route 01|↗01]] · [[routes#Route 14|↗14]]"
+      "text": "### Play an album\n\n`p · Shift+Enter`\n\nDouble-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.\n\n**Response** Playback starts as the old queue fades out. The new list fades in without sliding. Track shuffle starts with a random song. Other modes start with the first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [[library#B11|B11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2927) · [[playback.canvas|Playback and audio]] · [[routes#Route 01|↗01]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r01-a-7-R01",
@@ -106,7 +106,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r01-b-0-A06",
@@ -184,7 +184,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types a title, artist, year, genre or lyric in the filter field.\n\n**Response** The alphabet index hides. Nearby covers slide together. Other covers fade. An open album fades out if it no longer matches.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L606) · [[routes#Route 02|↗02]] · [[routes#Route 19|↗19]]"
+      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nPress `/`. Holding it leaves the field empty. Type a title, artist, year, genre or lyric. Press Enter to browse the matches.\n\n**Response** The alphabet index hides. Nearby covers slide together. Other covers fade. An open album fades out if it no longer matches.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L606) · [[routes#Route 02|↗02]] · [[routes#Route 19|↗19]]"
     },
     {
       "id": "r02-a-1-B22",
@@ -204,7 +204,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Apply the filter\n\n`Enter`\n\nThe user presses Enter in the filter field.\n\n**Response** Focus returns to the grid and the query stays active. The outline pulses below the header.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-result.gif) · [[library#B23|B23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3333) · [[routes#Route 02|↗02]]"
+      "text": "### Apply the filter\n\n`Enter`\n\nThe user presses Enter in the filter field.\n\n**Response** Focus returns to the grid and the query stays active. The outline pulses below the header.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-result.gif) · [[library#B23|B23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3305) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "r02-a-3-B08",
@@ -214,7 +214,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3005) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2977) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r02-a-4-B10",
@@ -224,7 +224,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Start at a track\n\n`← ↓ ↑ → · Enter`\n\nPress Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.\n\n**Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [[library#B10|B10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Start at a track\n\n`← ↓ ↑ → · Enter`\n\nPress Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.\n\n**Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [[library#B10|B10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2927) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r02-a-5-Q04",
@@ -264,7 +264,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Clear the filter\n\n`Esc · × · :filter-clear`\n\nThe user erases the query, clicks × or presses Esc.\n\n**Response** Backspace reverses an unfinished fade. The index highlights the correct letter without flashing #.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-clear.gif) · [[library#B26|B26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3349) · [[routes#Route 02|↗02]]"
+      "text": "### Clear the filter\n\n`Esc · × · :filter-clear`\n\nThe user erases the query, clicks × or presses Esc.\n\n**Response** Backspace reverses an unfinished fade. The index highlights the correct letter without flashing #.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-clear.gif) · [[library#B26|B26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3321) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "r02-b-1-F02",
@@ -274,7 +274,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3406) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3378) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "r02-b-2-F05",
@@ -392,7 +392,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nThe user removes a row, header or marked selection.\n\n**Response** Neighbors close the gap. The outline moves to the next surviving item or to the previous one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3600) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nPress `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.\n\n**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3600) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
     },
     {
       "id": "r03-a-7-Q18",
@@ -422,7 +422,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r03-b-2-R08",
@@ -480,7 +480,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r04-a-1-Q04",
@@ -520,7 +520,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nThe user removes a row, header or marked selection.\n\n**Response** Neighbors close the gap. The outline moves to the next surviving item or to the previous one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3600) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nPress `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.\n\n**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3600) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
     },
     {
       "id": "r04-a-5-Q18",
@@ -826,7 +826,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open full-screen lyrics\n\n`f`\n\nThe user presses f or clicks the cover in the player bar.\n\n**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2236) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Open full-screen lyrics\n\n`f`\n\nPress `f` or click the cover in the player bar. Holding `f` keeps lyrics open.\n\n**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2236) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "r06-a-6-T32",
@@ -984,7 +984,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open full-screen lyrics\n\n`f`\n\nThe user presses f or clicks the cover in the player bar.\n\n**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2236) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Open full-screen lyrics\n\n`f`\n\nPress `f` or click the cover in the player bar. Holding `f` keeps lyrics open.\n\n**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2236) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "r07-a-7-T32",
@@ -1300,7 +1300,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3005) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2977) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r09-a-1-B10",
@@ -1310,7 +1310,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Start at a track\n\n`← ↓ ↑ → · Enter`\n\nPress Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.\n\n**Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [[library#B10|B10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Start at a track\n\n`← ↓ ↑ → · Enter`\n\nPress Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.\n\n**Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [[library#B10|B10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2927) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r09-a-2-W03",
@@ -2012,7 +2012,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r13-b-0-Y44",
@@ -2032,7 +2032,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "area-14",
@@ -2120,7 +2120,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play an album\n\n`p · Shift+Enter`\n\nDouble-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.\n\n**Response** Playback starts as the old queue fades out. The new list fades in without sliding. Track shuffle starts with a random song. Other modes start with the first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [[library#B11|B11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955) · [[playback.canvas|Playback and audio]] · [[routes#Route 01|↗01]] · [[routes#Route 14|↗14]]"
+      "text": "### Play an album\n\n`p · Shift+Enter`\n\nDouble-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.\n\n**Response** Playback starts as the old queue fades out. The new list fades in without sliding. Track shuffle starts with a random song. Other modes start with the first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [[library#B11|B11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2927) · [[playback.canvas|Playback and audio]] · [[routes#Route 01|↗01]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-a-6-W22",
@@ -2160,7 +2160,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3114) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3086) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-b-2-U05",
@@ -2308,7 +2308,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r15-b-0-X16",
@@ -2386,7 +2386,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r16-a-2-X06",
@@ -2436,7 +2436,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r16-a-7-X10",
@@ -2682,7 +2682,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r18-a-3-R07",
@@ -2722,7 +2722,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r18-a-7-U11",
@@ -2799,7 +2799,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types a title, artist, year, genre or lyric in the filter field.\n\n**Response** The alphabet index hides. Nearby covers slide together. Other covers fade. An open album fades out if it no longer matches.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L606) · [[routes#Route 02|↗02]] · [[routes#Route 19|↗19]]"
+      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nPress `/`. Holding it leaves the field empty. Type a title, artist, year, genre or lyric. Press Enter to browse the matches.\n\n**Response** The alphabet index hides. Nearby covers slide together. Other covers fade. An open album fades out if it no longer matches.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3b53044f47936507d75808714a85b16dbe3e6c72/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L606) · [[routes#Route 02|↗02]] · [[routes#Route 19|↗19]]"
     },
     {
       "id": "r19-a-1-B22",
@@ -2819,7 +2819,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play while filtering\n\n`Shift+Enter`\n\nThe user presses Shift+Enter in the filter field.\n\n**Response** The highlighted album, group or playlist replaces the queue and starts playing. Focus returns to the grid. The filter stays active.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a15096b29d8c86b0a11866d856e9db8f92ae612d/clips/grid-filter-play.gif) · [[library#B27|B27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3305) · [[queue.canvas|Queue]] · [[playlists.canvas|Selections and playlists]] · [[routes#Route 19|↗19]]"
+      "text": "### Play while filtering\n\n`Shift+Enter`\n\nThe user presses Shift+Enter in the filter field.\n\n**Response** The highlighted album, group or playlist replaces the queue and starts playing. Focus returns to the grid. The filter stays active.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a15096b29d8c86b0a11866d856e9db8f92ae612d/clips/grid-filter-play.gif) · [[library#B27|B27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3277) · [[queue.canvas|Queue]] · [[playlists.canvas|Selections and playlists]] · [[routes#Route 19|↗19]]"
     },
     {
       "id": "r19-a-3-Q04",

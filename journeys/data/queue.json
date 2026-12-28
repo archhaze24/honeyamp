@@ -77,9 +77,9 @@
       "box": [640, 1080, 452, 358],
       "color": "6",
       "title": "Add a random album",
-      "trigger": "The user presses r or selects the action in the background menu.",
-      "state": "Library or queue background.",
-      "response": "A random local album joins the end of the queue.",
+      "trigger": "Press `r` with any track or album highlighted, or right-click empty space and choose the random album action.",
+      "state": "Browsing local albums or the queue.",
+      "response": "One random local album joins the end of the queue, even if you hold `r`.",
       "check": "On the Playlists tab, r renames a playlist. The u key undoes the addition.",
       "keys": "r",
       "commands": [
@@ -311,10 +311,10 @@
       "box": [2560, 1590, 452, 358],
       "color": "2",
       "title": "Remove queue items",
-      "trigger": "The user removes a row, header or marked selection.",
-      "state": "Row, header or marks.",
-      "response": "Neighbors close the gap. The outline moves to the next surviving item or to the previous one at the end.",
-      "check": "Removing the playing song starts the next song or stops playback. The u key undoes the removal.",
+      "trigger": "Press `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.",
+      "state": "Press `v` on each track or header to mark it. The Queue heading shows the count. Esc clears marks. After one `d`, Esc cancels that key first. Press Esc again to clear marks.",
+      "response": "This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.",
+      "check": "Removing the current song selects the next one or stops at the end. Paused playback stays paused. Press `u` to restore the song at its previous time, playing or paused as before.",
       "keys": "x · dd · Delete",
       "commands": [
         "queue-remove"

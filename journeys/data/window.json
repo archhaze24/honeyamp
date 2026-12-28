@@ -229,10 +229,10 @@
       "box": [0, 1080, 452, 358],
       "color": "5",
       "title": "Shortcut hints",
-      "trigger": "The user presses `g` or a comma and pauses.",
+      "trigger": "Press `g` or comma and pause.",
       "state": "Keyboard navigation.",
-      "response": "A list of possible second keys fades in at the bottom.",
-      "check": "The second key completes the sequence. Esc cancels it.",
+      "response": "Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.",
+      "check": "Hold `g`, then release it. Press `g` again to move to the top, or Esc to cancel. A key with its own command runs that command after one second unless you finish or cancel the sequence.",
       "keys": "g · ,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences",
       "clips": [
@@ -315,7 +315,7 @@
       "trigger": "The user switches the app to full screen.",
       "state": "App window.",
       "response": "The system expands the window and the grid resizes.",
-      "check": "Repeating the shortcut restores windowed mode. The `f` key opens lyrics separately.",
+      "check": "Hold the shortcut. The window stays full screen until you press it again. The `f` key opens lyrics separately.",
       "keys": "Ctrl+⌘+F / F11",
       "commands": [
         "toggle-fullscreen"
@@ -481,7 +481,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3114",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3086",
       "see": [
         "yandex"
       ],

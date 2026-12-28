@@ -32,11 +32,11 @@ Search results, the command palette and the desktop popup.
 
 **Event** Press comma then f, or type :search-popup and press Enter.
 
-**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.
+**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3406) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3378) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -294,7 +294,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3675) · [command-palette](commands.md#command-palette) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3647) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
@@ -345,11 +345,11 @@ Search results, the command palette and the desktop popup.
 
 **Start** Empty search field.
 
-**Event** Type ? for shortcuts or : for commands.
+**Event** In empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.
 
 **Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.
 
-**Check** Switch twice during the transition. In setup, try :network on from search. It must leave the saved choice alone. After setup, :goto-queue focuses the queue.
+**Check** Switch twice during the transition. Before you finish setup, `:network on` cannot turn on network access. After setup, `:goto-queue` focuses the queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
 

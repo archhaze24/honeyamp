@@ -19,40 +19,54 @@
 //! - On another keyboard layout without Latin letters, a key that means nothing as
 //!   typed is tried as the Latin letter on the same key.
 
-use honeyamp_core::command::Command;
+use honeyamp_core::command::{Command, Switch};
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
 
-/// Enter can reveal a hidden row or open a confirmation. It must not also
-/// accept it on auto-repeat. X11 can split a synthetic release/press pair
-/// across event batches, in which case both arrive as ordinary events.
+/// A press can start in one view and end in another. Check repeats before
+/// the new view can accept a confirmation or type into a search field.
 #[derive(Default)]
-pub(crate) struct EnterPress {
-    down: bool,
-    released: Option<std::time::Instant>,
+pub(crate) struct ShortcutPress {
+    down: Option<String>,
+    enter_released: Option<std::time::Instant>,
 }
 
-// A press can start in search and end in the main window.
-impl gpui::Global for EnterPress {}
+impl gpui::Global for ShortcutPress {}
 
-impl EnterPress {
-    /// Check before routing the key. Dismissing a menu must not let the
-    /// same press activate the window underneath it. Other keys recover
-    /// from a missing release when a previous view has gone away.
+impl ShortcutPress {
+    pub(crate) fn capture(&mut self, key: &str) {
+        self.down = Some(key.to_owned());
+    }
+
+    fn is_down(&self, key: &str) -> bool {
+        // Releasing Shift first can change the name of the key that opened
+        // the command palette or shortcut help before its last repeat.
+        self.down
+            .as_deref()
+            .is_some_and(|down| key.eq_ignore_ascii_case(down) || matches!((down, key), (":", ";") | ("?", "/")))
+    }
+
     pub(crate) fn consume_repeat(&mut self, key: &str) -> bool {
+        if self.is_down(key) {
+            return true;
+        }
+        // Another key recovers from a lost release when a view goes away.
         if key != "enter" {
             *self = Self::default();
             return false;
         }
-        let held = std::mem::replace(&mut self.down, true);
-        held || (cfg!(target_os = "linux")
-            && self.released.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(20)))
+        self.capture(key);
+        // X11 can split a synthetic release/press pair across event batches.
+        cfg!(target_os = "linux")
+            && self.enter_released.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(20))
     }
 
-    pub(crate) fn release(&mut self) {
-        if self.down {
-            self.released = Some(std::time::Instant::now());
-            self.down = false;
+    pub(crate) fn release(&mut self, key: &str) {
+        if self.is_down(key) {
+            self.down = None;
+            if key == "enter" {
+                self.enter_released = Some(std::time::Instant::now());
+            }
         }
     }
 }
@@ -116,21 +130,46 @@ impl KeySequencer {
     /// Takes a keystroke typed in `context`. `alternate` is the same key read as a
     /// Latin letter, when the layout typed something else ([`alternate_stroke`]).
     pub fn feed(&mut self, keymap: &Keymap, context: Context, stroke: KeyStroke, alternate: Option<KeyStroke>) -> Step {
+        self.feed_press(keymap, context, stroke, alternate).0
+    }
+
+    /// The second result tells the window to wait for release. Holding the last
+    /// key of `,w` must not turn a waveform toggle into a series of backward seeks.
+    pub(crate) fn feed_press(
+        &mut self,
+        keymap: &Keymap,
+        context: Context,
+        stroke: KeyStroke,
+        alternate: Option<KeyStroke>,
+    ) -> (Step, bool) {
         if self.context != Some(context) {
             self.reset();
             self.context = Some(context);
         }
         if stroke == KeyStroke::plain(Key::Escape) && self.is_pending() {
             self.reset();
-            return Step::Pending;
+            return (Step::Pending, false);
         }
         let mut run = Vec::new();
         let step = self.process(keymap, context, stroke, alternate, &mut run);
-        match step {
+        let wait_for_release = matches!(step, Extended::Done { sequence: true })
+            || !self.pending.is_empty()
+            || run.iter().any(|resolved| {
+                matches!(
+                    resolved.command,
+                    Command::CommandLine
+                        | Command::Help(None)
+                        | Command::Filter(_)
+                        | Command::Search(_)
+                        | Command::ToggleSearchPopup
+                )
+            });
+        let result = match step {
             Extended::None if run.is_empty() => Step::Unhandled,
             Extended::Waiting if run.is_empty() => Step::Pending,
             _ => Step::Run(run),
-        }
+        };
+        (result, wait_for_release)
     }
 
     fn process(
@@ -155,7 +194,7 @@ impl KeySequencer {
         for key in [Some(stroke), alternate].into_iter().flatten() {
             match self.extend(keymap, context, key, run) {
                 Extended::None => continue,
-                Extended::Done => return Extended::Done,
+                done @ Extended::Done { .. } => return done,
                 Extended::Waiting => {
                     self.readings.push((stroke, alternate));
                     return Extended::Waiting;
@@ -217,7 +256,7 @@ impl KeySequencer {
                 self.fallback = None;
                 let resolved = self.resolve(command);
                 run.push(resolved);
-                Extended::Done
+                Extended::Done { sequence: keys.len() > 1 }
             }
             KeyMatch::CommandOrPending(command) => {
                 self.fallback = Some((command.clone(), keys.len()));
@@ -269,8 +308,8 @@ impl KeySequencer {
 enum Extended {
     /// It continues no binding.
     None,
-    /// It completed a binding.
-    Done,
+    /// It completed a binding, possibly after one or more prefix keys.
+    Done { sequence: bool },
     /// It started or continued a longer binding.
     Waiting,
 }
@@ -282,17 +321,47 @@ fn digit(stroke: KeyStroke) -> Option<u32> {
     }
 }
 
-/// A held prefix can finish a queue removal or start the next one.
-/// Check before feeding it, even when the previous command already ran.
-pub(crate) fn queue_prefix(map: &Keymap, stroke: KeyStroke, alternate: Option<KeyStroke>) -> bool {
-    for key in std::iter::once(stroke).chain(alternate) {
-        match map.lookup(Context::Queue, &[key]) {
-            KeyMatch::None => continue,
-            KeyMatch::Command(_) => return false,
-            KeyMatch::Pending | KeyMatch::CommandOrPending(_) => return true,
-        }
-    }
-    false
+/// Commands that change a setting, open a menu or act on a selection once per press.
+pub(crate) fn single_press_action(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::PlayPause
+            | Command::ToggleMute
+            | Command::Shuffle(None)
+            | Command::Repeat(None)
+            | Command::QueueRandomAlbum
+            | Command::QueueClear
+            | Command::ToggleFormatInfo
+            | Command::TogglePanel(_)
+            | Command::ToggleLyricsFullscreen
+            | Command::ToggleFullscreen
+            | Command::ToggleWaveform
+            | Command::ToggleSpectrum
+            | Command::ForceInstrumental
+            | Command::LyricsVisual(None)
+            | Command::LyricsSync(None)
+            | Command::Instrumental(None)
+            | Command::Power(None)
+            | Command::FilterOrder(None)
+            | Command::LyricsBars(Switch::Toggle)
+            | Command::Network(Switch::Toggle)
+            | Command::DataSaver(Switch::Toggle)
+            | Command::MusicbrainzWarnings(Switch::Toggle)
+            | Command::ArtistPictures(Switch::Toggle)
+            | Command::LaunchAtLogin(Switch::Toggle)
+            | Command::SelectionOrder
+            | Command::Like
+            | Command::LikePlaying
+            | Command::ContextMenu
+            | Command::CopyFile
+            | Command::Download
+            | Command::CopyOriginal
+            | Command::CopySelection
+            | Command::OpenFolder
+            | Command::Visual
+            | Command::VisualRange
+            | Command::QueueRemove
+    )
 }
 
 /// The core's form of a GPUI keystroke, or `None` for a modifier key pressed alone.
@@ -607,24 +676,58 @@ mod tests {
     }
 
     #[test]
-    fn held_queue_prefix_neither_finishes_nor_restarts_removal() {
-        let map = Keymap::default();
+    fn only_a_fresh_press_can_continue_or_restart_a_sequence() {
+        let map = keymap_with("[keymap.queue]\n\"qq\" = \"queue-remove\"\n");
         let mut keys = KeySequencer::new();
-        let mut press = |key: &str, held: bool| {
-            let key = stroke(key);
-            if held && queue_prefix(&map, key, None) {
-                return None;
-            }
-            Some(keys.feed(&map, Context::Queue, key, None))
-        };
-        assert_eq!(press("d", false), Some(Step::Pending));
-        assert_eq!(press("d", true), None);
-        assert_eq!(press("d", false), Some(Step::Run(vec![once(Command::QueueRemove)])));
-        assert_eq!(press("d", true), None);
-        assert_eq!(press("d", false), Some(Step::Pending));
-        assert_eq!(press("j", true), Some(Step::Run(vec![once(Command::Move(Direction::Down))])));
-        let custom = keymap_with("[keymap.queue]\n\"qq\" = \"queue-remove\"\n");
-        assert!(queue_prefix(&custom, stroke("q"), None));
+        for (context, first, last, command) in [
+            (Context::Queue, "d", "d", Command::QueueRemove),
+            (Context::Queue, "q", "q", Command::QueueRemove),
+            (Context::Grid, ",", "w", Command::ToggleWaveform),
+            (Context::Grid, "g", "g", Command::Top),
+        ] {
+            assert_eq!(keys.feed_press(&map, context, stroke(first), None), (Step::Pending, true));
+            assert_eq!(keys.feed_press(&map, context, stroke(last), None), (Step::Run(vec![once(command)]), true));
+        }
+        // An unrelated j starts an ordinary, repeatable move. Counts work too.
+        for first in ["d", "5"] {
+            let (_, capture) = keys.feed_press(&map, Context::Queue, stroke(first), None);
+            assert_eq!(capture, first == "d");
+            let (step, capture) = keys.feed_press(&map, Context::Queue, stroke("j"), None);
+            assert!(matches!(step, Step::Run(_)));
+            assert!(!capture);
+        }
+    }
+
+    #[test]
+    fn a_space_leader_keeps_its_timeout_and_leaves_spaces_in_text_fields_alone() {
+        let map = keymap_with("[keymap]\nleader = \"<Space>\"\n");
+        let space = stroke("<Space>");
+        for context in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen] {
+            let mut keys = KeySequencer::new();
+            assert_eq!(keys.feed_press(&map, context, space, None), (Step::Pending, true));
+            assert_eq!(keys.timeout(), [once(Command::PlayPause)]);
+            assert!(keys.timeout().is_empty());
+            assert_eq!(type_keys(&mut keys, &map, context, "<Space>x"), [once(Command::Stop)]);
+        }
+        for context in [Context::Filter, Context::CommandLine, Context::Search] {
+            let mut keys = KeySequencer::new();
+            assert_eq!(keys.feed_press(&map, context, space, None), (Step::Unhandled, false));
+        }
+    }
+
+    #[test]
+    fn toggles_and_queue_additions_do_not_repeat_but_volume_seek_and_navigation_do() {
+        let map = Keymap::default();
+        for key in ["<Space>", "m", "s", "R", "r", "f", ",w", ",c"] {
+            let actions = type_keys(&mut KeySequencer::new(), &map, Context::Grid, key);
+            assert_eq!(actions.len(), 1);
+            assert!(single_press_action(&actions[0].command), "{key}");
+        }
+        for key in ["j", "k", "w", "e", "+", "-", "]", "["] {
+            let actions = type_keys(&mut KeySequencer::new(), &map, Context::Grid, key);
+            assert_eq!(actions.len(), 1);
+            assert!(!single_press_action(&actions[0].command), "{key}");
+        }
     }
 
     #[test]
@@ -830,14 +933,42 @@ mod tests {
     }
 
     #[test]
+    fn releasing_shift_first_does_not_type_punctuation_into_the_new_field() {
+        let map = Keymap::default();
+        for (key, unshifted) in [(":", ";"), ("?", "/"), ("/", "/")] {
+            let (_, capture) = KeySequencer::new().feed_press(&map, Context::Grid, stroke(key), None);
+            assert!(capture);
+            let mut press = ShortcutPress::default();
+            press.capture(key);
+            assert!(press.consume_repeat(unshifted));
+            press.release(unshifted);
+            assert!(!press.consume_repeat(key));
+        }
+    }
+
+    #[test]
+    fn search_does_not_type_the_last_key_of_its_own_shortcut() {
+        let mut press = ShortcutPress::default();
+        press.capture("f");
+        press.release(",");
+        assert!(press.consume_repeat("f"));
+        press.release("f");
+        assert!(!press.consume_repeat("f"));
+        assert!(!press.consume_repeat("f"));
+        press.capture("f");
+        assert!(!press.consume_repeat("a"));
+        assert!(!press.consume_repeat("f"));
+    }
+
+    #[test]
     fn typing_a_new_query_recovers_after_a_lost_enter_release() {
-        let mut enter = EnterPress::default();
+        let mut enter = ShortcutPress::default();
         assert!(!enter.consume_repeat("enter"));
         assert!(enter.consume_repeat("enter"));
         assert!(!enter.consume_repeat("a"));
         assert!(!enter.consume_repeat("enter"));
-        enter.release();
-        enter.released = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+        enter.release("enter");
+        enter.enter_released = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
         assert!(!enter.consume_repeat("enter"));
         assert!(enter.consume_repeat("enter"));
     }

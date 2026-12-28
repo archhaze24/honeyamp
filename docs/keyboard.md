@@ -42,7 +42,10 @@ you can change it under [`[keymap]`](configuration.md#keymap). The Windows and L
   The extra tab at the end takes you back to the service and counts like any other tab.
 - With the default bindings, you can pause after `g` for as long as you need.
   If you assign a command to a key that also starts a longer sequence, honeyamp waits one second for the next key.
-  If the next key doesn't continue the sequence, the shorter command runs immediately.
+  If the next key doesn't continue the sequence, it runs the shorter command if there is one, then reads the new key
+  on its own. For example, `gx` in the queue drops the `g` and runs `x`, which removes the selection.
+- Hold a key to move, seek, skip tracks with `[` or `]`, or change the volume repeatedly. Holding Space toggles playback once.
+  A sequence like `dd` in the queue needs two presses. Holding `d` won't remove anything.
 - Esc cancels a sequence or count being typed.
 - On a keyboard layout without Latin letters (Russian, say) the letter keys still work: a key that means nothing as
   typed is read as the Latin letter on the same key.

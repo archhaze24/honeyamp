@@ -14,7 +14,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Start** A local or streamed track is playing.
 
-**Event** Press Space or click Pause.
+**Event** Press Space or click Pause. Holding Space pauses once.
 
 **Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.
 
@@ -168,9 +168,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** Press `,` then `w`.
 
-**Response** Dots replace the bars. Repeat to restore them. Hover to preview a time or drag to seek.
+**Response** Dots replace the bars. Press `,w` again to restore them. Hover to preview a time or drag to seek.
 
-**Check** Note the waveform of a song in a service. Use Shift+P on a long unplayed file, then on that song, to make a playlist. Play it. While dots show, press `]` for Next. After ten seconds expect dots or the waveform you noted.
+**Check** Hold `w` after the comma. The waveform switches once without a backward seek. Change songs while the waveform loads. The new song must never show the previous waveform.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L550) · [toggle-waveform](commands.md#toggle-waveform)
 
@@ -188,7 +188,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Frequency bars appear or disappear on the right. Narrow windows may lack room.
 
-**Check** The user widens the window if necessary. A second press restores the previous mode.
+**Check** Widen the window if necessary. Hold `v` after the comma. Only the spectrum changes. Press `,v` again to restore it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L555) · [toggle-spectrum](commands.md#toggle-spectrum)
 
@@ -279,7 +279,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses m or clicks the speaker.
 
-**Response** Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.
+**Response** Audio goes silent while the track continues. Holding `m` or clicking the volume slider without dragging leaves it muted.
 
 **Check** Unmute restores the previous level or 25% if the device connected muted. Check the device volume while the local queue is paused.
 
@@ -298,7 +298,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses s or clicks Shuffle.
 
-**Response** The button cycles through track shuffle, album shuffle and original order. External players skip album shuffle.
+**Response** Shuffle cycles through tracks, albums and original order. Holding `s` changes the mode once. When you control another device, only track shuffle is available.
 
 **Check** Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.
 
@@ -316,9 +316,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses R or clicks Repeat.
 
-**Response** Repeat cycles through the whole queue, a block and a track, then turns off. External players skip block repeat.
+**Response** Repeat cycles through the queue, the group under one queue header and one song, then turns off. Playback on another device skips group repeat.
 
-**Check** Next still advances during single track repeat.
+**Check** Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances when one track repeats.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670) · [repeat](commands.md#repeat)
 

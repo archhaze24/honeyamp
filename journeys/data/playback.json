@@ -39,7 +39,7 @@
       "box": [640, 0, 452, 358],
       "color": "4",
       "title": "Play or pause",
-      "trigger": "Press Space or click Pause.",
+      "trigger": "Press Space or click Pause. Holding Space pauses once.",
       "state": "A local or streamed track is playing.",
       "response": "The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.",
       "check": "Press Space again to resume at the same spot. Muting with `m` while paused leaves the timer unchanged. Reopening honeyamp restores the queue and position on pause.",
@@ -216,8 +216,8 @@
       "title": "Show or hide the waveform",
       "trigger": "Press `,` then `w`.",
       "state": "Enable Waveform in Settings → Appearance. Play a file until bars appear in the seek bar.",
-      "response": "Dots replace the bars. Repeat to restore them. Hover to preview a time or drag to seek.",
-      "check": "Note the waveform of a song in a service. Use Shift+P on a long unplayed file, then on that song, to make a playlist. Play it. While dots show, press `]` for Next. After ten seconds expect dots or the waveform you noted.",
+      "response": "Dots replace the bars. Press `,w` again to restore them. Hover to preview a time or drag to seek.",
+      "check": "Hold `w` after the comma. The waveform switches once without a backward seek. Change songs while the waveform loads. The new song must never show the previous waveform.",
       "keys": ",w",
       "commands": [
         "toggle-waveform"
@@ -235,7 +235,7 @@
       "trigger": "The user presses ,v in a wide window.",
       "state": "Wide window.",
       "response": "Frequency bars appear or disappear on the right. Narrow windows may lack room.",
-      "check": "The user widens the window if necessary. A second press restores the previous mode.",
+      "check": "Widen the window if necessary. Hold `v` after the comma. Only the spectrum changes. Press `,v` again to restore it.",
       "keys": ",v",
       "commands": [
         "toggle-spectrum"
@@ -346,7 +346,7 @@
       "title": "Mute playback",
       "trigger": "The user presses m or clicks the speaker.",
       "state": "Sound on.",
-      "response": "Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.",
+      "response": "Audio goes silent while the track continues. Holding `m` or clicking the volume slider without dragging leaves it muted.",
       "check": "Unmute restores the previous level or 25% if the device connected muted. Check the device volume while the local queue is paused.",
       "keys": "m",
       "commands": [
@@ -366,7 +366,7 @@
       "title": "Change shuffle mode",
       "trigger": "The user presses s or clicks Shuffle.",
       "state": "Queue with tracks.",
-      "response": "The button cycles through track shuffle, album shuffle and original order. External players skip album shuffle.",
+      "response": "Shuffle cycles through tracks, albums and original order. Holding `s` changes the mode once. When you control another device, only track shuffle is available.",
       "check": "Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.",
       "keys": "s",
       "commands": [
@@ -388,8 +388,8 @@
       "title": "Change repeat mode",
       "trigger": "The user presses R or clicks Repeat.",
       "state": "Queue.",
-      "response": "Repeat cycles through the whole queue, a block and a track, then turns off. External players skip block repeat.",
-      "check": "Next still advances during single track repeat.",
+      "response": "Repeat cycles through the queue, the group under one queue header and one song, then turns off. Playback on another device skips group repeat.",
+      "check": "Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances when one track repeats.",
       "keys": "R",
       "commands": [
         "repeat"

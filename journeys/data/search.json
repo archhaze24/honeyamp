@@ -56,7 +56,7 @@
       "title": "Search over the player",
       "trigger": "Press comma then f, or type :search-popup and press Enter.",
       "state": "Main window.",
-      "response": "Search opens over the player. Typing ,f in the search field adds those characters to the query.",
+      "response": "Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.",
       "check": "Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.",
       "keys": ",f · :search-popup",
       "commands": [
@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3406"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3378"
     },
     {
       "id": "F03",
@@ -357,7 +357,7 @@
         "search-palette-reopen.gif",
         "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3675",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3647",
       "see": [
         "start"
       ]
@@ -400,10 +400,10 @@
       "box": [1280, 1620, 452, 358],
       "color": "6",
       "title": "Switch search modes",
-      "trigger": "Type ? for shortcuts or : for commands.",
+      "trigger": "In empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.",
       "state": "Empty search field.",
       "response": "Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.",
-      "check": "Switch twice during the transition. In setup, try :network on from search. It must leave the saved choice alone. After setup, :goto-queue focuses the queue.",
+      "check": "Switch twice during the transition. Before you finish setup, `:network on` cannot turn on network access. After setup, `:goto-queue` focuses the queue.",
       "keys": ": · ? · Backspace",
       "commands": [
         "command-palette",

@@ -319,7 +319,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Esc closes the list of names. After you follow a library link, press g then b to return to the previous grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3043) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3015) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
 
 - GIF · [Enter opens the artist. Pressing g then b returns to the album grid](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/focus-lyric-jump.gif)
 - GIF · [Clicking +1 opens all four names. Choosing the orchestra filters the library](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cb131dfefdc707ed549506ca57ea14da876aeab7/clips/artist-list.gif)
@@ -364,7 +364,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Start** A track is loaded.
 
-**Event** The user presses f or clicks the cover in the player bar.
+**Event** Press `f` or click the cover in the player bar. Holding `f` keeps lyrics open.
 
 **Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.
 
@@ -583,7 +583,7 @@ Motion without a recording · Track change
 
 **Event** The user presses v in full screen.
 
-**Response** The next background fades in. Press v again to keep cycling without a flash. The player remembers your choice.
+**Response** The next background fades in. Hold `v` to check that it changes once. Press it again during the fade to keep cycling without a flash. The player remembers your choice.
 
 **Check** Type `:lyrics-visual aurora` to select Aurora directly.
 
@@ -689,7 +689,7 @@ Motion without a recording · Track change
 
 **Response** In a narrow window, lyrics shift over 240 ms while bars grow smoothly. Pressing b again reverses the transition.
 
-**Check** Another b hides the spectrum. The player saves settings between 12 and 48 bars.
+**Check** Hold `b` to toggle the bars once. Press it again to hide them. The player saves bar counts between 12 and 48.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L753) · [lyrics-bars](commands.md#lyrics-bars)
 

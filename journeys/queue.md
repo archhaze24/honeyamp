@@ -48,11 +48,11 @@ Playing next, reordering, removing tracks and undoing changes.
 
 `r`
 
-**Start** Library or queue background.
+**Start** Browsing local albums or the queue.
 
-**Event** The user presses r or selects the action in the background menu.
+**Event** Press `r` with any track or album highlighted, or right-click empty space and choose the random album action.
 
-**Response** A random local album joins the end of the queue.
+**Response** One random local album joins the end of the queue, even if you hold `r`.
 
 **Check** On the Playlists tab, r renames a playlist. The u key undoes the addition.
 
@@ -261,13 +261,13 @@ Playing next, reordering, removing tracks and undoing changes.
 
 `x · dd · Delete`
 
-**Start** Row, header or marks.
+**Start** Press `v` on each track or header to mark it. The Queue heading shows the count. Esc clears marks. After one `d`, Esc cancels that key first. Press Esc again to clear marks.
 
-**Event** The user removes a row, header or marked selection.
+**Event** Press `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.
 
-**Response** Neighbors close the gap. The outline moves to the next surviving item or to the previous one at the end.
+**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.
 
-**Check** Removing the playing song starts the next song or stops playback. The u key undoes the removal.
+**Check** Removing the current song selects the next one or stops at the end. Paused playback stays paused. Press `u` to restore the song at its previous time, playing or paused as before.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3600) · [queue-remove](commands.md#queue-remove) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
 

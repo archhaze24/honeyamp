@@ -414,7 +414,7 @@ impl MainWindow {
                 honeyamp_ui::spectrum::wake(cx);
             } else {
                 this.awaiting_key_up = None;
-                *cx.default_global::<keyseq::EnterPress>() = Default::default();
+                *cx.default_global::<keyseq::ShortcutPress>() = Default::default();
                 this.keys.cancel(Clock::global(cx));
                 this.title.update(cx, TitleView::close_more);
                 this.set_details(false, cx);
@@ -2362,10 +2362,10 @@ impl MainWindow {
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
         if crate::panels::active(cx) {
-            cx.default_global::<keyseq::EnterPress>().release();
+            cx.default_global::<keyseq::ShortcutPress>().release("enter");
             return;
         }
-        if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key)
+        if cx.default_global::<keyseq::ShortcutPress>().consume_repeat(&event.keystroke.key)
             || crate::api::device::key(&event.keystroke, cx)
         {
             cx.stop_propagation();
@@ -2449,6 +2449,7 @@ impl MainWindow {
                 | Command::Volume(_)
                 | Command::ToggleMute),
             ) = command
+                && (!keyseq::single_press_action(&command) || crate::file_share::claim_file_key(&key.key, window, cx))
             {
                 dispatch::post(Action::Command(command), Origin::Keymap, cx);
             }
@@ -2770,25 +2771,17 @@ impl MainWindow {
         let service =
             (self.source.active && self.keys.sequence.is_pending()).then(|| self.source.tab_keys(base, context));
         let map = service.as_ref().unwrap_or(base);
-        if context == KeyContext::Queue
-            && (held || cfg!(target_os = "linux"))
-            && keyseq::queue_prefix(map, stroke, alternate)
-        {
-            if held {
-                cx.stop_propagation();
-                return;
-            }
-            // X11 may send repeated key downs without the held flag.
-            self.awaiting_key_up = Some(key.key.clone());
+        let (step, wait_for_release) = self.keys.sequence.feed_press(map, context, stroke, alternate);
+        if wait_for_release {
+            cx.default_global::<keyseq::ShortcutPress>().capture(&key.key);
         }
-        let step = self.keys.sequence.feed(map, context, stroke, alternate);
         match step {
             Step::Unhandled
                 if context == KeyContext::Filter
                     && self.source.searchable_list()
                     && self.source.can_search()
                     && stroke == KeyStroke::plain(Key::Tab)
-                    && base.allows_fallback(context, stroke) =>
+                    && app::state(cx).config.keymap.allows_fallback(context, stroke) =>
             {
                 if !held {
                     self.set_source_scope(!self.source.catalog_search, window, cx);
@@ -2799,7 +2792,7 @@ impl MainWindow {
                 if self.source.active
                     && matches!(context, KeyContext::Grid | KeyContext::Album)
                     && stroke == KeyStroke::plain(Key::Char('A'))
-                    && base.allows_fallback(context, stroke) =>
+                    && app::state(cx).config.keymap.allows_fallback(context, stroke) =>
             {
                 if !held {
                     self.show_active_section(window, cx);
@@ -2807,15 +2800,12 @@ impl MainWindow {
                 cx.stop_propagation();
             }
             Step::Unhandled => {}
-            Step::Pending => {
-                // A custom removal can repeat a key in the middle of a sequence.
-                if cfg!(target_os = "linux") && context == KeyContext::Queue {
-                    crate::file_share::claim_file_key(&key.key, window, cx);
-                }
-                cx.stop_propagation();
-            }
+            Step::Pending => cx.stop_propagation(),
             Step::Run(resolved) => {
                 cx.stop_propagation();
+                // One key can resolve a shorter binding and a fresh command.
+                // Claim the physical press once for both.
+                let mut fresh = None;
                 for mut resolved in resolved {
                     self.source.track_key(context, &mut resolved.command, cx);
                     if !self.source_shortcut_allowed(context, &resolved.command, cx) {
@@ -2834,23 +2824,9 @@ impl MainWindow {
                     // A shortcut's key-up can go to the system menu on macOS.
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
-                    let once = context.is_text_input() && matches!(resolved.command, Command::Activate)
+                    let once = keyseq::single_press_action(&resolved.command)
+                        || context.is_text_input() && matches!(resolved.command, Command::Activate)
                         || context == KeyContext::Filter && resolved.command == Command::PlaySelection
-                        || matches!(
-                            resolved.command,
-                            Command::SelectionOrder
-                                | Command::Like
-                                | Command::LikePlaying
-                                | Command::ContextMenu
-                                | Command::CopyFile
-                                | Command::Download
-                                | Command::CopyOriginal
-                                | Command::CopySelection
-                                | Command::OpenFolder
-                                | Command::Visual
-                                | Command::VisualRange
-                                | Command::QueueRemove
-                        )
                         || context == KeyContext::Queue
                             && matches!(resolved.command, Command::Activate | Command::Open)
                         || context == KeyContext::Lyrics
@@ -2860,14 +2836,10 @@ impl MainWindow {
                     if once
                         && (held
                             || (context.is_text_input() || cfg!(target_os = "linux"))
-                                && !crate::file_share::claim_file_key(&key.key, window, cx))
+                                && !*fresh
+                                    .get_or_insert_with(|| crate::file_share::claim_file_key(&key.key, window, cx)))
                     {
                         continue;
-                    }
-                    // Repeating the opening key would type into the new field
-                    // or close the help palette on the next key down.
-                    if matches!(resolved.command, Command::CommandLine | Command::Help(None)) {
-                        self.awaiting_key_up = Some(key.key.clone());
                     }
                     dispatch::post_counted(
                         resolved.command,
@@ -4063,9 +4035,7 @@ impl Render for MainWindow {
                 if this.command_open || this.awaiting_key_up.as_deref() == Some(event.keystroke.key.as_str()) {
                     this.awaiting_key_up = None;
                 }
-                if event.keystroke.key == "enter" {
-                    cx.default_global::<keyseq::EnterPress>().release();
-                }
+                cx.default_global::<keyseq::ShortcutPress>().release(&event.keystroke.key);
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(crate::profile::phase_marks())

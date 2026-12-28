@@ -378,7 +378,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3043",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3015",
       "see": [
         "library"
       ],
@@ -578,7 +578,7 @@
       "box": [640, 540, 452, 358],
       "color": "6",
       "title": "Open full-screen lyrics",
-      "trigger": "The user presses f or clicks the cover in the player bar.",
+      "trigger": "Press `f` or click the cover in the player bar. Holding `f` keeps lyrics open.",
       "state": "A track is loaded.",
       "response": "Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.",
       "check": "In a narrow window, press f while the queue covers the grid. Close lyrics to return to the queue. Press Enter to play the highlighted track.",
@@ -860,7 +860,7 @@
       "title": "Choose a background",
       "trigger": "The user presses v in full screen.",
       "state": "Full screen lyrics.",
-      "response": "The next background fades in. Press v again to keep cycling without a flash. The player remembers your choice.",
+      "response": "The next background fades in. Hold `v` to check that it changes once. Press it again during the fade to keep cycling without a flash. The player remembers your choice.",
       "check": "Type `:lyrics-visual aurora` to select Aurora directly.",
       "keys": "v",
       "commands": [
@@ -971,7 +971,7 @@
       "trigger": "The user presses b or enters :lyrics-bars 32.",
       "state": "Full screen lyrics.",
       "response": "In a narrow window, lyrics shift over 240 ms while bars grow smoothly. Pressing b again reverses the transition.",
-      "check": "Another b hides the spectrum. The player saves settings between 12 and 48 bars.",
+      "check": "Hold `b` to toggle the bars once. Press it again to hide them. The player saves bar counts between 12 and 48.",
       "keys": "b · :lyrics-bars 32",
       "commands": [
         "lyrics-bars"
