@@ -219,7 +219,8 @@ and, if you have a saved queue, run `:resume-library` to play it.
 To try again, open **Settings → General → Reopen setup…**. Use Command+, on macOS or Ctrl+, on Windows and Linux.
 On a return visit, **Close** keeps the language and network choices you had before reopening setup.
 
-When you upgrade from 0.4.0, you only get the permissions step.
+When you [upgrade from 0.4.0](configuration.md#upgrading-honeyamp), you only get the permissions step.
+To stay offline, leave **Allow network access** off and choose **Open library**.
 
 To add more folders, choose **⋯ → Add music folder…**. You can also type
 `:` in the main window to open the [command palette](commands.md) and enter

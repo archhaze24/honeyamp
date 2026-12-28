@@ -478,7 +478,7 @@ impl Core {
         );
         let picks = Picks::new(data.search_picks());
         let setup_status = preferences::permissions(&mut data, setup.profile.as_ref());
-        setup.network.set(ui.network);
+        setup.network.set(ui.network && preferences::setup_allows_network(setup.profile.as_ref(), setup_status));
         setup.artist_pictures.set(ui.artist_pictures);
         let online_lyrics = setup.gate.clone().and_then(|gate| {
             let input = setup.input.clone();
@@ -644,6 +644,7 @@ impl Core {
             self.delay_correction_ms = self.data.output_delay_correction(device);
             self.apply_output_delay();
         }
+        let old_setup = self.setup_status;
         self.reload_preferences();
         self.search.set_filter_order(self.ui.filter_order);
         self.picks = Picks::new(self.data.search_picks());
@@ -652,7 +653,7 @@ impl Core {
             self.command_usage = Arc::new(CommandUsage::from_setting(&text));
         }
         self.artist_pictures.set(self.ui.artist_pictures);
-        self.apply_network();
+        self.apply_network(old_setup);
         self.refresh_history();
         self.publish_view(false);
         self.publish_lyrics();
@@ -1388,19 +1389,21 @@ impl Core {
     }
 
     /// Takes up the `network` setting: everything that fetches follows it at once.
-    fn apply_network(&mut self) {
-        let was_on = self.network.is_on();
-        self.network.set(self.ui.network);
-        self.queue_dirty |= was_on != self.ui.network;
-        if was_on != self.ui.network && self.engine_active && self.queue.tracks().any(|t| t.remote.is_some()) {
-            self.refresh_streams(!self.ui.network);
+    fn apply_network(&mut self, previous_setup: Option<crate::store::SetupStatus>) {
+        let enabled = self.ui.network && preferences::setup_allows_network(self.profile.as_ref(), self.setup_status);
+        let changed = self.network.is_on() != enabled;
+        let permissions_changed = previous_setup != self.setup_status;
+        self.network.set(enabled);
+        self.queue_dirty |= changed;
+        self.state_dirty |= permissions_changed;
+        if changed && self.engine_active && self.queue.tracks().any(|t| t.remote.is_some()) {
+            self.refresh_streams(!enabled);
         }
-        if was_on != self.ui.network
-            && let Some(online) = self.online_lyrics.as_mut()
-        {
-            online.network_changed();
-            if self.ui.network {
-                // The playing track without lyrics is asked for now.
+        if permissions_changed || (changed && self.online_lyrics.is_some()) {
+            if let Some(online) = self.online_lyrics.as_mut() {
+                online.network_changed();
+            }
+            if enabled || permissions_changed {
                 self.publish_lyrics();
             }
             self.publish_external_lyrics(true);
@@ -2530,7 +2533,7 @@ impl Core {
             Request::ReloadPermissions => {
                 let old = self.setup_status;
                 self.setup_status = preferences::permissions(&mut self.data, self.profile.as_ref());
-                self.permissions_changed(old);
+                self.apply_network(old);
             }
             Request::CoverColours(colours) => self.job(LibraryJob::CoverColours(colours)),
             Request::SaveSession => {
@@ -2835,7 +2838,7 @@ impl Core {
             Command::Network(switch) => {
                 self.ui.network = switch.apply(self.ui.network);
                 self.save_setting(NETWORK_SETTING, self.ui.network.to_string());
-                self.apply_network();
+                self.apply_network(self.setup_status);
             }
             Command::MusicbrainzWarnings(switch) => {
                 self.ui.musicbrainz_warnings = switch.apply(self.ui.musicbrainz_warnings);
@@ -3665,8 +3668,7 @@ impl Core {
         let old_setup = self.setup_status;
         self.reload_preferences();
         self.search.set_filter_order(self.ui.filter_order);
-        self.apply_network();
-        self.permissions_changed(old_setup);
+        self.apply_network(old_setup);
         if synced_only_changed {
             self.search.set_synced_lyrics_only(self.config.playback.synced_lyrics_only);
             if self.setup_status == old_setup {
@@ -3685,17 +3687,6 @@ impl Core {
         }
         self.apply_output_delay();
         self.sync_engine();
-    }
-
-    fn permissions_changed(&mut self, old: Option<crate::store::SetupStatus>) {
-        if old != self.setup_status {
-            if let Some(online) = self.online_lyrics.as_mut() {
-                online.network_changed();
-            }
-            self.publish_lyrics();
-            self.publish_external_lyrics(true);
-            self.state_dirty = true;
-        }
     }
 
     // The library.

@@ -1375,6 +1375,46 @@ fn plain_sidecars_allow_cache_builds_and_manual_fetches() {
 }
 
 #[test]
+fn a_network_default_cannot_open_streams_before_profile_setup() {
+    use honeyamp_core::net::playback::Remote;
+    use honeyamp_core::store::SetupStatus;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("user.db");
+    let mut options = PlayerOptions::with_paths(Config::default(), dir.path().join("cache"), db.clone());
+    options.permissions = None;
+    options.http = Some(Arc::new(FakeLrclib::default()));
+    options.output = OutputChoice::Custom(Box::new(NullSink::new(48_000)));
+    options.watch = false;
+    options.search_threads = Some(2);
+    let mut h = Harness::start(options);
+    h.sync_playback();
+    assert_eq!(h.state.setup, Some(SetupStatus::New));
+    let stream = Arc::new(Remote::from_metadata(
+        "music".into(),
+        [1; 32],
+        "day".into(),
+        serde_json::from_value(serde_json::json!({
+            "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+        }))
+        .unwrap(),
+    ));
+    let enqueue = || Request::Stream(stream.clone(), Some(Placement::End));
+    h.player.send(enqueue());
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 0);
+    h.player.send(Request::SetConfig(Box::default()));
+    h.player.send(enqueue());
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 0);
+    UserStore::open(&db).unwrap().finish_setup(false, false).unwrap();
+    h.player.send(Request::ReloadPermissions);
+    h.player.send(enqueue());
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 1);
+}
+
+#[test]
 fn profile_grants_allow_current_lyrics_only_after_consent() {
     require_encoders!();
     use honeyamp_core::store::SetupStatus;

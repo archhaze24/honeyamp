@@ -69,9 +69,9 @@ Installation, setup, permissions and the first track.
 
 **Event** Choose whether to allow network access.
 
-**Response** The switch unlocks separate choices for lyrics and photos. The preview sends no requests.
+**Response** The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.
 
-**Check** Esc keeps the preview. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.
+**Check** Going back keeps your choices on screen without saving them. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L339) · [Settings](settings.md) · [Plugins](plugins.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
@@ -180,11 +180,11 @@ Installation, setup, permissions and the first track.
 
 **Event** The user quits the player, backs up configuration and data, then updates the app.
 
-**Response** The first launch outside demo mode upgrades the database. Settings saved in the player override matching values in `config.toml`.
+**Response** First launch outside demo mode upgrades the database. Saved preferences override the same settings in config.toml. If either has network access off, it stays off.
 
-**Check** To roll back, the user quits the player and restores both backups together. The old version cannot open the upgraded database.
+**Check** To roll back, quit and restore both backups. If there was no config file, move the new one aside. The old version can't read the upgraded database.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [quit](commands.md#quit)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [quit](commands.md#quit)
 
 ### A12
 
@@ -194,11 +194,11 @@ Installation, setup, permissions and the first track.
 
 **Event** Start honeyamp with an existing library.
 
-**Response** Setup asks about permissions once. Folders, queue and volume stay in place.
+**Response** Setup asks about permissions once. Network access starts off. Folders, queue and volume stay in place.
 
-**Check** Restart to check your choice. Update Playlist Rules in place, enable 1.2.0 and save each smart playlist again. Uninstalling can erase rules.
+**Check** Restart and check the queue, volume and your network choice. If setup can't save to a broken file, skip setup, fix the file and restart.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L124) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L124) · [Queue](queue.md)
 
 ### A13
 

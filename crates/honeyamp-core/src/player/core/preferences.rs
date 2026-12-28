@@ -57,7 +57,12 @@ fn migrate(store: &crate::store::UserStore, path: &Path, ui: &UiSettings, config
         return Ok(());
     }
     let mut edits = Vec::new();
-    for key in KEYS {
+    for &key in KEYS {
+        // The file already defaults to online. Never overwrite an explicit
+        // refusal, including one saved while the upgrade was starting.
+        if key == NETWORK_SETTING && ui.network {
+            continue;
+        }
         if store.setting(key).map_err(|e| e.to_string())?.is_some()
             && let Some(edit) = edit(key, ui)
         {
@@ -65,8 +70,9 @@ fn migrate(store: &crate::store::UserStore, path: &Path, ui: &UiSettings, config
         }
     }
     if !edits.is_empty() {
-        edit_settings(path, &edits).map_err(|e| e.to_string())?;
+        let saved = edit_settings(path, &edits).map_err(|e| e.to_string())?;
         copy_to_config(ui, config);
+        config.network.enabled = saved.config.network.enabled;
     }
     store.set_setting(MIGRATED, "1").map_err(|e| e.to_string())
 }
@@ -83,7 +89,10 @@ pub(super) fn load(
         ui.network = false;
         return (ui, false);
     }
-    let Some(store) = data.persistent_reader() else { return (ui, false) };
+    let Some(store) = data.persistent_reader() else {
+        ui.network &= config.network.enabled;
+        return (ui, false);
+    };
     if let Err(error) = migrate(store, path, &ui, config) {
         publish(Update::Event(PlayerEvent::Error(format!("could not migrate preferences to config.toml: {error}"))));
         ui.network = false;
@@ -100,6 +109,15 @@ pub(super) fn load(
     ui.network = config.network.enabled;
     ui.musicbrainz_warnings = config.library.musicbrainz_warnings;
     (ui, true)
+}
+
+/// A profile still waiting for the setup choice must also block playback
+/// requests, which do not use the grants for lyrics and pictures.
+pub(super) fn setup_allows_network(
+    profile: Option<&crate::net::NetworkPermissions>,
+    status: Option<crate::store::SetupStatus>,
+) -> bool {
+    profile.is_none() || matches!(status, Some(crate::store::SetupStatus::Complete { .. }))
 }
 
 pub(super) fn permissions(
@@ -128,6 +146,25 @@ impl Core {
 mod tests {
     use super::*;
     use crate::command::LyricsVisual;
+
+    #[test]
+    fn migration_keeps_a_refusal_saved_after_the_first_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("user.db");
+        let file = dir.path().join("config.toml");
+        let store = crate::store::UserStore::open(&db).unwrap();
+        store.set_setting(NETWORK_SETTING, "true").unwrap();
+        store.set_setting(UI_SCALE_SETTING, "120").unwrap();
+        let mut config = Config::load(&file).unwrap().config;
+        std::fs::write(&file, "[network]\nenabled = false\n").unwrap();
+        let publish: Publish = std::sync::Arc::new(|_| {});
+        let mut data = UserData::open(&db, &publish).unwrap();
+        let (ui, saved) = load(&mut data, &mut config, Some(&file), &publish);
+        assert!(saved);
+        assert_eq!(ui.ui_scale, 120);
+        assert!(!ui.network);
+        assert!(!Config::load(&file).unwrap().config.network.enabled);
+    }
 
     #[test]
     fn new_visual_default_never_overrides_an_existing_profile() {

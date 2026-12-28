@@ -7,8 +7,8 @@ All notable changes to honeyamp are documented here. The format follows
 ## [Unreleased]
 
 Before upgrading, quit honeyamp and [back up your config file and data folder](docs/getting-started.md#where-honeyamp-keeps-its-files).
-On first launch outside demo mode, preferences saved in the player overwrite [these settings](docs/configuration.md#editing-the-file) in `config.toml`.
-To keep a manual edit, copy that value back from your backup after the upgrade and type `:reload-config` in the player.
+On first launch outside demo mode, honeyamp copies [saved preferences](docs/configuration.md#upgrading-honeyamp)
+into `config.toml`. Those preferences replace matching values in the file. Network access stays off if you turned it off in either place.
 Older builds cannot open the upgraded database. To go back, quit honeyamp and restore both the config file and the data folder together.
 
 On Arch Linux, [use `makepkg`](packaging/README.md#arch-linux) to install a published release on x86_64 or ARM64.

@@ -1377,6 +1377,39 @@ fn preferences_migrate_once_then_commands_and_manual_edits_use_the_file() {
 }
 
 #[test]
+fn preferences_migration_preserves_an_offline_choice_in_either_place() {
+    for (legacy, file, expected) in [(true, false, false), (false, true, false), (true, true, true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let store = UserStore::open(dir.path().join("user.db")).unwrap();
+        store.set_setting("network", &legacy.to_string()).unwrap();
+        fs::write(&path, format!("[network]\nenabled = {file} # laptop\n")).unwrap();
+        let mut h = start_with_preferences(dir.path());
+        assert_eq!(h.state.ui.network, expected);
+        assert_eq!(fs::read_to_string(&path).unwrap(), format!("[network]\nenabled = {expected} # laptop\n"));
+        h.player.command(Command::Network(Switch::On)).unwrap();
+        h.sync_playback();
+        h.player.shutdown();
+        assert!(start_with_preferences(dir.path()).state.ui.network);
+    }
+}
+
+#[test]
+fn preferences_can_go_offline_when_a_pending_file_edit_is_invalid() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let mut h = start_with_preferences(dir.path());
+    assert!(h.state.ui.network);
+    let broken = "[network]\nenabled = ";
+    fs::write(&path, broken).unwrap();
+    h.player.command(Command::Network(Switch::Off)).unwrap();
+    h.sync_playback();
+    assert!(!h.state.ui.network);
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+    assert!(h.events.iter().any(|e| matches!(e, PlayerEvent::Error(s) if s.contains("network was not saved"))));
+}
+
+#[test]
 fn preferences_wait_for_a_valid_config_and_retry_migration_on_reload() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
@@ -1392,10 +1425,12 @@ fn preferences_wait_for_a_valid_config_and_retry_migration_on_reload() {
     fs::write(&path, "[appearance]\nui_scale = 90 # repaired\n[network]\nenabled = false\n").unwrap();
     h.player.send(Request::SetConfig(Box::new(Config::load(&path).unwrap().config)));
     h.sync_playback();
-    assert!(h.state.ui.network);
+    assert!(!h.state.ui.network);
     assert_eq!(h.state.ui.ui_scale, 120);
     assert!(fs::read_to_string(&path).unwrap().contains("ui_scale = 120 # repaired"));
-    assert!(Config::load(&path).unwrap().config.network.enabled);
+    assert!(!Config::load(&path).unwrap().config.network.enabled);
+    h.player.shutdown();
+    assert!(!start_with_preferences(dir.path()).state.ui.network);
 }
 
 #[test]

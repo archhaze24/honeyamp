@@ -30,22 +30,53 @@ Choose **Open config** from the title-bar ellipsis, press `,o`, or run `:open-co
 [command palette](commands.md). honeyamp creates the file if needed and opens it in your editor. The generated
 file explains the settings and their defaults.
 
+## Upgrading honeyamp
+
+Before upgrading from 0.4.0, quit honeyamp. [Back up your data folder](getting-started.md#where-honeyamp-keeps-its-files)
+and, if it exists, your config file. The first launch outside [demo mode](cli.md) updates the database.
+On the permissions screen, leave **Allow network access** off to stay offline.
+
+Settings you saved in the player replace matching values in `config.toml` once during the upgrade.
+
+| Section | Settings copied |
+|---|---|
+| `[appearance]` | `language`, `ui_scale`, `waveform`, `spectrum`, `filter_order`, `power`, `artist_pictures` |
+| `[library]` | `musicbrainz_warnings` |
+| `[network]` | If you turned network access off in either place, `enabled` stays `false`. |
+
+To keep a manual edit, copy just that value from your backup into the new file after the upgrade.
+Type `:reload-config` in the main window and press Enter. Later edits take precedence.
+
+**If the file is broken**, honeyamp waits to copy your settings. Choose **Skip setup** if the permissions
+screen can't save your choice. Fix the file, set `enabled = false` under `[network]` to stay offline and restart.
+Running `:reload-config` after the repair also copies your settings. Until you finish setup, honeyamp
+keeps streaming and online lookups off even if you omit `enabled`. Restart to confirm your choice on the permissions screen.
+
+**To go back to 0.4.0**, quit honeyamp and restore the data folder and config file together.
+If you had no config file before upgrading, move the new one out of the config folder before starting 0.4.0.
+
 ## Applying changes
 
-honeyamp does not watch the file. After saving, run `:reload-config` (`,r`, or Reload Config in the macOS app
-menu). The new settings apply at once: the library folders (a changed list is scanned), playback, appearance, views
-and key bindings. `[hotkeys]` takes effect at the next start.
+After saving the file, type `:reload-config` in the main window and press Enter. You can also press `,r`
+or choose **Reload Config** from the macOS app menu. This applies playback, appearance, views and key bindings
+and scans the library if the folder list changed. Restart the player to apply changes to `[hotkeys]`.
 
 A file honeyamp cannot use (a TOML syntax error, a value of the wrong type or out of range, an unknown command in a
 binding) is reported with its line and column, for example `config.toml:2:8: …`. On `reload-config` the message
 appears in the window. A failed reload leaves all settings unchanged, including network access and history sync.
 Run `:history-sync` to check the status and folder after a failed reload.
 
-If the file is broken at startup, honeyamp shows the error and uses defaults with network access off.
+If the file is broken at startup, honeyamp shows the error, disables network access and pauses
+[history sync](playback.md#sync-listening-history). Plays during the pause stay local. Fix the file and
+run `:reload-config` to resume sync if the library still includes the shared folder.
+Run `:history-sync off` before reloading to keep sharing off.
 
-At startup with a broken file, honeyamp also pauses [sharing new plays through a music folder](playback.md#sync-listening-history).
-No plays are exchanged until sync resumes. Plays made during the pause always stay local. Fix the file and
-run `:reload-config` to resume sharing automatically if the library still includes the folder you chose for sync. Run `:history-sync off` before reloading to keep sharing off.
+A missing or empty file is valid. After the upgrade, loading either one clears your folder list and
+resets network access to its file default of **on**. Plugins you approved can reconnect.
+To stay offline, keep `enabled = false` under `[network]`.
+
+Removing the shared folder from your library turns off history sync. If you add the folder back,
+run `:history-sync` to share new plays again.
 
 A key honeyamp does not know (`gian` for `gain`, say) is not an error: it is ignored, and standard error says
 where it is:
@@ -56,12 +87,9 @@ honeyamp: warning: /home/you/.config/honeyamp/config.toml:2:1: unknown key `play
 
 The window names the ignored keys too, when it opens and after `reload-config`.
 
-Commands that change settings listed below write to the same file. For example, `:network off` sets
-`network.enabled` to `false`. Other settings and comments stay in place.
-
-On the first start after an upgrade, honeyamp copies your previous choices for language, interface scale,
-waveform, spectrum, filter order, power mode, artist pictures, network access and MusicBrainz warnings
-into the file.
+Commands such as `:network off` update the same file and keep your other settings and comments.
+If honeyamp can't save `:network off`, the switch still turns off for the current session.
+Before reloading or quitting, fix the file or its permissions and save `enabled = false` under `[network]`.
 
 ## `[library]`
 
@@ -100,7 +128,7 @@ and fills again as you browse.
 In the main window, type `:network off` and press Enter to suspend streaming and block new requests
 by honeyamp and its sandboxed plugins. Requests already sent may finish.
 [External plugins](plugins.md#check-a-plugin-before-installing) can still use their own network connections.
-This setting survives restarts. Cached lyrics and artist pictures still appear.
+A [saved change](#applying-changes) survives restarts. Cached lyrics and artist pictures still appear.
 After `:network off`, run `:network on` to allow network requests again. Plugins with existing permissions can resume requests without asking again.
 Playback stays paused. If you only lost your internet connection, leave network access on and wait for the connection to return.
 
@@ -108,7 +136,7 @@ If the same song is still paused, press Play to resume at the saved position.
 Streams that don't let you jump to another point in the song start over.
 Playing the track again from its service page also starts it over.
 
-First launch starts offline. Leaving the switch off or choosing **Skip setup** writes `enabled = false`. That choice survives a restart. The file default applies if you remove the setting.
+First launch starts offline. Leaving the switch off or choosing **Skip setup** saves `enabled = false` if honeyamp can write the file. The file default applies if you remove the setting.
 LRCLIB and Artist Pictures each need your permission even when `enabled` is `true`.
 Under **Settings → Plugins → Installed**, open either built-in plugin and choose **Permissions**.
 You can also press `p` on its name in the list. Review what the sites receive.

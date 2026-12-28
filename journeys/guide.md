@@ -150,6 +150,10 @@
 
 [S35 · Pause at zero](settings.md#s35) · [S36 · Previous track threshold](settings.md#s36) · [S37 · Listen fraction](settings.md#s37) · [S38 · Listen duration](settings.md#s38) · [S39 · End of queue](settings.md#s39) · [S40 · Playlist access](settings.md#s40) · [S73 · Show synced lyrics only](settings.md#s73)
 
+### [configuration / upgrading honeyamp](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp)
+
+[A11 · Upgrade the app](start.md#a11) · [A12 · Upgrade an existing profile](start.md#a12)
+
 ### [getting started / first start](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start)
 
 [A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A03 · Music folders](start.md#a03) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [A14 · Music services](start.md#a14) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S17 · Repeat setup](settings.md#s17)
@@ -164,7 +168,7 @@
 
 ### [getting started / where honeyamp keeps its files](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)
 
-[A11 · Upgrade the app](start.md#a11) · [A12 · Upgrade an existing profile](start.md#a12) · [D21 · Merge history](files.md#d21)
+[D21 · Merge history](files.md#d21)
 
 ### [getting started / windows](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows)
 

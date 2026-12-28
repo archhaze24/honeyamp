@@ -1192,7 +1192,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The player reloads the file and scans new folders. A reload error leaves the previous values in effect.
 
-**Check** A startup error disables network access and pauses history sync. The user fixes the file and reloads it again.
+**Check** On startup a broken file disables the network and pauses history sync. A missing or empty file uses the file defaults, including network on after setup.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
 

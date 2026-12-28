@@ -126,8 +126,8 @@
       "title": "Network permissions",
       "trigger": "Choose whether to allow network access.",
       "state": "Second step. Network access starts off.",
-      "response": "The switch unlocks separate choices for lyrics and photos. The preview sends no requests.",
-      "check": "Esc keeps the preview. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.",
+      "response": "The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.",
+      "check": "Going back keeps your choices on screen without saving them. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L339",
       "see": [
@@ -202,12 +202,12 @@
       "title": "Upgrade the app",
       "trigger": "The user quits the player, backs up configuration and data, then updates the app.",
       "state": "Before an upgrade.",
-      "response": "The first launch outside demo mode upgrades the database. Settings saved in the player override matching values in `config.toml`.",
-      "check": "To roll back, the user quits the player and restores both backups together. The old version cannot open the upgraded database.",
+      "response": "First launch outside demo mode upgrades the database. Saved preferences override the same settings in config.toml. If either has network access off, it stays off.",
+      "check": "To roll back, quit and restore both backups. If there was no config file, move the new one aside. The old version can't read the upgraded database.",
       "commands": [
         "quit"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp"
     },
     {
       "id": "A12",
@@ -216,9 +216,9 @@
       "title": "Upgrade an existing profile",
       "trigger": "Start honeyamp with an existing library.",
       "state": "Upgrade from 0.4.0.",
-      "response": "Setup asks about permissions once. Folders, queue and volume stay in place.",
-      "check": "Restart to check your choice. Update Playlist Rules in place, enable 1.2.0 and save each smart playlist again. Uninstalling can erase rules.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files",
+      "response": "Setup asks about permissions once. Network access starts off. Folders, queue and volume stay in place.",
+      "check": "Restart and check the queue, volume and your network choice. If setup can't save to a broken file, skip setup, fix the file and restart.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L124",
       "see": [
         "queue"
@@ -327,7 +327,7 @@
       "id": "start-rules",
       "box": [640, 2700, 452, 358],
       "color": "2",
-      "text": "### Keep playlist rules\n\nThe user updates Playlist Rules in place and enables 1.2.0.\n\nRemoving the previous package can discard selection rules.\n\n[Upgrade](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists)"
+      "text": "### Keep playlist rules\n\nIn development builds with Playlist Rules, update it in place and enable 1.2.0.\n\nRemoving the previous package can discard selection rules.\n\n[Upgrade](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists)"
     },
     {
       "id": "start-save",

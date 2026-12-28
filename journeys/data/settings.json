@@ -1192,7 +1192,7 @@
       "trigger": "The user saves the file and runs `:reload-config` in the main window.",
       "state": "Configuration editor.",
       "response": "The player reloads the file and scans new folders. A reload error leaves the previous values in effect.",
-      "check": "A startup error disables network access and pauses history sync. The user fixes the file and reloads it again.",
+      "check": "On startup a broken file disables the network and pauses history sync. A missing or empty file uses the file defaults, including network on after setup.",
       "keys": ",r · :reload-config",
       "commands": [
         "reload-config"
