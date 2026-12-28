@@ -291,7 +291,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Pause history sync\n\n`:history-sync off`\n\nThe user pauses sync in the card or runs `:history-sync off`.\n\n**Response** The status changes on this computer. New listens stay local.\n\n[[files#D20|D20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)"
+      "text": "### Pause history sync\n\n`:history-sync off`\n\nChoose Pause sync, run `:history-sync off` or remove the shared folder from the library.\n\n**Response** Sync stops on this computer. Plays during the pause stay local.\n\n[[files#D20|D20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)"
     },
     {
       "id": "files-backup",

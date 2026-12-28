@@ -284,7 +284,7 @@ Library scans, tags, archives, caches and listening history.
 
 `:history-sync`
 
-**Start** Shared music folder available.
+**Start** Local library with a shared folder.
 
 **Event** The user runs `:history-sync` and chooses a path with the arrow keys.
 
@@ -336,11 +336,11 @@ Library scans, tags, archives, caches and listening history.
 
 **Start** History sync active.
 
-**Event** The user pauses sync in the card or runs `:history-sync off`.
+**Event** Choose Pause sync, run `:history-sync off` or remove the shared folder from the library.
 
-**Response** The status changes on this computer. New listens stay local.
+**Response** Sync stops on this computer. Plays during the pause stay local.
 
-**Check** Listens recorded during the pause stay local. The user enables the same path again to sync pending entries.
+**Check** Adding the folder back leaves sync off. Enable sync on the same path to send pending plays.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [history-sync](commands.md#history-sync)
 

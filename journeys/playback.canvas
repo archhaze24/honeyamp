@@ -281,7 +281,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Record a listen\n\nListening reaches half the track or four minutes.\n\n**Response** By default the player counts the listen and updates history.\n\n[[playback#R21|R21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111) · [[files.canvas|Files and history]]"
+      "text": "### Record a listen\n\nPlay half a track or four minutes, whichever comes first.\n\n**Response** By default the play enters history, even while muted or with `--null-audio`.\n\n[[playback#R21|R21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111) · [[files.canvas|Files and history]]"
     },
     {
       "id": "R22",

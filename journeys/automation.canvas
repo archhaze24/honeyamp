@@ -55,7 +55,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Show the window\n\nThe user runs `honeyamp` or `honeyamp show`.\n\n**Response** The main window opens. If the player is already running, that instance comes to the front.\n\n[[automation#X01|X01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[window.canvas|Window and focus]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+      "text": "### Show the window\n\nRun `honeyamp` or `honeyamp show`. Use `--background` for no window.\n\n**Response** A second launch shows the running player unless you use `--background`. Quit first to switch to `--null-audio` or back.\n\n[[automation#X01|X01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[window.canvas|Window and focus]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "X02",

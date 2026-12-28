@@ -57,13 +57,16 @@ pub struct Cli {
     #[arg(long, global = true)]
     no_autohide: bool,
 
-    /// Show made-up albums with simulated playback instead of a music library, to try
-    /// the interface. Only has an effect when this command starts the player.
+    /// Try sample albums silently in a temporary profile. Quit any running player first.
     #[arg(long, global = true)]
     demo: bool,
 
-    /// Play into nothing, at the pace of a sound card, instead of the sound card: for
-    /// machines without one. Only has an effect when this command starts the player.
+    /// Disable local audio output at startup. Plays still count and can sync.
+    ///
+    /// Quit any running player first. Like a normal launch, this upgrades your
+    /// database. Back up your data and config first to keep using 0.4.0 later.
+    /// A plugin can still play music on another device. Use --demo to try sample
+    /// albums without changing your database or history.
     #[arg(long, global = true)]
     null_audio: bool,
 

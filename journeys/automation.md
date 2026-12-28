@@ -12,11 +12,11 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Start** Terminal.
 
-**Event** The user runs `honeyamp` or `honeyamp show`.
+**Event** Run `honeyamp` or `honeyamp show`. Use `--background` for no window.
 
-**Response** The main window opens. If the player is already running, that instance comes to the front.
+**Response** A second launch shows the running player unless you use `--background`. Quit first to switch to `--null-audio` or back.
 
-**Check** `--background` starts without a window. On Linux, run `env -u XDG_RUNTIME_DIR honeyamp show` to bring back the same player.
+**Check** On Linux, `env -u XDG_RUNTIME_DIR honeyamp show` restores the same window.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [show-window](commands.md#show-window) · [Window and focus](window.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
 

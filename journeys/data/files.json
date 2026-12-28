@@ -365,7 +365,7 @@
       "color": "5",
       "title": "Shared history folder",
       "trigger": "The user runs `:history-sync` and chooses a path with the arrow keys.",
-      "state": "Shared music folder available.",
+      "state": "Local library with a shared folder.",
       "response": "The card shows the `.honeyamp/history` path and warns about access to listening history.",
       "check": "Esc closes the card. People with access to the folder can see listens and add entries.",
       "keys": ":history-sync",
@@ -415,10 +415,10 @@
       "box": [640, 2160, 452, 358],
       "color": "2",
       "title": "Pause history sync",
-      "trigger": "The user pauses sync in the card or runs `:history-sync off`.",
+      "trigger": "Choose Pause sync, run `:history-sync off` or remove the shared folder from the library.",
       "state": "History sync active.",
-      "response": "The status changes on this computer. New listens stay local.",
-      "check": "Listens recorded during the pause stay local. The user enables the same path again to sync pending entries.",
+      "response": "Sync stops on this computer. Plays during the pause stay local.",
+      "check": "Adding the folder back leaves sync off. Enable sync on the same path to send pending plays.",
       "keys": ":history-sync off",
       "commands": [
         "history-sync"

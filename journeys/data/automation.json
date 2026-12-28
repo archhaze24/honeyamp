@@ -34,10 +34,10 @@
       "box": [640, 0, 452, 358],
       "color": "6",
       "title": "Show the window",
-      "trigger": "The user runs `honeyamp` or `honeyamp show`.",
+      "trigger": "Run `honeyamp` or `honeyamp show`. Use `--background` for no window.",
       "state": "Terminal.",
-      "response": "The main window opens. If the player is already running, that instance comes to the front.",
-      "check": "`--background` starts without a window. On Linux, run `env -u XDG_RUNTIME_DIR honeyamp show` to bring back the same player.",
+      "response": "A second launch shows the running player unless you use `--background`. Quit first to switch to `--null-audio` or back.",
+      "check": "On Linux, `env -u XDG_RUNTIME_DIR honeyamp show` restores the same window.",
       "commands": [
         "show-window"
       ],

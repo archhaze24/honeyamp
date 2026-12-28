@@ -33,21 +33,29 @@ This gives honeyamp access to the selected file.
 
 | Option | What it does |
 |---|---|
-| `--demo` | Browse sample albums and try the controls without sound |
-| `--null-audio` | Play into nothing, at the pace of a sound card, for machines without one |
+| `--demo` | Try sample albums silently in a temporary profile |
+| `--null-audio` | Play without a local audio device. Your usual library and settings stay in use |
 | `--no-autohide` | Keep the search popup open when it loses the keyboard focus |
 | `--background` | Start in the menu bar (macOS) or the tray (Linux, Windows) without opening the window; a running player is left as it is |
 | `-h`, `--help` | Print help (`--help` prints more than `-h`) |
-| `-V`, `--version` | Print the version; a build from source adds its commit, as in `0.1.0-dev+a3b75ad` |
+| `-V`, `--version` | Print the version. A build from source includes its commit ID |
 
-`--demo`, `--null-audio`, `--no-autohide` and `--background` only matter when the command starts the player.
+If honeyamp is running, `--demo`, `--null-audio` and `--no-autohide` bring its window to the front
+without changing modes. Run `honeyamp quit` before switching modes.
+
+With `--null-audio`, honeyamp still saves your queue, volume and
+[listening history](playback.md#play-counts). If you share your history, silent plays sync too.
+This option does not silence [devices you control through a plugin](playback.md#playback-on-another-device),
+such as a phone running Spotify.
 
 To preview a [development build](getting-started.md#development-builds), quit honeyamp and run the new
 executable with `--demo`. In the folder containing the Linux executable, check `./honeyamp --version`,
-then run `./honeyamp --demo`. The demo uses temporary settings, leaves the desktop search shortcut free and
-cannot change launch at login. Quit the demo and reopen your old version to keep using it.
+then run `./honeyamp --demo`. Demo plays never reach your history or shared folder.
+The demo leaves the desktop search shortcut free and cannot change launch at login.
+Quit the demo and reopen your old version to keep using it.
 [Back up your files](getting-started.md#where-honeyamp-keeps-its-files) before running the new version without
-`--demo`. That first regular launch upgrades the database.
+`--demo`. Even `--null-audio` upgrades your database. Version 0.4.0 cannot read it afterward.
+[Restore your backup](configuration.md#upgrading-honeyamp) to go back.
 
 `--background` is how honeyamp starts at login once `:launch-at-login on` is set (see [macOS](macos.md#launch-at-login),
 [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login)).
@@ -143,8 +151,9 @@ honeyamp cmd build-caches
 honeyamp cmd build-caches start
 ```
 
-When honeyamp is not running, `honeyamp` and `honeyamp show` start it. `honeyamp quit` reports that it is already closed and succeeds. `default-config` and `commands` print without opening the player. Other commands that need the player exit
-with 1 and print why they could not run. Invalid arguments exit with 2.
+If honeyamp is closed, `honeyamp quit` still succeeds. `default-config` and `commands` print without opening
+the player. Commands that need a running player exit with 1 and explain why they could not run.
+Invalid arguments exit with 2.
 
 ## Binding keys in the desktop
 

@@ -374,11 +374,11 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Start** Playback active.
 
-**Event** Listening reaches half the track or four minutes.
+**Event** Play half a track or four minutes, whichever comes first.
 
-**Response** By default the player counts the listen and updates history.
+**Response** By default the play enters history, even while muted or with `--null-audio`.
 
-**Check** Pauses and time skipped by seeking do not count.
+**Check** Pauses and seeks add no time. With history sync on, the shared folder gets the play too.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111) · [Files and history](files.md)
 

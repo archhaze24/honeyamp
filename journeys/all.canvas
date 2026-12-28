@@ -746,7 +746,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Pause history sync\n\n`:history-sync off`\n\nThe user pauses sync in the card or runs `:history-sync off`.\n\n**Response** The status changes on this computer. New listens stay local.\n\n[[files#D20|D20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)"
+      "text": "### Pause history sync\n\n`:history-sync off`\n\nChoose Pause sync, run `:history-sync off` or remove the shared folder from the library.\n\n**Response** Sync stops on this computer. Plays during the pause stay local.\n\n[[files#D20|D20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)"
     },
     {
       "id": "files-backup",
@@ -2819,7 +2819,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Record a listen\n\nListening reaches half the track or four minutes.\n\n**Response** By default the player counts the listen and updates history.\n\n[[playback#R21|R21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111) · [[files.canvas|Files and history]]"
+      "text": "### Record a listen\n\nPlay half a track or four minutes, whichever comes first.\n\n**Response** By default the play enters history, even while muted or with `--null-audio`.\n\n[[playback#R21|R21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111) · [[files.canvas|Files and history]]"
     },
     {
       "id": "R22",
@@ -6930,7 +6930,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Show the window\n\nThe user runs `honeyamp` or `honeyamp show`.\n\n**Response** The main window opens. If the player is already running, that instance comes to the front.\n\n[[automation#X01|X01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[window.canvas|Window and focus]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+      "text": "### Show the window\n\nRun `honeyamp` or `honeyamp show`. Use `--background` for no window.\n\n**Response** A second launch shows the running player unless you use `--background`. Quit first to switch to `--null-audio` or back.\n\n[[automation#X01|X01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[window.canvas|Window and focus]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "X02",

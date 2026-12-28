@@ -457,10 +457,10 @@
       "box": [3840, 2160, 452, 358],
       "color": "4",
       "title": "Record a listen",
-      "trigger": "Listening reaches half the track or four minutes.",
+      "trigger": "Play half a track or four minutes, whichever comes first.",
       "state": "Playback active.",
-      "response": "By default the player counts the listen and updates history.",
-      "check": "Pauses and time skipped by seeking do not count.",
+      "response": "By default the play enters history, even while muted or with `--null-audio`.",
+      "check": "Pauses and seeks add no time. With history sync on, the shared folder gets the play too.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111",
       "see": [
