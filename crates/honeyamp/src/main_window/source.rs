@@ -206,6 +206,7 @@ pub(super) struct Browser {
     recent: Vec<VisitedTab>,
     // Only a completed read started after this generation can refresh the tab.
     tab_changed_at: Option<u64>,
+    playlist_changed_at: Option<u64>,
     listened: history::History,
     selected: Option<api::SourceId>,
     position: Option<position::Position>,
@@ -344,6 +345,29 @@ impl Browser {
         self.history.push(location);
     }
 
+    fn invalidate_playlist(&mut self, source: &api::SourceId, id: &str) {
+        let affected = |loc: &Location| {
+            loc.page.form.is_none()
+                && !matches!(loc.request, Request::Submit { .. })
+                && (matches!(&loc.request, Request::Detail { id: target, .. } if target == id)
+                    || loc.page.items.iter().any(|item| item.kind == Kind::Playlist && item.id == id))
+        };
+        if let Some(saved) = self.saved.get_mut(&source.0)
+            && saved.digest == source.1
+            && saved.current.iter().chain(&saved.history).any(affected)
+        {
+            saved.reload_on_return();
+        }
+        if self.selected.as_ref() != Some(source) || !self.active {
+            return;
+        }
+        self.recent.retain(|tab| !affected(&tab.current) && !tab.history.iter().any(affected));
+        for loc in self.current.iter_mut().chain(&mut self.history) {
+            loc.native.playlist_changed |= affected(loc);
+        }
+        self.playlist_changed_at = self.in_flight;
+    }
+
     fn invalidate_tabs(&mut self, source: &api::SourceId, tabs: &[&str]) {
         // The listener may have switched sources while the action was running.
         // Keep their last tab, but drop its old rows without opening the service.
@@ -374,7 +398,10 @@ impl Browser {
             && !stale
             && self.tab != index
             && history.len() < 8
-            && history.iter().chain([&current]).all(|l| l.page.form.is_none() && l.page.items.len() <= 2048)
+            && history
+                .iter()
+                .chain([&current])
+                .all(|l| !l.native.playlist_changed && l.page.form.is_none() && l.page.items.len() <= 2048)
         {
             if self.recent.len() >= 5 {
                 self.recent.remove(0);
@@ -456,7 +483,9 @@ impl Browser {
             current: self.current.take(),
             history: std::mem::take(&mut self.history),
         };
-        if self.tab_changed_at.take().is_some() {
+        if self.tab_changed_at.take().is_some()
+            || saved.current.iter().chain(&saved.history).any(|loc| loc.native.playlist_changed)
+        {
             saved.reload_on_return();
         }
         self.saved.insert(id.clone(), saved);
@@ -523,6 +552,10 @@ impl Browser {
                 self.current.as_ref().and_then(|loc| loc.native.after_load.as_ref()),
                 Some((_, Command::AddToPlaylist))
             )
+    }
+
+    fn playlist_preview(&self) -> bool {
+        self.preview.as_ref().is_some_and(|loc| loc.native.playlist_changed)
     }
 
     fn waiting_for_destination(&self) -> bool {
@@ -1197,7 +1230,7 @@ impl MainWindow {
             self.center.update(cx, |_, cx| cx.notify());
             return;
         }
-        if self.source.preview.as_ref().is_some_and(|p| p.request != req) {
+        if self.source.preview.as_ref().is_some_and(|p| p.request != req && !p.native.playlist_changed) {
             self.source.preview = None;
         }
         if let Some((artist, album)) = &self.source.release
@@ -1330,6 +1363,19 @@ impl MainWindow {
                     };
                     // An action changed this collection after the read started.
                     // Keep the loading state until the new first page arrives.
+                    if this.source.playlist_changed_at.take() == Some(generation)
+                        && action.is_none()
+                        && matches!(result, Ok(Reply::Page(_)))
+                        && matches!(
+                            req,
+                            Request::Browse { cursor: None, .. }
+                                | Request::Detail { cursor: None, .. }
+                                | Request::Search { cursor: None, .. }
+                        )
+                    {
+                        this.fetch_source(req, cx);
+                        return;
+                    }
                     if action.is_none() && matches!(req, Request::Browse { cursor: None, .. }) {
                         if this.source.tab_changed_at == Some(generation) {
                             this.fetch_source(req, cx);
@@ -1339,7 +1385,11 @@ impl MainWindow {
                             this.source.tab_changed_at = None;
                         }
                     }
-                    let preview = this.source.preview.take();
+                    let preview = if this.source.playlist_preview() && matches!(result, Ok(Reply::Page(_))) {
+                        None
+                    } else {
+                        this.source.preview.take()
+                    };
                     if matches!(result, Ok(Reply::Descriptor(_))) {
                         // Remember a page only under the sign-in that opened it.
                         // A busy user store can prevent a recent-history read.
@@ -1408,9 +1458,15 @@ impl MainWindow {
                             let refilter = this.source.position.as_ref().is_some_and(|p| p.refilter);
                             if let Some(next) = this.source.restore_position(cx) {
                                 this.fetch_source(next, cx);
-                            } else if refilter || (opening && this.filter.read(cx).focus_handle(cx).is_focused(window))
-                            {
-                                this.filter_source_list(window, cx);
+                            } else {
+                                if let Some(old) = this.source.preview.take()
+                                    && let Some(loc) = &mut this.source.current
+                                {
+                                    loc.refresh_open_playlist(old, cx);
+                                }
+                                if refilter || (opening && this.filter.read(cx).focus_handle(cx).is_focused(window)) {
+                                    this.filter_source_list(window, cx);
+                                }
                             }
                             this.schedule_save(cx);
                         }
@@ -2016,18 +2072,44 @@ impl MainWindow {
         }
     }
 
+    pub(super) fn service_playlist_changed(&mut self, source: &api::SourceId, playlist: &str, cx: &mut Context<Self>) {
+        self.source.invalidate_playlist(source, playlist);
+        if self.source.selected.as_ref() == Some(source) {
+            self.reload_changed_tab(cx);
+        }
+    }
+
     // Leave navigation, playback, forms and filters alone. For a late reply on a
     // visible collection, reuse the normal refresh path to retain the selected row.
     fn reload_changed_tab(&mut self, cx: &mut Context<Self>) {
         let s = &mut self.source;
-        if s.tab_changed_at.is_none()
-            || !s.active
-            || s.in_flight.is_some()
-            || s.retry.is_some()
-            || s.position.is_some()
-            || s.playback.is_some()
-            || !s.history.is_empty()
-        {
+        if !s.active || s.in_flight.is_some() || s.retry.is_some() || s.position.is_some() || s.playback.is_some() {
+            return;
+        }
+        // Reload the containing page, then restore its expanded playlist and
+        // physical row. The same song can occur more than once.
+        let refilter = s.matches().is_some();
+        let base = if refilter { s.history.last() } else { s.current.as_ref() };
+        if base.is_some_and(|loc| loc.native.playlist_changed) {
+            if refilter {
+                s.current = s.history.pop();
+            }
+            let Some(loc) = &mut s.current else { return };
+            let mut pos = position::Position::capture(loc, cx);
+            pos.refilter = refilter;
+            if let Request::Browse { tab, .. } = &loc.request {
+                pos.tab = tab.clone();
+            }
+            if matches!(loc.request, Request::Detail { .. }) && loc.native.grid.is_none() {
+                pos.focus = None;
+            }
+            let request = loc.request.clone();
+            s.position = Some(pos);
+            s.reloading = true;
+            self.fetch_source(request, cx);
+            return;
+        }
+        if s.tab_changed_at.is_none() || !s.history.is_empty() {
             return;
         }
         let Some(loc) = s.current.as_ref() else { return };
@@ -2099,7 +2181,8 @@ impl MainWindow {
         } else {
             honeyamp_core::keymap::Context::Grid
         };
-        let mut items: Vec<_> = api::item_actions(&source, cx)
+        let playlists = Self::service_playlist_menu(&source, item, cx);
+        let plugin_actions: Vec<_> = api::item_actions(&source, cx)
             .into_iter()
             .filter(|(action, _)| match action.as_str() {
                 "like" | "unlike" => likes::action(item) == Some(action.as_str()),
@@ -2118,37 +2201,27 @@ impl MainWindow {
                 )
             })
             .collect();
-        let mut add = |label, command: Command| {
+        let mut items = Vec::new();
+        let action = |label, command: Command| {
             let hint = if command == Command::Open && item.kind == Kind::Track {
                 Command::OpenFolder
             } else {
                 command.clone()
             };
-            items.insert(
-                0,
-                super::mouse::menu_action(tr(label), context, Some(hint), Action::Command(command), Origin::Window, cx),
-            )
+            super::mouse::menu_action(tr(label), context, Some(hint), Action::Command(command), Origin::Window, cx)
         };
-        if item.kind != Kind::Artist && shortcuts::related(item, Facet::Artist).is_some() {
-            add("app-show-artist", Command::GotoCursor(Facet::Artist));
-        }
-        if item.kind != Kind::Album && shortcuts::related(item, Facet::Album).is_some() {
-            add("app-show-album", Command::GotoCursor(Facet::Album));
-        }
         let playback = api::service_playback(&source, cx);
-        if item.kind == Kind::Track || loc.native.grid.is_some() && matches!(item.kind, Kind::Album | Kind::Playlist) {
-            if app::state(cx).config.library.playlists && playback.supports(item, &Command::AddToPlaylist) {
-                add("playlist-add", Command::AddToPlaylist);
-            }
-            if playback.supports(item, &Command::QueueAdd) {
-                add("app-enqueue", Command::QueueAdd);
-            }
-            if playback.supports(item, &Command::PlayNext) {
-                add("app-play-next", Command::PlayNext);
+        if item.open {
+            items.push(action("ui-open", Command::Open));
+            if (item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some())
+                && playback.supports(item, &Command::PlayAlbum)
+            {
+                let play = if loc.track_context(cx) { Command::PlayAlbum } else { Command::PlaySelection };
+                items.push(action(if item.kind == Kind::Album { "app-play-album" } else { "app-play" }, play));
             }
         }
         if item.kind == Kind::Artist && playback.supports(item, &Command::PlaySelection) {
-            add("app-play-artist", Command::PlaySelection);
+            items.push(action("app-play-artist", Command::PlaySelection));
         } else if item.play && (item.kind == Kind::Station || playback.supports(item, &Command::Activate)) {
             // Enter opens a track tile's details. The grid's play command works even
             // when the tile can also open, and has its own keyboard/controller hint.
@@ -2157,17 +2230,32 @@ impl MainWindow {
             } else {
                 Command::Activate
             };
-            add("app-play", play);
+            items.push(action("app-play", play));
         }
-        if item.open {
-            if (item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some())
-                && playback.supports(item, &Command::PlayAlbum)
-            {
-                let play = if loc.track_context(cx) { Command::PlayAlbum } else { Command::PlaySelection };
-                add(if item.kind == Kind::Album { "app-play-album" } else { "app-play" }, play);
+        if item.kind == Kind::Track || loc.native.grid.is_some() && matches!(item.kind, Kind::Album | Kind::Playlist) {
+            if playback.supports(item, &Command::PlayNext) {
+                items.push(action("app-play-next", Command::PlayNext));
             }
-            add("ui-open", Command::Open);
+            if playback.supports(item, &Command::QueueAdd) {
+                items.push(action("app-enqueue", Command::QueueAdd));
+            }
+            if app::state(cx).config.library.playlists && playback.supports(item, &Command::AddToPlaylist) {
+                let label = if item.playlist_edit.as_deref().is_some_and(|edits| edits.add) {
+                    "playlist-local-add"
+                } else {
+                    "playlist-add"
+                };
+                items.push(action(label, Command::AddToPlaylist));
+            }
         }
+        items.extend(playlists);
+        if item.kind != Kind::Album && shortcuts::related(item, Facet::Album).is_some() {
+            items.push(action("app-show-album", Command::GotoCursor(Facet::Album)));
+        }
+        if item.kind != Kind::Artist && shortcuts::related(item, Facet::Artist).is_some() {
+            items.push(action("app-show-artist", Command::GotoCursor(Facet::Artist)));
+        }
+        items.extend(plugin_actions);
         items.extend(shortcuts::export_menu(&source, item, cx));
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {
@@ -2448,21 +2536,23 @@ fn glyph(item: &Item, color: Rgba) -> Svg {
 pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let source = &owner.read(cx).source;
     let playlists = source.current.is_some() && source.retry.is_none() && source.needs_first_page();
-    let content =
-        if source.waiting_for_destination() || (source.in_flight.is_some() && source.needs_first_page()) || playlists {
-            owner.update(cx, |main, cx| {
-                if playlists && main.source.in_flight.is_none() {
-                    main.prepare_source(cx);
-                }
-                // Keep one progress ring through all requests for the first page.
-                // A fast reply can finish before the ring becomes visible.
-                let clock = Clock::global(cx);
-                main.source.page_loading.set(Some(()), clock, clock.now());
-            });
-            div().size_full().into_any_element()
-        } else {
-            render_page(owner.clone(), window, cx)
-        };
+    let content = if (source.waiting_for_destination() && !source.playlist_preview())
+        || (source.in_flight.is_some() && source.needs_first_page())
+        || playlists
+    {
+        owner.update(cx, |main, cx| {
+            if playlists && main.source.in_flight.is_none() {
+                main.prepare_source(cx);
+            }
+            // Keep one progress ring through all requests for the first page.
+            // A fast reply can finish before the ring becomes visible.
+            let clock = Clock::global(cx);
+            main.source.page_loading.set(Some(()), clock, clock.now());
+        });
+        div().size_full().into_any_element()
+    } else {
+        render_page(owner.clone(), window, cx)
+    };
     let frame = Frame::begin(window, cx);
     let source = &owner.read(cx).source;
     let preview = source.preview.is_some();
@@ -3563,6 +3653,37 @@ mod tests {
         assert_eq!(super::fresh_tab_rows(&request, &page, Some(&old)), Some(0));
         page.layout = super::Layout::Grid;
         assert_eq!(super::fresh_tab_rows(&request, &page, None), None);
+    }
+
+    #[test]
+    fn playlist_edits_invalidate_only_the_affected_pages_of_the_same_service() {
+        let mut b = browser();
+        let source = b.selected.clone().unwrap();
+        let mut detail = location(2);
+        detail.request = Request::Detail { id: "mix".into(), cursor: None };
+        b.current = Some(detail);
+        b.swap_tab(0);
+        let mut grid = location(4);
+        grid.page.items.push(
+            serde_json::from_value(serde_json::json!({
+                "kind":"playlist", "id":"mix", "title":"Morning", "open":true
+            }))
+            .unwrap(),
+        );
+        b.history.push(grid);
+        b.current = Some(location(7));
+        b.in_flight = Some(3);
+
+        b.invalidate_playlist(&(source.0.clone(), [2; 32]), "mix");
+        assert_eq!(b.recent.len(), 1);
+        assert!(b.playlist_changed_at.is_none());
+        assert!(!b.history[0].native.playlist_changed);
+        b.invalidate_playlist(&source, "mix");
+        assert!(b.recent.is_empty());
+        assert_eq!(b.playlist_changed_at, Some(3));
+        assert!(b.history[0].native.playlist_changed);
+        assert!(!b.current.as_ref().unwrap().native.playlist_changed);
+        assert_eq!(b.current.as_ref().unwrap().cursor, 7);
     }
 
     #[test]

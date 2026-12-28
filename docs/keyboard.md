@@ -147,7 +147,9 @@ Press Shift+M or Shift+F10 to open the selected track's menu, or right-click a t
 If the track is out of view, press the shortcut once to show the selection and again to open
 the menu. Press Esc to close it. You can also use shortcuts directly on a selected track.
 With playback in honeyamp, press `i` to play it next, `a` to add it to the queue or `P` to save it
-to a local playlist. When honeyamp controls [another device](playback.md#playback-on-another-device),
+to a local playlist. To [edit a playlist in your service account](browsing.md#edit-a-playlist-in-a-music-service),
+use Shift+M and choose the action with the service's name or **Remove from this playlist…**.
+When honeyamp controls [another device](playback.md#playback-on-another-device),
 `a` adds a track from the same service to that device's queue. Play next is unavailable.
 
 On an artist profile, press ↑ from the first track to focus a button above the list.

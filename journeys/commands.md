@@ -14,7 +14,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### add-to-playlist
 
-[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a playlist](service.md#u23)
+[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a local playlist](service.md#u23)
 
 ### artist-pictures
 
@@ -46,7 +46,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### context-menu
 
-[B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20)
+[B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58) · [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
 
 ### copy-file
 

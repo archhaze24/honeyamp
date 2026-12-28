@@ -143,6 +143,42 @@ fn radio_pages_use_the_original_approved_source_without_a_selection() {
 }
 
 #[test]
+fn service_playlist_edits_are_bound_to_the_source_build_and_sign_in() {
+    use honeyamp_plugins::source::{
+        Item, SOURCE,
+        playlist::{Reply, Request},
+    };
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let item: Item = serde_json::from_value(json!({"id":"t","kind":"track","title":"Rain","play":true,
+        "playlist_edit":{"remove":{"playlist":"list","title":"Mix","entry":"6:8"}}}))
+    .unwrap();
+    let request = json!({"api":1,"method":"interface.call","params":{"interface":SOURCE,"method":"playlist_edit",
+        "params":{"selection":item,"op":"remove","playlist":"list","entry":"6:8"}}});
+    let module = matching_reply(Some(request), json!({"error":"wrong request"}), json!({"ok":true}));
+    let mut host = Player::default();
+    for (id, version) in [("station", "1.3.0"), ("older", "1.2.0")] {
+        install(&mut registry, json!({"id":id,"provides":{"honeyamp.music-source":version}}), &module);
+    }
+    let (digest, session) = approved_session(&registry, "station");
+    let (old, prior) = approved_session(&registry, "older");
+    registry.select(SOURCE, Some("older")).unwrap();
+    assert!(registry.invoke_playlist_at("older", old, prior, &item, &Request::Remove, &mut host).is_err());
+    assert!(registry.invoke_playlist_at("station", digest, session, &item, &Request::Remove, &mut host).is_err());
+    registry.select(SOURCE, Some("station")).unwrap();
+    assert!(registry.invoke_selected(SOURCE, "playlist_edit", json!({}), &mut host).is_err());
+    assert!(registry.invoke_playlist_at("station", [0; 32], session, &item, &Request::Remove, &mut host).is_err());
+    assert_eq!(
+        registry.invoke_playlist_at("station", digest, session, &item, &Request::Remove, &mut host),
+        Ok(Reply::Edited(Ok(())))
+    );
+    registry.revoke("station").unwrap();
+    registry.approve("station", digest).unwrap();
+    registry.select(SOURCE, Some("station")).unwrap();
+    assert!(registry.invoke_playlist_at("station", digest, session, &item, &Request::Remove, &mut host).is_err());
+    assert_eq!(host.calls, 0);
+}
+
+#[test]
 fn only_the_selected_source_receives_its_own_item() {
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
     let row: honeyamp_plugins::source::Item =
@@ -333,8 +369,8 @@ fn catalog_and_radio_offer_buffering_only_when_resolve_can_use_it() {
                     "browse",
                     json!({"tab":"tracks","item_actions":true,"external_service":true,"track_columns":true,
                     "rank":true,"explicit":true,"cache_reads":true,"queue_metadata":true,"queue_ids":true,
-                    "release_metadata":true,"download_metadata":true,"action_labels":true,"liked_collection":true,
-                    "liked_sections":true,"links":true}),
+                    "release_metadata":true,"download_metadata":true,"action_labels":true,"playlist_edits":true,
+                    "liked_collection":true,"liked_sections":true,"links":true}),
                 )
             };
             if offered {

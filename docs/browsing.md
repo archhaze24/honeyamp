@@ -308,6 +308,22 @@ edges of a row. If the last row is short, ↓ lands on the last track in place o
 Press Enter to play a track. If the track has its own page, its menu includes **Open**.
 Press `o` to open that page directly. Press Esc or `gb` to go back.
 
+### Edit a playlist in a music service
+
+In the service, right-click a track or press Shift+M. Plugins that support editing
+offer these actions even if local playlists are off.
+
+- To add the track to an online playlist, choose the item with the service's name,
+  for example **Add to Yandex Music playlist…**. Select a playlist and press Enter or click its name.
+  **Load more playlists** shows more choices. Esc closes the list without adding the track.
+- To remove one copy, open the playlist in the service and select that copy.
+  Choose **Remove from this playlist…**, check the playlist name and choose **Remove**.
+  The dialog starts on **Cancel**. Press → then Enter to confirm with the keyboard.
+
+These actions change the playlist in your account. The queue stays as it was.
+If the service doesn't confirm the change, run `:sync`. Reopen the playlist and check whether the edit went through before trying again.
+Press `P` to [save to a local playlist](#playlists) instead.
+
 ## The live filter
 
 In a music service, press `/`, Command+F on macOS or Ctrl+F on Windows and Linux.

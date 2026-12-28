@@ -13,7 +13,9 @@ pub(crate) use plugins::{
     select_source_then, selected_source, set_directory, source_job, source_login, start_account, stop_plugins,
     stream_like, stream_like_actions, subject_action, supports_likes, supports_playing_like,
 };
-pub(crate) use plugins::{ServicePlayback, external_item, external_selection, invalidate_collection, service_playback};
+pub(crate) use plugins::{
+    ServicePlayback, ServiceTrack, external_item, external_selection, invalidate_collection, service_playback,
+};
 pub(crate) use plugins::{cached_list, collection_resolver, playlist_export_source};
 pub(crate) use plugins::{device, external};
 mod queries;

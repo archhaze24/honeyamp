@@ -403,7 +403,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter · Esc`   [U20 · Open an artist profile](service.md#u20)
 - `i`   [U21 · Play next](service.md#u21)
 - `a`   [U22 · Append to the queue](service.md#u22)
-- `P`   [U23 · Choose a playlist](service.md#u23)
+- `P`   [U23 · Choose a local playlist](service.md#u23)
 - `gca · gcr`   [U24 · Open a related page](service.md#u24)
 - `Esc · gb`   [U25 · Return to an item](service.md#u25)
 - `/ · ⌘/Ctrl+F`   [U26 · Filter a list](service.md#u26)
@@ -440,6 +440,8 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:sync`   [U66 · Refresh the collection](service.md#u66)
 - `Shift+M · Shift+F10 · Esc`   [U67 · Choose a track view](service.md#u67)
 - `Shift+Enter · p`   [U68 · Play an artist from a list](service.md#u68)
+- `Shift+M · Enter · Esc`   [U69 · Add to a service playlist](service.md#u69)
+- `Shift+M · Esc · → · Enter`   [U70 · Remove from a service playlist](service.md#u70)
 
 ## Yandex Music
 
@@ -484,6 +486,8 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter`   [Y48 · Refresh an expired link](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y48)
 - `Enter`   [Y49 · Handle an expired session](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y49)
 - `⌘/Ctrl+W · Show window`   [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
+- `Shift+M · Enter · Esc`   [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58)
+- `Shift+M · Esc · → · Enter`   [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
 
 ## Default bindings
 

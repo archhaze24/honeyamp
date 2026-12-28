@@ -30,6 +30,7 @@ impl FocusTarget {
 
 #[derive(Default)]
 pub(super) struct View {
+    pub playlist_changed: bool,
     pub navigation: Option<usize>,
     pub track_rows: bool,
     pub track_columns: usize,
@@ -78,6 +79,12 @@ impl Browser {
     fn leave_page(&mut self, next: &Request) {
         let reloading = std::mem::take(&mut self.reloading);
         let Some(old) = self.current.take() else { return };
+        // Keep the old grid under the dialog while the fresh one loads the
+        // expanded playlist and follows its cursors. The preview cannot act.
+        if reloading && old.native.playlist_changed && old.native.panel.is_some() && self.position.is_some() {
+            self.preview = Some(old);
+            return;
+        }
         // Reopening the full history refreshes it. Back still restores a filtered list.
         if reloading || (old.is_history() && old.native.filter.is_none() && old.request == *next) {
             return;
@@ -354,6 +361,63 @@ impl Location {
             return (rows, 0);
         }
         (rows, start)
+    }
+
+    // Keep an open playlist through its refresh. Grid keys are page offsets,
+    // so only reuse a grid whose tiles still identify the same records.
+    pub(super) fn refresh_open_playlist(&mut self, old: Location, cx: &mut Context<MainWindow>) {
+        let Some((key, prior)) = &old.native.panel else { return };
+        let Some(grid) = old.native.grid.clone() else { return };
+        let key = *key;
+        let index = key.0 as usize;
+        if old.request != self.request
+            || old.cursor != index
+            || self.cursor != index
+            || self.native.grid.is_none()
+            || grid.read(cx).open_album() != Some(key)
+            || self.page.items.get(index).is_none_or(|item| item.kind != Kind::Playlist)
+            || self.native.panel.as_ref().is_some_and(|(current, _)| *current != key)
+        {
+            return;
+        }
+        let range = |loc: &Location| {
+            if loc.native.sections.is_empty() {
+                Some(0..loc.page.items.len())
+            } else {
+                loc.native.sections.iter().find(|(r, _)| r.contains(&index)).map(|(r, _)| r.clone())
+            }
+        };
+        let Some(new_range) = range(self) else { return };
+        if range(&old) != Some(new_range.clone())
+            || new_range.clone().any(|i| {
+                let (a, b) = (&old.page.items[i], &self.page.items[i]);
+                a.id != b.id || a.kind != b.kind || a.artwork != b.artwork
+            })
+        {
+            return;
+        }
+        grid.update(cx, |g, cx| {
+            g.set_albums(tiles(&self.page, new_range), cx);
+            let Some((_, panel)) = &self.native.panel else {
+                g.close(cx);
+                return;
+            };
+            for (row, track) in prior.items.iter().enumerate() {
+                if track.artwork.is_some()
+                    && panel.items.get(row).and_then(|i| i.artwork.as_ref()) != track.artwork.as_ref()
+                {
+                    g.release_cover(track_key(key, row), cx);
+                }
+            }
+            g.watch_panel_end(panel.next_cursor.is_some());
+            g.refresh(key, details(key, &self.page.items[index], panel), cx);
+        });
+        if let Some((_, section)) = self.native.sections.iter_mut().find(|(r, _)| r.contains(&index)) {
+            *section = grid.clone();
+        }
+        self.native.grid = Some(grid);
+        self.native.nearby_tracks = old.native.nearby_tracks;
+        self.sync_likes(cx);
     }
 
     pub(super) fn append_panel(&mut self, id: &str, cursor: &str, page: Page, cx: &mut Context<MainWindow>) -> bool {
@@ -652,9 +716,20 @@ impl MainWindow {
                     .filter(|(_, item)| item.id == *id)
                     .min_by_key(|(i, _)| i.abs_diff(loc.cursor))
                 && matches!(item.kind, Kind::Album | Kind::Playlist)
-                && !page.items.is_empty()
                 && page.items.iter().all(|t| t.kind == Kind::Track)
+                && (!page.items.is_empty()
+                    || (item.kind == Kind::Playlist
+                        && action.is_none()
+                        && s.position.as_ref().is_some_and(|p| p.track.is_some())
+                        && page.form.is_none()
+                        && page.next_cursor.is_none()))
             {
+                // Restoring an expanded playlist after its last track was
+                // removed leaves the cursor on the cover. Enter can still
+                // open the empty playlist as a separate page.
+                if page.items.is_empty() {
+                    return;
+                }
                 let key = AlbumKey(i as u64);
                 // Only opening a different panel replaces the previous section's album.
                 if let Some((old, _)) = &loc.native.panel

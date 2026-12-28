@@ -689,6 +689,54 @@ When `context.selection.actions` is present, a successful `action.run` can retur
 For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
 If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known value for a subject and rows with the same kind and ID. An explicit `false` means the item has no like.
 
+### Edit playlists in a music service
+
+Honeyamp 0.5.0 adds a [playlist picker and removal dialog](browsing.md#edit-a-playlist-in-a-music-service)
+for `honeyamp.music-source` 1.3. The plugin reads and edits its own service through its existing network
+permissions. `playlist_write` and `playlists.splice` apply only to local playlists.
+
+On `browse`, `search` and `detail`, check for `params.playlist_edits: true`, including on later pages.
+If absent, omit `playlist_edit`. Set `add` on tracks the listener can add. Offer `remove` only inside a
+writable playlist's `detail` response. Here the track is the ninth entry at revision 6.
+
+```json
+{
+  "kind": "track", "id": "t7", "title": "Rain", "play": true,
+  "playlist_edit": {
+    "add": true,
+    "remove": {"playlist": "42:p9", "title": "Morning", "entry": "6:8"}
+  }
+}
+```
+
+`playlist` must match the requested `detail` ID. Use a unique entry ID or a revision and absolute
+position for `entry`. Count unavailable rows too. A track ID alone cannot distinguish duplicates.
+If IDs are unique only within an account, include a non-secret account ID in every playlist ID.
+For example, reject edits to `42:p9` unless the active account is still `42`.
+Keep credentials and URLs out of `playlist` and `entry`. Each can hold up to 256 characters.
+The player keeps `playlist_edit` on the page and omits it from the queue, local playlists and `action.run`.
+
+Handle two `interface.call` methods. Both receive the selected track in `params.selection` without
+`playlist_edit`. They can also receive `params.locale`.
+
+1. `playlist_choices` reads the current account's writable playlists. Return up to 100 per page.
+   For example, return `{"items":[{"id":"42:p9","title":"Morning","subtitle":"12 tracks"}],"next_cursor":"2"}`.
+   **Load more playlists** sends the token in `params.cursor`. Omit `next_cursor` on the last page.
+   Use distinct IDs across pages. Limits in characters are 256 for IDs, 512 for titles, 128 for optional
+   subtitles and 1024 for cursors. Return `{"items":[]}` if there are no choices.
+   If a read fails, return a plugin error such as `Err("Cannot load playlists".into())` in Rust.
+   The picker shows **Retry** and keeps any choices already loaded.
+2. `playlist_edit` runs after the listener picks a destination or confirms removal.
+   For `params.op: "add"`, append to `params.playlist`. For `"remove"`, remove only
+   `params.entry` from `params.playlist`. Check the account, write access and current entry before writing.
+   Return `{"ok":true}` on success or `{"ok":false,"error":"changed"}` if the list changed.
+   Other errors are `not_allowed` for denied access, `unavailable` for a failed edit and `uncertain`
+   if the service might have accepted it. Never replay a write after losing the reply.
+
+In Rust, use [`source::playlist`](../crates/honeyamp-plugin-sdk/src/source/playlist.rs).
+Call `offer_add` and `offer_remove` while building rows. Match `command(&request)` before routing other
+source calls. Return `choices` for `Command::Choices` and `edited` for `Command::Add` or `Command::Remove`.
+
 ### Describe a source and its pages
 
 Declare one `honeyamp.music-source` version under `provides`. Hosts that support music sources

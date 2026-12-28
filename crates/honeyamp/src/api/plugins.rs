@@ -11,6 +11,7 @@ pub(super) mod notifications;
 mod playlist;
 pub(super) mod radio;
 mod rules;
+mod service_playlists;
 pub(crate) use background::{
     PluginInput, background_chip, context_action, context_actions, device, plugin_focus, source_login, start_account,
     stop_plugins,
@@ -18,6 +19,7 @@ pub(crate) use background::{
 use playlist::MetadataCache;
 pub(crate) use playlist::{cached_playlist_tracks, collection_resolver, playlist_preview, playlist_resolver};
 pub(crate) use rules::{library_changed, library_revision, playlists_changed, rule_job};
+pub(crate) use service_playlists::ServiceTrack;
 
 use std::{
     sync::mpsc::SyncSender,

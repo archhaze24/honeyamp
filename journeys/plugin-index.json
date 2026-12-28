@@ -500,6 +500,28 @@
     {
       "id": "Y57",
       "title": "Save an album or playlist"
+    },
+    {
+      "id": "Y58",
+      "title": "Add to a Yandex Music playlist",
+      "keys": "Shift+M · Enter · Esc",
+      "commands": [
+        "context-menu"
+      ],
+      "clips": [
+        "svc-playlist-add.gif"
+      ]
+    },
+    {
+      "id": "Y59",
+      "title": "Remove a specific copy",
+      "keys": "Shift+M · Esc · → · Enter",
+      "commands": [
+        "context-menu"
+      ],
+      "clips": [
+        "svc-playlist-remove.gif"
+      ]
     }
   ]
 }

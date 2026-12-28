@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 
 use crate::settings::valid_text;
 
+pub mod playlist;
+
 pub const SOURCE: &str = "honeyamp.music-source";
 pub const PLAYBACK: &str = "honeyamp.playback";
 pub const PLAYBACK_EVENTS: &str = "honeyamp.playback-events";
@@ -235,6 +237,9 @@ pub struct Item {
     /// Start a radio queue only when the listener plays this track directly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radio_cursor: Option<String>,
+    /// Page-scoped service permissions. Never persist them or forward them to unrelated actions.
+    #[serde(skip_serializing)]
+    pub playlist_edit: Option<Box<playlist::Edits>>,
     /// Opaque, non-secret reference to this occurrence, never saved in a playlist.
     #[serde(skip_serializing)]
     pub event_context: Option<String>,
@@ -651,6 +656,7 @@ impl Request {
             params["release_metadata"] = json!(true);
             params["download_metadata"] = json!(true);
             params["action_labels"] = json!(true);
+            params["playlist_edits"] = json!(true);
             if !matches!(self, Self::Search { .. }) {
                 params["liked_collection"] = json!(true);
                 params["liked_sections"] = json!(true);
@@ -741,6 +747,7 @@ impl Request {
                 let items = value["items"].as_array().ok_or(error)?;
                 if items.len() > MAX_ITEMS
                     || !items.iter().all(|item| item["kind"].is_string())
+                    || !items.iter().chain(value.get("subject")).all(playlist::valid_shape)
                     || value.get("form").is_some_and(|form| {
                         !form.is_object()
                             || form["fields"]
@@ -818,6 +825,7 @@ impl Request {
                     || page.sections.iter().any(|s| s.start >= page.items.len() || !valid_text(&s.title, 128))
                     || page.items.iter().chain(page.subject.as_deref()).any(|item| {
                         item.actions.as_deref().is_some_and(|ids| !valid_actions(ids))
+                            || item.playlist_edit.as_deref().is_some_and(|edits| !edits.valid(item, self))
                             || item
                                 .queue_metadata
                                 .as_ref()

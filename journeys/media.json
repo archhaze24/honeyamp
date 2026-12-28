@@ -2013,6 +2013,12 @@
     "sha256": "d7915df2550316abcc8ae1ff45e6d1766dbf1b739e91d1c978b286fb65223939",
     "size": [1240, 496]
   },
+  "svc-playlist-add.gif": {
+    "caption": "Choose a service playlist on the next page",
+    "revision": "fb8f62381a78df6090f33e5119d87ca525d3f1d3",
+    "sha256": "010dc55007ac43d37cc48a4719527241eac364752c0cb32c40887e937ea13fb5",
+    "size": [620, 600]
+  },
   "svc-playlist-groups.gif": {
     "caption": "Liked playlists appear below your own without moving the selected cover",
     "revision": "a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee",
@@ -2024,6 +2030,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "a313d3745aee8fa4e32a6cd3a4783af214ca0a589b57047cce9f4ed18543ad5a",
     "size": [724, 522]
+  },
+  "svc-playlist-remove.gif": {
+    "caption": "Remove the second copy of a track from a service playlist",
+    "revision": "fb8f62381a78df6090f33e5119d87ca525d3f1d3",
+    "sha256": "a147545662f29c6394e5cd08d9d43d9ca885911c28b605065c669cf08ec10a5e",
+    "size": [620, 600]
   },
   "svc-popup-alt.gif": {
     "caption": "Alt+Enter opens the third search result and Esc returns to the track list",

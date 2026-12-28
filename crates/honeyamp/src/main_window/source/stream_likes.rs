@@ -29,6 +29,7 @@ pub(super) fn subject(remote: &Remote) -> Item {
         radio_cursor: None,
         explicit: remote.explicit,
         queue_metadata: None,
+        playlist_edit: None,
         event_context: None,
     }
 }

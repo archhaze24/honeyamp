@@ -40,6 +40,7 @@ pub(super) struct Board {
     pub(super) dialog: Option<Dialog>,
     fading_picker: Option<Box<Dialog>>,
     pending_picker: Option<Arc<()>>,
+    service_saving: bool,
     pub(super) filter: String,
     art: artwork::Pictures,
     metadata: view::Metadata,

@@ -722,6 +722,38 @@ impl Registry {
         self.invoke_package_at(&package, Some(session), "action.run", params, Some((source::SOURCE, id)), host)
     }
 
+    /// Pin the picker, its track and the eventual change to one account and build.
+    /// No generic interface call or local playlist permission grants this operation.
+    pub fn invoke_playlist_at(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        item: &source::Item,
+        request: &source::playlist::Request,
+        host: &mut dyn Host,
+    ) -> Result<source::playlist::Reply, String> {
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        let manifest = package.manifest();
+        if package.digest() != digest
+            || !provides_v1(manifest, source::SOURCE)
+            || manifest.provides[source::SOURCE].minor < 3
+        {
+            return Err("unavailable playlist provider".into());
+        }
+        let (method, input) = request.params(item, host.locale())?;
+        let params = interface_request(source::SOURCE, method, input)?;
+        let value = self.invoke_package_at(
+            &package,
+            Some(session),
+            "interface.call",
+            params,
+            Some((source::SOURCE, id)),
+            host,
+        )?;
+        request.reply(value)
+    }
+
     /// Pin opaque IDs to the exact source the user selected. A separate playback
     /// capability is optional, but never send one provider's IDs to another.
     pub fn invoke_source(
@@ -927,6 +959,12 @@ impl Registry {
         let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package_at(&package, epoch, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;
+        if m.provides[source::SOURCE].minor < 3
+            && let source::Reply::Page(page) = &reply
+            && page.items.iter().chain(page.subject.as_deref()).any(|i| i.playlist_edit.is_some())
+        {
+            return Err("unavailable playlist provider".into());
+        }
         if let source::Reply::Descriptor(descriptor) = &reply
             && let Some(service) = &descriptor.external_service
         {

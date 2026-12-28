@@ -138,6 +138,7 @@ impl MainWindow {
                 }
             }));
         }
+        items.extend(Self::service_playlist_menu(source, subject, cx));
         items.extend(shortcuts::export_menu(source, subject, cx));
         if !items.is_empty() {
             ContextMenu::new(position, items).present(&mut self.context_menu, cx);

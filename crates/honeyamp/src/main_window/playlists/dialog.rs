@@ -17,6 +17,8 @@ use crate::{keyseq, main_window::popup_motion::PopupMotion};
 
 #[path = "rules.rs"]
 mod rules;
+#[path = "service.rs"]
+mod service;
 use rules::{Cell, Rules};
 
 const ROW: f32 = 36.0;
@@ -32,6 +34,7 @@ pub(super) enum Kind {
     Rename(PlaylistSummary),
     Delete(PlaylistSummary),
     AddTo { tracks: Vec<PlaylistTrack>, destinations: Vec<PlaylistSummary> },
+    Service(Box<service::Prompt>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +96,7 @@ impl Dialog {
                 !name.is_empty() && !name.contains('\0')
             }
             Kind::AddTo { .. } => false,
+            Kind::Service(ref prompt) => prompt.removing(),
             Kind::Delete(_) => true,
         }
     }
@@ -100,6 +104,7 @@ impl Dialog {
     fn rows(&self) -> usize {
         match self.kind {
             Kind::AddTo { ref destinations, .. } => destinations.len() + 1,
+            Kind::Service(ref prompt) => prompt.rows(),
             _ => 0,
         }
     }
@@ -204,7 +209,7 @@ impl MainWindow {
             dialog.input.update(cx, |input, cx| input.set_selected_text(&list.name, window, cx));
         }
         let first = match dialog.kind {
-            Kind::Delete(_) => Focus::Cancel,
+            Kind::Delete(_) | Kind::Service(_) => Focus::Cancel,
             Kind::AddTo { .. } => Focus::Row(0),
             _ => Focus::Input,
         };
@@ -216,6 +221,9 @@ impl MainWindow {
         let Some(dialog) = &mut self.playlists.dialog else { return };
         if dialog.closing {
             return;
+        }
+        if matches!(dialog.kind, Kind::Service(_)) && focus != Focus::Cancel {
+            return self.service_prompt_action(focus, window, cx);
         }
         let change = match focus {
             Focus::Cancel => None,
@@ -250,7 +258,7 @@ impl MainWindow {
                     Kind::New(tracks) => Change::Create(name, std::mem::take(tracks)),
                     Kind::Rename(list) => Change::Rename(list.clone(), name),
                     Kind::Delete(list) => Change::Delete(list.clone()),
-                    Kind::AddTo { .. } => return,
+                    Kind::AddTo { .. } | Kind::Service(_) => return,
                 })
             }
             Focus::Confirm => return,
@@ -363,6 +371,8 @@ impl MainWindow {
             Kind::Rename(_) => ("playlist-rename", "playlist-save"),
             Kind::Delete(_) => ("playlist-delete", "playlist-delete"),
             Kind::AddTo { .. } => ("playlist-add", ""),
+            Kind::Service(prompt) if prompt.removing() => ("playlist-service-remove", "app-delete"),
+            Kind::Service(_) => ("playlist-add", ""),
         };
         let viewport = window.viewport_size();
         let max_width = if dialog.rules.is_some() { 620.0 } else { 460.0 };
@@ -389,6 +399,7 @@ impl MainWindow {
         );
         let target = match &dialog.kind {
             Kind::Delete(list) => Some(list.name.clone()),
+            Kind::Service(prompt) => Some(prompt.target()),
             Kind::AddTo { .. } | Kind::New(_) if dialog.pick_count > 0 => Some(count(dialog.pick_count)),
             _ => None,
         };
@@ -397,6 +408,9 @@ impl MainWindow {
         }
         if matches!(dialog.kind, Kind::Delete(_)) {
             card = card.child(div().child(tr("playlist-confirm")));
+        }
+        if let Kind::Service(prompt) = &dialog.kind {
+            card = card.child(div().truncate().child(prompt.track_label()));
         }
         if dialog.has_input() {
             card = card.child(
@@ -421,22 +435,53 @@ impl MainWindow {
                     .child(dialog.input.clone()),
             );
         }
-        if matches!(dialog.kind, Kind::AddTo { .. }) {
-            let rows = dialog.rows();
-            let height = (f32::from(viewport.height) - 250.0).clamp(ROW, ROW * rows.min(MAX_ROWS) as f32);
-            card = card.child(
-                uniform_list(
-                    "playlist-dialog-choices",
-                    rows,
-                    cx.processor(move |this, range: Range<usize>, window, cx| {
-                        let Some(dialog) = this.playlists.visible_dialog() else { return Vec::new() };
-                        range.filter_map(|index| dialog.row(index, palette, window, cx)).collect()
-                    }),
-                )
-                .track_scroll(&dialog.scroll)
-                .w_full()
-                .h(px(height)),
-            );
+        let rows = dialog.rows();
+        let list = |height, cx: &mut Context<Self>| {
+            uniform_list(
+                "playlist-dialog-choices",
+                rows,
+                cx.processor(move |this, range: Range<usize>, window, cx| {
+                    let Some(dialog) = this.playlists.visible_dialog() else { return Vec::new() };
+                    range.filter_map(|index| dialog.row(index, palette, window, cx)).collect()
+                }),
+            )
+            .track_scroll(&dialog.scroll)
+            .w_full()
+            .h(px(height))
+        };
+        let available = (f32::from(viewport.height) - 250.).max(ROW);
+        let height = available.min(ROW * rows.min(MAX_ROWS) as f32);
+        if let Kind::Service(prompt) = &dialog.kind
+            && !prompt.removing()
+        {
+            // Reserve one row while the request runs. Grow the card in place
+            // when the first or next batch arrives, including after a retry.
+            let error = prompt.failed();
+            let status = if error { if width < 380. { 70. } else { 50. } } else { 0. };
+            let target = height.max(ROW).min((available - status).max(ROW));
+            let height = motion.dimension("picker-rows".into(), target).min(available);
+            let extra = motion.dimension("picker-error".into(), status);
+            let visible = motion.visibility("picker-results", rows > 0);
+            let mut panel = div().relative().flex().flex_col().h(px(height + extra)).overflow_hidden();
+            if rows > 0 {
+                panel = panel.child(div().h(px(height)).flex_none().opacity(visible).child(list(height, cx)));
+            }
+            if let Some(message) = prompt.message() {
+                let alpha = if error { (extra / status).min(1.) } else { 1. - visible };
+                panel = panel.child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .items_center()
+                        .text_color(palette.text_2)
+                        .line_height(px(19.))
+                        .opacity(alpha)
+                        .child(div().min_w_0().flex_1().child(message)),
+                );
+            }
+            card = card.child(panel);
+        } else if rows > 0 {
+            card = card.child(list(height, cx));
         }
         let mut actions = div().flex().gap(px(8.0)).justify_end().flex_wrap();
         if let Some(rules) = &dialog.rules {
@@ -491,7 +536,10 @@ impl Dialog {
         cx: &mut Context<MainWindow>,
     ) -> Option<Stateful<Div>> {
         let focus = Focus::Row(index);
-        let (title, meta) = if index == 0 {
+        let service = matches!(self.kind, Kind::Service(_));
+        let (title, meta) = if let Kind::Service(prompt) = &self.kind {
+            prompt.row(index)?
+        } else if index == 0 {
             (format!("+  {}", tr("playlist-new")), None)
         } else {
             let Kind::AddTo { destinations, .. } = &self.kind else { return None };
@@ -515,15 +563,25 @@ impl Dialog {
                 .cursor_pointer()
                 .when(self.focus == focus, |row| row.child(self.motion.marker()))
                 .child(div().flex_1().min_w_0().truncate().child(title))
-                .children(meta.map(|info| div().flex_none().text_size(px(12.0)).child(info)))
-                .on_click(cx.listener(move |this, _, window, cx| this.playlist_dialog_action(focus, window, cx))),
+                .children(
+                    meta.map(|info| div().flex_none().max_w(relative(0.45)).truncate().text_size(px(12.0)).child(info)),
+                )
+                .on_click(cx.listener(move |this, click: &gpui::ClickEvent, window, cx| {
+                    // A second click on Load more must not select the
+                    // destination that just took its place.
+                    if !service || click.click_count() <= 1 {
+                        this.playlist_dialog_action(focus, window, cx);
+                    }
+                })),
         )
     }
 
     fn button(&self, focus: Focus, label: String, palette: Palette, cx: &mut Context<MainWindow>) -> Stateful<Div> {
         let primary = focus == Focus::Confirm;
         let enabled = !primary || self.ready(cx);
-        let danger = primary && matches!(self.kind, Kind::Delete(_));
+        let danger = primary
+            && (matches!(self.kind, Kind::Delete(_))
+                || matches!(&self.kind,Kind::Service(prompt) if prompt.removing()));
         let bg = if danger {
             rgb(0xb53842)
         } else if primary {

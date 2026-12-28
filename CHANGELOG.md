@@ -23,7 +23,8 @@ Changes since the backup, including new playlists, won't appear in 0.4.0.
 
 - On a [fresh install](docs/getting-started.md#first-start), add music folders or choose **Music services**, then decide what can go online. Skipping setup keeps your language and folders.
 - In the main window, type `:settings` and press Enter to search preferences, see what you changed and reset individual values. Open a [plugin page](docs/plugins.md#open-a-plugin) to review permissions, manage your account or restore a previous version.
-- Press `P` to save a selection to a [playlist](docs/browsing.md#playlists). Press `gs` to browse playlists, drag tracks to reorder them or press F2 to rename a playlist. You can choose a cover, find playlists in global search and copy a local playlist as a ZIP with its audio files and their play order.
+- Press `P` to save a selection to a [local playlist](docs/browsing.md#playlists). In the local library, press `gs` to browse playlists, drag tracks to reorder them or press F2 to rename a playlist. You can choose a cover, find playlists in global search and copy a local playlist as a ZIP with its audio files and their play order.
+- In a music service, press Shift+M on a track to [add it to a playlist in that account or remove a copy](docs/browsing.md#edit-a-playlist-in-a-music-service). The plugin must support editing.
 - Type [`:dig`](docs/commands.md#find-an-album-with-dig) for up to three local albums. `:dig 40 90s post-rock` finds albums from the 1990s that match "post-rock" and last at most 40 minutes. **Hide for 30 days** skips an album without changing your play history.
 - Press `gv` to choose from all tabs. While [filtering a tab](docs/browsing.md#the-live-filter) with `/`, press Shift+Enter to play the highlighted match.
 - Press `w` to go back ten seconds or `e` to go forward ten. Press `R` to repeat the queue, the current album or playlist, or one song. The queue marks disc boundaries.

@@ -1,5 +1,7 @@
 //! Music source pages. The player supplies the controls, focus and key bindings.
 
+pub mod playlist;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
