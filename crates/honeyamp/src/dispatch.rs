@@ -15,7 +15,7 @@ use gpui::App;
 use honeyamp_core::command::{self, CacheBuildAction, Change, Command, Facet, LyricsFetchScope};
 use honeyamp_core::queue::{EntryId, Placement};
 
-use crate::main_window::{MainWindow, Topic, queued};
+use crate::main_window::{MainWindow, Topic, queued, setup};
 use crate::platform::window_actions;
 use crate::player::{self, LinkTarget, Pick, PlayerCommand, PlayerError};
 use crate::{app, log};
@@ -689,6 +689,13 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         return Err(DispatchError::NotHere(honeyamp_i18n::tr("external-stop-first")));
     }
     if let Action::Command(command) = &action {
+        // Custom field shortcuts and global hotkeys can bypass both palettes.
+        if matches!(origin, Origin::Keymap | Origin::Hotkey)
+            && setup::conflicts_with_setup(command)
+            && setup::visible(cx)
+        {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("welcome-command-blocked")));
+        }
         let streaming = crate::api::active_library(cx).is_some();
         if (streaming && local_library_command(command.name())) || (!streaming && *command == Command::Sync) {
             return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));

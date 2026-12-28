@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3401"
     },
     {
       "id": "F03",
@@ -86,7 +86,8 @@
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search",
       "see": [
-        "window"
+        "window",
+        "start"
       ]
     },
     {
@@ -334,7 +335,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L665"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670"
     },
     {
       "id": "F17",
@@ -342,9 +343,9 @@
       "color": "6",
       "title": "Open the command palette",
       "trigger": "Press the colon key.",
-      "state": "Main window, including lyrics.",
+      "state": "Main window, including lyrics and setup.",
       "response": "The command palette opens with the cursor in the input field and frequent commands below it.",
-      "check": "While the palette is open, click Play. Only the palette closes. Esc also closes it. Press the colon key during the fade to reopen it. Gamepad navigation leaves the field empty.",
+      "check": "Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.",
       "keys": ": · ⌘/Alt+Shift+P",
       "commands": [
         "command-palette"
@@ -353,9 +354,13 @@
       "clips": [
         "search-dismiss.gif",
         "search-command.gif",
-        "search-palette-reopen.gif"
+        "search-palette-reopen.gif",
+        "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3649"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3670",
+      "see": [
+        "start"
+      ]
     },
     {
       "id": "F18",
@@ -379,7 +384,7 @@
       "title": "Run a command",
       "trigger": "The user presses Enter or Shift+Enter.",
       "state": "Selected command.",
-      "response": "Enter closes the palette. For playback commands, Shift+Enter runs the command, clears the field and keeps the palette open.",
+      "response": "Enter runs the command. Shift+Enter keeps playback controls open with an empty field. Commands that need setup to finish show a message.",
       "check": "Gamepad hints omit Shift+Enter. Try :seek +1 with Shift+Enter, then seek +1 with Enter. Esc before confirmation cancels the seek.",
       "keys": "Enter · Shift+Enter",
       "commands": [
@@ -398,7 +403,7 @@
       "trigger": "Type ? for shortcuts or : for commands.",
       "state": "Empty search field.",
       "response": "Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.",
-      "check": "Repeat the switch before the transition ends. Run :goto-queue to move focus to the queue in the main window.",
+      "check": "Switch twice during the transition. In setup, try :network on from search. It must leave the saved choice alone. After setup, :goto-queue focuses the queue.",
       "keys": ": · ? · Backspace",
       "commands": [
         "command-palette",
@@ -418,20 +423,22 @@
       "color": "5",
       "title": "Find a shortcut",
       "trigger": "Type ?playing playlist to look up the shortcut, or ?gp to check what those keys do.",
-      "state": "Any pane.",
+      "state": "Any pane or either setup step.",
       "response": "Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.",
-      "check": "Unavailable shortcuts show where they work. Esc clears the field first, then closes help. Clicking outside closes help without activating controls underneath.",
+      "check": "Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.",
       "keys": "? · :help",
       "commands": [
         "help"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard",
       "see": [
-        "window"
+        "window",
+        "start"
       ],
       "clips": [
         "search-help.gif",
-        "search-dismiss.gif"
+        "search-dismiss.gif",
+        "settings-intro-shortcuts.gif"
       ]
     },
     {

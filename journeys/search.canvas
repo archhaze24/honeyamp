@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Typing ,f in the search field adds those characters to the query.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3401) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -84,7 +84,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search from the desktop\n\n`⌥+Space / Ctrl+Alt+Space`\n\nUse the global shortcut or run honeyamp search-popup.\n\n**Response** A separate search window opens. Press Esc to close it.\n\n[[search#F03|F03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [[window.canvas|Window and focus]]"
+      "text": "### Search from the desktop\n\n`⌥+Space / Ctrl+Alt+Space`\n\nUse the global shortcut or run honeyamp search-popup.\n\n**Response** A separate search window opens. Press Esc to close it.\n\n[[search#F03|F03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
     },
     {
       "id": "search-scope",
@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L665)"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670)"
     },
     {
       "id": "F17",
@@ -250,7 +250,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘/Alt+Shift+P`\n\nPress the colon key.\n\n**Response** The command palette opens with the cursor in the input field and frequent commands below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3649)"
+      "text": "### Open the command palette\n\n`: · ⌘/Alt+Shift+P`\n\nPress the colon key.\n\n**Response** The command palette opens with the cursor in the input field and frequent commands below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3670) · [[start.canvas|First launch]]"
     },
     {
       "id": "F18",
@@ -270,7 +270,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Run a command\n\n`Enter · Shift+Enter`\n\nThe user presses Enter or Shift+Enter.\n\n**Response** Enter closes the palette. For playback commands, Shift+Enter runs the command, clears the field and keeps the palette open.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif) · [[search#F19|F19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)"
+      "text": "### Run a command\n\n`Enter · Shift+Enter`\n\nThe user presses Enter or Shift+Enter.\n\n**Response** Enter runs the command. Shift+Enter keeps playback controls open with an empty field. Commands that need setup to finish show a message.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif) · [[search#F19|F19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)"
     },
     {
       "id": "F20",
@@ -290,7 +290,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a shortcut\n\n`? · :help`\n\nType ?playing playlist to look up the shortcut, or ?gp to check what those keys do.\n\n**Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]]"
+      "text": "### Find a shortcut\n\n`? · :help`\n\nType ?playing playlist to look up the shortcut, or ?gp to check what those keys do.\n\n**Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
     },
     {
       "id": "F22",

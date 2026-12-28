@@ -1146,7 +1146,7 @@
       "toNode": "S16",
       "fromSide": "bottom",
       "toSide": "top",
-      "label": ":settings",
+      "label": "Close, :settings",
       "color": "5"
     },
     {

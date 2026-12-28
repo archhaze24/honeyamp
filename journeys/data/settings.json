@@ -339,7 +339,7 @@
       "trigger": "Select Reopen setup.",
       "state": "General. Unavailable in demo mode.",
       "response": "The first step replaces Settings. It shows saved folders and your current language.",
-      "check": "Close keeps your previous language and permissions. Folder changes take effect immediately.",
+      "check": "Try ? then Esc. Close keeps your previous language and permissions. Folder changes take effect immediately.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L116",
@@ -1476,7 +1476,7 @@
       "toNode": "S16",
       "fromSide": "bottom",
       "toSide": "top",
-      "label": ":settings",
+      "label": "Close, :settings",
       "color": "5"
     },
     {

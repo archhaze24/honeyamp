@@ -555,6 +555,7 @@ welcome-lyrics = Envoie à lrclib.net artiste, titre, album et durée du morceau
 welcome-pictures = Recherche des photos. Envoie les noms des artistes à MusicBrainz, les identifiants à Wikidata et les noms des fichiers image à Wikimedia Commons.
 welcome-revoke = Modifiez l'accès au réseau dans Paramètres → Réseau et les autorisations dans Extensions.
 welcome-skip = Passer
+welcome-command-blocked = Terminez la configuration avant de lancer cette commande.
 welcome-continue = Continuer
 welcome-open = Ouvrir la bibliothèque
 

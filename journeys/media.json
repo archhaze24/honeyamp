@@ -1503,6 +1503,12 @@
     "sha256": "c0059a7777cfb8e33bb72a1c39f2c272cc4fe092931f1a7badc7ff01dd02cb9b",
     "size": [668, 628]
   },
+  "settings-intro-shortcuts.gif": {
+    "caption": "Open commands and shortcut help during setup. Esc returns to Add music folder.",
+    "revision": "01e3c67543b390637441efaaa11386b7edfd69bd",
+    "sha256": "618d298b8f1aa6e42d729dc1f145e594e41ee7f6f1b39f75ca494513d9205ac1",
+    "size": [1120, 720]
+  },
   "settings-intro-skip.gif": {
     "caption": "Focus moves to Skip and setup closes without granting permissions",
     "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",

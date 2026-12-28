@@ -36,7 +36,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3401) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -57,7 +57,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Try two displays. Honeyamp requests the primary display. On Wayland, the desktop chooses. Losing focus closes the window by default. The --demo option disables global shortcuts.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [search-popup](commands.md#search-popup) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [search-popup](commands.md#search-popup) · [Window and focus](window.md) · [First launch](start.md)
 
 ### F04
 
@@ -274,7 +274,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L665) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L670) · [context-menu](commands.md#context-menu)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
 - GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
@@ -286,19 +286,20 @@ Search results, the command palette and the desktop popup.
 
 `: · ⌘/Alt+Shift+P`
 
-**Start** Main window, including lyrics.
+**Start** Main window, including lyrics and setup.
 
 **Event** Press the colon key.
 
 **Response** The command palette opens with the cursor in the input field and frequent commands below it.
 
-**Check** While the palette is open, click Play. Only the palette closes. Esc also closes it. Press the colon key during the fade to reopen it. Gamepad navigation leaves the field empty.
+**Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3649) · [command-palette](commands.md#command-palette)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3670) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
 - GIF · [The command palette starts to close, reopens and fades out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/search-palette-reopen.gif)
+- GIF · [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif)
 
 ### F18
 
@@ -328,7 +329,7 @@ Search results, the command palette and the desktop popup.
 
 **Event** The user presses Enter or Shift+Enter.
 
-**Response** Enter closes the palette. For playback commands, Shift+Enter runs the command, clears the field and keeps the palette open.
+**Response** Enter runs the command. Shift+Enter keeps playback controls open with an empty field. Commands that need setup to finish show a message.
 
 **Check** Gamepad hints omit Shift+Enter. Try :seek +1 with Shift+Enter, then seek +1 with Enter. Esc before confirmation cancels the seek.
 
@@ -348,7 +349,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.
 
-**Check** Repeat the switch before the transition ends. Run :goto-queue to move focus to the queue in the main window.
+**Check** Switch twice during the transition. In setup, try :network on from search. It must leave the saved choice alone. After setup, :goto-queue focuses the queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
 
@@ -362,18 +363,19 @@ Search results, the command palette and the desktop popup.
 
 `? · :help`
 
-**Start** Any pane.
+**Start** Any pane or either setup step.
 
 **Event** Type ?playing playlist to look up the shortcut, or ?gp to check what those keys do.
 
 **Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.
 
-**Check** Unavailable shortcuts show where they work. Esc clears the field first, then closes help. Clicking outside closes help without activating controls underneath.
+**Check** Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md) · [First launch](start.md)
 
 - GIF · [A search for gp in shortcut help closes in two steps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif)
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
+- GIF · [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif)
 
 ### F22
 

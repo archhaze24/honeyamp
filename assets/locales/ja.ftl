@@ -549,6 +549,7 @@ welcome-lyrics = .lrc があっても、再生中の曲と次のローカルフ�
 welcome-pictures = 写真を検索します。アーティスト名を MusicBrainz に、ID を Wikidata に、画像ファイル名を Wikimedia Commons に送信します。
 welcome-revoke = ネットワークへのアクセスは「設定 → ネットワーク」、個別の権限は「プラグイン」で変更できます。
 welcome-skip = スキップ
+welcome-command-blocked = このコマンドを実行する前に初期設定を完了してください。
 welcome-continue = 次へ
 welcome-open = ライブラリを開く
 

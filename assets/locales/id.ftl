@@ -549,6 +549,7 @@ welcome-lyrics = Mengirim artis, judul, album, dan durasi lagu ini dan berkas lo
 welcome-pictures = Mencari foto. Mengirim nama artis ke MusicBrainz, ID ke Wikidata, dan nama file gambar ke Wikimedia Commons.
 welcome-revoke = Ubah akses jaringan di Pengaturan → Jaringan dan izin tiap plugin di Plugin.
 welcome-skip = Lewati
+welcome-command-blocked = Selesaikan penyiapan sebelum menjalankan perintah ini.
 welcome-continue = Lanjutkan
 welcome-open = Buka koleksi
 

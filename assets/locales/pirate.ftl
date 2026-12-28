@@ -552,6 +552,7 @@ welcome-lyrics = Tells lrclib.net the singer, title, album and length of this sh
 welcome-pictures = Finds portraits. Sends artist names to MusicBrainz, IDs to Wikidata and image filenames to Wikimedia Commons.
 welcome-revoke = Change network access in Settings → Network and each permission in Plugins.
 welcome-skip = Skip setup
+welcome-command-blocked = Finish settin' up before ye give that order.
 welcome-continue = Onward
 welcome-open = Open hold
 

@@ -549,6 +549,7 @@ welcome-lyrics = 即使有 .lrc 文件，也会向 lrclib.net 发送当前曲目
 welcome-pictures = 查找照片。将艺人名发送至 MusicBrainz，ID 发送至 Wikidata，图片文件名发送至 Wikimedia Commons。
 welcome-revoke = 在“设置 → 网络”中更改网络访问权限，在“插件”中更改各插件的权限。
 welcome-skip = 跳过
+welcome-command-blocked = 请先完成初始设置，再运行此命令。
 welcome-continue = 继续
 welcome-open = 打开音乐库
 

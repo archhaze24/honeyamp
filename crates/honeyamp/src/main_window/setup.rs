@@ -7,9 +7,9 @@ use std::{
     time::Duration,
 };
 
-use gpui::{App, Context, Global, PathPromptOptions};
+use gpui::{App, Context, Global, PathPromptOptions, Window};
 use honeyamp_core::{
-    command::Command,
+    command::{CacheBuildAction, Command},
     config::{NetworkConfig, Preference, SettingValue, edit_settings, replace_library_roots},
     net::plugin_http::PrivateServer,
     player::{PlayerOptions, PlayerState},
@@ -18,7 +18,7 @@ use honeyamp_core::{
 
 use super::{
     MainWindow,
-    welcome::{Action, Welcome},
+    welcome::{Action, Shortcuts, Welcome},
 };
 use crate::app;
 
@@ -78,6 +78,34 @@ pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
 
 pub(super) fn loading(cx: &App) -> bool {
     cx.try_global::<Setup>().is_some_and(|s| s.status.is_none())
+}
+
+// The search popup can open its own command palette, including in another
+// window. Neither palette should write over choices still shown in setup.
+pub(crate) fn active(window: &Window, cx: &App) -> bool {
+    if let Some(Some(root)) = window.root::<MainWindow>() {
+        return root.read(cx).welcome.is_some();
+    }
+    visible(cx)
+}
+
+pub(crate) fn visible(cx: &App) -> bool {
+    app::main_window(cx).is_some_and(|handle| handle.read(cx).is_ok_and(|main| main.welcome.is_some()))
+}
+
+pub(crate) fn conflicts_with_setup(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Language(_)
+            | Command::Network(_)
+            | Command::Plugin { .. }
+            | Command::HistorySync
+            | Command::CacheBuild(CacheBuildAction::Ask)
+    )
+}
+
+pub(crate) fn needs_setup_done(command: &Command) -> bool {
+    crate::dispatch::route(command) == crate::dispatch::Route::Window || conflicts_with_setup(command)
 }
 
 pub(crate) fn network_changed(network: &NetworkConfig, cx: &mut App) {
@@ -140,17 +168,6 @@ impl MainWindow {
     pub(super) fn setup_dialog(permissions_only: bool, cx: &App) -> Option<Welcome> {
         let config = &app::state(cx).config;
         let grants = grants(cx)?;
-        let search = config.hotkeys.bindings().find_map(|(key, command)| {
-            (*command == Command::ToggleSearchPopup).then(|| super::key_sheet::chord_text(key).to_string())
-        });
-        let shortcut = |command| {
-            config
-                .keymap
-                .effective_bindings(honeyamp_core::keymap::Context::Grid)
-                .filter(|(_, action)| **action == command)
-                .map(|(keys, _)| super::key_sheet::keys_text(keys.strokes()))
-                .min_by_key(|label| label.chars().count())
-        };
         // Adding a folder creates config.toml. Its existence says nothing about network consent.
         let network =
             config.network.enabled && matches!(cx.global::<Setup>().status, Some(SetupStatus::Complete { .. }));
@@ -160,7 +177,7 @@ impl MainWindow {
             network,
             grants,
             permissions_only,
-            [search, shortcut(Command::CommandLine), shortcut(Command::Help(None))],
+            Shortcuts::new(config),
         ))
     }
 

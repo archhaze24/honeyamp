@@ -5,9 +5,15 @@ mod view;
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Point, ScrollHandle, Window};
-use honeyamp_core::keys::{Key, KeyStroke};
+use honeyamp_core::{
+    command::Command,
+    config::Config,
+    keymap::Context as KeyContext,
+    keys::{Key, KeySequence, KeyStroke},
+};
 use honeyamp_i18n::Language;
 use honeyamp_ui::{
+    command_palette::PaletteMode,
     motion::Time,
     text_input::{TextInput, TextInputEvent},
 };
@@ -47,6 +53,108 @@ enum Control {
     Back,
     Skip,
     Primary,
+}
+
+fn moves_focus(key: Key) -> bool {
+    matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::Char('h' | 'j' | 'k' | 'l'))
+}
+
+fn setup_control(stroke: KeyStroke) -> bool {
+    let KeyStroke { key, modifiers } = stroke;
+    if modifiers.ctrl || modifiers.cmd || modifiers.alt || modifiers.shift && key != Key::Tab {
+        return false;
+    }
+    moves_focus(key) || matches!(key, Key::Escape | Key::Enter | Key::Char('g') | Key::Home | Key::End)
+}
+
+#[derive(Default)]
+pub(super) struct Shortcuts {
+    hints: [Option<String>; 3],
+    bindings: Vec<(KeySequence, PaletteMode)>,
+    pending: Vec<KeyStroke>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Shortcut {
+    Pending,
+    Open(PaletteMode),
+}
+
+impl Shortcuts {
+    pub(super) fn new(config: &Config) -> Self {
+        let search = config.hotkeys.bindings().find_map(|(key, command)| {
+            (*command == Command::ToggleSearchPopup).then(|| super::key_sheet::chord_text(key).to_string())
+        });
+        let bindings: Vec<_> = config
+            .keymap
+            .effective_bindings(KeyContext::Grid)
+            .filter_map(|(keys, command)| {
+                let mode = match command {
+                    Command::CommandLine => PaletteMode::Commands,
+                    Command::Help(None) => PaletteMode::Keys,
+                    _ => return None,
+                };
+                // The setup controls are available even if a grid key was rebound.
+                let first = *keys.strokes().first()?;
+                if setup_control(first)
+                    || first == KeyStroke::plain(Key::Space)
+                    || first == KeyStroke::plain(Key::Char('/'))
+                {
+                    return None;
+                }
+                Some((keys.clone(), mode))
+            })
+            .collect();
+        // A complete shortcut opens immediately. Do not advertise a longer
+        // spelling which would already have opened the other palette.
+        let bindings: Vec<_> = bindings
+            .iter()
+            .filter(|(keys, _)| {
+                !bindings.iter().any(|(prefix, _)| prefix != keys && keys.strokes().starts_with(prefix.strokes()))
+            })
+            .cloned()
+            .collect();
+        let label = |mode| {
+            bindings
+                .iter()
+                .filter(|(_, action)| *action == mode)
+                .map(|(keys, _)| super::key_sheet::keys_text(keys.strokes()))
+                .min_by_key(|label| label.chars().count())
+        };
+        let hints = [search, label(PaletteMode::Commands), label(PaletteMode::Keys)];
+        Self { hints, bindings, pending: Vec::new() }
+    }
+
+    fn extend(&mut self, stroke: KeyStroke) -> Option<Shortcut> {
+        self.pending.push(stroke);
+        let mut prefix = false;
+        for (keys, mode) in &self.bindings {
+            if keys.strokes() == self.pending {
+                self.pending.clear();
+                return Some(Shortcut::Open(*mode));
+            }
+            prefix |= keys.strokes().starts_with(&self.pending);
+        }
+        if prefix {
+            return Some(Shortcut::Pending);
+        }
+        self.pending.pop();
+        None
+    }
+
+    fn read(&mut self, stroke: KeyStroke, alternate: Option<KeyStroke>) -> Option<Shortcut> {
+        if let Some(key) = self.extend(stroke).or_else(|| alternate.and_then(|key| self.extend(key))) {
+            return Some(key);
+        }
+        if self.pending.is_empty() {
+            return None;
+        }
+        self.pending.clear();
+        if stroke == KeyStroke::plain(Key::Escape) {
+            return Some(Shortcut::Pending);
+        }
+        self.extend(stroke).or_else(|| alternate.and_then(|key| self.extend(key)))
+    }
 }
 
 struct Picker {
@@ -118,7 +226,7 @@ pub(super) struct Welcome {
     pub(super) network: bool,
     pub(super) grants: [bool; 2],
     pub(super) error: Option<String>,
-    shortcuts: [Option<String>; 3],
+    shortcuts: Shortcuts,
     permissions_only: bool,
     services: bool,
     page: Page,
@@ -152,7 +260,7 @@ impl Welcome {
         network: bool,
         grants: [bool; 2],
         permissions_only: bool,
-        shortcuts: [Option<String>; 3],
+        shortcuts: Shortcuts,
     ) -> Self {
         let cursor = if permissions_only {
             Control::Network
@@ -186,6 +294,10 @@ impl Welcome {
             closing: None,
             leaving_picker: None,
         }
+    }
+
+    pub(super) fn update_shortcuts(&mut self, config: &Config) {
+        self.shortcuts = Shortcuts::new(config);
     }
 
     pub(super) fn sync_folders(&mut self, folders: Vec<PathBuf>) {
@@ -242,6 +354,9 @@ impl Welcome {
     }
 
     fn pointer(&mut self, position: Point<Pixels>, pressed: bool) -> bool {
+        if pressed {
+            self.shortcuts.pending.clear();
+        }
         let anchor = *self.anchor.get_or_insert(position);
         let moved = f32::from(position.x - anchor.x).hypot(f32::from(position.y - anchor.y));
         if !self.mouse && (pressed || moved >= 7.0) {
@@ -404,16 +519,8 @@ impl Welcome {
     }
 
     fn key(&mut self, stroke: KeyStroke, repeat: bool, pointer: Point<Pixels>) -> Option<Action> {
-        if self.closing.is_some() {
-            return None;
-        }
         let KeyStroke { key, modifiers } = stroke;
-        if modifiers.ctrl || modifiers.cmd || modifiers.alt || modifiers.shift && key != Key::Tab {
-            return None;
-        }
-        let moving =
-            matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::Char('h' | 'j' | 'k' | 'l'));
-        if !moving && (repeat || !matches!(key, Key::Escape | Key::Enter | Key::Char('g') | Key::Home | Key::End)) {
+        if self.closing.is_some() || !setup_control(stroke) || repeat && !moves_focus(key) {
             return None;
         }
         if key == Key::Escape && self.picker.is_none() && self.back().is_none() {
@@ -460,9 +567,7 @@ impl Welcome {
             }
             Key::Enter => self.activate(self.cursor),
             _ => {
-                if moving || matches!(key, Key::Home | Key::End) {
-                    self.navigate(key, modifiers.shift);
-                }
+                self.navigate(key, modifiers.shift);
                 None
             }
         }
@@ -491,13 +596,48 @@ impl MainWindow {
         cx.notify();
     }
 
+    // Keep requests for another dialog and commands that act on a hidden
+    // selection in the palette. Language changes preview the same draft as g.
+    pub(super) fn welcome_command(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        use honeyamp_ui::command_palette::PaletteHint;
+
+        let Some(setup) = &mut self.welcome else { return false };
+        match command {
+            Command::Language(language) => {
+                let action = setup.choose(*language);
+                self.close_command_line(window, cx);
+                self.welcome_action(action, cx);
+            }
+            Command::Help(None) => self.toggle_key_help(window, cx),
+            Command::CommandLine => self.open_palette(PaletteMode::Commands, window, cx),
+            _ if super::setup::needs_setup_done(command) => {
+                self.palette.set_message(PaletteHint::Error(honeyamp_i18n::tr("welcome-command-blocked").into()));
+                self.show_palette(cx);
+            }
+            _ => return false,
+        }
+        true
+    }
+
     pub(super) fn welcome_key(
         &mut self,
         stroke: KeyStroke,
+        alternate: Option<KeyStroke>,
         repeat: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if !repeat
+            && let Some(state) = self.welcome.as_mut()
+            && !state.editing_text()
+            && state.closing.is_none()
+            && let Some(shortcut) = state.shortcuts.read(stroke, alternate)
+        {
+            if let Shortcut::Open(mode) = shortcut {
+                self.open_palette(mode, window, cx);
+            }
+            return true;
+        }
         if stroke == KeyStroke::plain(Key::Space) {
             return false;
         }
@@ -538,6 +678,50 @@ mod tests {
 
     fn press(state: &mut Welcome, key: Key) -> Option<Action> {
         state.key(KeyStroke::plain(key), false, Point::default())
+    }
+
+    #[test]
+    fn setup_opens_just_the_palettes_shown_in_its_tips() {
+        let mut shortcuts = Shortcuts::new(&Config::default());
+        let key = |c| KeyStroke::plain(Key::Char(c));
+        assert_eq!(shortcuts.hints[1].as_deref(), Some(":"));
+        assert_eq!(shortcuts.hints[2].as_deref(), Some("?"));
+        assert_eq!(shortcuts.read(key(':'), None), Some(Shortcut::Open(PaletteMode::Commands)));
+        assert_eq!(shortcuts.read(key('Ж'), Some(key(':'))), Some(Shortcut::Open(PaletteMode::Commands)));
+        assert_eq!(shortcuts.read(key('?'), None), Some(Shortcut::Open(PaletteMode::Keys)));
+        for c in "gjklh/Lif".chars() {
+            assert_eq!(shortcuts.read(key(c), None), None);
+        }
+    }
+
+    #[test]
+    fn setup_respects_custom_bindings_without_losing_its_controls() {
+        let mut state = setup();
+        let config = Config::from_toml(
+            "[keymap.global]\n\":\" = \"\"\n\"?\" = \"\"\nzz = \"command-palette\"\nqr = \"help\"\n\
+             [keymap.grid]\nj = \"help\"\ng = \"command-palette\"\n\"<Enter>\" = \"help\"\n",
+        )
+        .unwrap()
+        .config;
+        state.update_shortcuts(&config);
+        let key = |c| KeyStroke::plain(Key::Char(c));
+        assert_eq!(state.shortcuts.hints[1].as_deref().unwrap().replace(' ', ""), "zz");
+        assert_eq!(state.shortcuts.hints[2].as_deref().unwrap().replace(' ', ""), "qr");
+        for stroke in [key(':'), key('?'), key('j'), key('g'), KeyStroke::plain(Key::Enter)] {
+            assert_eq!(state.shortcuts.read(stroke, None), None);
+        }
+        let read = |state: &mut Welcome, c| state.shortcuts.read(key(c), None);
+        assert_eq!(read(&mut state, 'z'), Some(Shortcut::Pending));
+        assert_eq!(read(&mut state, 'z'), Some(Shortcut::Open(PaletteMode::Commands)));
+        assert_eq!(read(&mut state, 'q'), Some(Shortcut::Pending));
+        state.pointer(Point::default(), true);
+        assert_eq!(read(&mut state, 'r'), None);
+        assert_eq!(read(&mut state, 'q'), Some(Shortcut::Pending));
+        assert_eq!(state.shortcuts.read(KeyStroke::plain(Key::Escape), None), Some(Shortcut::Pending));
+        assert_eq!(read(&mut state, 'r'), None);
+        assert_eq!(read(&mut state, 'z'), Some(Shortcut::Pending));
+        assert_eq!(read(&mut state, 'q'), Some(Shortcut::Pending));
+        assert_eq!(read(&mut state, 'r'), Some(Shortcut::Open(PaletteMode::Keys)));
     }
 
     #[test]

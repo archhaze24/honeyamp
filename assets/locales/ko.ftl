@@ -549,6 +549,7 @@ welcome-lyrics = 현재 곡과 다음 로컬 파일의 아티스트, 제목, 앨
 welcome-pictures = 사진을 검색합니다. 아티스트 이름은 MusicBrainz에, ID는 Wikidata에, 이미지 파일 이름은 Wikimedia Commons에 보냅니다.
 welcome-revoke = 설정 → 네트워크에서 네트워크 액세스를, 플러그인에서 개별 권한을 변경하세요.
 welcome-skip = 건너뛰기
+welcome-command-blocked = 이 명령을 실행하려면 먼저 설정을 마치세요.
 welcome-continue = 계속
 welcome-open = 보관함 열기
 

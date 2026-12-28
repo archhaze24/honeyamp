@@ -183,21 +183,37 @@ to see which revision of the code you are running.
 
 ## First start
 
-Start honeyamp from the application menu or run `honeyamp`. To switch languages, press `g`, then `/`.
-Type a name or language code, use the arrows and press Enter. Esc closes the list or goes back one step.
+Start honeyamp from the application menu or run `honeyamp`. Use Tab to move between controls and Enter
+to select one. Press `g` to open the language list. To search it, press `/` and type a name or language
+code. Use the arrows and press Enter to choose a language. Esc closes the list.
 
-- **Local music.** Choose **Add music folder…** and select one or more folders. Each change saves
-  immediately and starts a scan. Removing a folder leaves your files on disk.
-  Choose **Continue**, then **Open library**. You can play local files offline.
-- **Streaming.** Choose **Music services**. You can leave the folder list empty. Turn on **Allow network access**,
-  then choose **Connect catalog** to load the official plugin list from GitHub. For a different catalog,
-  [check the publisher's URL and key](plugins.md#connect-a-plugin-catalog) and choose **Use another catalog…**.
-  The other catalog receives a request only after **Trust and connect**.
+On both setup screens, `?` lists shortcuts and `:` opens the [command palette](commands.md).
+Press Esc to return to the same control. If you searched for a shortcut, the first Esc clears the search.
+In the language search field, `?` and `:` enter text. Close the list first to use them as shortcuts.
+
+### Play local music offline
+
+Choose **Add music folder…** and select one or more folders. Each change saves immediately and starts
+a scan. Removing a folder leaves your files on disk.
+
+After adding a folder, press Enter on **Continue**. Leave **Allow network access** off.
+Press ↓, then Enter on **Open library**. Use the arrows to select an album and Shift+Enter to play it.
+To start with a particular track, press Enter to open the album, ↓ to reach the tracks, then Enter
+on the track you want. Esc closes the album. Space pauses or resumes playback.
+
+With the mouse, click an album once to open its tracks or double-click it to play.
+
+### Connect a music service
+
+Choose **Music services**. You can leave the folder list empty. Turn on **Allow network access**,
+then choose **Connect catalog** to load the official plugin list from GitHub. For a different catalog,
+[check the publisher's URL and key](plugins.md#connect-a-plugin-catalog) and choose **Use another catalog…**.
+The other catalog receives a request only after **Trust and connect**.
 
 On the second step, you can also allow lyrics and artist photos. Going back keeps your choices on screen.
 **Open library**, **Connect catalog** and **Use another catalog…** save your network choices.
-If you finish offline, honeyamp saves no new permissions. Canceling the catalog form or a failed download
-leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.
+Finishing offline turns off network access. Previously approved plugins keep their permissions unless
+you clear their checkboxes. Canceling the catalog form or a failed download leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.
 
 Choose a plugin and select **Download and review** to [check its type and permissions](plugins.md#check-a-plugin-before-installing).
 For example, [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music)
@@ -215,6 +231,8 @@ Sign in if needed, then choose **Open service**. Click the magnifying glass, typ
 and press Enter to see [search results](search.md). Select a track and press Enter to play it. Change the plugin's settings under
 **Settings → Plugins → Installed**. To return to your own music, type `:source`, choose **Local library**
 and, if you have a saved queue, run `:resume-library` to play it.
+
+### Change setup choices
 
 To try again, open **Settings → General → Reopen setup…**. Use Command+, on macOS or Ctrl+, on Windows and Linux.
 On a return visit, **Close** keeps the language and network choices you had before reopening setup.
@@ -235,8 +253,6 @@ File > Add Music Folder.
 
 You can follow the scan in setup or in the player bar. Albums appear as the player reads files. See [The library](library.md) for what belongs in your music folders.
 
-Click an album once to open its tracks. Double-click it to play, or right-click it and choose **Play album**.
-
 To try the controls without changing your library, quit honeyamp and run [`honeyamp --demo`](cli.md#command-line).
 For Flatpak, run `flatpak run io.github.archhaze24.honeyamp --demo`. Playback is silent.
 
@@ -245,20 +261,20 @@ For Flatpak, run `flatpak run io.github.archhaze24.honeyamp --demo`. Playback is
 | Key | What it does |
 |---|---|
 | `h` `j` `k` `l` or the arrows | Move in the grid |
-| Enter | Open the album; on a track, play the album from it |
+| Enter | Open the album. On a track, start playback there. |
 | `p` | Play the whole selected album |
-| Shift+Enter | Play the selected album or group |
+| Shift+Enter | Play the selected album or all albums in the selected artist, year or genre |
 | Space | Play or pause |
 | `]` `[` | Next and previous track |
-| `/` | Search the local view or the service catalog |
-| Command+Shift+F (macOS), Alt+Shift+F (Windows and Linux by default) | Search the selected source, also available from the title-bar magnifying glass |
+| `/` | Filter the current tab or search the service catalog |
+| Command+Shift+F (macOS), Alt+Shift+F (Windows and Linux by default) | Search your whole library or the selected service, like the magnifying glass |
 | Option+Space (macOS), Ctrl+Alt+Space (Windows and Linux) | Open or close search from any application |
 | `:` | The command palette |
 | `?` | All keys |
 
-Closing the window does not stop the music: honeyamp stays in the menu bar (macOS) or the tray (Linux, Windows). Quit
-it from there, with Command+Q in the window (Control+Q on Linux and Windows), or with `honeyamp quit`. More in
-[Keyboard](keyboard.md).
+Music keeps playing when you close the window. To quit, press Command+Q on macOS or Control+Q on
+Linux and Windows. You can also quit from the menu bar or system tray, or run `honeyamp quit`.
+See [Keyboard](keyboard.md) for all shortcuts.
 
 ## Where honeyamp keeps its files
 

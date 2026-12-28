@@ -304,7 +304,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The first step replaces Settings. It shows saved folders and your current language.
 
-**Check** Close keeps your previous language and permissions. Folder changes take effect immediately.
+**Check** Try ? then Esc. Close keeps your previous language and permissions. Folder changes take effect immediately.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L116) · [First launch](start.md)
 

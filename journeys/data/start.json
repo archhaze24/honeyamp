@@ -68,14 +68,18 @@
       "color": "5",
       "title": "First launch",
       "trigger": "Start honeyamp with a new profile.",
-      "state": "First launch.",
-      "response": "The welcome card fades in. Add music folder has focus. Music services needs no local files.",
-      "check": "Relaunch during setup to see saved folders. After setup the library opens directly.",
+      "state": "First launch. Tab moves, Enter selects.",
+      "response": "Setup fades in with Add music folder selected. Music services needs no local files. Press : for commands or ? for shortcuts.",
+      "check": "Esc returns to setup. Restart before finishing to see saved folders. After setup the library opens directly.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L877",
       "clips": [
         "settings-intro-open.gif",
-        "settings-intro-glow.gif"
+        "settings-intro-glow.gif",
+        "settings-intro-shortcuts.gif"
+      ],
+      "see": [
+        "search"
       ]
     },
     {
@@ -86,13 +90,13 @@
       "trigger": "Open Language with g. Press / to filter by name or code.",
       "state": "Either step of setup.",
       "response": "Enter previews the language. Esc closes the list.",
-      "check": "With no results, Enter and Tab stay in the search field. Backspace edits the filter.",
+      "check": "Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.",
       "keys": "g → / → ↑ ↓ → Enter",
       "commands": [
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L406",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L521",
       "clips": [
         "settings-intro-language.gif",
         "settings-intro-preview.gif"
@@ -106,9 +110,9 @@
       "trigger": "Choose Add music folder and pick one or more folders.",
       "state": "First step.",
       "response": "Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.",
-      "check": "Cancel keeps the list. Removing a folder with × leaves the files on disk.",
+      "check": "Cancel keeps the list. Removing a folder leaves files on disk. After adding a folder, open ? and press Esc. Continue still has focus.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L220",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L332",
       "see": [
         "files"
       ],
@@ -127,9 +131,9 @@
       "trigger": "Choose whether to allow network access.",
       "state": "Second step. Network access starts off.",
       "response": "The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.",
-      "check": "Going back keeps your choices on screen without saving them. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.",
+      "check": "Try :network on. It leaves the switch alone. Going back keeps choices on screen. Finishing offline grants no new access. Both catalog options save your choices.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L343",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L458",
       "see": [
         "settings",
         "plugins"
@@ -172,7 +176,7 @@
       "clips": [
         "settings-intro-skip.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L313"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L330"
     },
     {
       "id": "A07",
@@ -219,7 +223,7 @@
       "response": "Setup asks about permissions once. Network access starts off. Folders, queue and volume stay in place.",
       "check": "Restart and check the queue, volume and your network choice. If setup can't save to a broken file, skip setup, fix the file and restart.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L124",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L152",
       "see": [
         "queue"
       ]

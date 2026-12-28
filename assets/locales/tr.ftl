@@ -552,6 +552,7 @@ welcome-lyrics = Çalan parçanın ve sonraki yerel dosyanın sanatçı, başlı
 welcome-pictures = Fotoğraf arar. Sanatçı adlarını MusicBrainz’e, kimlikleri Wikidata’ya ve görsel dosya adlarını Wikimedia Commons’a gönderir.
 welcome-revoke = Ağ erişimini Ayarlar → Ağ, her eklentinin izinlerini Eklentiler bölümünden değiştirin.
 welcome-skip = Atla
+welcome-command-blocked = Bu komutu çalıştırmadan önce kurulumu tamamlayın.
 welcome-continue = Devam et
 welcome-open = Kitaplığı aç
 

@@ -39,7 +39,7 @@ use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::main_window::feedback::{STATE_TIME, ToastSlot, copied, sentence};
-use crate::main_window::mouse;
+use crate::main_window::{mouse, setup};
 use crate::palette::{self, Palette, Taken};
 use crate::player::{self, Pick, SearchResults};
 use crate::{log, platform};
@@ -371,6 +371,11 @@ impl PopupWindow {
             Taken::Nothing => {}
             Taken::Invalid => self.show_palette(cx),
             Taken::Run(command) => {
+                if setup::needs_setup_done(&command) && setup::active(window, cx) {
+                    current.set_message(PaletteHint::Error(honeyamp_i18n::tr("welcome-command-blocked").into()));
+                    self.show_palette(cx);
+                    return;
+                }
                 // The palette replaces the result list. Do not send a result export
                 // to the unrelated cursor in the main window.
                 if command == Command::Download || self.service.is_some() && command == Command::CopyFile {

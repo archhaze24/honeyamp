@@ -761,6 +761,10 @@ impl MainWindow {
         self.settings.is_some() || self.welcome.is_some() || self.playlists.dialog.is_some()
     }
 
+    fn palette_over_setup(&self, cx: &App) -> bool {
+        self.welcome.is_some() && (self.command_open || self.active_search(cx).is_some())
+    }
+
     pub(crate) fn panel_available(&self) -> bool {
         !self.dialog_open() && self.search.is_none() && !self.command_open && !self.about && !self.confirming()
     }
@@ -1974,6 +1978,9 @@ impl MainWindow {
         self.refresh_input_hints(cx);
         self.configure_panel_swipe(window, cx);
         self.sync_setup_folders(cx);
+        if let Some(setup) = &mut self.welcome {
+            setup.update_shortcuts(&app::state(cx).config);
+        }
         self.refresh_lyrics_note(cx);
         let config = &app::state(cx).config;
         let views: Vec<SharedString> = config.tab_names().into_iter().map(SharedString::from).collect();
@@ -2363,7 +2370,7 @@ impl MainWindow {
             return;
         }
         let this = root.read(cx);
-        if this.dialog_open() {
+        if this.dialog_open() && !this.palette_over_setup(cx) {
             if let Some((stroke, alternate)) = keyseq::read(&event.keystroke, keyseq::layout(cx), false)
                 && keyseq::modal_quit(&app::state(cx).config.keymap, stroke, alternate)
             {
@@ -2560,13 +2567,19 @@ impl MainWindow {
             }
             return;
         }
+        if self.palette_over_setup(cx) {
+            return;
+        }
         if let Some(welcome) = &self.welcome {
             let editing = welcome.editing_text();
-            if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
-                if !editing && stroke == honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Space) {
-                    self.handle_key(&event.keystroke, event.is_held, KeyContext::Grid, window, cx);
+            if let Some((stroke, alternate)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
+                if self.welcome_key(stroke, alternate, event.is_held, window, cx) {
+                    if self.command_open {
+                        self.awaiting_key_up = Some(event.keystroke.key.clone());
+                    }
                     cx.stop_propagation();
-                } else if self.welcome_key(stroke, event.is_held, window, cx) {
+                } else if !editing && stroke == KeyStroke::plain(Key::Space) {
+                    self.handle_key(&event.keystroke, event.is_held, KeyContext::Grid, window, cx);
                     cx.stop_propagation();
                 }
             }
@@ -2848,6 +2861,11 @@ impl MainWindow {
                                 && !crate::file_share::claim_file_key(&key.key, window, cx))
                     {
                         continue;
+                    }
+                    // Repeating the opening key would type into the new field
+                    // or close the help palette on the next key down.
+                    if matches!(resolved.command, Command::CommandLine | Command::Help(None)) {
+                        self.awaiting_key_up = Some(key.key.clone());
                     }
                     dispatch::post_counted(
                         resolved.command,
@@ -3420,7 +3438,7 @@ impl MainWindow {
         let context = if self.command_open {
             self.palette.context()
         } else {
-            let context = self.key_context(window, cx);
+            let context = if self.welcome.is_some() { KeyContext::Grid } else { self.key_context(window, cx) };
             self.palette_return = window.focused(cx);
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -3558,6 +3576,9 @@ impl MainWindow {
             // It says why, in the line under the field; the text stays to be corrected.
             Taken::Invalid => self.show_palette(cx),
             Taken::Run(command) => {
+                if self.welcome_command(&command, window, cx) {
+                    return;
+                }
                 palette::remember(&command, cx);
                 if !stay || !dispatch::keeps_palette(&command) {
                     self.close_command_line(window, cx);
@@ -3681,13 +3702,20 @@ impl MainWindow {
                 entity.update(cx, |this, cx| this.pick_suggestion(pick, window, cx));
             });
         // Dismiss on the backdrop without activating the control beneath it.
-        let backdrop = div().absolute().inset_0().occlude().on_any_mouse_down(cx.listener(|this, _, window, cx| {
-            window.prevent_default();
-            cx.stop_propagation();
-            if this.command_open {
-                this.close_command_line(window, cx);
-            }
-        }));
+        let backdrop = div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .when(self.welcome.is_some(), |layer| {
+                layer.bg(honeyamp_ui::controls::palette(window, cx).black(0.42 * shown))
+            })
+            .on_any_mouse_down(cx.listener(|this, _, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+                if this.command_open {
+                    this.close_command_line(window, cx);
+                }
+            }));
         let card = div()
             .w(px(card_width))
             .relative()
@@ -4001,7 +4029,8 @@ impl Render for MainWindow {
                 },
             )
         });
-        let palette = self.palette_element(now, window, cx);
+        let mut palette = self.palette_element(now, window, cx);
+        let mut search = self.search.clone().map(|search| div().absolute().inset_0().child(search));
         let about = self.about_element(now, window, cx);
         let debug = self.debug_overlay(now, window, cx);
         let context_menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
@@ -4025,7 +4054,8 @@ impl Render for MainWindow {
             }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
-                if this.awaiting_key_up.as_deref() == Some(event.keystroke.key.as_str()) {
+                // Releasing Shift first can change the name of a punctuation key.
+                if this.command_open || this.awaiting_key_up.as_deref() == Some(event.keystroke.key.as_str()) {
                     this.awaiting_key_up = None;
                 }
                 if event.keystroke.key == "enter" {
@@ -4051,15 +4081,16 @@ impl Render for MainWindow {
             .children(cache_card)
             .children(history_card)
             .children(which_key)
-            .children(palette)
-            .children(self.search.clone().map(|search| div().absolute().inset_0().child(search)))
+            .when(self.welcome.is_none(), |content| content.children(palette.take()).children(search.take()))
             .children(about)
             .children(debug)
             .children(context_menu)
             .children(crate::panels::overlay(window, cx))
             .children(self.render_playlist_dialog(window, cx))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
-            .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
+            .when(self.welcome.is_some(), |content| {
+                content.child(self.welcome_element(window, cx)).children(palette).children(search)
+            })
             .children(self.device_popup.overlay(window, cx))
             .child(crate::profile::painted());
         if !self.dialog_open()

@@ -20,6 +20,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The welcome message changes language without a restart](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-preview.gif) · [A02 · Choose a language](start.md#a02)
 - [Esc returns to the folders and Continue changes to Open library on the next step](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-ready.gif) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05)
 - [Music services leads to network consent and Connect catalog without adding a folder](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-services.gif) · [A14 · Music services](start.md#a14)
+- [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif) · [A01 · First launch](start.md#a01) · [F17 · Open the command palette](search.md#f17) · [F21 · Find a shortcut](search.md#f21)
 - [Focus moves to Skip and setup closes without granting permissions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif) · [A06 · Skip setup](start.md#a06)
 
 ## Files and history
@@ -102,6 +103,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Backspace returns to the recent song from keyboard help and commands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [F20 · Switch search modes](search.md#f20)
 - [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [F02 · Search over the player](search.md#f02)
 - [After scrolling, Enter reveals the selected song and a second press plays it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [F07 · Select a result](search.md#f07)
+- [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif) · [A01 · First launch](start.md#a01) · [F17 · Open the command palette](search.md#f17) · [F21 · Find a shortcut](search.md#f21)
 
 ## Selections and playlists
 

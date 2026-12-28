@@ -1,7 +1,10 @@
 # Keyboard
 
-Press `?` to look up shortcuts in the [command palette](commands.md). After the first key of a
-sequence such as `g` or `,`, a panel at the bottom lists the keys that may follow, once you pause for a moment.
+The [command palette](commands.md) has two views. Press `?` to look up shortcuts or `:` to run a command.
+Both work during [setup](getting-started.md#first-start). Finish setup before running commands that
+change network access or act on a selected item.
+
+During setup, `g` opens the language list. In the library, pause after `g` or `,` to see which keys can follow.
 
 For actions on an item, press Shift+F10 or right-click it. [Context menus](#context-menus) skip unavailable actions.
 
@@ -21,7 +24,7 @@ and then shortcuts for other areas.
 
 Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
 Shift+Enter, `<A-1>` Option+1 (Alt+1 on Windows and Linux), and `<D-q>` the app modifier plus Q.
-`gg` is `g` twice, and `<leader>` is the leader key, `,` by default. A capital letter means Shift: `G` is Shift+G.
+`gg` is `g` twice, and `<leader>` starts a shortcut sequence. Its default key is `,`. A capital letter means Shift: `G` is Shift+G.
 The Command column shows the command each key runs for [rebinding](#changing-the-keys).
 
 The **app modifier** (`<D-…>`) is Command on macOS and Alt by default on Windows and Linux. On Windows and Linux

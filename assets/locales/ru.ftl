@@ -563,6 +563,7 @@ welcome-lyrics = Отправляет на lrclib.net исполнителя, н
 welcome-pictures = Ищет фотографии. Передаёт имена исполнителей в MusicBrainz, ID в Wikidata и имена файлов изображений в Wikimedia Commons.
 welcome-revoke = Чтобы отключить сеть, откройте «Настройки → Сеть». Для отдельных разрешений выберите «Плагины».
 welcome-skip = Пропустить
+welcome-command-blocked = Сначала завершите настройку плеера.
 welcome-continue = Дальше
 welcome-open = Открыть библиотеку
 

@@ -623,7 +623,7 @@ impl Card<'_> {
 
     fn tips(&self) -> Div {
         let labels = ["welcome-search", "welcome-command", "welcome-shortcut"];
-        let tips = self.state.shortcuts.iter().zip(labels).filter_map(|(keys, label)| {
+        let tips = self.state.shortcuts.hints.iter().zip(labels).filter_map(|(keys, label)| {
             let keys = keys.as_ref()?;
             Some(row().gap(px(6.0)).child(search_keys(keys)).child(tr(label)))
         });
@@ -983,7 +983,7 @@ impl MainWindow {
             body = body.child(pane);
         }
         // Keep the controls in place when the scan finishes or starts again.
-        let tips = !card.compact && !state.permissions_only && state.shortcuts.iter().any(Option::is_some);
+        let tips = !card.compact && !state.permissions_only && state.shortcuts.hints.iter().any(Option::is_some);
         let show_status = tips || !choices || state.permissions_only && scan.is_some();
         let scanning = scan.is_some();
         let tips_alpha = state.motion.value("setup-tips", !scanning) * (1.0 - step);

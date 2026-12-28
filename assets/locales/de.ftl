@@ -552,6 +552,7 @@ welcome-lyrics = Sendet Interpret, Titel, Album und Dauer des aktuellen Titels u
 welcome-pictures = Sucht Fotos. Sendet Künstlernamen an MusicBrainz, IDs an Wikidata und Bilddateinamen an Wikimedia Commons.
 welcome-revoke = Unter Einstellungen → Netzwerk änderst du den Netzwerkzugriff, unter Plugins die einzelnen Berechtigungen.
 welcome-skip = Überspringen
+welcome-command-blocked = Schließe zuerst die Einrichtung ab.
 welcome-continue = Weiter
 welcome-open = Mediathek öffnen
 
