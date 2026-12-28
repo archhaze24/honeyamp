@@ -883,18 +883,16 @@ impl StreamRequest {
             ]);
             targets.cache = Some((cache.audio.clone(), scope));
         }
-        let db = std::sync::Mutex::new(db);
+        let access = std::sync::Mutex::new(db.into_stream_check(item.provider, item.digest, session, account, domain));
         let allowed = Arc::new(move || {
             online()
-                && db.lock().is_ok_and(|registry| {
-                    let allowed = registry.stream_allowed(&item.provider, item.digest, &domain)
-                        && account.as_ref().is_none_or(|key| {
-                            registry
-                                .account_key(&item.provider, item.digest)
-                                .as_ref()
-                                .is_ok_and(|current| current == key)
-                        });
-                    item.session_current(&registry) && allowed
+                && access.lock().is_ok_and(|mut check| match check() {
+                    Ok(()) => true,
+                    Err(honeyamp_plugins::registry::Error::Disabled) => {
+                        item.revoked.store(true, Ordering::Release);
+                        false
+                    }
+                    Err(_) => false,
                 })
         });
         Ok((stream, allowed, targets))
@@ -1562,6 +1560,30 @@ mod tests {
     }
 
     #[test]
+    fn live_streams_pin_the_account_and_stop_before_replacing_the_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("plugins.sqlite");
+        let (registry, digest) = install(&path, true);
+        let key = registry.account_key("music", digest).unwrap();
+        let session = registry.session_epoch("music", digest).unwrap();
+        let check = |account| {
+            Registry::open(&path).unwrap().into_stream_check(
+                "music".into(),
+                digest,
+                session,
+                account,
+                "audio.example.org".into(),
+            )
+        };
+        assert!(check(None)().is_err());
+        assert!(check(Some("different".into()))().is_err());
+        let mut read = check(Some(key.clone()));
+        read().unwrap();
+        registry.replace_session("music", digest, &key, || assert!(read().is_err())).unwrap();
+        assert!(read().is_err());
+    }
+
+    #[test]
     fn queued_item_resolves_a_new_url_and_loses_access_on_revocation() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
@@ -1624,14 +1646,17 @@ mod tests {
         assert!(previous.check_access().is_err());
         assert!(!source.session_revoked());
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
+        assert!(allowed());
         registry.sign_out("music", digest).unwrap();
         assert!(!allowed());
         assert!(source.session_revoked());
         assert!(source.resolve(&AtomicBool::new(false)).is_err());
         Arc::make_mut(&mut source.item).session = Some(registry.session_epoch("music", digest).unwrap());
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
+        assert!(allowed());
         registry.revoke("music").unwrap();
         assert!(!allowed());
+        assert!(source.session_revoked());
         assert!(source.resolve(&AtomicBool::new(false)).is_err());
     }
 }

@@ -451,6 +451,76 @@ fn check_queued_stream_permissions(version: &str, buffered: bool) {
 }
 
 #[test]
+fn live_stream_checks_pin_the_host_and_manifest_but_allow_display_changes() {
+    use honeyamp_plugins::{
+        registry::Error,
+        source::{PLAYBACK, SOURCE},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path).unwrap();
+    let manifest = json!({
+        "id":"music", "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0"},
+        "permissions":[{"network":"audio.example.org"}],
+        "settings":{"compact":{"label":"Compact","description":"Use a shorter format","kind":{"type":"bool"},"default":false}}
+    });
+    install(&mut registry, manifest, &matching(None, json!(true)));
+    let (digest, session) = approved_session(&registry, "music");
+    let check = |domain: &str| {
+        Registry::open(&path).unwrap().into_stream_check("music".into(), digest, session, None, domain.into())
+    };
+    assert!(check("other.example.org")().is_err());
+    let mut read = check("audio.example.org");
+    read().unwrap();
+    registry.set_setting("music", "compact", Some(json!(true))).unwrap();
+    read().unwrap();
+
+    // A changed manifest must not inherit the cached permission, even if a
+    // damaged database still claims to have the original package digest.
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute(
+        "UPDATE packages SET manifest=cast(replace(cast(manifest AS TEXT),?1,?2) AS BLOB)",
+        ["audio.example.org", "other.example.org"],
+    )
+    .unwrap();
+    assert!(matches!(read(), Err(Error::Changed)));
+}
+
+#[test]
+fn reapproval_between_two_reads_does_not_restore_access_to_the_old_stream() {
+    use honeyamp_plugins::{
+        registry::Error,
+        source::{PLAYBACK, SOURCE},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path).unwrap();
+    let manifest = json!({
+        "id":"music","provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0"},
+        "permissions":[{"network":"audio.example.org"}]
+    });
+    install(&mut registry, manifest, &matching(None, json!(true)));
+    let (digest, session) = approved_session(&registry, "music");
+    let check = |epoch| {
+        Registry::open(&path).unwrap().into_stream_check(
+            "music".into(),
+            digest,
+            epoch,
+            None,
+            "audio.example.org".into(),
+        )
+    };
+    let mut read = check(session);
+    read().unwrap();
+    registry.revoke("music").unwrap();
+    registry.approve("music", digest).unwrap();
+    assert!(matches!(read(), Err(Error::Disabled)));
+    check(registry.session_epoch("music", digest).unwrap())().unwrap();
+}
+
+#[test]
 fn changing_selection_stops_the_pending_continuation() {
     struct ChangeSelection(Registry, &'static str, Option<&'static str>);
     impl Host for ChangeSelection {

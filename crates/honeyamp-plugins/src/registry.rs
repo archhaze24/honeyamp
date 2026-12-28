@@ -264,6 +264,8 @@ impl Registry {
             id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL, binary BLOB NOT NULL,
             digest BLOB NOT NULL, manifest BLOB NOT NULL, approved BLOB, previous BLOB
         );
+        -- Keep live checks off the overflow pages of the executable in packages.binary.
+        CREATE INDEX IF NOT EXISTS stream_grants ON packages(id,digest,approved,manifest);
         CREATE TABLE IF NOT EXISTS selections(interface TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS account_keys(
             id TEXT PRIMARY KEY NOT NULL, key TEXT NOT NULL DEFAULT (lower(hex(randomblob(24))))
@@ -504,6 +506,41 @@ impl Registry {
     /// A failed lookup means callers must bypass the cache.
     pub fn cache_epoch(&self, id: &str, digest: [u8; 32]) -> Result<u64> {
         self.media_epochs(id, digest).map(|(_, pages)| pages)
+    }
+
+    /// Check the live grant on each read. Only reuse the interpretation of
+    /// the manifest while its bytes match the one checked for this host.
+    pub fn into_stream_check(
+        self,
+        id: String,
+        digest: [u8; 32],
+        session: u64,
+        account: Option<String>,
+        domain: String,
+    ) -> impl FnMut() -> Result<()> {
+        let mut verified: Option<Vec<u8>> = None;
+        move || {
+            let mut query = self.0.prepare_cached(
+                "SELECT manifest FROM packages LEFT JOIN media_epochs USING(id) LEFT JOIN account_keys USING(id)
+                 WHERE id=?1 AND digest=?2 AND approved=digest AND coalesce(changing,0)=0
+                   AND coalesce(session,0)=?3 AND key IS ?4",
+            )?;
+            let mut rows = query.query(params![id, digest, session as i64, account])?;
+            let row = rows.next()?.ok_or(Error::Disabled)?;
+            let bytes = row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?;
+            if let Some(expected) = &verified {
+                if bytes != expected {
+                    return Err(Error::Changed);
+                }
+            } else {
+                // The live row keeps the same read snapshot open for the host check.
+                if !self.stream_allowed(&id, digest, &domain) {
+                    return Err(Error::Changed);
+                }
+                verified = Some(bytes.to_owned());
+            }
+            Ok(())
+        }
     }
 
     /// Editing a display preference must not stop an active stream.
