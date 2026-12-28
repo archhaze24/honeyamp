@@ -84,11 +84,11 @@
 
 ### [cli / command line](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line)
 
-[A13 · Demo mode](start.md#a13) · [X01 · Show the window](automation.md#x01) · [X02 · Playback controls](automation.md#x02)
+[A13 · Demo mode](start.md#a13) · [X01 · Show the window](automation.md#x01)
 
 ### [cli / running commands](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands)
 
-[X03 · Navigate on open](automation.md#x03) · [X06 · Quit from the terminal](automation.md#x06)
+[X02 · Playback controls](automation.md#x02) · [X03 · Navigate on open](automation.md#x03) · [X06 · Quit from the terminal](automation.md#x06)
 
 ### [cli / tab completion](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion)
 

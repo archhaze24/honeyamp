@@ -367,6 +367,9 @@ impl Palette {
         self.suggestions.retain_mut(|row| {
             let name = row.line.split_whitespace().next().unwrap_or_default();
             let visible = match name {
+                // The palette replaces the result list. Only search shortcuts
+                // have a row to pick or open. Use show-window for the window alone.
+                "pick-result" | "open-in-window" | "show-in-window" => false,
                 "resume-library" => selected,
                 "sync" => !local,
                 "like" => likes,
@@ -585,9 +588,12 @@ impl Palette {
         })
     }
 
-    fn device_hint(&self) -> Option<PaletteHint> {
-        let row = self.rows.get(self.selected?)?;
-        let reason = self.device?.blocked(row.action.command()?)?;
+    fn key_hint(&self) -> Option<PaletteHint> {
+        let command = self.rows.get(self.selected?)?.action.command()?;
+        let reason = match command {
+            Command::ShowInWindow(_) | Command::PickResult { .. } => "app-result",
+            _ => self.device?.blocked(command)?,
+        };
         Some(PaletteHint::Usage(honeyamp_i18n::tr(reason).into()))
     }
 
@@ -598,7 +604,7 @@ impl Palette {
             && self.selected.and_then(|index| self.rows.get(index)).is_some_and(|row| match row.action {
                 KeyAction::Grid(edit) => self.grid_keys.is_none_or(|keys| !keys.enabled(edit)),
                 KeyAction::Run(_) => {
-                    row.context != Context::Global && row.context != self.context || self.device_hint().is_some()
+                    row.context != Context::Global && row.context != self.context || self.key_hint().is_some()
                 }
             })
     }
@@ -643,6 +649,8 @@ impl Palette {
             return Ok(Taken::Nothing);
         }
         match command::parse(&line) {
+            // Keep the search shortcut hint visible without running or recording the line.
+            Ok(Command::ShowInWindow(Some(_)) | Command::PickResult { .. }) => Ok(Taken::Invalid),
             Ok(command) => Ok(Taken::Run(command)),
             Err(error) => {
                 let name = line.split_whitespace().next().unwrap_or_default();
@@ -748,6 +756,15 @@ impl Palette {
             .collect();
         let assist = assist(text, &self.suggestions, self.selected);
         let hint = self.message.clone().or_else(|| {
+            if self.suggestions.is_empty()
+                && let Some(command) = result_command(text)
+            {
+                if command == Command::ShowInWindow(None) {
+                    return Some(PaletteHint::Usage(honeyamp_i18n::tr("command-show-window").into()));
+                }
+                shortcuts.activate = None;
+                return Some(result_hint(keymap, &command, controller));
+            }
             if self.device.is_some()
                 && self.suggestions.is_empty()
                 && let Some(name) = text.split_whitespace().next()
@@ -827,7 +844,7 @@ impl Palette {
             scroll: self.scroll.clone(),
             items,
             selected: self.selected,
-            hint: self.message.clone().or_else(|| self.device_hint()),
+            hint: self.message.clone().or_else(|| self.key_hint()),
             enter: enter.into(),
             stay_open: stay_open && controller.is_none(),
             summary,
@@ -1116,6 +1133,26 @@ fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
     (!typed.is_empty() && (command::parse(typed).is_err() || completing_action)).then_some(0)
 }
 
+/// A typed search binding has no target after the palette replaces the results.
+fn result_command(text: &str) -> Option<Command> {
+    match text.split_whitespace().next()? {
+        "open-in-window" | "show-in-window" | "pick-result" => command::parse(text).ok(),
+        _ => None,
+    }
+}
+
+fn result_hint(keymap: &Keymap, command: &Command, controller: Option<&App>) -> PaletteHint {
+    let mut bindings = keymap.effective_bindings(Context::Search).filter(|(_, bound)| *bound == command).peekable();
+    if bindings.peek().is_none() {
+        return PaletteHint::Usage(honeyamp_i18n::tr("app-bind-result").into());
+    }
+    let label = bindings
+        .filter_map(|(keys, _)| Some((effort(keys), shortcut_text(keys.strokes(), controller)?)))
+        .min_by_key(|(effort, _)| *effort);
+    let reason = honeyamp_i18n::tr("app-result");
+    PaletteHint::Usage(label.map_or_else(|| reason.into(), |(_, keys)| format!("{keys} · {reason}").into()))
+}
+
 /// The keys that run what `suggestion` stands for, as the keys mode names them, at most
 /// [`KEYS_SHOWN`]: those of `context` (where the palette was opened) first, then the
 /// global ones that key of `context` does not hide. A suggestion that is a whole command
@@ -1297,6 +1334,87 @@ mod tests {
             assert_eq!(row.description, device.description(name).unwrap());
             let state = Watched { device: Some(device), ..Watched::default() };
             assert_eq!(state_of(row, Some(&state), LoginState::Off, false), None);
+        }
+    }
+
+    #[test]
+    fn result_shortcuts_are_not_palette_commands_or_recent_suggestions() {
+        let mut usage = CommandUsage::default();
+        for line in ["pick-result 2 queue", "open-in-window artist", "show-in-window genre", "show-window"] {
+            usage.record(line, SystemTime::now());
+        }
+        for service in [false, true] {
+            for typed in [
+                "",
+                "pick-res",
+                "open-in-window ",
+                "show-in-window a",
+                "pick-result 2 queue",
+                "open-in-window artist",
+                "show-in-window genre",
+            ] {
+                let mut palette = palette_used(typed, &usage);
+                palette.filter_source_commands(typed, SourceActions { service, ..Default::default() });
+                assert!(
+                    !palette.suggestions.iter().any(|row| matches!(
+                        row.line.split_whitespace().next(),
+                        Some("pick-result" | "open-in-window" | "show-in-window")
+                    )),
+                    "{typed}"
+                );
+                if typed.is_empty() {
+                    assert_eq!(palette.recent, 1);
+                    assert_eq!(palette.suggestions[0].line, "show-window");
+                } else if command::parse(typed).is_ok_and(|cmd| !matches!(cmd, Command::ShowInWindow(None))) {
+                    assert_eq!(palette.take(typed), Taken::Invalid, "{typed}");
+                    assert!(palette.message.is_none());
+                    assert!(result_command(typed).is_some());
+                }
+            }
+        }
+        for typed in ["open-in-window", "show-in-window"] {
+            let mut palette = palette_for(typed);
+            palette.filter_source_commands(typed, SourceActions::default());
+            assert_eq!(palette.take(typed), Taken::Run(Command::ShowInWindow(None)));
+        }
+    }
+
+    #[test]
+    fn typed_result_commands_show_the_search_binding_or_explain_the_missing_key() {
+        let config = honeyamp_core::config::Config::from_toml("[keymap.search]\n\"<C-t>\" = \"pick-result 12\"\n")
+            .unwrap()
+            .config;
+        let hint = |typed| result_hint(&config.keymap, &result_command(typed).unwrap(), None);
+        let reason = honeyamp_i18n::tr("app-result");
+        assert_eq!(hint("pick-result 12"), PaletteHint::Usage(format!("{} · {reason}", cap("<C-t>")).into()));
+        assert_eq!(hint("pick-result 13"), PaletteHint::Usage(honeyamp_i18n::tr("app-bind-result").into()));
+        assert_eq!(hint("show-in-window artist"), hint("open-in-window artist"));
+        assert_eq!(result_command("play"), None);
+    }
+
+    #[test]
+    fn result_shortcuts_stay_in_the_key_guide_without_targeting_hidden_rows() {
+        let mut palette = palette_for("");
+        palette.mode = PaletteMode::Keys;
+        palette.context = Context::Search;
+        palette.rows = key_sheet::key_rows(
+            &Keymap::default(),
+            KeyLayer::default(),
+            Context::Search,
+            "",
+            None,
+            &CommandUsage::default(),
+            SystemTime::now(),
+        );
+        for line in ["pick-result 1", "pick-result 2 queue", "open-in-window", "open-in-window artist"] {
+            let command = command::parse(line).unwrap();
+            palette.selected =
+                Some(palette.rows.iter().position(|row| row.action.command() == Some(&command)).unwrap());
+            assert_eq!(palette.take(""), Taken::Invalid, "{line}");
+            assert_eq!(
+                palette.keys_content("", None).hint,
+                Some(PaletteHint::Usage(honeyamp_i18n::tr("app-result").into()))
+            );
         }
     }
 

@@ -863,11 +863,11 @@ fn with_main_window(cx: &mut App, f: impl FnOnce(&mut MainWindow, &mut gpui::Con
 /// Carries out a command whose route is [`Route::App`].
 fn run_app_command(command: Command, origin: Origin, activation_token: Option<&str>, cx: &mut App) -> Outcome {
     match command {
-        Command::ShowWindow => app::show_main_window(cx).map(|()| None),
-        // Without a popup to name a result, the window comes forward as it is.
-        Command::ShowInWindow(_) => app::show_main_window(cx).map(|()| None),
-        // The popup picks its rows itself; anywhere else there are none.
-        Command::PickResult { .. } => Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result"))),
+        Command::ShowWindow | Command::ShowInWindow(None) => app::show_main_window(cx).map(|()| None),
+        // Only the search popup can resolve a row or a link from that row.
+        Command::ShowInWindow(Some(_)) | Command::PickResult { .. } => {
+            Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result")))
+        }
         Command::ReloadConfig => app::reload_config(origin.in_main_window(), cx),
         Command::ResumeLibrary => {
             let source = crate::api::active_library(cx).map(|s| s.0);

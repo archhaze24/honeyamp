@@ -30,9 +30,9 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The running player changes playback or volume.
 
-**Check** If the player is closed, the user runs `honeyamp show` first.
+**Check** If the player is closed, run `honeyamp show` first. With the player running, `honeyamp cmd open-in-window album` needs a search result. It exits with code 1 and leaves playback alone.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [next](commands.md#next) · [play-pause](commands.md#play-pause) · [previous](commands.md#previous) · [volume](commands.md#volume) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [next](commands.md#next) · [play-pause](commands.md#play-pause) · [previous](commands.md#previous) · [volume](commands.md#volume) · [Playback and audio](playback.md)
 
 ### X03
 

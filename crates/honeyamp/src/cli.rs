@@ -30,7 +30,7 @@ Examples:
   honeyamp cmd -w goto-playing
                             show the window at the playing album
   honeyamp ./plugin.hamp    review a local plugin before installing it
-  honeyamp commands         list every command `cmd` accepts
+  honeyamp commands         list commands and their arguments
   honeyamp api player.state print the running player's state as JSON
 
 Global hotkeys:
@@ -133,7 +133,7 @@ enum CliCommand {
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true, value_name = "COMMAND")]
         words: Vec<String>,
     },
-    /// List the commands that `cmd`, the `:` command line and key bindings accept
+    /// List commands and their arguments, including commands for keyboard shortcuts
     Commands,
     /// Call the running player's JSON API. Use `honeyamp api -` to read one full
     /// request from standard input. The request must fit in 64 KiB including framing

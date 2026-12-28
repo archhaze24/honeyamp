@@ -65,7 +65,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Playback controls\n\nThe user sends `play-pause`, `next`, `previous` or a volume command.\n\n**Response** The running player changes playback or volume.\n\n[[automation#X02|X02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[playback.canvas|Playback and audio]]"
+      "text": "### Playback controls\n\nThe user sends `play-pause`, `next`, `previous` or a volume command.\n\n**Response** The running player changes playback or volume.\n\n[[automation#X02|X02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "X03",

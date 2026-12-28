@@ -331,9 +331,9 @@ Search results, the command palette and the desktop popup.
 
 **Event** Press Enter or Shift+Enter.
 
-**Response** Enter runs the command. Shift+Enter keeps the palette open for playback controls. Commands that require setup show a message until you finish it.
+**Response** Enter runs a command. Shift+Enter keeps the palette open for playback controls. Esc cancels. Some commands require setup. Gamepad hints omit Shift+Enter.
 
-**Check** Try `seek +1` twice, first with Shift+Enter, then Enter. Each skips one second. Esc cancels before you run it. Gamepad hints omit Shift+Enter.
+**Check** Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the search shortcut instead. It leaves music and history alone.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [activate](commands.md#activate)
 
@@ -371,7 +371,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Current shortcuts come first. In Playlists, `r` finds Rename. Gamepad hints follow your last input.
 
-**Check** Hold ? to open help once. If a device omits track length, type `w` to see why seeking is unavailable. Esc clears the search, then closes help. Clicking outside closes help without pressing the control underneath.
+**Check** Hold ? to open help once. Try `pick-result` for numbered keys or `w` on a device with no track length. Esc clears the search, then closes help. Clicking outside dismisses help without another action.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md) · [First launch](start.md) · [Selections and playlists](playlists.md) · [Playback and audio](playback.md)
 

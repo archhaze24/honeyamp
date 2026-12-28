@@ -710,10 +710,10 @@ static COMMANDS: &[CommandSpec] = &[
         &["show-in-window"],
         App,
         FACET_ARG,
-        "Open the search result or its artist, year, genre or album in the main window",
+        "Use a search shortcut to open the result or a related view in the main window",
         |a| Ok(Command::ShowInWindow(a.optional(Facet::from_name)?)),
     ),
-    spec("pick-result", &[], App, PICK_ARGS, "Play or queue a search result by its row number in the popup", |a| {
+    spec("pick-result", &[], App, PICK_ARGS, "Use a search shortcut to play, open or queue a numbered result", |a| {
         let row = a.required(|text| text.parse::<u8>().ok().filter(|row| *row >= 1))?;
         let queue = a.optional(|text| text.eq_ignore_ascii_case("queue").then_some(()))?.is_some();
         Ok(Command::PickResult { row, queue })

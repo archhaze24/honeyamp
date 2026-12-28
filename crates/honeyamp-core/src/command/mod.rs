@@ -815,8 +815,8 @@ pub enum Command {
     /// artist's, year's or first genre's group (`open-in-window artist`).
     ShowInWindow(Option<Facet>),
     /// From the search popup: choose the result in this row, counted from 1 across the
-    /// sections from the top, as Enter would; with `queue`, add it to the queue as
-    /// Shift+Enter would (`pick-result 3`, `pick-result 3 queue`).
+    /// sections starting with the first fully visible result. Choose it as with Enter
+    /// (`pick-result 3`) or add it to the queue as with Shift+Enter (`pick-result 3 queue`).
     PickResult {
         /// The row, from 1.
         row: u8,
@@ -1008,6 +1008,8 @@ impl Command {
     ///
     /// assert_eq!(parse("view Artists")?.label(), "switch to Artists");
     /// assert_eq!(parse("goto-queue")?.label(), "playing track in queue");
+    /// assert_eq!(parse("pick-result 3")?.label(), "play or open result 3");
+    /// assert_eq!(parse("pick-result 4 queue")?.label(), "add result 4 to the queue");
     /// assert_eq!(parse("goto-playing year")?.label(), "playing album's year");
     /// assert_eq!(parse("next")?.label(), "next track");
     /// # Ok::<(), honeyamp_core::command::ParseError>(())
@@ -1041,6 +1043,10 @@ impl Command {
             Command::ShowInWindow(Some(Facet::Genre)) => "key-result-genre",
             Command::ShowInWindow(Some(Facet::Album)) => "key-result-album",
             Command::ShowInWindow(None) => "key-show-in-window",
+            Command::PickResult { row, queue } => {
+                let key = if *queue { "key-queue-result" } else { "key-pick-result" };
+                return honeyamp_i18n::format(key, &[("row", row.to_string().into())]);
+            }
             Command::Back => "key-back",
             Command::RevealCursor => "key-reveal-cursor",
             Command::Search(_) => "key-search",

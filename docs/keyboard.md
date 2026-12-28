@@ -435,11 +435,19 @@ On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies an
 Press comma then `f` to search the current source. To switch back to your library, close search with Esc.
 In the main window, type `:source`, choose **Local library** with the arrows and press Enter. Open search again.
 
-Here `D` means the [app modifier](configuration.md#keymap). With Ctrl selected, `<D-o>` means Ctrl+O.
-Ctrl+Enter still plays the result next.
+In the table, `S` means Shift, `C` means Ctrl, `A` means Alt or Option and `D` means the
+[app modifier](configuration.md#keymap). With Ctrl selected, `<D-o>` means Ctrl+O.
 
 Number shortcuts start at the first fully visible result and skip section headings. For service results,
 you can open a linked album or artist. The year and genre shortcuts apply only to local results.
+
+Use `pick-result` and `open-in-window` as shortcuts while the results are visible.
+Typing `:` first opens the command palette instead.
+
+To use Ctrl+R on the second fully visible result, run `:open-config` in the main window.
+Find or add [`[keymap.search]`](configuration.md#keymap) and put `"<C-r>" = "pick-result 2"` below it.
+On Windows and Linux, Ctrl+2 still works unless you also add `"<C-2>" = ""` there.
+Save the file and run `:reload-config` in the same window.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -450,7 +458,7 @@ you can open a linked album or artist. The year and genre shortcuts apply only t
 | ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the folder for the selected album, track or lyric line |
 | `<D-o>` | `open-in-window` | Show the result in the main window |
 | 1 to 4 with Command on macOS, Alt on Windows and Linux (Super if selected) | `open-in-window album` … `genre` | Show its album, artist, year or genre in the main window |
-| `<A-1>` to `<A-9>` (macOS), `<C-1>` to `<C-9>` (Windows and Linux) | `pick-result 1` … `9` | Play the result in that row |
+| `<A-1>` to `<A-9>` (macOS), `<C-1>` to `<C-9>` (Windows and Linux) | `pick-result 1` … `9` | Act like Enter on that row. Play a song or open a service playlist |
 | `<A-S-1>` to `<A-S-9>` (macOS), `<C-S-1>` to `<C-S-9>` (Windows and Linux) | `pick-result 1 queue` … | Add the result in that row to the queue |
 | `<Down>`, `<C-n>`, `<C-j>` | `move down` | Next result |
 | `<Up>`, `<C-p>`, `<C-k>` | `move up` | Previous result |

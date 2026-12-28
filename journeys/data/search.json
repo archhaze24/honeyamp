@@ -390,8 +390,8 @@
       "title": "Run a command",
       "trigger": "Press Enter or Shift+Enter.",
       "state": "The palette shows Run beside Enter.",
-      "response": "Enter runs the command. Shift+Enter keeps the palette open for playback controls. Commands that require setup show a message until you finish it.",
-      "check": "Try `seek +1` twice, first with Shift+Enter, then Enter. Each skips one second. Esc cancels before you run it. Gamepad hints omit Shift+Enter.",
+      "response": "Enter runs a command. Shift+Enter keeps the palette open for playback controls. Esc cancels. Some commands require setup. Gamepad hints omit Shift+Enter.",
+      "check": "Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the search shortcut instead. It leaves music and history alone.",
       "keys": "Enter · Shift+Enter",
       "commands": [
         "activate"
@@ -431,7 +431,7 @@
       "trigger": "Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.",
       "state": "Any pane or either setup step.",
       "response": "Current shortcuts come first. In Playlists, `r` finds Rename. Gamepad hints follow your last input.",
-      "check": "Hold ? to open help once. If a device omits track length, type `w` to see why seeking is unavailable. Esc clears the search, then closes help. Clicking outside closes help without pressing the control underneath.",
+      "check": "Hold ? to open help once. Try `pick-result` for numbered keys or `w` on a device with no track length. Esc clears the search, then closes help. Clicking outside dismisses help without another action.",
       "keys": "? · :help",
       "commands": [
         "help"

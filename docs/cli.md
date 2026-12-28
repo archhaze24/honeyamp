@@ -24,7 +24,7 @@ This gives honeyamp access to the selected file.
 | `volume-up [STEP]` | Turn the volume up by STEP percent, 5 by default (1 to 100) |
 | `volume-down [STEP]` | Turn the volume down by STEP percent, 5 by default (1 to 100) |
 | `cmd [-w] <COMMAND>…` | Run a [player command](commands.md) without the leading `:`. Use `-w` to show the window first. |
-| `commands` | List every command `cmd` accepts |
+| `commands` | List commands and their arguments, including commands for keyboard shortcuts |
 | `api METHOD [PARAMS]` | Call the [local JSON API](api.md). Try `honeyamp api player.state` or use `honeyamp api -` to read one request from standard input. |
 | `completions <FORMAT>` | Print a Bash, Zsh or Fish completion script, or a Fig JSON spec for Lig |
 | `default-config` | Print a config file with every setting at its default, explained |
@@ -130,6 +130,9 @@ a service that supports catalog search, a pause in typing sends the text so far 
 `honeyamp cmd` checks for typos even when the player is closed. Every command is listed
 in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the
 filter) need an open window. So do queue commands that act on a selection, such as `queue-add` and `queue-remove`.
+To pick a search result or open its album, use a [shortcut in the results list](keyboard.md#the-search-popup).
+`cmd` has no access to the selected result.
+
 Playback and volume controls work with the window closed. Add `--show-window` (`-w`)
 before the command to bring the window to the front first, opening it if it is closed, as `honeyamp show` does.
 

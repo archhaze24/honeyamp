@@ -1470,7 +1470,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Run a command\n\n`Enter · Shift+Enter`\n\nPress Enter or Shift+Enter.\n\n**Response** Enter runs the command. Shift+Enter keeps the palette open for playback controls. Commands that require setup show a message until you finish it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F19|F19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)"
+      "text": "### Run a command\n\n`Enter · Shift+Enter`\n\nPress Enter or Shift+Enter.\n\n**Response** Enter runs a command. Shift+Enter keeps the palette open for playback controls. Esc cancels. Some commands require setup. Gamepad hints omit Shift+Enter.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F19|F19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)"
     },
     {
       "id": "F20",
@@ -6940,7 +6940,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Playback controls\n\nThe user sends `play-pause`, `next`, `previous` or a volume command.\n\n**Response** The running player changes playback or volume.\n\n[[automation#X02|X02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[playback.canvas|Playback and audio]]"
+      "text": "### Playback controls\n\nThe user sends `play-pause`, `next`, `previous` or a volume command.\n\n**Response** The running player changes playback or volume.\n\n[[automation#X02|X02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "X03",

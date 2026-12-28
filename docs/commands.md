@@ -210,8 +210,8 @@ sync listening history or merge a database.
 | `copy-original` | | Copy the original track file without adding artwork or lyrics |
 | `copy-file` | | [Copy a track](keyboard.md#copying-music-files) with missing artwork and lyrics added where possible, or prepare a ZIP of the selected album or artist |
 | `download` | | [Save a streaming track, album or playlist](library.md#yandex-music) to the local library |
-| `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
-| `pick-result <ROW> [queue]` | | Play or queue a result in the search popup. Count from 1 at the first fully visible result, skipping section headings |
+| `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Use a [search shortcut](keyboard.md#the-search-popup) to open the result or its artist, year, genre or album. Outside search, the form without arguments brings the main window to the front |
+| `pick-result <ROW> [queue]` | | The [search shortcut](keyboard.md#the-search-popup) acts like Enter on that row, or Shift+Enter with `queue`. Count from 1 at the first fully visible result, skipping section headings |
 | `close-window` | | Close the main window and keep the music playing |
 | `minimize` | | Minimize the main window |
 | `hide` | | Hide the application (macOS) |

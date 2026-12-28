@@ -54,14 +54,14 @@
       "trigger": "The user sends `play-pause`, `next`, `previous` or a volume command.",
       "state": "Player running.",
       "response": "The running player changes playback or volume.",
-      "check": "If the player is closed, the user runs `honeyamp show` first.",
+      "check": "If the player is closed, run `honeyamp show` first. With the player running, `honeyamp cmd open-in-window album` needs a search result. It exits with code 1 and leaves playback alone.",
       "commands": [
         "next",
         "play-pause",
         "previous",
         "volume"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands",
       "see": [
         "playback"
       ]
