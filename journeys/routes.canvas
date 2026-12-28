@@ -146,7 +146,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "area-02",
@@ -540,7 +540,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
+      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r04-a-7-Q19",
@@ -2130,7 +2130,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
+      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-a-7-Q19",
@@ -2426,7 +2426,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r16-a-6-R01",
@@ -2476,7 +2476,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r16-b-3-Q19",
@@ -2742,7 +2742,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [[routes#Route 18|↗18]]"
+      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r18-b-1-S52",

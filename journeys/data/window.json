@@ -452,13 +452,14 @@
       "title": "Quit and restore playback",
       "trigger": "The user chooses Quit or runs `honeyamp quit`.",
       "state": "Window, app icon or terminal.",
-      "response": "Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.",
-      "check": "After the user reconnects the drive and rescans, Play resumes at the saved position. If the library lacks more than half the queued tracks, restoration waits for the next scan. Restarting clears undo history.",
+      "response": "Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.",
+      "check": "Reconnect and rescan to resume. If over half the tracks are missing, the saved queue waits across restarts. Add the folder back or press ,c to discard it. Restart clears undo history.",
       "keys": "⌘/Ctrl+Q",
       "commands": [
         "quit"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137"
     },
     {
       "id": "window-show",

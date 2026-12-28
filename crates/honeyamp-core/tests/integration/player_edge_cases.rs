@@ -1131,6 +1131,114 @@ fn startup_does_not_replace_a_new_queue_after_a_late_scan() {
 }
 
 #[test]
+fn reopening_after_folder_removal_never_publishes_the_old_catalog() {
+    require_encoders!();
+    for keep_opus in [false, true] {
+        let fixture = Fixture::new(3_000);
+        let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+        h.wait_ready();
+        h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+        audio.advance(&mut h, 200);
+        h.player.shutdown();
+
+        let mut config = fixture.config();
+        config.library.roots.remove(0);
+        if !keep_opus {
+            config.library.roots.clear();
+        }
+        let roots = config.library.roots.clone();
+        let (mut h, _audio) = Harness::start_manual(&fixture, config);
+        h.wait("only albums from configured folders", |h| {
+            assert_eq!(h.state.queue.track_count, 0, "restored a track from a removed folder");
+            if let Some(view) = &h.view {
+                let library = view.catalog.library();
+                assert!(library.roots.iter().all(|root| roots.contains(root)), "published a removed folder");
+            }
+            h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_)))
+        });
+        h.wait("the updated library", |h| {
+            h.view.as_ref().is_some_and(|view| {
+                view.catalog.library().roots == roots && view.catalog.library().albums.len() == usize::from(keep_opus)
+            })
+        });
+        h.wait_search("removed album stays out of search", "Blue Harbor", |r| r.sections.is_empty());
+        h.sync_playback();
+        assert_eq!(h.state.queue.track_count, 0);
+        h.player.shutdown();
+    }
+}
+
+#[test]
+fn removing_one_copy_keeps_the_queue_and_position_with_the_other() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 750);
+    let saved = h.player.position().unwrap().1;
+    let titles = h.queue_titles();
+    h.player.shutdown();
+
+    let mut config = fixture.config();
+    config.library.roots.remove(0);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait("session with the remaining copy", |h| h.state.playback == Playback::Paused);
+    assert_eq!(h.queue_titles(), titles);
+    assert_eq!(h.player.position().unwrap().1, saved);
+    assert_eq!(h.view.as_ref().unwrap().catalog.library().roots, std::slice::from_ref(&fixture.opus_root));
+    h.player.command(Command::Play).unwrap();
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Alpha 1"));
+    assert!(h.player.position().unwrap().1 > saved);
+    assert_eq!(failures(&h), 0);
+    h.player.shutdown();
+}
+
+#[test]
+fn removing_the_playing_folder_skips_to_the_next_remaining_track() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    h.player.send(Request::Enqueue(Target::Track(h.track("Alpha 1")), Placement::End));
+    audio.advance(&mut h, 200);
+    assert_eq!(h.now(), Some("Bravo 1"));
+
+    let mut config = fixture.config();
+    config.library.roots.remove(0);
+    h.player.send(Request::SetConfig(Box::new(config)));
+    h.wait("only the remaining track", |h| h.state.queue.track_count == 1);
+    audio.advance(&mut h, 200);
+    assert_eq!(h.now(), Some("Alpha 1"));
+    assert_eq!(h.state.playback, Playback::Playing);
+    assert_eq!(failures(&h), 0);
+    h.player.shutdown();
+}
+
+#[test]
+fn fixing_invalid_config_to_an_empty_list_drops_cached_roots() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.shutdown();
+
+    let (mut h, _audio) = Harness::start_manual(&fixture, Config::after_load_error());
+    h.wait_ready();
+    assert!(!h.state.ui.network);
+    h.player.send(Request::SetConfig(Box::default()));
+    h.wait("valid empty folder list", |h| {
+        h.view.as_ref().is_some_and(|view| {
+            let library = view.catalog.library();
+            library.roots.is_empty() && library.tracks.is_empty()
+        })
+    });
+    h.player.shutdown();
+}
+
+#[test]
 fn cached_session_keeps_its_position_while_the_drive_is_away() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

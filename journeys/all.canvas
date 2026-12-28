@@ -519,7 +519,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The player removes the path from settings and refreshes the grid. Music files stay on disk.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning)"
+      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The folder leaves the library. Music files stay on disk. Queued tracks can use matching copies in other folders.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417)"
     },
     {
       "id": "D03",
@@ -529,7 +529,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "D04",
@@ -2652,7 +2652,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user invokes :resume-library after switching sources.\n\n**Response** The active queue resumes immediately. To test a saved queue after P38, play a song from another source, switch back and run :resume-library. The original track resumes at its saved position.\n\n[[playback#R06|R06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [[service.canvas|Music services]]"
+      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user invokes :resume-library after switching sources.\n\n**Response** The active queue resumes immediately. To test a saved queue after P38, play a song from another source, switch back and run :resume-library. The original track resumes at its saved position.\n\n[[playback#R06|R06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [[service.canvas|Music services]]"
     },
     {
       "id": "playback-time",
@@ -2895,7 +2895,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle a missing queue\n\n`:resume-library`\n\nSelect Local with :source, then run :resume-library.\n\n**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.\n\n[[playback#R23|R23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942)"
+      "text": "### Handle a missing queue\n\n`:resume-library`\n\nSelect Local with :source, then run :resume-library.\n\n**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.\n\n[[playback#R23|R23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943)"
     },
     {
       "id": "R24",
@@ -2905,7 +2905,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Restore a partial queue\n\n`:resume-library`\n\nStart a service track. Move Three out of the library, select Local and run :resume-library.\n\n**Response** Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.\n\n[[playback#R24|R24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942)"
+      "text": "### Restore a partial queue\n\n`:resume-library`\n\nStart a service track. Move Three out of the library, select Local and run :resume-library.\n\n**Response** Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.\n\n[[playback#R24|R24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943)"
     },
     {
       "id": "R25",
@@ -2915,7 +2915,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Retry a failed restore\n\n`:resume-library`\n\nSwitch to Local and run :resume-library just after disconnecting the drive.\n\n**Response** The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.\n\n[[playback#R25|R25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942)"
+      "text": "### Retry a failed restore\n\n`:resume-library`\n\nSwitch to Local and run :resume-library just after disconnecting the drive.\n\n**Response** The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.\n\n[[playback#R25|R25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943)"
     },
     {
       "id": "R26",
@@ -2925,7 +2925,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [[routes#Route 18|↗18]]"
+      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R27",
@@ -4039,7 +4039,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
+      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "window-show",
@@ -4913,7 +4913,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** The player reloads the file and scans new folders. A reload error leaves the previous values in effect.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [[automation.canvas|CLI and API]]"
+      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630) · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "S71",

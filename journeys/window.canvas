@@ -290,7 +290,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
+      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "window-show",

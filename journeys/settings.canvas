@@ -824,7 +824,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** The player reloads the file and scans new folders. A reload error leaves the previous values in effect.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [[automation.canvas|CLI and API]]"
+      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630) · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "S71",

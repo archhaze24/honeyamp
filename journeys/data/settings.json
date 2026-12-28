@@ -429,7 +429,7 @@
       "trigger": "On Music folders, press r, then Right and Enter.",
       "state": "Library section.",
       "response": "The player saves an empty list and updates the library. Music stays on disk.",
-      "check": "Cancel starts selected. Enter or Esc keeps the folder list.",
+      "check": "Enter or Esc cancels by default. After a confirmed reset the library stays empty on restart.",
       "keys": "r → Right → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1051",
@@ -1191,16 +1191,17 @@
       "title": "Reload settings",
       "trigger": "The user saves the file and runs `:reload-config` in the main window.",
       "state": "Configuration editor.",
-      "response": "The player reloads the file and scans new folders. A reload error leaves the previous values in effect.",
-      "check": "On startup a broken file disables the network and pauses history sync. A missing or empty file uses the file defaults, including network on after setup.",
+      "response": "A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.",
+      "check": "At startup, an invalid file keeps cached folders, disables network and pauses history sync. A missing or empty file uses the defaults, including network on after setup.",
       "keys": ",r · :reload-config",
       "commands": [
         "reload-config"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
       "see": [
         "automation"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630"
     },
     {
       "id": "S71",

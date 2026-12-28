@@ -32,11 +32,11 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** The user removes a folder in settings or supplies a path to `:library-remove`.
 
-**Response** The player removes the path from settings and refreshes the grid. Music files stay on disk.
+**Response** The folder leaves the library. Music files stay on disk. Queued tracks can use matching copies in other folders.
 
-**Check** Adding the folder again restores the music to the library.
+**Check** Remove the last folder and restart. The library stays empty until you add a folder again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [library-remove](commands.md#library-remove)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417) · [library-remove](commands.md#library-remove)
 
 ### D03
 
@@ -48,7 +48,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** The user waits for an automatic scan or presses comma, then Shift+R to scan now.
 
-**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.
+**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.
 
 **Check** When the scan finishes, a message at the bottom says "no changes". Add `cover.jpg` to the album folder. The next scan reports "1 album changed".
 

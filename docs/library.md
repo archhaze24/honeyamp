@@ -1,8 +1,8 @@
 # The library
 
-Open the app menu (⋯), choose **Add music folder…**, and select a folder to scan. You can also use
-`library-add <PATH>` in the [command palette](commands.md) or set `roots` in the
-[config file](configuration.md#library). honeyamp reads your music folders without changing their files.
+Open the app menu (⋯) and choose **Add music folder…**, or run `:library-add <PATH>` in the
+[command palette](commands.md). Both save the folder in [your config file](configuration.md#library)
+and scan it without changing your music files.
 
 ## Files
 
@@ -53,7 +53,7 @@ or `ALBUM` tag; those that name no album become the "non-album tracks" of their 
 
 ### The same album in two library folders
 
-Check the MusicBrainz release ID in each copy's [tags](#tags). FLAC and Opus files use `MUSICBRAINZ_ALBUMID`.
+In a tag editor, check the MusicBrainz release ID in each copy's [tags](#tags). FLAC and Opus use `MUSICBRAINZ_ALBUMID`.
 
 - Matching release IDs share one tile.
 - Different IDs, or an ID on just one copy, give you two tiles.
@@ -69,14 +69,13 @@ Select the track and [press Shift+P to add it to a playlist](browsing.md#playlis
 You can then put the FLAC folder first again and reload. The bonus track disappears from the album tile
 but still plays from the playlist while the Opus folder is available.
 If you rename the file, keep its tags and [rescan the library](#scanning).
-You can play the track from the saved playlist even if you cleared the queue before renaming it.
 
-Tracks already in the queue keep using their current files while they remain available.
+Reordering folders leaves queued tracks on their current files while those files remain available.
 To try the new priority, select the album tile and press `o` to check its folder before you queue it.
 Press Shift+I during playback to see the format in the player bar.
 If you unplug the FLAC drive, playback continues at the same position in an Opus file with
 [matching track tags](#correct-a-title-or-move-a-track). honeyamp cannot compare the audio across
-formats. For different performances, use distinct MusicBrainz release track IDs. If you have no
+formats. For different performances, use distinct MusicBrainz release track IDs (`MUSICBRAINZ_RELEASETRACKID`). If you have no
 MusicBrainz IDs, give the tracks different titles.
 Albums found only on the disconnected drive stay visible. They play again when you reconnect it.
 
@@ -154,8 +153,17 @@ How the lyrics are shown, and how to shift them when they are early or late, is 
 
 ## Scanning
 
-honeyamp opens the saved index first and scans your folders in the background.
-It reads new and changed files. After an update that changes how honeyamp reads tags, it also checks older files.
+At startup, honeyamp shows your saved library while it checks for new and changed files.
+If you removed a folder in [the config file](configuration.md#library) while the player was closed,
+it scans the remaining folders before showing any albums or restoring the queue.
+Your files stay on disk. Queued tracks switch to matching copies in the remaining folders.
+
+- If you remove a folder while listening, honeyamp drops tracks without a copy. If the current track
+  disappears, playback moves to the next available track or stops at the end of the queue.
+- If you remove it while the player is closed, tracks without a copy count as
+  [missing when the queue reopens](playback.md#resume-after-quitting).
+
+After an update that changes how honeyamp reads tags, the scan also checks older files.
 
 While it runs, honeyamp watches the folders and rescans what changed once the changes have stopped for about two
 seconds. A folder that appears later or is mounted again (an external drive) is noticed within a few seconds. To
@@ -163,8 +171,9 @@ scan everything again, press `,` then Shift+R, or choose **Command palette** fro
 `rescan-library`. A scan that takes more than a moment shows its progress in the player bar.
 [Work in the background](commands.md#work-in-the-background)
 
-Files that cannot be read are skipped and listed in the log (standard error) after each scan: the first 20 with
-the reason, then how many more. A folder that cannot be listed keeps what was known about it.
+If a drive is unplugged, honeyamp keeps its albums in the library and still scans the other folders.
+To check for unreadable files, quit the player and [start it in a terminal](cli.md).
+After each scan the terminal lists the first 20 files honeyamp skipped, the reasons and how many more it skipped.
 
 ### Correct a title or move a track
 

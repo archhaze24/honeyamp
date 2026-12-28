@@ -117,7 +117,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Switching sources keeps playback going. R23 covers missing queues, R24 and R25 cover partial queues, and R26 covers revoked access.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [resume-library](commands.md#resume-library) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [resume-library](commands.md#resume-library) · [Music services](service.md)
 
 ### R07
 
@@ -412,7 +412,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** The same track keeps playing. Start a local album, select the service with :source and run :resume-library. The earlier song resumes.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [resume-library](commands.md#resume-library)
 
 ### R24
 
@@ -428,7 +428,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Resume the service. Move One out too. Resume Local. Two plays because exactly half is enough. Put the files back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [resume-library](commands.md#resume-library)
 
 ### R25
 
@@ -444,7 +444,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** While the service plays, try moving Two out of the library. Put Two back, then move One and Three out instead. Resume Local before each scan. Neither attempt stops the service. Put the files back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [resume-library](commands.md#resume-library)
 
 ### R26
 
@@ -460,7 +460,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Run `:network on`. Playback stays paused until you press Play. Repeat after disabling and enabling the plugin. Sign out during playback and sign in again. Starting the track from its page plays it from the beginning.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3942) · [network](commands.md#network) · [resume-library](commands.md#resume-library) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3943) · [network](commands.md#network) · [resume-library](commands.md#resume-library) · [Route 18](routes.md#route-18)
 
 ### R27
 

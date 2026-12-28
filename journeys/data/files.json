@@ -53,13 +53,14 @@
       "title": "Exclude a folder",
       "trigger": "The user removes a folder in settings or supplies a path to `:library-remove`.",
       "state": "Folder in the list.",
-      "response": "The player removes the path from settings and refreshes the grid. Music files stay on disk.",
-      "check": "Adding the folder again restores the music to the library.",
+      "response": "The folder leaves the library. Music files stay on disk. Queued tracks can use matching copies in other folders.",
+      "check": "Remove the last folder and restart. The library stays empty until you add a folder again.",
       "keys": ":library-remove",
       "commands": [
         "library-remove"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417"
     },
     {
       "id": "D03",
@@ -68,7 +69,7 @@
       "title": "Rescan the library",
       "trigger": "The user waits for an automatic scan or presses comma, then Shift+R to scan now.",
       "state": "The grid already shows the new album without a cover.",
-      "response": "The grid updates in the background. The player keeps previous data for folders it cannot reach.",
+      "response": "The grid updates in the background. The player keeps previous data for unreachable folders still in the list.",
       "check": "When the scan finishes, a message at the bottom says \"no changes\". Add `cover.jpg` to the album folder. The next scan reports \"1 album changed\".",
       "keys": ",R",
       "commands": [

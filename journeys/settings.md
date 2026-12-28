@@ -393,7 +393,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The player saves an empty list and updates the library. Music stays on disk.
 
-**Check** Cancel starts selected. Enter or Esc keeps the folder list.
+**Check** Enter or Esc cancels by default. After a confirmed reset the library stays empty on restart.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1051)
 
@@ -1190,11 +1190,11 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user saves the file and runs `:reload-config` in the main window.
 
-**Response** The player reloads the file and scans new folders. A reload error leaves the previous values in effect.
+**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.
 
-**Check** On startup a broken file disables the network and pauses history sync. A missing or empty file uses the file defaults, including network on after setup.
+**Check** At startup, an invalid file keeps cached folders, disables network and pauses history sync. A missing or empty file uses the defaults, including network on after setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3630) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
 
 ### S71
 

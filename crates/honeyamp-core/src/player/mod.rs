@@ -800,7 +800,7 @@ impl Player {
             versions: version_receiver,
             user_store: options.user_store.clone(),
             cache_dir: options.cache_dir.join("library"),
-            roots: options.config.library.resolved_roots(),
+            roots: (!options.config.startup_fallback).then(|| options.config.library.resolved_roots()),
             rescan: options.rescan_on_start,
             watch: options.watch,
             search: search_shared,

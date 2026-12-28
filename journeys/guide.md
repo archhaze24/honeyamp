@@ -120,7 +120,7 @@
 
 ### [configuration / applying changes](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes)
 
-[S01 · Open settings](settings.md#s01) · [S02 · Switch sections](settings.md#s02) · [S03 · Section menu](settings.md#s03) · [S04 · Focus settings](settings.md#s04) · [S05 · Move between settings](settings.md#s05) · [S06 · Scroll a column](settings.md#s06) · [S07 · Search settings](settings.md#s07) · [S08 · Focus results](settings.md#s08) · [S09 · Leave search](settings.md#s09) · [S10 · Choose a value](settings.md#s10) · [S11 · Edit a value](settings.md#s11) · [S12 · Save a value](settings.md#s12) · [S13 · Close settings](settings.md#s13)
+[S01 · Open settings](settings.md#s01) · [S02 · Switch sections](settings.md#s02) · [S03 · Section menu](settings.md#s03) · [S04 · Focus settings](settings.md#s04) · [S05 · Move between settings](settings.md#s05) · [S06 · Scroll a column](settings.md#s06) · [S07 · Search settings](settings.md#s07) · [S08 · Focus results](settings.md#s08) · [S09 · Leave search](settings.md#s09) · [S10 · Choose a value](settings.md#s10) · [S11 · Edit a value](settings.md#s11) · [S12 · Save a value](settings.md#s12) · [S13 · Close settings](settings.md#s13) · [S70 · Reload settings](settings.md#s70)
 
 ### [configuration / configuration](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration)
 
@@ -128,7 +128,7 @@
 
 ### [configuration / editing the file](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file)
 
-[S69 · Open the configuration file](settings.md#s69) · [S70 · Reload settings](settings.md#s70)
+[S69 · Open the configuration file](settings.md#s69)
 
 ### [configuration / keymap](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)
 

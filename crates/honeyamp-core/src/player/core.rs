@@ -3627,15 +3627,16 @@ impl Core {
             // A config read from a file always has views; one built in code may not.
             config.views = crate::config::default_views();
         }
-        if config.library.resolved_roots() != self.config.library.resolved_roots() {
+        let recovering = self.config.startup_fallback;
+        let roots = config.library.resolved_roots();
+        if !config.startup_fallback && (recovering || roots != self.config.library.resolved_roots()) {
             self.pending_resume = None;
-            self.job(LibraryJob::SetRoots(config.library.resolved_roots()));
+            self.job(LibraryJob::SetRoots(roots));
         }
         let playlists_open = self.config.playlist_index() == Some(self.view_index);
         let views_changed =
             config.views != self.config.views || config.playlist_index() != self.config.playlist_index();
         let view_name = self.view.name.clone();
-        let recovering = self.config.startup_fallback;
         if self.config.network.private_server != config.network.private_server
             && let Some(gate) = &mut self.gate
         {

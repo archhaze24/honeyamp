@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The player removes the path from settings and refreshes the grid. Music files stay on disk.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning)"
+      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The folder leaves the library. Music files stay on disk. Queued tracks can use matching copies in other folders.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417)"
     },
     {
       "id": "D03",
@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "D04",

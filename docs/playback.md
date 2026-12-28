@@ -59,12 +59,15 @@ If you used Stop or the stream cannot seek, the track starts at the beginning.
 
 Press Space once to resume. If you [moved the current file](library.md#correct-a-title-or-move-a-track),
 honeyamp scans the library first and plays the track as soon as it finds it. Press Space again to stay paused.
-Starting another queue or clearing the queue with `,c` cancels the restore.
 
-If more than half the tracks are missing after the scan, honeyamp keeps the saved queue. Reconnect the drive
-and run `:rescan-library`. If half or fewer are missing, honeyamp removes them. If that includes the current
-track, playback stays stopped.
-Press Space to play the next available track or start over if the queue has ended.
+Tracks still listed on an unplugged drive count as present. Reconnect it to play them.
+If more than half the tracks are missing from the library, the queue stays empty. honeyamp keeps the
+saved queue across restarts. To restore it, add the [removed folder](library.md#scanning) back or
+reconnect the drive and run `:rescan-library`.
+To discard the saved queue, press `,c` or start another queue.
+
+If half or fewer are missing, honeyamp removes just those tracks. If that includes the current track,
+playback stays stopped. Press Space to play the next available track or start over if the queue has ended.
 
 ### Playback controls
 

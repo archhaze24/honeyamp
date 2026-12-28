@@ -147,7 +147,8 @@ pub(crate) struct LibrarySetup {
     pub(crate) versions: Receiver<honeyamp_library::TrackVersions>,
     pub(crate) user_store: PathBuf,
     pub(crate) cache_dir: PathBuf,
-    pub(crate) roots: Vec<PathBuf>,
+    /// Only a config read error leaves the cached folders in effect.
+    pub(crate) roots: Option<Vec<PathBuf>>,
     pub(crate) rescan: bool,
     pub(crate) watch: bool,
     pub(crate) search: Arc<SearchShared>,
@@ -227,9 +228,9 @@ pub(crate) fn run(
     if let Some(versions) = store.take_version_changes() {
         send(LibraryMessage::Versions(versions));
     }
-    if !setup.roots.is_empty()
-        && store.roots() != setup.roots.as_slice()
-        && let Err(error) = store.set_roots(setup.roots.clone())
+    if let Some(roots) = &setup.roots
+        && store.roots() != roots
+        && let Err(error) = store.set_roots(roots.clone())
     {
         send(LibraryMessage::Notice(format!("the library folders cannot be used: {error}")));
     }
@@ -238,28 +239,25 @@ pub(crate) fn run(
         watcher: None,
         mounts: None,
         available: Arc::from([]),
+        lyrics: None,
         setup,
         own_jobs,
         player: player.clone(),
     };
-    worker.available = available_roots(worker.store.library()).into();
+    let catalog = worker.scan_availability();
     send(LibraryMessage::Opened {
-        catalog: worker.catalog(worker.store.library().clone()),
+        catalog,
         scanning: worker.setup.rescan,
         moves: (!worker.store.waiting_for_profile())
             .then(|| honeyamp_library::KeyMoves { tracks: worker.store.recording_moves(), ..Default::default() }),
     });
-    let (mut lyrics, report) = LyricsStore::load(worker.store.library(), &worker.setup.cache_dir);
-    lyrics_notes(&send, &report);
-    send(LibraryMessage::Lyrics(lyrics.clone()));
+    worker.refresh_lyrics(&send);
 
     if worker.setup.rescan && !worker.stopping() {
         // Install watches before walking. A root that returns during
         // another root's tag reads must trigger a follow-up scan.
         worker.start_watching(&send);
-        if let Some(fresh) = worker.rescan_with(None, &lyrics, &send, false) {
-            lyrics = fresh;
-        }
+        worker.rescan(None, &send, false);
     }
     // The watcher holds a sender of `jobs`, so the channel stays open: the player ends
     // this loop with `Shutdown`.
@@ -293,23 +291,19 @@ pub(crate) fn run(
             }
             match job {
                 LibraryJob::Shutdown => break 'jobs,
-                LibraryJob::Rescan(dirs) => {
-                    if let Some(fresh) = worker.rescan_with(dirs, &lyrics, &send, false) {
-                        lyrics = fresh;
-                    }
-                }
+                LibraryJob::Rescan(dirs) => worker.rescan(dirs, &send, false),
                 LibraryJob::SetRoots(roots) => match worker.store.set_roots(roots) {
                     Ok(()) => {
-                        worker.watcher = None;
                         worker.start_watching(&send);
-                        if let Some(fresh) = worker.rescan_with(None, &lyrics, &send, true) {
-                            lyrics = fresh;
-                        }
+                        worker.rescan(None, &send, true);
                     }
                     Err(error) => send(LibraryMessage::Notice(format!("the library folders cannot be used: {error}"))),
                 },
                 LibraryJob::CoverColours(colours) => match worker.store.set_cover_colours(&colours) {
-                    Ok(library) => send(LibraryMessage::Coloured(worker.catalog(library))),
+                    Ok(library) if worker.current_library().is_some() => {
+                        send(LibraryMessage::Coloured(worker.catalog(library)))
+                    }
+                    Ok(_) => {}
                     Err(error) => send(LibraryMessage::Notice(format!("cover colours were not stored: {error}"))),
                 },
                 LibraryJob::Mounts => worker.check_availability(&send),
@@ -393,6 +387,7 @@ struct Worker {
     mounts: Option<MountWatcher>,
     /// Which roots could be reached when last looked at.
     available: Arc<[bool]>,
+    lyrics: Option<LyricsStore>,
     setup: LibrarySetup,
     own_jobs: Sender<LibraryJob>,
     /// The player thread, for the progress of a rescan, which comes from the scanner's
@@ -417,6 +412,20 @@ impl Worker {
         self.setup.stopping.load(Ordering::Acquire)
     }
 
+    /// A snapshot can outlive a folder removed in the config. Wait for the
+    /// scan before restoring its queue, probing its drives or reading lyrics.
+    fn current_library(&self) -> Option<&Arc<Library>> {
+        let library = self.store.library();
+        let roots = self.store.roots();
+        (library.roots == roots || library.roots.iter().all(|root| roots.contains(root))).then_some(library)
+    }
+
+    fn scan_availability(&mut self) -> Arc<Catalog> {
+        let library = self.current_library().cloned().unwrap_or_default();
+        self.available = available_roots(&library).into();
+        self.catalog(library)
+    }
+
     /// The catalog of `library` with the roots that could be reached when last looked at.
     fn catalog(&self, library: Arc<Library>) -> Arc<Catalog> {
         Arc::new(Catalog::with_available_roots(library, self.available.clone()))
@@ -426,11 +435,12 @@ impl Worker {
     /// follows from it, and rescans the roots that came back (what changed on a drive
     /// while it was away).
     fn check_availability(&mut self, send: &dyn Fn(LibraryMessage)) {
-        let now = available_roots(self.store.library());
+        let Some(library) = self.current_library().cloned() else { return };
+        let now = available_roots(&library);
         if *now == *self.available {
             return;
         }
-        let roots = &self.store.library().roots;
+        let roots = &library.roots;
         let back: Vec<PathBuf> = now
             .iter()
             .enumerate()
@@ -438,40 +448,40 @@ impl Worker {
             .filter_map(|(root, _)| roots.get(root).cloned())
             .collect();
         self.available = now.into();
-        send(LibraryMessage::Availability(self.catalog(self.store.library().clone())));
+        send(LibraryMessage::Availability(self.catalog(library)));
         if !back.is_empty() {
             let _ = self.own_jobs.send(LibraryJob::Rescan(Some(back)));
         }
     }
 
-    /// Rescans, and refreshes the lyrics from the ones loaded before when anything
-    /// changed. Returns the new lyrics then.
-    fn rescan_with(
-        &mut self,
-        dirs: Option<Vec<PathBuf>>,
-        lyrics: &LyricsStore,
-        send: &dyn Fn(LibraryMessage),
-        roots_changed: bool,
-    ) -> Option<LyricsStore> {
+    fn rescan(&mut self, dirs: Option<Vec<PathBuf>>, send: &dyn Fn(LibraryMessage), roots_changed: bool) {
         let outcome = self.scan(dirs, roots_changed);
         self.report(&outcome, send);
-        // A rescan can replace the snapshot without reporting album changes. The
-        // lyrics still have to belong to the generation the player now holds.
-        if lyrics.is_for(&outcome.library) || self.stopping() {
-            return None;
+        self.refresh_lyrics(send);
+    }
+
+    fn refresh_lyrics(&mut self, send: &dyn Fn(LibraryMessage)) {
+        let Some(library) = self.current_library() else { return };
+        // A rescan can replace the snapshot without reporting album changes.
+        if self.stopping() || self.lyrics.as_ref().is_some_and(|lyrics| lyrics.is_for(library)) {
+            return;
         }
-        // Bound the total pause even for a long recording or rapid track changes.
-        let mut budget = Duration::from_secs(2);
-        let (fresh, report) = lyrics.refresh_with(&outcome.library, &self.setup.cache_dir, || {
-            while !budget.is_zero() && self.setup.decoding_waveform.load(Ordering::Relaxed) && !self.stopping() {
-                let start = Instant::now();
-                std::thread::sleep(budget.min(Duration::from_millis(10)));
-                budget = budget.saturating_sub(start.elapsed());
-            }
-        });
+        let (fresh, report) = if let Some(lyrics) = &self.lyrics {
+            // Bound the total pause even for a long recording or rapid track changes.
+            let mut budget = Duration::from_secs(2);
+            lyrics.refresh_with(library, &self.setup.cache_dir, || {
+                while !budget.is_zero() && self.setup.decoding_waveform.load(Ordering::Relaxed) && !self.stopping() {
+                    let start = Instant::now();
+                    std::thread::sleep(budget.min(Duration::from_millis(10)));
+                    budget = budget.saturating_sub(start.elapsed());
+                }
+            })
+        } else {
+            LyricsStore::load(library, &self.setup.cache_dir)
+        };
         lyrics_notes(send, &report);
         send(LibraryMessage::Lyrics(fresh.clone()));
-        Some(fresh)
+        self.lyrics = Some(fresh);
     }
 
     /// Report folder changes immediately for setup. Delay automatic scans so
@@ -537,7 +547,7 @@ impl Worker {
             send(LibraryMessage::Versions(versions));
         }
         // A rescan looks at the roots anyway: what it found is what can be reached.
-        self.available = available_roots(&outcome.library).into();
+        let catalog = self.scan_availability();
         // Without changes the library value is the same and the player keeps what it has,
         // but still learns that the rescan is done.
         let moves = (!self.store.waiting_for_profile()).then(|| {
@@ -547,15 +557,13 @@ impl Worker {
             }
             moves
         });
-        send(LibraryMessage::Rescanned {
-            catalog: self.catalog(outcome.library.clone()),
-            summary: ScanSummary::of(outcome),
-            moves,
-        });
+        send(LibraryMessage::Rescanned { catalog, summary: ScanSummary::of(outcome), moves });
     }
 
     fn start_watching(&mut self, send: &dyn Fn(LibraryMessage)) {
+        self.watcher = None;
         if !self.setup.watch || self.store.roots().is_empty() {
+            self.mounts = None;
             return;
         }
         if self.mounts.is_none() {
@@ -647,7 +655,7 @@ mod tests {
             versions: mpsc::channel().1,
             user_store: PathBuf::new(),
             cache_dir,
-            roots,
+            roots: Some(roots),
             rescan: false,
             watch: false,
             search: Arc::new(SearchShared::new(Some(1)).expect("search")),
@@ -655,7 +663,8 @@ mod tests {
             stopping: Arc::new(AtomicBool::new(false)),
         };
         let available = available_roots(store.library()).into();
-        let mut worker = Worker { store, watcher: None, mounts: None, available, setup, own_jobs, player };
+        let mut worker =
+            Worker { store, watcher: None, mounts: None, available, lyrics: None, setup, own_jobs, player };
 
         worker.check_availability(&send);
         assert!(matches!(messages.try_recv(), Err(mpsc::TryRecvError::Empty)));

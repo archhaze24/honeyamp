@@ -72,13 +72,14 @@ binding) is reported with its line and column, for example `config.toml:2:8: …
 appears in the window. A failed reload leaves all settings unchanged, including network access and history sync.
 Run `:history-sync` to check the status and folder after a failed reload.
 
-If the file is broken at startup, honeyamp shows the error, disables network access and pauses
-[history sync](playback.md#sync-listening-history). Plays during the pause stay local. Fix the file and
-run `:reload-config` to resume sync if the library still includes the shared folder.
+If the file is broken at startup, honeyamp shows the error and keeps the folders from your last scan.
+It disables network access and pauses [history sync](playback.md#sync-listening-history).
+Plays during the pause stay local. Fix the file and run `:reload-config` to resume sync if the library
+still includes the shared folder.
 Run `:history-sync off` before reloading to keep sharing off.
 
-A missing or empty file is valid. After the upgrade, loading either one clears your folder list and
-resets network access to its file default of **on**. Plugins you approved can reconnect.
+A missing or empty file is valid. Once setup and the upgrade are complete, starting or reloading
+with either one clears your folder list and turns network access **on**. Plugins you approved can reconnect.
 To stay offline, keep `enabled = false` under `[network]`.
 
 Removing the shared folder from your library turns off history sync. If you add the folder back,
@@ -98,6 +99,16 @@ If honeyamp can't save `:network off`, the switch still turns off for the curren
 Before reloading or quitting, fix the file or its permissions and save `enabled = false` under `[network]`.
 
 ## `[library]`
+
+Edit `roots` under `[library]` to list your [music folders](library.md#scanning). Add the section if it's missing.
+
+```toml
+[library]
+roots = ['~/Music', '~/Archive']
+```
+
+On Windows, single quotes keep backslashes literal, as in `'D:\Music'`.
+To remove the second folder, use `roots = ['~/Music']`. Save and run `:reload-config`.
 
 | Key | Type | Default | Effect |
 |---|---|---|---|

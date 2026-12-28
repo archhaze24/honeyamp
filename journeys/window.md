@@ -386,11 +386,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user chooses Quit or runs `honeyamp quit`.
 
-**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.
+**Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.
 
-**Check** After the user reconnects the drive and rescans, Play resumes at the saved position. If the library lacks more than half the queued tracks, restoration waits for the next scan. Restarting clears undo history.
+**Check** Reconnect and rescan to resume. If over half the tracks are missing, the saved queue waits across restarts. Add the folder back or press ,c to discard it. Restart clears undo history.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
 
 ### W23
 
