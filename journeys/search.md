@@ -284,20 +284,20 @@ Search results, the command palette and the desktop popup.
 
 **Open the command palette**
 
-`: · ⌘/Alt+Shift+P`
+`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`
 
 **Start** Main window, including lyrics and setup.
 
-**Event** Press the colon key.
+**Event** Press `:` once.
 
-**Response** The command palette opens with the cursor in the input field and frequent commands below it.
+**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.
 
 **Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3654) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
-- GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
+- GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
 - GIF · [The command palette starts to close, reopens and fades out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/search-palette-reopen.gif)
 - GIF · [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif)
 
@@ -307,17 +307,18 @@ Search results, the command palette and the desktop popup.
 
 `Tab · Shift+Tab`
 
-**Start** Palette field.
+**Start** The command palette is open.
 
-**Event** The user types a name prefix, initials or description.
+**Event** Type part of a name, its initials or a description. Try `network of`.
 
-**Response** The palette filters commands and shows the current value. Tab and Shift+Tab move the selection.
+**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.
 
-**Check** Gamepad hints follow button assignments. Enter fills in names that need arguments. Errors stay below the field.
+**Check** Backspace highlights `off` again. If Enter shows Complete, it inserts the name. Errors appear under the field. Gamepad hints show the assigned buttons.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342)
 
-- GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
+- GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
+- GIF · [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif)
 
 ### F19
 
@@ -325,17 +326,17 @@ Search results, the command palette and the desktop popup.
 
 `Enter · Shift+Enter`
 
-**Start** Selected command.
+**Start** The palette shows Run beside Enter.
 
-**Event** The user presses Enter or Shift+Enter.
+**Event** Press Enter or Shift+Enter.
 
-**Response** Enter runs the command. Shift+Enter keeps playback controls open with an empty field. Commands that need setup to finish show a message.
+**Response** Enter runs the command. Shift+Enter keeps the palette open for playback controls. Commands that require setup show a message until you finish it.
 
-**Check** Gamepad hints omit Shift+Enter. Try :seek +1 with Shift+Enter, then seek +1 with Enter. Esc before confirmation cancels the seek.
+**Check** Try `seek +1` twice, first with Shift+Enter, then Enter. Each skips one second. Esc cancels before you run it. Gamepad hints omit Shift+Enter.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [activate](commands.md#activate)
 
-- GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
+- GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
 
 ### F20
 

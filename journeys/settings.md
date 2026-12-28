@@ -1252,14 +1252,14 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `:network off`
 
-**Start** Network access is on. The editor saved an unfinished `config.toml`.
+**Start** Network access is on. The settings file `config.toml` ends with an extra line, `[unfinished`.
 
-**Event** Run `:network off`.
+**Event** In the main window, type `:network off` and press Enter.
 
-**Response** Access turns off for this session. The warning stays visible and the file stays intact.
+**Response** The warning says "off for this session" and shows the problem line. The file stays intact.
 
-**Check** Fix the file. Repeat `:network off` or save `enabled = false` under `[network]`. Check the file before reloading.
+**Check** Press `,o` to open the file. Fix the line and save. Here, delete `[unfinished`. In honeyamp, repeat `:network off`, then `,o`. Check for `enabled = false` under `[network]`.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2891) · [network](commands.md#network)
 
-Motion without a recording · The warning fades in and stays until the next command or the end of its timer.
+- GIF · [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif)

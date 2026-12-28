@@ -254,7 +254,7 @@ impl Palette {
     /// selected: Return runs it. In the keys mode, text typed replaces a key pressed.
     pub(crate) fn refresh(&mut self, text: &str, cx: &mut App) {
         if let Some(scroll) = &self.scroll {
-            scroll.update(cx, |state, _| *state = PaletteScroll::default());
+            scroll.update(cx, |state, _| state.reset_query());
         }
         self.message = None;
         let now = SystemTime::now();

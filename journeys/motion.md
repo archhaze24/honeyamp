@@ -85,9 +85,10 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 
 ## Search and commands
 
+- [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif) · [F18 · Find a command](search.md#f18) · [S74 · A temporary network change](settings.md#s74)
 - [Ctrl+Shift+1 adds Grain song 1 to the end of the paused queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-append.gif) · [F09 · Play a numbered result](search.md#f09)
 - [Running :goto-queue from search moves focus to the queue. The previous row plays on Enter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-command-queue.gif) · [F20 · Switch search modes](search.md#f20)
-- [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif) · [F17 · Open the command palette](search.md#f17) · [F18 · Find a command](search.md#f18) · [F19 · Run a command](search.md#f19)
+- [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [F17 · Open the command palette](search.md#f17) · [F18 · Find a command](search.md#f18) · [F19 · Run a command](search.md#f19)
 - [Hide the second album for 30 days, undo and play it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig-hide.gif) · [F23 · Skip a suggestion for 30 days](search.md#f23)
 - [Limit the picks to 40 minutes or less, the 1990s and post-rock, then play the second album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig.gif) · [F22 · Pick a local album](search.md#f22)
 - [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [F17 · Open the command palette](search.md#f17) · [F21 · Find a shortcut](search.md#f21)
@@ -318,6 +319,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 ## Settings
 
 - [Reduced motion changes word color without movement](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-reduce.gif) · [S28 · Reduce motion](settings.md#s28) · [T52 · Highlight a word or syllable](lyrics.md#t52)
+- [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif) · [F18 · Find a command](search.md#f18) · [S74 · A temporary network change](settings.md#s74)
 - [Typing replaces the selected number](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-settings-selection-after.gif) · [S11 · Edit a value](settings.md#s11)
 - [Before the fix, typing 7 changes a selected 3 to 37](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-settings-selection.gif) · [S11 · Edit a value](settings.md#s11)
 - [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [S10 · Choose a value](settings.md#s10) · [S24 · Match order](settings.md#s24)
@@ -347,7 +349,6 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [A sample link disappears after confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-unlink.gif) · [S63 · Remove a link](settings.md#s63)
 - [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [S73 · Show synced lyrics only](settings.md#s73) · [T57 · Hide untimed lyrics](lyrics.md#t57)
 - No clip · Hold j until the list scrolls. The outline grows to fit taller rows without jumping up or down. Reverse with k, then try quick taps. · [S05 · Move between settings](settings.md#s05)
-- No clip · The warning fades in and stays until the next command or the end of its timer. · [S74 · A temporary network change](settings.md#s74)
 
 ## Plugins
 

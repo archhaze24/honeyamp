@@ -78,7 +78,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+Shift+O`   [F14 · Reveal a file](search.md#f14)
 - `⌘/Ctrl+C`   [F15 · Copy a result](search.md#f15)
 - `Shift+F10 · Right-click`   [F16 · Open a result menu](search.md#f16)
-- `: · ⌘/Alt+Shift+P`   [F17 · Open the command palette](search.md#f17)
+- `: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`   [F17 · Open the command palette](search.md#f17)
 - `Tab · Shift+Tab`   [F18 · Find a command](search.md#f18)
 - `Enter · Shift+Enter`   [F19 · Run a command](search.md#f19)
 - `: · ? · Backspace`   [F20 · Switch search modes](search.md#f20)

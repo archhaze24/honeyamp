@@ -995,6 +995,12 @@
     "sha256": "4a5630bada208e10c19fde241e8c982d7bf3a73d91b6e4b221c394415213c254",
     "size": [570, 570]
   },
+  "network-save-session.gif": {
+    "caption": "Network access turns off for this session. Repeating the command after fixing config.toml saves the change.",
+    "revision": "37011b45a1e556af93df8ceb0ab48c2f3b7f72ea",
+    "sha256": "c97b92e40267c9e6402deffe9926c1e6bce609747efad4c47c16625905dd450e",
+    "size": [560, 446]
+  },
   "playlist-copy-zip.gif": {
     "caption": "Ctrl+Shift+C on a playlist cover prepares a ZIP. When Copy ZIP appears, the same shortcut copies it.",
     "revision": "0fe20bfffe33efbb8858078744f95becf6f8495d",
@@ -1247,9 +1253,9 @@
   },
   "search-command.gif": {
     "caption": "Shift+Enter sets the volume and keeps the command palette open",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "707353c3915dabc6d62753aa0b0fb7cf33c01a930e7ff29dedd9621b7fac7aa1",
-    "size": [546, 408]
+    "revision": "37011b45a1e556af93df8ceb0ab48c2f3b7f72ea",
+    "sha256": "486fd72768c9183c31d76896e844d7c4ce7249c1d4b38c3e24349f501f0ac480",
+    "size": [560, 446]
   },
   "search-dig-hide.gif": {
     "caption": "Hide the second album for 30 days, undo and play it",

@@ -342,11 +342,11 @@
       "box": [0, 1620, 452, 358],
       "color": "6",
       "title": "Open the command palette",
-      "trigger": "Press the colon key.",
+      "trigger": "Press `:` once.",
       "state": "Main window, including lyrics and setup.",
-      "response": "The command palette opens with the cursor in the input field and frequent commands below it.",
+      "response": "The palette opens with frequent commands below an empty field. Type the command without another colon.",
       "check": "Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.",
-      "keys": ": · ⌘/Alt+Shift+P",
+      "keys": ": · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere",
       "commands": [
         "command-palette"
       ],
@@ -367,25 +367,27 @@
       "box": [640, 1620, 452, 358],
       "color": "5",
       "title": "Find a command",
-      "trigger": "The user types a name prefix, initials or description.",
-      "state": "Palette field.",
-      "response": "The palette filters commands and shows the current value. Tab and Shift+Tab move the selection.",
-      "check": "Gamepad hints follow button assignments. Enter fills in names that need arguments. Errors stay below the field.",
+      "trigger": "Type part of a name, its initials or a description. Try `network of`.",
+      "state": "The command palette is open.",
+      "response": "Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.",
+      "check": "Backspace highlights `off` again. If Enter shows Complete, it inserts the name. Errors appear under the field. Gamepad hints show the assigned buttons.",
       "keys": "Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
-        "search-command.gif"
-      ]
+        "search-command.gif",
+        "network-save-session.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342"
     },
     {
       "id": "F19",
       "box": [640, 2160, 452, 358],
       "color": "4",
       "title": "Run a command",
-      "trigger": "The user presses Enter or Shift+Enter.",
-      "state": "Selected command.",
-      "response": "Enter runs the command. Shift+Enter keeps playback controls open with an empty field. Commands that need setup to finish show a message.",
-      "check": "Gamepad hints omit Shift+Enter. Try :seek +1 with Shift+Enter, then seek +1 with Enter. Esc before confirmation cancels the seek.",
+      "trigger": "Press Enter or Shift+Enter.",
+      "state": "The palette shows Run beside Enter.",
+      "response": "Enter runs the command. Shift+Enter keeps the palette open for playback controls. Commands that require setup show a message until you finish it.",
+      "check": "Try `seek +1` twice, first with Shift+Enter, then Enter. Each skips one second. Esc cancels before you run it. Gamepad hints omit Shift+Enter.",
       "keys": "Enter · Shift+Enter",
       "commands": [
         "activate"

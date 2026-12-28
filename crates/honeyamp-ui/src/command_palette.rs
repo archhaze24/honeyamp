@@ -263,8 +263,14 @@ pub struct PaletteScroll {
     viewport: f32,
     selected: Option<usize>,
     wheeled: bool,
-    highlight: Option<RowHighlight>,
+    highlight: Option<SuggestionHighlight>,
     arrival: Option<Tween>,
+}
+
+struct SuggestionHighlight {
+    row: RowHighlight,
+    name: SharedString,
+    opacity: Tween,
 }
 
 const STRIDE: f32 = ROW + ROW_GAP;
@@ -326,11 +332,50 @@ impl RowHighlight {
 }
 
 impl PaletteScroll {
+    /// Start an edited query at the top. Keep a visible first suggestion's
+    /// fade so that typing and backspacing do not restart it on every key.
+    pub fn reset_query(&mut self) {
+        let highlight = self.highlight.take().filter(|h| h.row.index == 0 && self.offset == 0.);
+        *self = Self { highlight, ..Self::default() };
+    }
+
+    fn highlight(
+        &mut self,
+        visible: &Range<usize>,
+        name: Option<&SharedString>,
+        clock: &Clock,
+        now: Time,
+    ) -> Option<(RowHighlight, Tween)> {
+        let last = self.highlight.take();
+        let index = self.selected.or_else(|| last.as_ref().map(|h| h.row.index))?;
+        let name = name.filter(|_| visible.contains(&index))?;
+        // A complete command clears the selection. Only fade out over the
+        // same suggestion. A replacement row must never look selected.
+        let target = f32::from(self.selected.is_some());
+        if self.selected.is_none() && last.as_ref()?.name != *name {
+            return None;
+        }
+        let mut opacity = last.as_ref().map_or(Tween::fixed(0.), |h| h.opacity);
+        // Scrolling can bring an existing selection back into view. It is
+        // already selected, so expose it with the row on the first frame.
+        if self.wheeled || clock.reduce_motion() {
+            opacity = Tween::fixed(target);
+        } else if opacity.target() != target {
+            opacity = clock.tween_at(now, opacity.value(now), target, Motion::POPUP_HIDE);
+        }
+        if target == 0. && opacity.done(now) {
+            return None;
+        }
+        let y = index as f32 * STRIDE - self.offset;
+        let row = RowHighlight::follow(last.map(|h| h.row), index, y, ROW, clock, now);
+        self.highlight = Some(SuggestionHighlight { row, name: name.clone(), opacity });
+        Some((row, opacity))
+    }
+
     // Animate the first results after an empty wait. While editing a visible
     // list, keep it at full opacity so every letter doesn't pulse the rows.
     fn results(&mut self, waiting: bool, clock: &Clock, now: Time) -> Option<Tween> {
         if waiting {
-            self.highlight = None;
             self.arrival = Some(Tween::fixed(0.));
             return None;
         }
@@ -666,7 +711,12 @@ impl RenderOnce for CommandPalette {
             .children(undo);
 
         let count = content.items.len();
-        let arrival = scroll.update(cx, |state, cx| state.results(preview && count == 0, Clock::global(cx), frame.now));
+        let arrival = scroll.update(cx, |state, cx| {
+            if count == 0 {
+                state.highlight = None;
+            }
+            state.results(preview && count == 0, Clock::global(cx), frame.now)
+        });
         let opacity = arrival.map_or(1., |fade| {
             crate::debug::animate(window, cx, "palette results");
             fade.value(frame.now)
@@ -698,6 +748,10 @@ impl RenderOnce for CommandPalette {
         });
 
         let cursor = content.selected;
+        let highlight_name = cursor
+            .or_else(|| scroll.read(cx).highlight.as_ref().map(|h| h.row.index))
+            .and_then(|index| content.items.get(index))
+            .map(|item| item.name.clone());
         let draw_row =
             move |index: usize, width: f32, window: &mut Window, cx: &mut App| {
                 let item = &content.items[index];
@@ -839,11 +893,9 @@ impl RenderOnce for CommandPalette {
                     .child(sized(move |bounds, window, cx| {
                         let (range, top, highlight) = scroll.update(cx, |state, cx| {
                             let (range, top) = state.layout(count, cursor, f32::from(bounds.size.height));
-                            state.highlight = cursor.filter(|index| range.contains(index)).map(|index| {
-                                let y = index as f32 * STRIDE - state.offset;
-                                RowHighlight::follow(state.highlight, index, y, ROW, Clock::global(cx), frame.now)
-                            });
-                            (range, top, state.highlight)
+                            let highlight =
+                                state.highlight(&range, highlight_name.as_ref(), Clock::global(cx), frame.now);
+                            (range, top, highlight)
                         });
                         div()
                             .id("palette-list")
@@ -865,10 +917,14 @@ impl RenderOnce for CommandPalette {
                                     }
                                 });
                             })
-                            .children(
-                                highlight
-                                    .map(|row| row.paint(frame.now, palette.white(0.12), window, cx).left_0().w_full()),
-                            )
+                            .children(highlight.map(|(row, opacity)| {
+                                if !opacity.done(frame.now) {
+                                    crate::debug::animate(window, cx, "suggestion highlight");
+                                }
+                                row.paint(frame.now, palette.white(0.12 * opacity.value(frame.now)), window, cx)
+                                    .left_0()
+                                    .w_full()
+                            }))
                             .child(
                                 div().absolute().top(px(top)).w_full().flex().flex_col().gap(px(ROW_GAP)).children(
                                     range.map(|index| draw_row(index, f32::from(bounds.size.width), window, cx)),
@@ -975,6 +1031,72 @@ impl RenderOnce for PaletteCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completing_and_shortening_a_command_reverses_the_current_highlight() {
+        let clock = Clock::new();
+        let mut list = PaletteScroll::default();
+        let off = SharedString::from("off");
+        let mut edit = |selected, now| {
+            list.reset_query();
+            let (range, _) = list.layout(2, selected, STRIDE * 2.);
+            list.highlight(&range, Some(&off), &clock, now).map(|(_, opacity)| opacity)
+        };
+        let enter = edit(Some(0), Time(1.)).unwrap();
+        assert_eq!(enter.value(Time(1.)), 0.);
+        assert_eq!(edit(Some(0), Time(1.03)), Some(enter));
+        let turn = Time(1.06);
+        let exit = edit(None, turn).unwrap();
+        assert_eq!(exit.value(turn), enter.value(turn));
+        assert!(exit.value(turn) > 0. && exit.value(turn) < 1.);
+        let back = Time(1.1);
+        let resume = edit(Some(0), back).unwrap();
+        assert_eq!(resume.value(back), exit.value(back));
+        assert!(resume.value(back) < exit.value(turn));
+        assert_eq!(resume.value(Time(1.5)), 1.);
+        assert_eq!(edit(None, Time(2.)).unwrap().value(Time(2.)), 1.);
+        assert_eq!(edit(None, Time(2.5)), None);
+        assert!(list.highlight.is_none());
+    }
+
+    #[test]
+    fn incomplete_suggestions_never_light_a_replacement_or_hidden_row() {
+        let mut clock = Clock::new();
+        let mut list = PaletteScroll::default();
+        let (off, on) = (SharedString::from("off"), SharedString::from("on"));
+        let mut paint = |cursor, name: &SharedString, clock: &Clock, now| {
+            let (range, _) = list.layout(3, cursor, STRIDE);
+            list.highlight(&range, Some(name), clock, now).map(|(_, opacity)| opacity)
+        };
+        assert!(paint(Some(0), &off, &clock, Time(1.)).is_some());
+        assert_eq!(paint(None, &on, &clock, Time(1.3)), None);
+        clock.set_reduce_motion(true);
+        assert_eq!(paint(Some(0), &off, &clock, Time(2.)), Some(Tween::fixed(1.)));
+        assert_eq!(paint(None, &off, &clock, Time(2.03)), None);
+        assert_eq!(paint(Some(2), &off, &clock, Time(3.)), Some(Tween::fixed(1.)));
+        assert!(list.highlight(&(0..1), Some(&off), &clock, Time(3.1)).is_none());
+        assert!(list.highlight.is_none());
+    }
+
+    #[test]
+    fn wheeling_a_selected_row_into_view_keeps_it_lit_on_every_frame() {
+        let clock = Clock::new();
+        let name = SharedString::from("activate");
+        let mut list = PaletteScroll { selected: Some(1), wheeled: true, ..Default::default() };
+        for offset in [STRIDE * 3., STRIDE, 6., 3., 0.] {
+            list.offset = offset;
+            list.highlight = None;
+            let (range, _) = list.layout(12, Some(1), STRIDE * 4.);
+            let highlight = list.highlight(&range, Some(&name), &clock, Time(1.));
+            if offset > STRIDE {
+                assert!(highlight.is_none());
+            } else {
+                let (row, opacity) = highlight.unwrap();
+                assert_eq!(row.top, Tween::fixed(STRIDE - offset));
+                assert_eq!(opacity, Tween::fixed(1.));
+            }
+        }
+    }
 
     #[test]
     fn row_highlight_reverses_at_its_visible_bounds_and_stops() {
