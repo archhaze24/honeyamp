@@ -215,6 +215,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:instrumental · :instrumental pulse · :instrumental strings · :instrumental none`   [T55 · Handle untimed lyrics](lyrics.md#t55)
 - `,i · :force-instrumental`   [T56 · Mark a track as instrumental](lyrics.md#t56)
 - `Enter`   [T57 · Hide untimed lyrics](lyrics.md#t57)
+- `L`   [T58 · Like the playing track](lyrics.md#t58)
 
 ## Window and focus
 

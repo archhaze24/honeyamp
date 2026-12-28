@@ -174,7 +174,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### like
 
-[U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [Y36 · Like a result](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y36) · [Y37 · Remove a like](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y37) · [Y38 · Unlike a playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y38) · [Y39 · Like a history item](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y39)
+[T58 · Like the playing track](lyrics.md#t58) · [U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [Y36 · Like a result](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y36) · [Y37 · Remove a like](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y37) · [Y38 · Unlike a playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y38) · [Y39 · Like a history item](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y39)
 
 ### like-playing
 

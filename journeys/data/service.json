@@ -224,7 +224,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1259"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1263"
     },
     {
       "id": "U62",
@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3136",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3140",
       "see": [
         "library"
       ],
@@ -536,10 +536,10 @@
       "box": [-640, 3240, 452, 358],
       "color": "4",
       "title": "Like a list item",
-      "trigger": "The user clicks a row's heart or presses L.",
-      "state": "Full list.",
+      "trigger": "Click a row's heart or highlight the row and press L.",
+      "state": "A list in a music service.",
       "response": "The heart changes color and fill. Repeating the action removes the like. Unsupported actions have no button.",
-      "check": "Open the liked track. Its heart should match the list, even if the next status check fails. A rejected change leaves the heart alone.",
+      "check": "Open the liked track. Its heart should match the list. In full-screen lyrics, L acts on the playing track instead. A failed request leaves the heart alone.",
       "keys": "L",
       "commands": [
         "like"
@@ -550,7 +550,10 @@
         "svc-like.gif",
         "svc-narrow-like.gif"
       ],
-      "demo": true
+      "demo": true,
+      "see": [
+        "lyrics"
+      ]
     },
     {
       "id": "U61",

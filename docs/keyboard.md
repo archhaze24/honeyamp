@@ -260,6 +260,8 @@ The block stays marked after each move.
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `activate` | Play from this synced line in the left panel |
+| `f` | `toggle-lyrics-fullscreen` | Open or close full-screen lyrics |
+| `L` | `like` | [Toggle the heart next to Back](https://archhaze24.github.io/honeyamp/journeys/#lyrics/T58/focus) for the playing track if the service supports likes. The list selection stays unchanged. |
 | `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier. Also works in the grid and an open album |
 | `<BS>` (Backspace) | `lyrics-offset 0` | Reset the offset |
 | `b` | `lyrics-bars` | In full-screen lyrics, show or hide the audio spectrum without changing the background |

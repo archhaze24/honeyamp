@@ -893,6 +893,12 @@
     "sha256": "1074661b4134bc0b3cd34083c1cbce05048ba87a65fc960d7848223d570f2e01",
     "size": [280, 240]
   },
+  "lyrics-heart.gif": {
+    "caption": "The heart next to Back fills and empties while full-screen lyrics stay open.",
+    "revision": "788ed3bbf1ea6c9479a446d9fc1f0154d2ff3214",
+    "sha256": "14a7d890b7fbd7f6a40bb70e44266de01367bd3a4eb10bcea861700d34cc2548",
+    "size": [184, 72]
+  },
   "lyrics-word-seek.gif": {
     "caption": "The word fill fades when playback jumps between lines",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",

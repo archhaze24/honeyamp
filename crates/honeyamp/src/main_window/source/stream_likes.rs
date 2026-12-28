@@ -227,7 +227,12 @@ impl MainWindow {
             Default::default()
         };
         self.queue.update(cx, |queue, cx| queue.set_likes(likes, cx));
-        self.player_bar.update(cx, |bar, cx| bar.set_like(playing, cx));
+        self.set_playing_like(playing, cx);
+    }
+
+    pub(crate) fn set_playing_like(&self, liked: Option<bool>, cx: &mut Context<Self>) {
+        self.player_bar.update(cx, |bar, cx| bar.set_like(liked, cx));
+        self.screen.update(cx, |screen, cx| screen.set_like(liked, cx));
     }
 
     pub(crate) fn toggle_stream_like(&mut self, entry: Option<(u64, usize)>, cx: &mut Context<Self>) -> bool {

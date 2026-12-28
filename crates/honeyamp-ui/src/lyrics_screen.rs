@@ -44,7 +44,10 @@ use crate::{
     now_playing::{
         LinkFocus, LinkHandler, LinkRows, TrackLink, WebLink, WebLinkRows, focused_link_row, focused_web_link_row,
     },
-    player_bar::{Compact, PlayerBarEvent, RowLayout, TransportAvailability, elapsed_width, same_text, seek_position},
+    player_bar::{
+        Compact, LikePlaying, PlayerBarEvent, RowLayout, TransportAvailability, elapsed_width, playing_like_button,
+        same_text, seek_position,
+    },
     shell::{self, drag_area},
     theme::{self, Frame, Theme, size, tabular, text},
     tint::{CoverColors, Palette, Rgb},
@@ -506,10 +509,12 @@ pub struct LyricsScreen {
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
     note_label: ChangingLabel,
+    like: Option<bool>,
     back_shortcut: Option<SharedString>,
     safe_top: Pixels,
 }
 
+impl EventEmitter<LikePlaying> for LyricsScreen {}
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
 impl EventEmitter<TrackLink> for LyricsScreen {}
 
@@ -589,6 +594,7 @@ impl LyricsScreen {
             lyrics_note: Swap::new(None),
             note: SharedString::default(),
             note_label: ChangingLabel::default(),
+            like: None,
             back_shortcut: None,
             safe_top: px(0.0),
         }
@@ -820,6 +826,14 @@ impl LyricsScreen {
         if self.note != note {
             self.note = note;
             self.note_label.set(self.note.clone(), Clock::global(cx));
+            cx.notify();
+        }
+    }
+
+    /// Set the playing track's heart, or hide it for a source without likes.
+    pub fn set_like(&mut self, like: Option<bool>, cx: &mut Context<Self>) {
+        if self.like != like {
+            self.like = like;
             cx.notify();
         }
     }
@@ -1686,6 +1700,9 @@ impl Render for LyricsScreen {
                     .text_size(px(text::SMALL.size))
                     .text_color(palette.text_3)
                     .when(!self.note.is_empty(), |notes| notes.child(self.note_label.element(now)))
+                    .when_some(self.like, |row, liked| {
+                        row.child(playing_like_button("lyrics-like", liked, window, cx).block_mouse_except_scroll())
+                    })
                     .child(
                         back.block_mouse_except_scroll()
                             .flex()

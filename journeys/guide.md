@@ -212,7 +212,7 @@
 
 ### [keyboard / the lyrics](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics)
 
-[T20 · Hover over the thumbnail](lyrics.md#t20) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T25 · Focus track links](lyrics.md#t25) · [T41 · Adjust lyrics timing](lyrics.md#t41) · [T42 · Reset a song offset](lyrics.md#t42)
+[T20 · Hover over the thumbnail](lyrics.md#t20) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T25 · Focus track links](lyrics.md#t25) · [T41 · Adjust lyrics timing](lyrics.md#t41) · [T42 · Reset a song offset](lyrics.md#t42) · [T58 · Like the playing track](lyrics.md#t58)
 
 ### [keyboard / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue)
 

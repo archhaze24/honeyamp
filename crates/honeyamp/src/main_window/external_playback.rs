@@ -125,7 +125,7 @@ impl MainWindow {
             let now = display.track();
             self.set_transport(TransportAvailability { play: true, previous: true, next: true }, cx);
             self.show_queue_track(Some(now), song_changed, cx);
-            self.player_bar.update(cx, |bar, cx| bar.set_like(None, cx));
+            self.set_playing_like(None, cx);
         }
         if song_changed || new_lyrics {
             let text = lyrics.as_ref().and_then(|song| song.lyrics.as_deref());

@@ -76,7 +76,7 @@ use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::{LyricsScreen, LyricsScreenBack};
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
 use honeyamp_ui::now_playing::TrackLink;
-use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent};
+use honeyamp_ui::player_bar::{LikePlaying, PlayerBar, PlayerBarEvent};
 use honeyamp_ui::queue::{QueueEvent, QueueLink, QueueView};
 use honeyamp_ui::shell::{self, Shell, ShellEvent, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
@@ -522,7 +522,11 @@ impl MainWindow {
             player::with(cx, |player, _| player.move_queue(movement));
         })
         .detach();
-        cx.subscribe(&player_bar, |this, _, _: &honeyamp_ui::player_bar::LikePlaying, cx| {
+        cx.subscribe(&player_bar, |this, _, _: &LikePlaying, cx| {
+            this.toggle_stream_like(None, cx);
+        })
+        .detach();
+        cx.subscribe(&screen, |this, _, _: &LikePlaying, cx| {
             this.toggle_stream_like(None, cx);
         })
         .detach();

@@ -282,6 +282,18 @@ fn time_text_width(
 /// The user clicked the heart for the playing source track.
 pub struct LikePlaying;
 
+pub(crate) fn playing_like_button<V: EventEmitter<LikePlaying> + 'static>(
+    id: &'static str,
+    liked: bool,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> gpui::Stateful<gpui::Div> {
+    crate::controls::like_button(id, liked, window, cx).on_click(cx.listener(|_, _, _, cx| {
+        cx.stop_propagation();
+        cx.emit(LikePlaying);
+    }))
+}
+
 impl EventEmitter<LikePlaying> for PlayerBar {}
 impl EventEmitter<PlayerBarEvent> for PlayerBar {}
 impl EventEmitter<TrackLink> for PlayerBar {}
@@ -856,13 +868,7 @@ impl PlayerBar {
 
         if let Some(liked) = self.like {
             // Keep the heart at the same edge when the flexible title disappears.
-            now_playing =
-                now_playing.child(crate::controls::like_button("playing-like", liked, window, cx).ml_auto().on_click(
-                    cx.listener(|_, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(LikePlaying);
-                    }),
-                ));
+            now_playing = now_playing.child(playing_like_button("playing-like", liked, window, cx).ml_auto());
         }
 
         // ---- transport and seek bar --------------------------------------------

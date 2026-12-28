@@ -366,7 +366,6 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
-        | Command::Like
         | Command::QueueMoveUp
         | Command::QueueMoveDown
         | Command::QueueRemove => OverLyrics::Leave,
@@ -417,6 +416,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ToggleFullscreen
         | Command::OpenConfig
         | Command::CrashLogs
+        | Command::Like
         | Command::LikePlaying
         | Command::PlayPause
         | Command::Play
@@ -1162,6 +1162,7 @@ mod tests {
         // Playback and settings change nothing on the screen but what it shows.
         for text in [
             "play-pause",
+            "like",
             "like-playing",
             "next",
             "volume +5",
