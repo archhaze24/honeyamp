@@ -192,9 +192,10 @@ fn result_action(item: &Item, choice: SearchChoice, playback: ServicePlayback) -
         SearchChoice::PlayNext => Some(Placement::Next),
         SearchChoice::Enqueue => Some(Placement::End),
         SearchChoice::ShowInWindow => return open_id(item).map(ResultAction::Open),
-        SearchChoice::Play if item.kind == Kind::Playlist || !playback.supports(item, &Command::Activate) => {
+        SearchChoice::Play if !playback.supports(item, &Command::Activate) => {
             return open_id(item).map(ResultAction::Open);
         }
+        // Keep the old playlist shortcut working without advertising Play twice.
         SearchChoice::PlayFromLine if item.kind != Kind::Playlist => {
             alternate(item, playback)?;
             return open_id(item).map(ResultAction::Open);
@@ -213,7 +214,6 @@ pub(super) fn alternate(item: &Item, playback: ServicePlayback) -> Option<&'stat
         Kind::Track if item.open && item.play => "app-open-track",
         Kind::Track if item.play && item.album_id.is_some() => "app-open-album",
         Kind::Album => "app-open-album",
-        Kind::Playlist => "playlist-play",
         _ => return None,
     })
 }
@@ -227,6 +227,7 @@ fn primary_label(item: &Item, playback: ServicePlayback) -> &'static str {
     match item.kind {
         Kind::Album if play => "app-play-album",
         Kind::Album => "app-open-album",
+        Kind::Playlist if play => "playlist-play",
         Kind::Playlist => "app-open-playlist",
         Kind::Artist if play => "app-play-artist",
         Kind::Artist => "app-open-artist",
@@ -978,7 +979,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_plays_artists_and_albums_and_opens_playlists() {
+    fn enter_plays_supported_service_results() {
         use ResultAction::{Open, Play};
         let mut item = track("one");
         assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Play(None)));
@@ -999,7 +1000,10 @@ mod tests {
         assert_eq!(alternate(&item, RESOLVER), Some("app-open-album"));
         assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Open("one")));
         item.kind = Kind::Playlist;
-        assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Open("one")));
+        assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Play(None)));
+        assert_eq!(primary_label(&item, RESOLVER), "playlist-play");
+        assert_eq!(alternate(&item, RESOLVER), None);
+        assert_eq!(result_action(&item, SearchChoice::ShowInWindow, RESOLVER), Some(Open("one")));
         assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Play(None)));
         assert_eq!(result_action(&item, SearchChoice::Enqueue, RESOLVER), Some(Play(Some(Placement::End))));
         assert_eq!(result_action(&item, SearchChoice::PlayNext, RESOLVER), Some(Play(Some(Placement::Next))));
@@ -1025,10 +1029,19 @@ mod tests {
             let queue = (kind == Kind::Track).then_some(Play(Some(Placement::End)));
             assert_eq!(result_action(&item, SearchChoice::Enqueue, DEVICE), queue);
             let expected = match kind {
-                Kind::Track | Kind::Album => Play(None),
+                Kind::Track | Kind::Album | Kind::Playlist => Play(None),
                 _ => Open("one"),
             };
             assert_eq!(result_action(&item, SearchChoice::Play, DEVICE), Some(expected));
+        }
+        item.kind = Kind::Playlist;
+        assert_eq!(primary_label(&item, DEVICE), "playlist-play");
+        assert_eq!(alternate(&item, DEVICE), None);
+        for mode in [browse, ServicePlayback { other_device: true, ..RESOLVER }] {
+            assert_eq!(primary_label(&item, mode), "app-open-playlist");
+            assert_eq!(result_action(&item, SearchChoice::Play, mode), Some(Open("one")));
+            assert_eq!(result_action(&item, SearchChoice::PlayFromLine, mode), None);
+            assert_eq!(alternate(&item, mode), None);
         }
         item.kind = Kind::Artist;
         assert_eq!(primary_label(&item, DEVICE), "app-open-artist");

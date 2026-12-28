@@ -1341,7 +1341,7 @@ playlist-mark = Отметить
 playlist-unmark = Снять отметку с трека { $number }
 playlist-range = Диапазон
 playlist-move = Переместить
-playlist-play = Воспроизвести плейлист
+playlist-play = Включить плейлист
 playlist-save = Сохранить
 playlist-off = Плейлисты отключены.
 

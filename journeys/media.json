@@ -2061,6 +2061,12 @@
     "sha256": "b5961bc8d82c03daaaaaabb9fe740e9a097c3bd7570b21075d06f4b8d21ac361",
     "size": [1120, 720]
   },
+  "svc-popup-playlist.gif": {
+    "caption": "Enter plays Morning Set in playlist order and replaces the queue",
+    "revision": "fdc40c308aad9856682205bde5bd11aa26fdb53f",
+    "sha256": "1a0639adffcafdf3dce188acde32d3525ae326c8f1800a3191de70ed5b4df779",
+    "size": [1120, 720]
+  },
   "svc-popup-queue.gif": {
     "caption": "Shift+Enter appends the track to the queue",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",

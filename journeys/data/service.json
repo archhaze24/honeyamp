@@ -1177,7 +1177,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L593",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L594",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1197,7 +1197,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L593",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L594",
       "see": [
         "settings"
       ],
@@ -1234,7 +1234,7 @@
       "trigger": "The user holds Option on Mac or Ctrl on Windows and Linux and presses a digit.",
       "state": "Grouped results.",
       "response": "The number runs the primary action on that result. Count from the first fully visible row and skip headings.",
-      "check": "Hold Shift as well to append a playable result. An unsupported choice leaves the selection and queue unchanged.",
+      "check": "A number plays the playlist or opens it on a service that only supports browsing. Hold Shift to append it if supported.",
       "keys": "⌥/Ctrl + number",
       "commands": [
         "pick-result"
@@ -1250,21 +1250,22 @@
       "box": [3840, 540, 452, 358],
       "color": "4",
       "title": "Play or open a search result",
-      "trigger": "Press `,` then `f`, type a query and select a result with the arrow keys. Check the action beside it before pressing Enter.",
+      "trigger": "Select a result with the arrows and press Enter.",
       "state": "Music service selected.",
-      "response": "Play starts music and can replace your queue. Open shows a page and leaves playback alone.",
-      "check": "Enter opens playlists. For an artist, it plays popular tracks if available or opens the artist page when another device handles playback.",
+      "response": "Enter plays the playlist. Global search returns you to the previous app. A service that only supports browsing opens the page instead.",
+      "check": "For an artist, Enter plays popular tracks or opens the profile when another device handles playback.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L852",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L853",
       "see": [
         "playback"
       ],
       "clips": [
-        "svc-popup-play.gif"
+        "svc-popup-play.gif",
+        "svc-popup-playlist.gif"
       ],
       "demo": true
     },
@@ -1272,17 +1273,17 @@
       "id": "U43",
       "box": [3200, 1080, 452, 358],
       "color": "4",
-      "title": "Open a page or play a playlist",
+      "title": "Use the alternate shortcut",
       "trigger": "Press Command+Enter on Mac or Alt+Enter on Windows and Linux. If you chose Super, use Super+Enter.",
       "state": "Grouped results.",
-      "response": "A track opens its page or album. An artist or album opens its page. A playable playlist starts.",
-      "check": "Hold the shortcut's modifier to see the action. It disappears when there is no other action.",
+      "response": "A track opens its page or album. An artist or album opens its page. On a playable playlist the shortcut still plays it.",
+      "check": "The footer shows Play playlist once, next to Enter. To open a playlist without playing it, use Command+O on Mac or Alt+O on Windows and Linux.",
       "keys": "⌘/Alt+Enter",
       "commands": [
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L207",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L208",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1293,16 +1294,16 @@
       "box": [2560, 1080, 452, 358],
       "color": "4",
       "title": "Follow a result link",
-      "trigger": "Press 1 or 2 with Command on Mac or Alt on Windows and Linux. If you chose Super, hold Super.",
+      "trigger": "Use Command on Mac or Alt on Windows and Linux with O, 1 or 2.",
       "state": "Grouped results.",
-      "response": "If the corresponding link exists, the album or artist opens in the main window.",
-      "check": "In the main window, the configured modifier and a number select a tab. With Ctrl selected, Ctrl+1 in search uses the first result.",
-      "keys": "⌘/Alt+1 · ⌘/Alt+2",
+      "response": "O opens the result in the main window without starting playback. If linked, 1 opens its album and 2 opens its artist.",
+      "check": "Try a playlist. With Super selected, use Super for all three. With Ctrl selected, use Ctrl+O and Alt+1 or Alt+2. Ctrl+1 in search uses the first result.",
+      "keys": "⌘/Alt+O · ⌘/Alt+1 · ⌘/Alt+2",
       "commands": [
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L773",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L774",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1316,7 +1317,7 @@
       "trigger": "The user presses Shift+Enter or Ctrl+Enter on a result.",
       "state": "Grouped results.",
       "response": "Shift appends the item. Ctrl inserts it immediately after the current track.",
-      "check": "External players only accept individual tracks at the end. On a browsing source, neither action appears.",
+      "check": "A playlist adds all playable tracks in order. An external player only accepts individual tracks at the end. On a browsing source, neither action appears.",
       "keys": "Shift+Enter · Ctrl+Enter",
       "commands": [
         "play-next",

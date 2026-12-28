@@ -443,8 +443,10 @@ On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies an
 
 ## The search popup
 
-Press comma then `f` to search the current source. To switch back to your library, close search with Esc.
-In the main window, type `:source`, choose **Local library** with the arrows and press Enter. Open search again.
+From any app, press [Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux](#global-hotkeys).
+In honeyamp, press comma then `f`. Both search the current music source.
+Type `:source` in the empty popup. A check mark shows the current source.
+Choose your service or **Local library** with the arrows, press Enter and reopen search.
 
 In the table, `S` means Shift, `C` means Ctrl, `A` means Alt or Option and `D` means the
 [app modifier](configuration.md#keymap). With Ctrl selected, `<D-o>` means Ctrl+O.
@@ -455,21 +457,16 @@ you can open a linked album or artist. The year and genre shortcuts apply only t
 Use `pick-result` and `open-in-window` as shortcuts while the results are visible.
 Typing `:` first opens the command palette instead.
 
-To use Ctrl+R on the second fully visible result, run `:open-config` in the main window.
-Find or add [`[keymap.search]`](configuration.md#keymap) and put `"<C-r>" = "pick-result 2"` below it.
-On Windows and Linux, Ctrl+2 still works unless you also add `"<C-2>" = ""` there.
-Save the file and run `:reload-config` in the same window.
-
 | Key | Command | What it does |
 |---|---|---|
-| `<Enter>` | `activate` | Play the result or [open a service playlist](search.md#the-popup) |
+| `<Enter>` | `activate` | Play the result, including [service playlists](search.md#music-service-results). Open its page if playback is unavailable |
 | `<S-Enter>` | `queue-add` | Add it to the end of the queue |
 | `<C-Enter>` | `play-next` | Play it next |
 | Command+Enter or Option+Enter on macOS, Alt+Enter on Windows and Linux (Super+Enter if selected) | `play-from-line` | Play from a local lyric line or use the [alternate service action](search.md#the-popup), such as opening an album |
 | ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the folder for the selected album, track or lyric line |
 | `<D-o>` | `open-in-window` | Show the result in the main window |
 | 1 to 4 with Command on macOS, Alt on Windows and Linux (Super if selected) | `open-in-window album` … `genre` | Show its album, artist, year or genre in the main window |
-| `<A-1>` to `<A-9>` (macOS), `<C-1>` to `<C-9>` (Windows and Linux) | `pick-result 1` … `9` | Act like Enter on that row. Play a song or open a service playlist |
+| `<A-1>` to `<A-9>` (macOS), `<C-1>` to `<C-9>` (Windows and Linux) | `pick-result 1` … `9` | Act like Enter on that row |
 | `<A-S-1>` to `<A-S-9>` (macOS), `<C-S-1>` to `<C-S-9>` (Windows and Linux) | `pick-result 1 queue` … | Add the result in that row to the queue |
 | `<Down>`, `<C-n>`, `<C-j>` | `move down` | Next result |
 | `<Up>`, `<C-p>`, `<C-k>` | `move up` | Previous result |
@@ -477,6 +474,11 @@ Save the file and run `:reload-config` in the same window.
 | `<Esc>` | `close` | Close the popup |
 | `?` typed first | | Look up shortcuts by key or action |
 | `:` typed first | | Turn the popup into the [command palette](search.md#commands-in-the-popup) |
+
+To use Ctrl+R on the second fully visible result, run `:open-config` in the main window.
+Find or add [`[keymap.search]`](configuration.md#keymap) and put `"<C-r>" = "pick-result 2"` below it.
+On Windows and Linux, Ctrl+2 still works unless you also add `"<C-2>" = ""` there.
+Save the file and run `:reload-config` in the same window.
 
 ## Global hotkeys
 

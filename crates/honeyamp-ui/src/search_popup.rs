@@ -1671,6 +1671,8 @@ pub(crate) struct FooterHint {
     rank: u8,
     keys: Vec<HintKey>,
     label: SharedString,
+    /// Use the short label only if it makes room for another action.
+    short: Option<&'static str>,
     /// Whether it is dimmed, for a key that does nothing for the selected result.
     dimmed: bool,
     /// More keys that do the same, shown after `keys` only while there is room for
@@ -1680,7 +1682,7 @@ pub(crate) struct FooterHint {
 
 impl FooterHint {
     pub(crate) fn new(rank: u8, keys: Vec<HintKey>, label: impl Into<SharedString>) -> Self {
-        Self { rank, keys, label: label.into(), dimmed: false, more: None }
+        Self { rank, keys, label: label.into(), short: None, dimmed: false, more: None }
     }
 
     /// Adds `keys` that do the same, shown after the hint's own keys while the footer
@@ -1776,8 +1778,15 @@ fn search_hints(
                 tr("ui-from-line").into(),
             ));
         }
-        hints.extend(active_hint(&shortcuts.enqueue, 2, tr("ui-enqueue").into()));
-        hints.extend(active_hint(&shortcuts.play_next, if contextual { 5 } else { 4 }, tr("ui-play-next").into()));
+        for (binding, rank, label, short) in [
+            (&shortcuts.enqueue, 2, "ui-enqueue", "ui-enqueue-short"),
+            (&shortcuts.play_next, if contextual { 5 } else { 4 }, "ui-play-next", "ui-play-next-short"),
+        ] {
+            if let Some(mut hint) = active_hint(binding, rank, tr(label).into()) {
+                hint.short = Some(tr(short));
+                hints.push(hint);
+            }
+        }
     }
     if show_related {
         for (index, hint) in related.iter().filter(|hint| hint.modifiers == held).enumerate() {
@@ -1801,6 +1810,7 @@ fn search_hints(
 /// whether the name does.
 #[derive(Clone, Debug, PartialEq)]
 struct Fitted {
+    compact: bool,
     shown: Vec<bool>,
     more: Vec<bool>,
     name: bool,
@@ -1817,7 +1827,8 @@ fn fit(hints: &[(u8, f32)], more: &[(usize, u8, f32)], name: (u8, f32), width: f
         Name,
     }
     let mut used = EQUALIZER_WIDTH;
-    let mut fitted = Fitted { shown: vec![false; hints.len()], more: vec![false; hints.len()], name: false };
+    let mut fitted =
+        Fitted { compact: false, shown: vec![false; hints.len()], more: vec![false; hints.len()], name: false };
     let mut ranks: Vec<(u8, Item)> =
         hints.iter().enumerate().map(|(index, (rank, _))| (*rank, Item::Hint(index))).collect();
     ranks.extend(more.iter().enumerate().map(|(index, (_, rank, _))| (*rank, Item::More(index))));
@@ -1911,13 +1922,17 @@ fn measure_footer(width: f32, hints: &FooterHints, window: &Window) -> Fitted {
         let line = window.text_system().shape_line(text.clone(), px(size), &[run], None);
         f32::from(line.width).ceil() + 1.0
     };
+    fit_labels(width, hints, measure)
+}
+
+fn fit_labels(width: f32, hints: &FooterHints, measure: impl Fn(&SharedString, f32) -> f32) -> Fitted {
     // A cap is at least 20 wide: an icon of 11 or a label of 11 with 5 on each side.
     let cap = |key: &HintKey| match key {
         HintKey::Icon(_) => 21.0,
         HintKey::Text(label) => (measure(label, 11.0) + 10.0).max(20.0),
     };
     let keys_width = |keys: &[HintKey]| -> f32 { keys.iter().map(|key| cap(key) + HINT_INNER_GAP).sum() };
-    let measured: Vec<(u8, f32)> = hints
+    let mut measured: Vec<(u8, f32)> = hints
         .hints
         .iter()
         .map(|hint| (hint.rank, keys_width(&hint.keys) + measure(&hint.label, text::SMALL.size)))
@@ -1929,7 +1944,21 @@ fn measure_footer(width: f32, hints: &FooterHints, window: &Window) -> Fitted {
         .filter_map(|(index, hint)| hint.more.as_ref().map(|(rank, keys)| (index, *rank, keys_width(keys))))
         .collect();
     let name_width = measure(&FOOTER_NAME.into(), text::SMALL.size) + EQUALIZER_GAP;
-    fit(&measured, &more, (hints.name_rank, name_width), width)
+    let name = (hints.name_rank, name_width);
+    let full = fit(&measured, &more, name, width);
+    let missing = |fitted: &Fitted| {
+        hints.hints.iter().zip(&fitted.shown).filter(|(hint, shown)| hint.short.is_some() && !**shown).count()
+    };
+    if missing(&full) == 0 {
+        return full;
+    }
+    for (hint, (_, size)) in hints.hints.iter().zip(&mut measured) {
+        if let Some(short) = hint.short {
+            *size = keys_width(&hint.keys) + measure(&short.into(), text::SMALL.size);
+        }
+    }
+    let compact = fit(&measured, &more, name, width);
+    if missing(&compact) < missing(&full) { Fitted { compact: true, ..compact } } else { full }
 }
 
 fn footer_content(
@@ -1977,6 +2006,7 @@ fn footer_content(
         .filter(|((_, shown), _)| *shown);
     let hints = shown.enumerate().map(|(index, ((hint, _), with_more))| {
         let more = hint.more.as_ref().filter(|_| with_more).map(|(_, keys)| keys.clone()).unwrap_or_default();
+        let label = hint.short.filter(|_| fitted.compact).map_or_else(|| hint.label.clone(), SharedString::from);
         div()
             .flex()
             .flex_none()
@@ -1993,7 +2023,7 @@ fn footer_content(
                         .children(hint.keys.iter().cloned().chain(more).map(HintKey::kbd)),
                 )
             })
-            .child(crate::fades::LiveLabel::new(("footer-hint", index), hint.label.clone()))
+            .child(crate::fades::LiveLabel::new(("footer-hint", index), label))
     });
     div()
         .w(px(width))
@@ -2574,6 +2604,21 @@ mod tests {
         let facets = search_hints(&shortcuts, &related, alt, 1, action, false);
         let labels: Vec<&str> = facets.hints.iter().map(|hint| hint.label.as_ref()).collect();
         assert_eq!(labels, ["Artist"]);
+    }
+
+    #[test]
+    fn shorten_queue_labels_only_when_another_queue_action_fits() {
+        let mut shortcuts = selected_shortcuts();
+        shortcuts.play_next = shortcut(&["ctrl", "enter"], Modifiers { control: true, ..Default::default() });
+        let hints = search_hints(&shortcuts, &[], Modifiers::default(), 1, Some("Play playlist".into()), false);
+        let measured = |width| fit_labels(width, &hints, |text, _| text.chars().count() as f32 * 10.);
+        let full = measured(900.);
+        assert!(!full.compact);
+        let compact = measured(700.);
+        assert!(compact.compact);
+        assert!(compact.shown[..4].iter().all(|visible| *visible));
+        assert_eq!(hints.hints[2].keys, [HintKey::Text("ctrl".into()), HintKey::Icon(Icon::Enter)]);
+        assert!(!measured(200.).compact);
     }
 
     #[test]

@@ -8,7 +8,7 @@ In the main window, press Command+Shift+F on macOS or Alt+Shift+F on Windows and
 If you changed the [app modifier](configuration.md#keymap), press Ctrl+Shift+F or Super+Shift+F instead.
 In the local library, you can also click the magnifying glass to open the popup inside the player.
 In a music service, the magnifying glass opens the **Entire catalog** field on the service page.
-Type a query and press Enter. Focus moves to the results. Use the arrow keys to select a track.
+In **Entire catalog**, type a query and press Enter. Focus moves to the results. Use the arrow keys to select a track.
 If the service has category tabs, press Up from the first row, use Left or Right to select
 **Tracks** and press Enter. Pressing Enter on a track starts it. In honeyamp this replaces
 the service queue with the track list supplied by the service, starting at your selection.
@@ -50,8 +50,10 @@ To queue just that song, press Ctrl+Enter to play it next or Shift+Enter to appe
 
 ### Music service results
 
-Check the action beside the highlighted result. Hold Command on macOS or Alt on Windows and Linux
-to see its alternate action. If you chose Super, hold Super.
+Type `:source` in the empty popup. A check mark shows which source you're searching.
+To switch, select a service, press Enter and reopen search.
+The shortcuts at the bottom of the popup follow the selected result.
+Hold Command on macOS or Alt on Windows and Linux to see related actions. If you chose Super, hold Super.
 
 When honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,
@@ -63,18 +65,24 @@ queue, even if you're browsing a different service.
 | Artist | Play popular tracks, or open the profile when using an external player | Open the profile if Enter plays tracks |
 | Album | Play the album | Open the album on the artist profile when available |
 | Track | Play the track | Open its page or, if unavailable, its album |
-| Playlist | Open the playlist | Play the playlist |
+| Playlist | Play the playlist | Play the playlist |
 
-When a plugin only supports browsing, Enter opens the result's page. Your music keeps playing.
+Check the label beside Enter. **Play playlist** replaces the service queue when honeyamp handles playback.
+Global search closes so you can keep working in the previous app.
+To [restore the previous queue](browsing.md#the-queue), press `u` in the main window.
+Shift+Enter appends the playable tracks to the queue. Ctrl+Enter puts them next, in playlist order.
+To open the playlist in the main window without playing it, press Command+O on macOS or Alt+O on Windows and Linux.
+
+If the service only supports browsing, the label says **Open playlist**. Enter opens the page without playing it.
+Command+Enter and Alt+Enter do nothing here.
 
 When honeyamp controls [another device](playback.md#playback-on-another-device), the playback bar
-shows a × button to disconnect. Enter on a playable track starts it on the device.
-Shift+Enter appends it to the device's queue. Your paused queue in honeyamp stays intact.
-You cannot insert it next, queue a whole album or send a track from a different service.
+shows a × button to disconnect. Enter starts the selected track, album or playlist on the device.
+Shift+Enter adds a single track to the device's queue. Your paused queue in honeyamp stays intact.
+You cannot insert a track next, queue a whole album or playlist, or send a track from a different service.
 
 Press Command+1 on macOS or Alt+1 on Windows and Linux to open the selected result's album.
 Use Command+2 or Alt+2 for the artist. These shortcuts require a link to the album or artist.
-In the library grid, use the app modifier and a number to select a tab. With Ctrl selected, Ctrl+1 opens the first tab.
 
 With **Data Saver** on in **Settings → Network**, the player requests only the first batch of matches in your collection.
 The service decides which matches to send first. Other saved tracks can still appear in the catalog results.
