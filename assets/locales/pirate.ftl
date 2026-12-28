@@ -787,6 +787,7 @@ plugins-registration-info = Register an app with the service to get yer Client I
 plugins-code-info = Enter the code from honeyamp in yer browser.
 plugins-browser-info = Sign in through yer browser, then come back aboard.
 plugins-form-info = Enter yer sign-in details here. The system keeps 'em in its keychain.
+plugins-account-check = Yer system may ask to read yer saved sign-in details.
 plugins-enable-info = Check the papers before ye let this plugin aboard.
 plugins-open-info = Yer music keeps playing while ye change ports.
 plugins-revoked-info = This version lost its papers. Look for an update.

@@ -787,6 +787,7 @@ plugins-registration-info = Client ID almak için hizmete bir uygulama kaydedin.
 plugins-code-info = Tarayıcıda honeyamp'in gösterdiği kodu girin.
 plugins-browser-info = Tarayıcınızda oturum açıp buraya dönün.
 plugins-form-info = Oturum bilgilerinizi honeyamp'e girin. Bilgiler sistemin kimlik bilgisi deposuna kaydedilir.
+plugins-account-check = Sistem kayıtlı oturum açma bilgilerini okumak için izin isteyebilir.
 plugins-enable-info = Eklentiyi etkinleştirmeden önce izinleri inceleyin.
 plugins-open-info = Hizmeti açtığınızda müzik çalmaya devam eder.
 plugins-revoked-info = Katalog bu sürümü geri çekti. Güncellemeleri denetleyin.

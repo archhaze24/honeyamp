@@ -784,6 +784,7 @@ plugins-registration-info = Daftarkan aplikasi di layanan ini untuk mendapatkan 
 plugins-code-info = Masukkan kode dari honeyamp di peramban Anda.
 plugins-browser-info = Masuk melalui peramban, lalu kembali ke sini.
 plugins-form-info = Masukkan detail akun di honeyamp. Sistem akan menyimpannya di penyimpanan kredensial.
+plugins-account-check = Sistem mungkin meminta izin untuk membaca data masuk yang tersimpan.
 plugins-enable-info = Periksa izin sebelum mengaktifkan plugin ini.
 plugins-open-info = Musik tetap diputar saat Anda membuka layanan ini.
 plugins-revoked-info = Katalog telah mencabut versi ini. Periksa pembaruan.

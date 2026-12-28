@@ -2857,6 +2857,7 @@ dependencies = [
  "honeyamp-plugins",
  "honeyamp-search",
  "image",
+ "parking_lot",
  "percent-encoding",
  "rusqlite",
  "rustix",

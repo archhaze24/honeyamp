@@ -116,7 +116,7 @@ fn web_sessions_are_private_to_one_plugin_and_profile() {
         }
         let mut rows = rows.lock().unwrap();
         match op {
-            Credential::Read => return Ok(rows.get(&address).cloned()),
+            Credential::Read | Credential::ReadForRequest(_) => return Ok(rows.get(&address).cloned()),
             Credential::Write(bytes) => rows.insert(address, bytes),
             Credential::Delete => rows.remove(&address),
         };

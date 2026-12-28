@@ -4009,7 +4009,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L916)"
+      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L871)"
     },
     {
       "id": "W20",
@@ -5344,7 +5344,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Install from a file\n\n`End then Enter`\n\nClick Install from file… in the Plugins header.\n\n**Response** The system file picker opens for a single file. This works offline.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L796) · [[routes#Route 10|↗10]]"
+      "text": "### Install from a file\n\n`End then Enter`\n\nClick Install from file… in the Plugins header.\n\n**Response** The system file picker opens for a single file. This works offline.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L827) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P21",
@@ -5353,7 +5353,7 @@
       "y": 12944,
       "width": 452,
       "height": 358,
-      "text": "### Open a local package\n\n`Enter`\n\nChoose a local `.hamp` file.\n\n**Response** The player checks the package format and platform, then shows permissions with Cancel focused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L796) · [[routes#Route 10|↗10]]"
+      "text": "### Open a local package\n\n`Enter`\n\nChoose a local `.hamp` file.\n\n**Response** The player checks the package format and platform, then shows permissions with Cancel focused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L827) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P22",
@@ -5362,7 +5362,7 @@
       "y": 12944,
       "width": 452,
       "height": 358,
-      "text": "### Drop a package\n\n`Drag and drop`\n\nThe user drops a `.hamp` file onto an idle player window.\n\n**Response** The player accepts the file even after keyboard input, clears search and shows the review card under Installed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/interrupt-drop.gif) · [[plugins#P22|P22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L748)"
+      "text": "### Drop a package\n\n`Drag and drop`\n\nThe user drops a `.hamp` file onto an idle player window.\n\n**Response** The player accepts the file even after keyboard input, clears search and shows the review card under Installed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/interrupt-drop.gif) · [[plugins#P22|P22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L779)"
     },
     {
       "id": "P23",
@@ -5371,7 +5371,7 @@
       "y": 13484,
       "width": 452,
       "height": 358,
-      "text": "### Open a package at startup\n\nOpen a `.hamp` file with honeyamp in the file manager, or run `honeyamp ./plugin.hamp` with the window open or closed.\n\n**Response** The review waits for setup to close and takes priority over opening a catalog. The type appears beside the version. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-startup.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L772)"
+      "text": "### Open a package at startup\n\nOpen a `.hamp` file with honeyamp in the file manager, or run `honeyamp ./plugin.hamp` with the window open or closed.\n\n**Response** The review waits for setup to close and takes priority over opening a catalog. The type appears beside the version. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-startup.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L803)"
     },
     {
       "id": "P24",
@@ -5411,7 +5411,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds for Sandboxed or ten for External, then confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-external.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L341) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Install a package\n\n`→ then Enter`\n\nWait five seconds for Sandboxed or ten for External, then confirm Install.\n\n**Response** The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-external.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "P28",
@@ -5460,7 +5460,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Enable a plugin\n\n`→ then Enter`\n\nConfirm Allow and enable.\n\n**Response** The player checks the package and dependencies. The status changes to Enabled and the first row takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L341) · [[routes#Route 10|↗10]]"
+      "text": "### Enable a plugin\n\n`→ then Enter`\n\nConfirm Allow and enable.\n\n**Response** The player checks the package and dependencies. The status changes to Enabled and the first row takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P33",
@@ -5470,7 +5470,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Review dependent plugins\n\n`Enter`\n\nChoose Disable on the plugin page.\n\n**Response** The confirmation lists other plugins that would lose a required provider. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-disable.gif) · [[plugins#P33|P33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L262)"
+      "text": "### Review dependent plugins\n\n`Enter`\n\nChoose Disable on the plugin page.\n\n**Response** The confirmation lists other plugins that would lose a required provider. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-disable.gif) · [[plugins#P33|P33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L263)"
     },
     {
       "id": "P34",
@@ -5480,7 +5480,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Disable a plugin\n\n`→ then Enter`\n\nConfirm Disable.\n\n**Response** The plugin and any that require it turn off. Enable takes focus. The player clears the sign-ins and caches it manages.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-disable.gif) · [[plugins#P34|P34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L341)"
+      "text": "### Disable a plugin\n\n`→ then Enter`\n\nConfirm Disable.\n\n**Response** The plugin and any that require it turn off. Enable takes focus. The player clears the sign-ins and caches it manages.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-disable.gif) · [[plugins#P34|P34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342)"
     },
     {
       "id": "P35",
@@ -5500,7 +5500,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Remove a package\n\n`→ then Enter`\n\nConfirm Uninstall.\n\n**Response** The player removes the package, its previous version, settings and data it manages. The previous list returns.\n\n[[plugins#P36|P36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L341)"
+      "text": "### Remove a package\n\n`→ then Enter`\n\nConfirm Uninstall.\n\n**Response** The player removes the package, its previous version, settings and data it manages. The previous list returns.\n\n[[plugins#P36|P36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342)"
     },
     {
       "id": "P37",
@@ -5510,7 +5510,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Transfer an account\n\n`Shift+Tab from Cancel · Space`\n\nReview the checkbox before updating.\n\n**Response** Compatible catalog updates keep access by default. Local OAuth transfers and new audio redirects need your approval.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L227)"
+      "text": "### Transfer an account\n\n`Shift+Tab from Cancel · Space`\n\nReview the checkbox before updating.\n\n**Response** Compatible catalog updates keep access by default. Local OAuth transfers and new audio redirects need your approval.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L228)"
     },
     {
       "id": "P38",
@@ -5520,7 +5520,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Update a package\n\n`Tab from Cancel then Enter`\n\nCheck the new type. Confirm Update after five seconds for Sandboxed or ten for External.\n\n**Response** A switch to External appears under New access with a red warning above it. After the update, the page shows the new version. Without renewed access, Enable takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-update.gif) · [[plugins#P38|P38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L535)"
+      "text": "### Update a package\n\n`Tab from Cancel then Enter`\n\nCheck the new type. Confirm Update after five seconds for Sandboxed or ten for External.\n\n**Response** A switch to External appears under New access with a red warning above it. After the update, the page shows the new version. Without renewed access, Enable takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-update.gif) · [[plugins#P38|P38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L545)"
     },
     {
       "id": "P39",
@@ -5540,7 +5540,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Restore a previous version\n\n`→ then Enter`\n\nConfirm Restore previous version.\n\n**Response** The old version replaces the current one. The page shows Disabled and focuses Enable.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-rollback.gif) · [[plugins#P40|P40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L341)"
+      "text": "### Restore a previous version\n\n`→ then Enter`\n\nConfirm Restore previous version.\n\n**Response** The old version replaces the current one. The page shows Disabled and focuses Enable.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-rollback.gif) · [[plugins#P40|P40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L342)"
     },
     {
       "id": "P41",
@@ -5550,7 +5550,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Keep focus during updates\n\nMove to search or another row while an update finishes.\n\n**Response** The refresh keeps the new focus. If a plugin page disappears, the player returns to the previous list.\n\n[[plugins#P41|P41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L535) · [[settings.canvas|Settings]]"
+      "text": "### Keep focus during updates\n\nMove to search or another row while an update finishes.\n\n**Response** The refresh keeps the new focus. If a plugin page disappears, the player returns to the previous list.\n\n[[plugins#P41|P41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L545) · [[settings.canvas|Settings]]"
     },
     {
       "id": "P42",
@@ -5684,7 +5684,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Sign out of a plugin\n\n`Enter`\n\nChoose Sign out on the plugin page.\n\n**Response** The player removes your saved sign-in and cached account data. For OAuth, it keeps the app registration so you can sign in again.\n\n[[plugins#P55|P55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L831)"
+      "text": "### Sign out of a plugin\n\n`Enter`\n\nChoose Sign out on the plugin page.\n\n**Response** The plugin loses account access. The player clears cached data but keeps the OAuth app registration. Service playback pauses. The station stops adding tracks.\n\n[[plugins#P55|P55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L831)"
     },
     {
       "id": "P56",

@@ -11,6 +11,8 @@
 //! post [`AppEvent`]s into one channel, drained by a single task on the main thread
 //! that hands them to the [dispatcher](crate::dispatch).
 
+mod credentials;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -112,11 +114,7 @@ pub(crate) enum AppEvent {
         reply: mpsc::SyncSender<Reply>,
     },
     RulePlaylistChanged,
-    Credential {
-        address: String,
-        operation: honeyamp_core::net::account::Credential,
-        reply: mpsc::SyncSender<Result<Option<Vec<u8>>, String>>,
-    },
+    Credential(credentials::Request),
     PluginInput(crate::api::PluginInput),
     Panel(crate::panels::Update),
     /// A left click on the menu bar or tray icon: show the panel, or hide it.
@@ -241,12 +239,7 @@ pub fn start(
     };
     crate::crash::install();
     if !demo {
-        let vault = events.clone();
-        honeyamp_core::net::account::install(move |address, operation| {
-            let (reply, rx) = mpsc::sync_channel(1);
-            vault.try_send(AppEvent::Credential { address, operation, reply }).map_err(|_| "Player unavailable.")?;
-            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "Credential store timed out.")?
-        });
+        credentials::install(events.clone());
     }
     #[cfg(target_os = "linux")]
     crate::platform::scope::enter();
@@ -401,10 +394,6 @@ pub(crate) fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request
     answer.recv_timeout(ANSWER_TIMEOUT).unwrap_or_else(|_| Reply::Error("honeyamp did not answer in time".into()))
 }
 
-#[derive(Default)]
-struct VaultQueue(Option<async_channel::Receiver<()>>);
-impl Global for VaultQueue {}
-
 /// Called on the login worker. GPUI's open_url cannot report launch errors.
 pub(crate) fn open_account_browser(url: String, cancelled: bool) -> Result<(), String> {
     if cancelled || !url.starts_with("https://") {
@@ -500,41 +489,7 @@ fn handle_event(event: AppEvent, cx: &mut App) {
                 }
             }
         }
-        AppEvent::Credential { address, operation, reply } => {
-            use honeyamp_core::net::account::Credential;
-            // A timed-out caller must never let a late write overtake sign-out.
-            let (done, next) = async_channel::bounded(1);
-            let previous = cx.default_global::<VaultQueue>().0.replace(next);
-            cx.spawn(async move |cx| {
-                if let Some(wait) = previous {
-                    let _ = wait.recv().await;
-                }
-                let action = match &operation {
-                    Credential::Read => "read",
-                    Credential::Write(_) => "save",
-                    Credential::Delete => "remove",
-                };
-                let result = match operation {
-                    Credential::Read => {
-                        cx.update(|cx| cx.read_credentials(&address)).await.map(|row| row.map(|(_, v)| v))
-                    }
-                    Credential::Write(bytes) => {
-                        cx.update(|cx| cx.write_credentials(&address, "honeyamp", &bytes)).await.map(|_| None)
-                    }
-                    Credential::Delete => cx.update(|cx| cx.delete_credentials(&address)).await.map(|_| None),
-                };
-                let _ = reply.send(result.map_err(|_| {
-                    let hint = if cfg!(target_os = "linux") {
-                        "Check that Secret Service is running and the keyring is unlocked."
-                    } else {
-                        "Check access to the system credential store."
-                    };
-                    format!("Could not {action} the plugin session. {hint}")
-                }));
-                drop(done);
-            })
-            .detach();
-        }
+        AppEvent::Credential(request) => request.enqueue(cx),
         AppEvent::Package(path) => {
             if show_main_window(cx).is_ok()
                 && let Some(handle) = main_window(cx)

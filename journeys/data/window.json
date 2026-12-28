@@ -409,7 +409,7 @@
         "launch-at-login"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L916"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L871"
     },
     {
       "id": "W20",

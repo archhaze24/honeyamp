@@ -88,8 +88,8 @@ fn substitution_obeys_each_field_and_issued_token_destination() {
     assert!(session().for_host(&fields, "other.example.org").is_empty());
 }
 
-fn read(key: &str) -> Result<Option<Session>> {
-    let saved = keychain(key, Credential::Read)?;
+fn read(key: &str, deadline: Option<Instant>) -> Result<Option<Session>> {
+    let saved = keychain(key, deadline.map_or(Credential::Read, Credential::ReadForRequest))?;
     let session = saved.map(|bytes| serde_json::from_slice::<Session>(&bytes).map_err(|_| INVALID)).transpose()?;
     remember_session(key, session.is_some());
     Ok(session)
@@ -105,7 +105,7 @@ impl Binding<'_> {
         let fields = installed.manifest.session_fields().ok_or(DENIED)?;
         let bytes = Session::new(fields, values)?.encode()?;
         let lock = lock(&self.key);
-        let _guard = lock.lock().map_err(|_| DENIED)?;
+        let _guard = lock.lock();
         self.replace(|| {
             keychain(&self.key, Credential::Write(bytes))?;
             if !self.current() {
@@ -123,22 +123,23 @@ impl Binding<'_> {
 /// a signed-out state.
 pub fn saved(key: &str) -> Result<bool> {
     let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
-    Ok(read(key)?.is_some())
+    let _guard = lock.lock();
+    Ok(read(key, None)?.is_some())
 }
 
 fn with_session<T>(
     access: &WebAccess<'_>,
+    end: Instant,
     allowed: &dyn Fn() -> bool,
     operation: impl FnOnce(&str, Option<Session>) -> Result<T>,
 ) -> Result<T> {
     let key = access.session_key().ok_or(SIGN_IN)?;
     let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
+    let _guard = lock.try_lock_until(end).ok_or(DENIED)?;
     if !allowed() {
         return Err(DENIED.into());
     }
-    let session = read(key)?;
+    let session = read(key, Some(end))?;
     if !allowed() {
         return Err(DENIED.into());
     }
@@ -188,13 +189,13 @@ pub fn call(
         }
         WebOperation::Request { host, params } => {
             let fields = || {
-                with_session(access, &allowed, |_, session| {
+                with_session(access, end, &allowed, |_, session| {
                     Ok(session.ok_or(SIGN_IN)?.for_host(access.manifest.session_fields().ok_or(DENIED)?, &host))
                 })
             };
             plugin_http::send_web(&host, params, fields, end, allowed, server)
         }
-        other => with_session(access, &allowed, |address, session| {
+        other => with_session(access, end, &allowed, |address, session| {
             if matches!(other, WebOperation::Status) {
                 let mut keys = session.iter().flat_map(|s| s.form.keys().chain(s.tokens.keys())).collect::<Vec<_>>();
                 keys.sort_unstable();

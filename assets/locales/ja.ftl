@@ -784,6 +784,7 @@ plugins-registration-info = サービスにアプリを登録して Client ID �
 plugins-code-info = honeyamp に表示されるコードをブラウザーで入力します。
 plugins-browser-info = ブラウザーでログインしてから、ここに戻ってください。
 plugins-form-info = honeyamp でログイン情報を入力します。情報はシステムの資格情報ストアに保存されます。
+plugins-account-check = 保存したログイン情報の読み取りを許可するようシステムから求められる場合があります。
 plugins-enable-info = 有効にする前にプラグインの権限をご確認ください。
 plugins-open-info = サービスを開いても音楽の再生は続きます。
 plugins-revoked-info = カタログでこのバージョンが取り消されました。更新を確認してください。

@@ -798,6 +798,7 @@ plugins-registration-info = Зарегистрируйте приложение 
 plugins-code-info = Введите код из honeyamp в браузере.
 plugins-browser-info = Войдите в браузере и вернитесь сюда.
 plugins-form-info = Введите данные входа в honeyamp. Они сохранятся в системной связке ключей.
+plugins-account-check = Система может запросить доступ к сохранённым данным входа.
 plugins-enable-info = Перед включением проверьте разрешения плагина.
 plugins-open-info = Музыка продолжит играть при переходе в сервис.
 plugins-revoked-info = Каталог отозвал эту версию. Проверьте обновления.

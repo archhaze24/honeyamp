@@ -784,6 +784,7 @@ plugins-registration-info = 在该服务中注册应用以获取 Client ID。
 plugins-code-info = 在浏览器中输入 honeyamp 显示的代码。
 plugins-browser-info = 在浏览器中登录后返回此处。
 plugins-form-info = 在 honeyamp 中输入登录信息。信息将保存在系统凭据库中。
+plugins-account-check = 系统可能会请求读取已保存的登录信息。
 plugins-enable-info = 启用前请检查插件权限。
 plugins-open-info = 打开服务时音乐会继续播放。
 plugins-revoked-info = 目录已撤回此版本。请检查更新。

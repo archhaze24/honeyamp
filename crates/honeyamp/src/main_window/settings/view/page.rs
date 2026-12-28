@@ -195,11 +195,12 @@ impl View<'_> {
         let Some(entry) = self.state.rows.page_entry(self.section) else { return div() };
         let id = &entry.manifest.id;
         let account = self.state.rows.account(id);
-        let pending = self.state.account_jobs.contains_key(id);
+        let pending = self.state.account_jobs.contains_key(id) || self.state.signing_out(entry.digest);
         let primary = index == 0;
         let connected = self.state.rows.sources.iter().any(|s| s.id == entry.source);
         let info = match step {
             Step::Network => tr("plugins-source-offline"),
+            Step::SignIn if account.is_none() && !pending => tr("plugins-account-check"),
             Step::SignIn if matches!(account, Some(Ok(SavedStatus::NeedsClient))) => tr("plugins-registration-info"),
             Step::SignIn if entry.manifest.session_fields().is_some() => tr("plugins-form-info"),
             Step::SignIn if entry.manifest.account.as_ref().is_some_and(|a| a.device_code_url.is_some()) => {
@@ -213,7 +214,8 @@ impl View<'_> {
             _ => "",
         };
         let label = match step {
-            Step::SignIn | Step::SignOut if pending || account.is_none() => "plugins-busy",
+            Step::SignIn if pending => "plugins-busy",
+            Step::SignIn if account.is_none() => "card-checking",
             Step::SignIn if account.is_some_and(Result::is_err) => "playlist-retry",
             Step::SignIn => "plugins-login",
             Step::Network => "settings-enabled",
@@ -275,7 +277,11 @@ impl View<'_> {
                         .gap(px(2.))
                         .child(div().child(tr(label)))
                         .when(step == Step::Network, |text| text.child(small().child(tr("settings-offline"))))
-                        .when(step == Step::SignOut, |text| text.child(small().child(tr("plugins-signed-in")))),
+                        .when(step == Step::SignOut, |text| {
+                            let busy = self.effects.value(format!("sign-out-{id}"), pending || account.is_none());
+                            let note = if busy < 0.5 { "plugins-signed-in" } else { "plugins-busy" };
+                            text.child(small().opacity(0.65 + 0.35 * (2.0 * busy - 1.0).abs()).child(tr(note)))
+                        }),
                 )
                 .child(icon(Icon::ChevronRight, 14., rgb(DIM)))
         };

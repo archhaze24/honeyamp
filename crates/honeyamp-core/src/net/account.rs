@@ -20,7 +20,10 @@ pub use limits::{invalidate_reads, revision};
 
 /// Implemented by the UI using the system credential store.
 pub enum Credential {
+    /// A user is checking their account, signing in or signing out.
     Read,
+    /// Reading for a service call must respect its original deadline.
+    ReadForRequest(Instant),
     Write(Vec<u8>),
     Delete,
 }
@@ -72,15 +75,17 @@ fn keychain(key: &str, op: Credential) -> Result<Option<Vec<u8>>> {
     )
 }
 
-// Serialize refreshes for one grant, never unrelated services or profiles.
-fn lock(key: &str) -> Arc<Mutex<()>> {
-    static LOCKS: OnceLock<Mutex<HashMap<String, Weak<Mutex<()>>>>> = OnceLock::new();
+// A system prompt may keep a grant busy longer than a service request is allowed to wait.
+type GrantLock = parking_lot::Mutex<()>;
+
+fn lock(key: &str) -> Arc<GrantLock> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, Weak<GrantLock>>>> = OnceLock::new();
     let mut locks = LOCKS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
     locks.retain(|_, v| v.strong_count() > 0);
     if let Some(lock) = locks.get(key).and_then(Weak::upgrade) {
         return lock;
     }
-    let lock = Arc::new(Mutex::new(()));
+    let lock = Arc::new(GrantLock::new(()));
     locks.insert(key.into(), Arc::downgrade(&lock));
     lock
 }
@@ -136,7 +141,7 @@ pub enum SavedStatus {
 /// the next request can check it with the service.
 pub fn saved_status(key: &str, personal: bool) -> Result<SavedStatus> {
     let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
+    let _guard = lock.lock();
     let bytes = keychain(key, Credential::Read)?;
     SavedStatus::decode(bytes.as_deref(), personal, super::unix_now())
 }
@@ -210,7 +215,7 @@ impl<'a> Binding<'a> {
             return Err(DENIED.into());
         }
         let lock = lock(&self.key);
-        let _guard = lock.lock().map_err(|_| DENIED)?;
+        let _guard = lock.lock();
         self.replace(|| store(&self.key, &Personal { client, tokens: None::<Tokens> }, &|| self.current()))
     }
 }
@@ -387,7 +392,7 @@ pub fn login(
         )?)
     };
     let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
+    let _guard = lock.lock();
     if !allowed() || Client::load(account, key)? != client {
         return Err(DENIED.into());
     }
@@ -406,7 +411,7 @@ pub fn login(
 pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8; 32]) -> Result<()> {
     let old = registry.account_key(id, digest).map_err(access_error)?;
     let old_lock = lock(&old);
-    let _guard = old_lock.lock().map_err(|_| DENIED)?;
+    let _guard = old_lock.lock();
     let web = registry.get(id).map_err(access_error)?.manifest.session_fields().is_some();
     let bytes = if web { None } else { keychain(&old, Credential::Read)? };
     let personal = bytes
@@ -445,7 +450,7 @@ pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8
 
 pub fn logout(key: &str) -> Result<()> {
     let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
+    let _guard = lock.lock();
     remove_credentials(key)
 }
 
@@ -536,8 +541,7 @@ fn send(
     }
     let _permit = limits::admit(key, &request.path, request.cache_read, request.cache_disk, background, &allowed)?;
     let lock = lock(key);
-    let mut guard =
-        Some(if background { lock.try_lock().map_err(|_| DENIED)? } else { lock.lock().map_err(|_| DENIED)? });
+    let mut guard = Some(if background { lock.try_lock() } else { lock.try_lock_until(end) }.ok_or(DENIED)?);
     if !allowed() {
         return Err(DENIED.into());
     }
@@ -550,7 +554,7 @@ fn send(
     if let Some(seconds) = limits::remaining(key) {
         return Ok(json!({"status":429,"retry_after_seconds":seconds}));
     }
-    let bytes = keychain(key, Credential::Read)?.ok_or_else(|| {
+    let bytes = keychain(key, Credential::ReadForRequest(end))?.ok_or_else(|| {
         remember_session(key, false);
         SIGN_IN
     })?;
@@ -652,7 +656,7 @@ fn send(
         // A metadata request can outlive its grant. Check again under the
         // account lock before changing the session hint or publishing its reply.
         let _recheck = if !background && guard.is_none() {
-            let held = lock.lock().map_err(|_| DENIED)?;
+            let held = lock.try_lock_until(end).ok_or(DENIED)?;
             if limits::revision(key) != revision || !allowed() {
                 return Err(DENIED.into());
             }
@@ -681,6 +685,28 @@ fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_credential_prompt_cannot_hold_a_service_request_past_its_deadline() {
+        let key = "prompt-busy";
+        let account: Account = serde_json::from_value(json!({
+            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
+            "scope":"","api_host":"music.example.org"
+        }))
+        .unwrap();
+        let held = lock(key);
+        let prompt = held.lock();
+        let (send, receive) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let end = Instant::now() + Duration::from_millis(15);
+            let result = request(&account, key, json!({"path":"/albums"}), true, end, || true);
+            send.send(result).unwrap();
+        });
+        let result = receive.recv_timeout(Duration::from_secs(2));
+        drop(prompt);
+        worker.join().unwrap();
+        assert_eq!(result.unwrap().unwrap_err(), DENIED);
+    }
 
     #[test]
     fn cooldown_answers_before_credential_lookup_or_network_access() {
@@ -817,8 +843,10 @@ mod tests {
         install(move |key, op| {
             let mut rows = vault.lock().unwrap();
             match op {
-                Credential::Read if fail_read.load(Ordering::Relaxed) => return Err("Keyring locked.".into()),
-                Credential::Read => return Ok(rows.get(&key).cloned()),
+                Credential::Read | Credential::ReadForRequest(_) if fail_read.load(Ordering::Relaxed) => {
+                    return Err("Keyring locked.".into());
+                }
+                Credential::Read | Credential::ReadForRequest(_) => return Ok(rows.get(&key).cloned()),
                 Credential::Write(bytes) => {
                     if fail_write.load(Ordering::Relaxed) {
                         return Err(DENIED.into());

@@ -111,6 +111,7 @@ pub(super) fn runtime_label(runtime: Runtime) -> &'static str {
 pub(super) struct Job {
     busy_at: Instant,
     review_started: Option<Instant>,
+    signing_out: Option<[u8; 32]>,
 }
 
 #[derive(Clone)]
@@ -459,9 +460,14 @@ impl Settings {
     }
 
     // Short registry reads and cached reviews should not flash a busy label.
-    pub(super) fn plugin_job_started(&mut self, review: Option<&Review>, cx: &mut Context<MainWindow>) {
+    pub(super) fn plugin_job_started(
+        &mut self,
+        review: Option<&Review>,
+        signing_out: Option<[u8; 32]>,
+        cx: &mut Context<MainWindow>,
+    ) {
         let at = Instant::now() + Duration::from_millis(120);
-        let job = Job { busy_at: at, review_started: review.map(|r| r.started) };
+        let job = Job { busy_at: at, review_started: review.map(|r| r.started), signing_out };
         self.working = Some(job);
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
@@ -477,6 +483,10 @@ impl Settings {
 
     pub(super) fn show_busy(&self) -> bool {
         self.working.is_some_and(|job| Instant::now() >= job.busy_at)
+    }
+
+    pub(super) fn signing_out(&self, digest: [u8; 32]) -> bool {
+        self.show_busy() && self.working.and_then(|job| job.signing_out) == Some(digest)
     }
 
     // A fast install should reveal the new plugin page directly. Keep the
@@ -543,7 +553,11 @@ impl MainWindow {
         // A read after a catalog update also synchronizes global grants without a live view.
         let (handle, owns_busy) = match self.settings.as_mut() {
             Some(view) if view.working.is_none() && view.closing.is_none() => {
-                view.plugin_job_started(action.as_deref(), cx);
+                let signing_out = match &setting {
+                    Some(SettingEdit::Session { digest, values: None, .. }) => Some(*digest),
+                    _ => None,
+                };
+                view.plugin_job_started(action.as_deref(), signing_out, cx);
                 (Some(view.handle.clone()), true)
             }
             view if reload => (view.map(|view| view.handle.clone()), false),
@@ -563,7 +577,7 @@ impl MainWindow {
             .zip(self.settings.as_ref())
             .map(|(review, view)| (review.manifest.id.clone(), (view.picker_generation, view.focus)));
         let turn = crate::api::directory_update(cx);
-        let job = async move {
+        let job = move |session_ended: &mut bool| {
             let mut registry = registry()?;
             if let Some((interface, provider)) = route {
                 registry.select(&interface, provider.as_deref()).map_err(|e| e.to_string())?;
@@ -577,7 +591,13 @@ impl MainWindow {
                         if let Some(values) = values {
                             account::Binding::new(&registry, &id, digest)?.save_web(values)?;
                         } else {
-                            account::sign_out(&mut registry, &id, digest)?;
+                            let grant = registry.account_key(&id, digest).ok();
+                            let result = account::sign_out(&mut registry, &id, digest);
+                            // The grant changes before cleanup in the system store.
+                            // Preserve Sign out for a retry only if the same grant is still active.
+                            *session_ended =
+                                result.is_ok() || grant.is_none() || registry.account_key(&id, digest).ok() != grant;
+                            result?;
                         }
                     }
                     SettingEdit::Client { id, digest, client } => {
@@ -617,7 +637,12 @@ impl MainWindow {
         };
         cx.spawn(async move |this, cx| {
             let _turn = turn.await;
-            let result = cx.background_spawn(job).await;
+            let (result, session_ended) = cx
+                .background_spawn(async move {
+                    let mut ended = false;
+                    (job(&mut ended), ended)
+                })
+                .await;
             if let Ok((list, _, selections, _, _)) = &result {
                 cx.update(|cx| crate::api::set_directory(list, selections, cx));
             } else if saved_client.is_some() || saved_session.is_some() {
@@ -679,7 +704,13 @@ impl MainWindow {
                         view.check_account(cx);
                     }
                     Err(e) => {
-                        if reload {
+                        if session_ended
+                            && let Some((id, digest, false)) = saved_session
+                            && view.rows.installed.iter().any(|entry| entry.manifest.id == id && entry.digest == digest)
+                        {
+                            view.rows.set_account(id, Err(e.clone()));
+                            view.refresh_steps();
+                        } else if reload {
                             view.rows.fail_account_checks(&e);
                             view.refresh_steps();
                         }

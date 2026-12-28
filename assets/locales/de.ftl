@@ -787,6 +787,7 @@ plugins-registration-info = Registriere beim Dienst eine App, um eine Client ID 
 plugins-code-info = Gib den Code aus honeyamp im Browser ein.
 plugins-browser-info = Melde dich im Browser an und kehre hierher zurück.
 plugins-form-info = Gib deine Anmeldedaten in honeyamp ein. Sie werden im Schlüsselbund deines Systems gespeichert.
+plugins-account-check = Das System fragt eventuell nach Zugriff auf deine gespeicherten Anmeldedaten.
 plugins-enable-info = Prüfe vor dem Aktivieren die Berechtigungen des Plugins.
 plugins-open-info = Beim Wechsel zum Dienst läuft die Musik weiter.
 plugins-revoked-info = Der Katalog hat diese Version zurückgezogen. Suche nach Updates.

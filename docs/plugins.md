@@ -31,11 +31,14 @@ Click an installed plugin or select it and press Enter. Its page opens on the ri
 After installation, honeyamp opens this page for you.
 
 - If the plugin is disabled, choose **Enable**, check the permissions and confirm **Allow and enable**.
+- While **Checking…** appears, look for a system prompt about access to saved sign-in details.
+  If there's no prompt, the check can take about two minutes. If access fails,
+  [unlock your credential store](#credential-store-errors) and choose **Try again**.
 - For a music service, choose **Sign in** if needed. If **Network access** appears instead,
-  open it, turn on the switch and press Esc to return.
-- After you sign in on this page, **Open service** has focus. Press Enter to switch to the service.
-  Switching views keeps the current track playing.
-- Choose **Sign out** on the same page to disconnect your account. Tracks from that service pause.
+  open it, turn on the switch and press Esc to return to **Sign in**.
+- If you already have a saved session, choose **Open service**. After a new sign-in on this page,
+  **Open service** takes focus, so you can press Enter. The current track keeps playing.
+- Choose [**Sign out**](#trouble-signing-out) on the same page to disconnect your account. Tracks from that service pause.
   After signing in again, press Esc until Settings closes. Press Space to resume the paused queue.
 
 To [find a track](search.md), click the magnifying glass, type a title and press Enter.
@@ -69,8 +72,8 @@ Press Enter to move between fields, then choose **Sign in**. Esc cancels the for
 If the plugin database is unavailable, wait a moment and choose **Sign in** again without retyping.
 For a locked credential store, [check your desktop settings](#credential-store-errors).
 If a command opened Settings, signing in closes it. Use `:source` to switch to the service.
-Use **Sign out** on the plugin page to remove the saved session. For OAuth, disable
-or uninstall the plugin to remove the saved Client ID and secret too.
+Choose [**Sign out**](#trouble-signing-out) to remove the session. If you also entered a Client ID
+and secret, disable or uninstall the plugin to remove them.
 
 ## Build the echo example
 
@@ -1000,13 +1003,31 @@ Saving here signs you out. Choose **Sign in** to use the new app.
 
 #### Trouble signing out
 
-If a database error leaves **Sign out** selected, wait a moment and press Enter to retry.
-If you used a logout command outside Settings, repeat the command instead.
-Reopen the plugin page. When **Working…** disappears, **Sign out** means honeyamp still has a saved session.
+Wait for **Checking…** or **Working…** to disappear on the [plugin page](#open-a-plugin).
+
+- If a database error leaves **Sign out** selected, wait a moment and press Enter to retry.
+  If you used a logout command outside Settings, repeat the command instead.
+- If honeyamp couldn't remove the saved details, [unlock your credential store](#credential-store-errors)
+  and choose **Try again**. If you see **Sign out**, choose it. If you see **Sign in**, the plugin
+  has already lost access. Restart honeyamp once to retry removal.
 
 To revoke access at the service, remove the app or end the web session in the service's account settings.
-Then retry **Sign out** in honeyamp to remove the local session.
-If the error persists, [report it](../CONTRIBUTING.md#start-with-an-issue) without including sign-in details.
+If the error returns after restart, [report it](../CONTRIBUTING.md#start-with-an-issue) without sign-in details.
+
+<details>
+<summary>Check for pending removals with SQLite</summary>
+
+After restarting, quit honeyamp and open a terminal in your [data folder](getting-started.md#where-honeyamp-keeps-its-files).
+If you have the SQLite command line tool, run this read-only check.
+
+```sh
+sqlite3 -readonly plugins.sqlite "SELECT count(*) FROM retired_accounts;"
+```
+
+Zero means honeyamp has no pending removals. A higher number counts old entries across all plugins.
+If any remain, report just the number. Don't send the database or your sign-in details.
+
+</details>
 
 #### Credential store errors
 
@@ -1014,12 +1035,13 @@ If the error persists, [report it](../CONTRIBUTING.md#start-with-an-issue) witho
   right-click your [default keyring](https://help.gnome.org/seahorse/keyring-change-default.html) under **Passwords**
   and choose [**Unlock**](https://help.gnome.org/seahorse/keyring-unlock.html). The default is usually **Login**.
 - On macOS, unlock the login keychain in Keychain Access.
-- On Windows, check that you are using the same Windows account.
+- On Windows, use the same Windows account as when you signed in to the service. Check that you can
+  open **Windows Credentials** in [Credential Manager](https://support.microsoft.com/en-us/windows/security/credential-manager-in-windows).
 
 <details>
 <summary>Linux can't find a password manager or a keyring</summary>
 
-honeyamp uses the desktop's Secret Service. If you have `busctl`, this command prints the name of the running provider.
+honeyamp talks to your password manager through Secret Service. If you have `busctl`, this command identifies the running provider.
 
 ```sh
 busctl --user --no-pager --acquired list | awk '$1 == "org.freedesktop.secrets" {print $3}'
@@ -1028,15 +1050,15 @@ busctl --user --no-pager --acquired list | awk '$1 == "org.freedesktop.secrets" 
 For `gnome-keyring-d`, use **Passwords and Keys**. If the app is missing, install **Seahorse** from
 your software manager. If no keyring exists, [create one](https://help.gnome.org/seahorse/keyring-create.html).
 
-If the command prints nothing or you don't have `busctl`, check your password manager's Secret Service settings.
+For any other name, unlock that password manager. If there's no output or you don't have `busctl`, check your password manager's Secret Service settings.
 For [KeePassXC](https://keepassxc.org/docs/KeePassXC_UserGuide), see **Secret Service Integration** in its guide.
 If you have no provider, install **GNOME Keyring** and **Seahorse** from your software manager, then log out of your desktop and back in.
 
 </details>
 
 If the form is open, press its **Apply** or **Sign in** button again.
-On the plugin page, choose **Try again** if shown, then **Sign in** or [**Sign out**](#trouble-signing-out).
-If the error persists, [report it](../CONTRIBUTING.md#start-with-an-issue) without any sign-in details.
+On the plugin page, choose **Try again** to check your sign-in, or follow [Trouble signing out](#trouble-signing-out).
+If the check fails again, [report it](../CONTRIBUTING.md#start-with-an-issue) without any sign-in details.
 
 #### Configuring a plugin for browser sign-in
 

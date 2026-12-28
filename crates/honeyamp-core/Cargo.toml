@@ -21,6 +21,7 @@ honeyamp-library = { path = "../honeyamp-library" }
 honeyamp-search = { path = "../honeyamp-search" }
 dirs = "6"
 fastrand = "2"
+parking_lot = "0.12"
 percent-encoding = "2"
 rusqlite = { version = "0.43", features = ["bundled"] }
 # HTTPS for lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia: rustls

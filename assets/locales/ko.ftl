@@ -784,6 +784,7 @@ plugins-registration-info = 서비스에 앱을 등록해 Client ID를 받으세
 plugins-code-info = 브라우저에 honeyamp의 코드를 입력하세요.
 plugins-browser-info = 브라우저에서 로그인한 후 여기로 돌아오세요.
 plugins-form-info = honeyamp에 로그인 정보를 입력하세요. 시스템 자격 증명 저장소에 보관됩니다.
+plugins-account-check = 시스템에서 저장된 로그인 정보를 읽을 권한을 요청할 수 있습니다.
 plugins-enable-info = 플러그인을 켜기 전에 권한을 확인하세요.
 plugins-open-info = 서비스를 열어도 음악은 계속 재생됩니다.
 plugins-revoked-info = 카탈로그에서 이 버전을 철회했습니다. 업데이트를 확인하세요.

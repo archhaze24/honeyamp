@@ -790,6 +790,7 @@ plugins-registration-info = Cadastre um aplicativo no serviço para obter um Cli
 plugins-code-info = Digite no navegador o código que aparece no honeyamp.
 plugins-browser-info = Entre pelo navegador e volte aqui.
 plugins-form-info = Insira os dados de acesso no honeyamp. Eles serão salvos no gerenciador de credenciais do sistema.
+plugins-account-check = O sistema pode pedir permissão para ler seus dados de acesso salvos.
 plugins-enable-info = Confira as permissões antes de ativar o plugin.
 plugins-open-info = A música continua tocando ao abrir o serviço.
 plugins-revoked-info = O catálogo revogou esta versão. Procure uma atualização.
