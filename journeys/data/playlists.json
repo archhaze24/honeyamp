@@ -184,7 +184,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L547"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L556"
     },
     {
       "id": "L09",
@@ -409,7 +409,7 @@
       "check": "A click adds to the clicked playlist. Each copy gets a separate row.",
       "keys": "↑ ↓ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L414",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L415",
       "clips": [
         "focus-playlist-add.gif"
       ]
@@ -443,7 +443,7 @@
         "new-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L758",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L790",
       "clips": [
         "focus-playlist-new.gif"
       ]
@@ -539,7 +539,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L116",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L172",
       "clips": [
         "focus-playlist-open.gif",
         "focus-playlist-repeat.gif"
@@ -578,7 +578,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L255",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L256",
       "clips": [
         "focus-playlist-filter.gif",
         "focus-playlist-empty.gif"
@@ -620,7 +620,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L49",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L60",
       "see": [
         "library"
       ],
@@ -644,7 +644,7 @@
         "goto-queue"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L131"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L132"
     },
     {
       "id": "L34",
@@ -660,7 +660,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L691",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L723",
       "see": [
         "playback"
       ],
@@ -684,7 +684,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L116",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L172",
       "see": [
         "playback"
       ]
@@ -704,7 +704,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L691",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L723",
       "see": [
         "queue"
       ]
@@ -716,14 +716,14 @@
       "title": "Open a track menu",
       "trigger": "Press M or right-click a track.",
       "state": "Playlist tracks.",
-      "response": "If the row is offscreen, press M again after it appears. Esc closes the menu.",
-      "check": "Remove deletes the group on a marked row. On an unmarked row it deletes only that copy.",
+      "response": "Press M again after an offscreen row appears. A local track offers Open folder and file copying. Esc closes the menu.",
+      "check": "Remove affects the marked group or just the clicked row. Clear marks before copying one track.",
       "keys": "M · Right-click",
       "commands": [
         "context-menu"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L573",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L574",
       "clips": [
         "focus-playlist-menu.gif"
       ]
@@ -743,7 +743,7 @@
         "visual-range"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L103",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L107",
       "clips": [
         "focus-playlist-range.gif",
         "focus-playlist-reorder.gif"
@@ -760,7 +760,7 @@
       "check": "Esc before release cancels the move. Releasing afterward must leave playback unchanged.",
       "keys": "Drag",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L138",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L142",
       "clips": [
         "focus-playlist-drag.gif",
         "focus-playlist-cancel.gif"
@@ -796,7 +796,7 @@
       "check": "Undo still works with the panel open after removing the last row. In `?`, look up `u` for the queue.",
       "keys": "⌘/Ctrl+Z",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#local-playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L172",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L176",
       "clips": [
         "replay-queue-playlist.gif",
         "focus-playlist-reorder.gif",
@@ -850,7 +850,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L750",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L782",
       "clips": [
         "focus-playlist-cover-menu.gif"
       ]
@@ -933,9 +933,9 @@
       "color": "4",
       "title": "Copy a playlist as ZIP",
       "state": "A nonempty playlist. All service tracks must come from the selected source, which must allow export.",
-      "trigger": "On the cover, press ⌘/Ctrl+Shift+C or choose Copy playlist as ZIP in the menu.",
+      "trigger": "On the cover press ⌘/Ctrl+Shift+C or choose Copy playlist as ZIP. On a local track you get one file.",
       "response": "Click Copy ZIP if prompted, or repeat the shortcut. Numbered audio files and Playlist.m3u8 preserve the order and repeats.",
-      "check": "Esc cancels. After a plugin update, you may need to replace old service entries. For service tracks, ⌘/Ctrl+Shift+D saves to the library. Choose a folder if prompted.",
+      "check": "Esc cancels. Check the track number if a local file is missing. Replace stale service entries after a plugin update. Use ⌘/Ctrl+Shift+D to save service tracks.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L89",
       "keys": "⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D",

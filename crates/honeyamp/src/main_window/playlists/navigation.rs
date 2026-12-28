@@ -1,5 +1,13 @@
 use super::*;
+use honeyamp_core::library::TrackKey;
 use honeyamp_ui::album_grid::GridStep;
+
+// A playlist can include a track missing from the release displayed in the grid.
+// Look it up by the same key as playback and the playlist ZIP.
+pub(super) fn playlist_file(key: TrackKey, cx: &mut App) -> Option<player::ShareItem> {
+    let catalog = player::with(cx, |p, _| p.snapshot())?.catalog;
+    player::ShareItem::library_track(catalog.library(), catalog.playlist_track(key)?)
+}
 
 pub(in crate::main_window) fn f2_renames(keymap: &honeyamp_core::keymap::Keymap, tracks: bool) -> bool {
     use honeyamp_core::keymap::Context;
@@ -22,6 +30,9 @@ fn command_targets_cursor(cmd: &Command, marked: bool) -> bool {
         | Command::ContextMenu
         | Command::Visual
         | Command::VisualRange
+        | Command::CopySelection
+        | Command::OpenFolder
+        | Command::CopyOriginal
         | Command::CopyFile
         | Command::Download => true,
         Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => !marked,
@@ -46,12 +57,42 @@ impl Board {
         (grid.selected_key() == Some(AlbumKey(list.summary.id as u64))).then_some(list)
     }
 
-    pub(in crate::main_window) fn navigation_pick(&self, cx: &App) -> Option<Pick> {
+    fn focused_row(&self, cx: &App) -> Option<usize> {
         let grid = self.grid.as_ref()?.read(cx);
-        let (_, row) = grid.track_cursor().filter(|_| grid.in_tracks())?;
-        let entry = self.editor.as_ref()?.playlist.entries.get(row)?;
-        let (album, track) = self.album_position(&entry.track)?;
+        grid.track_cursor().filter(|_| grid.in_tracks()).map(|(_, row)| row)
+    }
+
+    pub(super) fn row_track(&self, row: usize) -> Option<&PlaylistTrack> {
+        Some(&self.editor.as_ref()?.playlist.entries.get(row)?.track)
+    }
+
+    pub(super) fn row_file_key(&self, row: usize) -> Option<TrackKey> {
+        let PlaylistTrack::Local(key) = self.row_track(row)? else { return None };
+        self.catalog.as_ref()?.playlist_track(*key)?;
+        Some(*key)
+    }
+
+    pub(in crate::main_window) fn navigation_pick(&self, cx: &App) -> Option<Pick> {
+        let (album, track) = self.album_position(self.row_track(self.focused_row(cx)?)?)?;
         Some(Pick::AlbumTrack { album, track })
+    }
+
+    pub(super) fn row_text(&self, row: usize) -> Option<String> {
+        match self.metadata.display(self.row_track(row)?) {
+            PlaylistTrack::Stream(t) => Some(player::named(&t.title, &t.artist, " - ")),
+            track @ PlaylistTrack::Local(_) => {
+                let (t, _) = self.metadata(track)?;
+                Some(player::named(&t.title, &t.artist, " - "))
+            }
+            PlaylistTrack::Provider { .. } => None,
+        }
+    }
+
+    pub(in crate::main_window) fn selection_text(&self, cx: &App) -> Option<String> {
+        match self.focused_row(cx) {
+            Some(row) => self.row_text(row),
+            None => Some(self.focused_cover(cx)?.summary.name.clone()),
+        }
     }
 
     pub(in crate::main_window) fn in_tracks(&self, cx: &App) -> bool {
@@ -89,6 +130,21 @@ impl Board {
 }
 
 impl MainWindow {
+    fn missing_playlist_file(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.notify_error(honeyamp_i18n::format("playlist-file-missing", &[("number", (row + 1).into())]), cx);
+    }
+
+    pub(super) fn open_playlist_folder(&mut self, row: usize, cx: &mut Context<Self>) {
+        let file = self.playlists.row_file_key(row).and_then(|key| playlist_file(key, cx));
+        if let Some(player::ShareItem::Track { path, .. }) = file
+            && let Some(parent) = path.parent()
+        {
+            cx.open_with_system(parent);
+        } else {
+            self.missing_playlist_file(row, cx);
+        }
+    }
+
     pub(in crate::main_window) fn run_playlist_key(
         &mut self,
         action: Action,
@@ -204,14 +260,43 @@ impl MainWindow {
                 }
             }
             Command::RevealCursor => grid.update(cx, |g, cx| g.reveal_cursor(cx)),
-            Command::CopyFile | Command::Download => {
+            Command::CopySelection
+            | Command::OpenFolder
+            | Command::CopyFile
+            | Command::CopyOriginal
+            | Command::Download
+                if row.is_some_and(|i| self.playlists.editor.as_ref().is_some_and(|e| e.group_at(i))) =>
+            {
+                self.notify_user(tr("app-single-item").to_owned(), window, cx);
+            }
+            Command::OpenFolder => {
+                if let Some(row) = row
+                    && matches!(self.playlists.row_track(row), Some(PlaylistTrack::Local(_)))
+                {
+                    self.open_playlist_folder(row, cx);
+                }
+            }
+            Command::CopyFile | Command::Download if row.is_none() => {
                 if let Some(list) = self.playlists.focused_cover(cx)
                     && !crate::file_share::collection::playlist_shortcut(list, *cmd == Command::Download, window, cx)
                 {
                     self.playlist_menu(None, menu, cx);
                 }
             }
-            Command::CopySelection | Command::OpenFolder | Command::CopyOriginal | Command::TagNotes => {}
+            Command::CopyFile | Command::CopyOriginal | Command::Download => {
+                if *cmd != Command::Download
+                    && self.can_copy_at_cursor(window, cx)
+                    && let Some(i) = row
+                    && let Some(PlaylistTrack::Local(key)) = self.playlists.row_track(i)
+                {
+                    if let Some(item) = playlist_file(*key, cx) {
+                        crate::file_share::copy_item(Ok(item), *cmd == Command::CopyOriginal, window, cx);
+                    } else {
+                        self.missing_playlist_file(i, cx);
+                    }
+                }
+            }
+            Command::TagNotes => {}
             _ => return false,
         }
         true
@@ -241,6 +326,9 @@ mod tests {
             Command::VisualRange,
             Command::Activate,
             Command::Open,
+            Command::CopySelection,
+            Command::CopyOriginal,
+            Command::OpenFolder,
             Command::CopyFile,
             Command::Download,
         ] {

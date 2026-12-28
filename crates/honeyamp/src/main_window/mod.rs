@@ -1226,7 +1226,7 @@ impl MainWindow {
                 | Command::CopyOriginal
                 | Command::CopySelection
                 | Command::Like => {
-                    return Err(DispatchError::NotHere("press Esc to act on a single item"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-single-item")));
                 }
                 _ => {}
             }
@@ -1257,7 +1257,7 @@ impl MainWindow {
                 | Command::CopyOriginal
                 | Command::CopySelection
                 | Command::PlayFromLine => {
-                    return Err(DispatchError::NotHere("press Esc to act on a single item"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-single-item")));
                 }
                 Command::Top | Command::Bottom => {
                     let delta = if command == Command::Top { isize::MIN } else { isize::MAX };

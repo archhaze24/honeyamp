@@ -313,13 +313,13 @@ impl Job {
             Selection::Playlist(list) => {
                 let catalog =
                     cx.update(|cx| player::with(cx, |p, _| p.snapshot()).map(|s| s.catalog)).ok_or_else(failed)?;
-                for e in &list.entries {
+                for (index, e) in list.entries.iter().enumerate() {
                     rows.push(match &e.track {
                         PlaylistTrack::Local(k) => Row::Local(Box::new(
                             catalog
                                 .playlist_track(*k)
                                 .and_then(|id| TrackPlan::new(catalog.library(), id))
-                                .ok_or_else(failed)?,
+                                .ok_or_else(|| remote::missing_track(index + 1))?,
                         )),
                         PlaylistTrack::Provider { id, .. } => Row::Remote(id.clone(), None),
                         PlaylistTrack::Stream(t) => Row::Remote(t.id.clone(), None),
@@ -383,7 +383,15 @@ impl Job {
                         Row::Local(plan) => {
                             if let Output::Zip { archive, .. } = &mut output {
                                 let name = plan.path().file_name().ok_or_else(failed)?.to_string_lossy();
-                                archive.add(&name, |out| plan.archive(out, stopped))?;
+                                archive.add(&name, |out| {
+                                    plan.archive(out, stopped).map_err(|error| {
+                                        if error.kind() == io::ErrorKind::NotFound {
+                                            remote::missing_track(index + 1)
+                                        } else {
+                                            error
+                                        }
+                                    })
+                                })?;
                             }
                             Some((None, plan.path().to_owned()))
                         }

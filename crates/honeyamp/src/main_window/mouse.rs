@@ -117,7 +117,15 @@ fn queue_menu_action(
 }
 
 pub(crate) fn copy_file_menu_items(pick: Pick, context: KeyContext, cx: &mut App) -> Vec<MenuItem> {
-    let Some(Ok(item)) = player::with(cx, |player, _| player.file_to_share(pick)) else { return Vec::new() };
+    file_menu_items(move |cx| player::with(cx, |player, _| player.file_to_share(pick)?.ok()), Some(context), cx)
+}
+
+pub(super) fn file_menu_items(
+    resolve: impl Fn(&mut App) -> Option<ShareItem> + Copy + 'static,
+    context: Option<KeyContext>,
+    cx: &mut App,
+) -> Vec<MenuItem> {
+    let Some(item) = resolve(cx) else { return Vec::new() };
     let label = match &item {
         ShareItem::Track { .. } => honeyamp_i18n::tr("app-copy"),
         ShareItem::Archive(ShareArchive::Album(_)) => honeyamp_i18n::tr("app-album-zip"),
@@ -126,16 +134,16 @@ pub(crate) fn copy_file_menu_items(pick: Pick, context: KeyContext, cx: &mut App
     let action = |label: &'static str, hint, original| {
         let expected = item.clone();
         MenuItem::new(label, hint, move |window, cx| {
-            // A queue or album track index can name a different file after an update.
-            let current = player::with(cx, |player, _| player.file_to_share(pick)).and_then(Result::ok);
-            if current.as_ref() == Some(&expected) {
+            // The same index or key can resolve to a different file after an update.
+            if resolve(cx).as_ref() == Some(&expected) {
                 crate::file_share::copy_item(Ok(expected.clone()), original, window, cx);
             }
         })
     };
-    let mut items = vec![action(label, shortcut_hint(cx, context, &Command::CopyFile), false)];
+    let hint = |cmd| context.and_then(|context| shortcut_hint(cx, context, &cmd));
+    let mut items = vec![action(label, hint(Command::CopyFile), false)];
     if matches!(item, ShareItem::Track { plan: Some(ref plan), .. } if plan.has_additions()) {
-        items.push(action(honeyamp_i18n::tr("app-original"), shortcut_hint(cx, context, &Command::CopyOriginal), true));
+        items.push(action(honeyamp_i18n::tr("app-original"), hint(Command::CopyOriginal), true));
     }
     items
 }
@@ -184,7 +192,7 @@ impl MainWindow {
         }
     }
 
-    fn copyable_menu(menu: ContextMenu, text: String, cx: &Context<Self>) -> ContextMenu {
+    pub(super) fn copyable_menu(menu: ContextMenu, text: String, cx: &Context<Self>) -> ContextMenu {
         let host = cx.entity().downgrade();
         menu.with_title_copy(text, move |_, cx| {
             host.update(cx, |main, cx| main.show_copied(cx)).ok();
@@ -195,7 +203,7 @@ impl MainWindow {
         self.show_toast(feedback::copied(), feedback::STATE_TIME, cx);
     }
 
-    fn can_copy_at_cursor(&self, window: &Window, cx: &App) -> bool {
+    pub(super) fn can_copy_at_cursor(&self, window: &Window, cx: &App) -> bool {
         !self.about
             && !self.details.open()
             && !self.confirming()
@@ -241,6 +249,7 @@ impl MainWindow {
                 lyrics.cursor().and_then(|index| lyrics.menu_line(index)).map(|line| line.text.to_string())
             }
             Area::Grid if self.source.active => self.source.selection_text(cx),
+            Area::Grid if self.playlists.active => self.playlists.selection_text(cx),
             Area::Grid if self.grid.read(cx).focus() == GridFocus::Meta => None,
             Area::Grid | Area::Queue => match self.navigation_pick(area, cx) {
                 Some(Pick::Group { group }) => self.grid.read(cx).menu_title(group).map(|title| title.to_string()),

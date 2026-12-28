@@ -76,6 +76,10 @@ impl Editor {
         &self.marks
     }
 
+    pub(super) fn group_at(&self, row: usize) -> bool {
+        self.marks.len() > 1 && self.playlist.entries.get(row).is_some_and(|entry| self.marks.contains(&entry.id))
+    }
+
     pub(crate) fn clear(&mut self) {
         self.marks.clear();
     }
@@ -376,6 +380,31 @@ mod tests {
         assert_eq!(board.selected(Some(1)).iter().map(|e| e.id).collect::<Vec<_>>(), [42, 8]);
         board.editor.as_mut().unwrap().set_marks([2, 0, 1]);
         assert_eq!(board.selected(None).iter().map(|e| e.id).collect::<Vec<_>>(), [8, 17, 42]);
+    }
+
+    #[test]
+    fn a_single_file_command_does_not_target_a_marked_group_or_another_copy() {
+        let mut editor = Editor::new(playlist(&[17, 42, 8]));
+        editor.set_marks([1]);
+        assert!(!editor.group_at(1));
+        editor.set_marks([2, 1]);
+        assert!(editor.group_at(1));
+        assert!(editor.group_at(2));
+        assert!(!editor.group_at(0));
+        assert!(!editor.group_at(3));
+        assert_eq!(editor.marks(), [8, 42]);
+    }
+
+    #[test]
+    fn clipboard_text_uses_track_metadata_without_the_menu_number_or_playlist_name() {
+        let mut mix = radio_mix();
+        mix.entries.push(PlaylistEntry { id: 2, track: track() });
+        mix.summary.entry_count = mix.entries.len();
+        let board = super::super::Board { editor: Some(Editor::new(mix)), ..Default::default() };
+        assert_eq!(board.row_text(0).as_deref(), Some("Radio - Band"));
+        assert!(board.row_text(1).is_none());
+        assert!(board.row_text(2).is_none());
+        assert!(board.row_file_key(0).is_none());
     }
 
     #[test]

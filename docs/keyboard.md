@@ -240,10 +240,10 @@ the entire selection in the order shown by Shift+Space. `i` plays them next in t
 
 ## Local playlists
 
-Press `gs` in the local library. Use the arrow keys to select a cover.
+In the local library, press `g` then `s`. Use the arrow keys to select a cover.
 Press Enter to open the playlist, then `j` or ↓ to select the first track.
 [Playlist edits](browsing.md#playlists) save automatically. They leave the copy in the queue alone.
-With a playlist selected, press `?`, type `r` and press Enter to rename it. The same key adds a random album in Albums.
+With a playlist selected, press `?`, type `r` and press Enter to rename it.
 You can type shortcuts like `,c` or `]` in a name without running them.
 With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+Z leaves the queue alone, even on a closed cover.
 
@@ -251,6 +251,9 @@ With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+
 |---|---|
 | `n` | Create an empty playlist. Type a name and press Enter. In other library tabs, use `,` then `n` |
 | `r` or F2 | Rename the playlist. Type to replace the selected name. Enter saves and Esc cancels. A custom F2 binding takes priority |
+| Command+C on macOS, Ctrl+C on Windows and Linux | Copy the playlist name on a cover or `Title - Artist` on a track |
+| Command+Shift+C on macOS, Ctrl+Shift+C on Windows and Linux | [Copy the playlist as a ZIP](#copying-music-files) on a cover or the audio file on a local track |
+| `o` | Open the folder containing the selected local track |
 | `v` | Mark or unmark a track |
 | Shift+V | Start a range. Move to the last track and press Shift+V again |
 | Shift+↑, Shift+↓ | Move a track or a group of adjacent marked tracks |
@@ -258,6 +261,8 @@ With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+
 | Command+Z on macOS, Ctrl+Z on Windows and Linux | Undo a move or removal, even after removing the last track. Closing the playlist clears its undo history |
 | Shift+D | Ask to delete the playlist. Enter cancels by default. Choose **Delete** and press Enter to confirm. Your music files stay in place |
 
+Copying follows the cursor, even when a different track is marked. If the cursor is in a marked group, press Esc first.
+The cursor stays on the same track. Press Esc with no marks to return to the cover.
 Press Shift+Space to list your marked tracks. In `?`, look for **Selection order** next to the shortcuts for this list.
 Here `x`, Delete and Backspace unmark a track without removing it from the playlist.
 Shift+↑ and Shift+↓ reorder the selection without changing the playlist or the queue.
@@ -362,7 +367,7 @@ The filter and command fields use the shortcut for text only.
 
 In [Yandex Music](library.md#yandex-music), select a track, album or playlist.
 Press ⌘⇧D on Mac or Ctrl+Shift+D on Windows and Linux to download it to your library.
-Use ⌘⇧C or Ctrl+Shift+C to copy an MP3 or ZIP instead.
+To copy directly without saving to your library, press ⌘⇧C or Ctrl+Shift+C. You get an MP3 for a track and a ZIP for an album or playlist.
 
 For local files, press ⌘⇧C on macOS or Ctrl+Shift+C on Windows and Linux, or right-click a track and choose **Copy audio file**.
 In search, close the menu before using the file shortcut. It acts on the highlighted result even when query
@@ -371,12 +376,15 @@ For Opus, Ogg Vorbis, FLAC and MP3, honeyamp fills in missing artwork and lyrics
 It uses the [album cover and matching lyrics file](library.md#files), for example `cover.jpg` and
 `Song.lrc` beside `Song.flac`. It keeps existing artwork and lyrics and makes no network requests for the copy.
 To copy the original track directly, press Command+Shift+Control+C on macOS or Ctrl+Shift+Alt+C on Windows and Linux.
-Paste it straight away. When there is something to add, the menu also offers **Copy original audio file**.
+When there is something to add, the menu also offers **Copy original audio file**.
 If preparation fails, honeyamp tells you and uses the original.
 
 Select an album and use ⌘⇧C or Ctrl+Shift+C or **Copy album as ZIP** to prepare a ZIP with the original
 music, cover and lyrics from the library folder. A queue header offers this action only for a complete album.
-On a [playlist cover](browsing.md#playlists), the same shortcut copies a ZIP with numbered tracks and a playlist file.
+To copy a whole [playlist](browsing.md#playlists), press Esc to return to its cover. If you marked tracks, the first Esc clears the marks.
+Press ⌘⇧C or Ctrl+Shift+C on the cover. The ZIP contains the original local files and MP3s for service tracks.
+To play them in order, extract the ZIP and open `Playlist.m3u8` in a music player that reads M3U playlists.
+A missing local file stops the copy. Check the track number in the error, reconnect the drive or add its folder and try again.
 In the Artists view or search, use the same shortcut on an artist, or right-click and choose **Copy artist as ZIP**.
 The ZIP includes full albums where the artist has an album credit, including collaborations. Guest appearances
 credited only on a track are excluded. Releases with missing files or on disconnected drives are skipped and reported.
@@ -387,8 +395,9 @@ choose **Add music folder…**. Select the folder containing the originals. To u
 run `:open-config`, put that folder first in [`roots`](configuration.md#library), save and run `:reload-config`.
 Try copying the same playlist again. Matching tracks keep their places, including repeats.
 
-When honeyamp prepares a new file or ZIP on Linux, or if the clipboard changed during preparation,
-choose **Copy file** or **Copy ZIP** at the bottom of the window. You can also repeat the shortcut on the same selection.
+Watch the bottom of the window. On macOS and Windows, wait for the message that the file or ZIP was copied.
+On Linux, or if you copied something else in the meantime, choose **Copy file** or **Copy ZIP** when it appears.
+You can also repeat the shortcut on the same selection.
 Paste into a file manager or an app that accepts attachments. A ZIP pastes as one file. If the clipboard is unavailable, choose **Show file** or **Show ZIP** to open the containing folder.
 At startup honeyamp removes temporary copies and ZIPs older than 24 hours.
 

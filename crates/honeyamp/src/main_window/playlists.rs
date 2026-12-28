@@ -69,6 +69,7 @@ pub(super) enum Action {
     Delete,
     Focus(usize),
     Play(usize),
+    OpenFolder(usize),
     PlayAll,
     Whole(Option<Placement>),
     Remove,
@@ -580,7 +581,7 @@ impl MainWindow {
         let context = if in_tracks { KeyContext::Album } else { KeyContext::Grid };
         let fixed = |key: &'static str| (!crate::controller::active(cx)).then(|| SharedString::from(key));
         let mut items = Vec::new();
-        let mut item = |label: &'static str, hint: Option<SharedString>, action: Action| {
+        let item = |label: &'static str, hint: Option<SharedString>, action: Action| {
             let destructive = matches!(action, Action::Remove | Action::Delete);
             let summary = list.summary.clone();
             let owner = cx.weak_entity();
@@ -617,9 +618,9 @@ impl MainWindow {
                 });
             })
             .disabled(disabled);
-            items.push(if destructive { entry.destructive() } else { entry });
+            if destructive { entry.destructive() } else { entry }
         };
-        let (title, kind) = if let Some(i) = row {
+        let (title, kind, copy) = if let Some(i) = row {
             let (Some(editor), Some(entry)) = (editor, list.entries.get(i)) else { return };
             let marked = editor.marks().contains(&entry.id);
             let focused = in_tracks && editor.cursor == i;
@@ -628,30 +629,56 @@ impl MainWindow {
             let same_target = marked || (editor.marks().is_empty() && focused);
             let hint = |cmd| if same_target { shortcut_hint(cx, context, &cmd) } else { None };
             let key = |key| if same_target { fixed(key) } else { None };
-            item(if marked { "app-selection" } else { "app-here" }, hint(Command::Activate), Action::Play(i));
+            items.push(item(
+                if marked { "app-selection" } else { "app-here" },
+                hint(Command::Activate),
+                Action::Play(i),
+            ));
             let mark = if focused { shortcut_hint(cx, context, &Command::Visual) } else { None };
-            item(if marked { "playlist-unmark" } else { "playlist-mark" }, mark, Action::Mark(i));
-            item("playlist-add", hint(Command::AddToPlaylist), Action::AddTo);
-            item("playlist-up", key("⇧↑"), Action::Move(false));
-            item("playlist-down", key("⇧↓"), Action::Move(true));
-            item("playlist-remove", key("x"), Action::Remove);
-            if marked && editor.marks().len() > 1 {
-                (honeyamp_i18n::format("ui-tracks", &[("count", editor.marks().len().into())]), tr("app-selected"))
+            items.push(item(if marked { "playlist-unmark" } else { "playlist-mark" }, mark, Action::Mark(i)));
+            items.push(item("playlist-add", hint(Command::AddToPlaylist), Action::AddTo));
+            items.push(item("playlist-up", key("⇧↑"), Action::Move(false)));
+            items.push(item("playlist-down", key("⇧↓"), Action::Move(true)));
+            let group = editor.group_at(i);
+            let file = if group { None } else { self.playlists.row_file_key(i) };
+            let target = focused.then_some(context);
+            if file.is_some() {
+                items.push(item(
+                    "app-folder",
+                    target.and_then(|ctx| shortcut_hint(cx, ctx, &Command::OpenFolder)),
+                    Action::OpenFolder(i),
+                ));
+            }
+            let remove = item("playlist-remove", key("x"), Action::Remove);
+            if let Some(key) = file {
+                items.extend(super::mouse::file_menu_items(move |cx| navigation::playlist_file(key, cx), target, cx));
+            }
+            items.push(remove);
+            if group {
+                (
+                    honeyamp_i18n::format("ui-tracks", &[("count", editor.marks().len().into())]),
+                    tr("app-selected"),
+                    None,
+                )
             } else {
-                (format!("{}. {}", i + 1, self.playlists.title(&entry.track)), tr("app-track"))
+                (
+                    format!("{}. {}", i + 1, self.playlists.title(&entry.track)),
+                    tr("app-track"),
+                    self.playlists.row_text(i),
+                )
             }
         } else {
             if !list.entries.is_empty() {
                 let whole = !self.playlists.has_marks();
                 let play = if whole { shortcut_hint(cx, context, &Command::PlayAlbum) } else { None };
                 let queue = |cmd| if whole && !in_tracks { shortcut_hint(cx, context, &cmd) } else { None };
-                item("playlist-play", play, Action::Whole(None));
-                item("ui-play-next-short", queue(Command::PlayNext), Action::Whole(Some(Placement::Next)));
-                item("ui-enqueue-short", queue(Command::QueueAdd), Action::Whole(Some(Placement::End)));
+                items.push(item("playlist-play", play, Action::Whole(None)));
+                items.push(item("ui-play-next-short", queue(Command::PlayNext), Action::Whole(Some(Placement::Next))));
+                items.push(item("ui-enqueue-short", queue(Command::QueueAdd), Action::Whole(Some(Placement::End))));
             }
-            item("playlist-cover-choose", None, Action::ChooseCover);
+            items.push(item("playlist-cover-choose", None, Action::ChooseCover));
             if self.playlists.art.user_cover(list.summary.id) {
-                item("playlist-cover-remove", None, Action::RemoveCover);
+                items.push(item("playlist-cover-remove", None, Action::RemoveCover));
             }
             let rename =
                 if crate::controller::active(cx) && navigation::f2_renames(&app::state(cx).config.keymap, in_tracks) {
@@ -659,17 +686,22 @@ impl MainWindow {
                 } else {
                     fixed("r")
                 };
-            item("playlist-rename", rename, Action::Rename);
+            items.push(item("playlist-rename", rename, Action::Rename));
             if crate::api::rule_provider(cx).is_some() {
-                item("playlist-rules", None, Action::Rules);
+                items.push(item("playlist-rules", None, Action::Rules));
             }
-            item("playlist-delete", fixed("D"), Action::Delete);
+            items.push(item("playlist-delete", fixed("D"), Action::Delete));
             if !list.entries.is_empty() {
                 items.extend(crate::file_share::collection::playlist(list, cx));
             }
-            (list.summary.name.clone(), tr("queue-playlist"))
+            (list.summary.name.clone(), tr("queue-playlist"), Some(list.summary.name.clone()))
         };
-        ContextMenu::new(position, items).with_title(title, kind).present(&mut self.context_menu, cx);
+        let menu = ContextMenu::new(position, items).with_title(title, kind);
+        let menu = match copy {
+            Some(text) => Self::copyable_menu(menu, text, cx),
+            None => menu,
+        };
+        menu.present(&mut self.context_menu, cx);
         cx.notify();
     }
 
@@ -765,6 +797,7 @@ impl MainWindow {
         let board = &mut self.playlists;
         match action {
             Action::New => return,
+            Action::OpenFolder(row) => self.open_playlist_folder(row, cx),
             Action::Rules => {
                 if let Some(list) = board.current() {
                     let summary = list.summary.clone();

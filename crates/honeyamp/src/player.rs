@@ -19,6 +19,7 @@ use std::sync::Arc;
 use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
 use honeyamp_core::command::{Command, Facet};
 use honeyamp_core::config::Config;
+use honeyamp_core::library::{Library, TrackId};
 use honeyamp_core::player::CacheEstimate;
 use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_core::share_archive::{ArchivePlan, ArtistArchivePlan, TrackPlan};
@@ -175,6 +176,25 @@ pub enum ShareItem {
     },
     /// A snapshot of the archive inputs.
     Archive(ShareArchive),
+}
+
+impl ShareItem {
+    pub(crate) fn track(path: PathBuf, plan: Option<TrackPlan>, title: &str, artist: &str, album: &str) -> Self {
+        let label = [title, artist, album].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        Self::Track { path, plan: plan.map(Arc::new), label }
+    }
+
+    pub(crate) fn library_track(library: &Library, id: TrackId) -> Option<Self> {
+        let track = library.track(id)?;
+        let plan = TrackPlan::new(library, id)?;
+        Some(Self::track(
+            plan.path().to_owned(),
+            Some(plan),
+            &track.title,
+            &track.artist,
+            &library.album(track.album)?.title,
+        ))
+    }
 }
 
 /// Where the listener is in the main window, to come back to when it opens again (in

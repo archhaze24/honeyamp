@@ -2117,11 +2117,6 @@ impl Player for LivePlayer {
         let album_archive = |album| {
             ArchivePlan::new(library, album).map(|plan| ShareItem::Archive(ShareArchive::Album(Arc::new(plan))))
         };
-        let audio = |path, id: Option<_>, title: &str, artist: &str, album: &str| {
-            let label = [title, artist, album].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-            let plan = id.and_then(|id| TrackPlan::new(library, id)).map(Arc::new);
-            Some(Ok(ShareItem::Track { path, plan, label }))
-        };
         match pick {
             Pick::QueueTrack { entry, track } => {
                 let block = shared.queue_block(entry)?;
@@ -2129,7 +2124,8 @@ impl Player for LivePlayer {
                 let path = queued.file.clone()?;
                 let id = queued.key.parse().ok().and_then(|key| view.catalog.track_at_file(key, &path));
                 let album = queued.album_title.as_deref().unwrap_or(&block.title);
-                return audio(path, id, &queued.title, &queued.artist, album);
+                let plan = id.and_then(|id| TrackPlan::new(library, id));
+                return Some(Ok(ShareItem::track(path, plan, &queued.title, &queued.artist, album)));
             }
             Pick::QueueAlbum { entry } => {
                 let block = shared.queue_block(entry).filter(|block| block.whole)?;
@@ -2155,14 +2151,7 @@ impl Player for LivePlayer {
                     }
                     _ => view.catalog.track(key)?,
                 };
-                let track = library.track(id)?;
-                audio(
-                    library.track_path(id)?,
-                    Some(id),
-                    &track.title,
-                    &track.artist,
-                    &library.album(track.album)?.title,
-                )
+                ShareItem::library_track(library, id).map(Ok)
             }
             Target::Artist(artist) => Some(
                 ArtistArchivePlan::new(&view.catalog, artist)

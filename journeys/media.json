@@ -571,9 +571,9 @@
   },
   "focus-playlist-menu.gif": {
     "caption": "M opens the first row's menu. A right-click targets the unmarked third row for removal, then Undo restores it",
-    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
-    "sha256": "e95a7aae1cf6186fc2d6edce3e5d785a19ddf7bc24f80e52bb6a8ffd77bb9931",
-    "size": [560, 482]
+    "revision": "2d360822f9c733f314653a0357c5c4f48f483212",
+    "sha256": "f2af4d6e39117202768843556dae9bdc266d6265ee522d8ac56e1a3367a908ce",
+    "size": [820, 594]
   },
   "focus-playlist-middle.gif": {
     "caption": "A track slides back into the middle of the playlist after removal",

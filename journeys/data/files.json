@@ -153,15 +153,16 @@
       "box": [0, 540, 452, 358],
       "color": "6",
       "title": "Show the containing folder",
-      "trigger": "The user clears marks and presses `o` on a track or album.",
-      "state": "Album, track or queue.",
-      "response": "The system opens the folder in the file manager and gives it focus.",
-      "check": "With marks cleared and the cursor in view, does the folder belong to the selected item?",
+      "trigger": "Clear marks with Esc. Press o or choose Open folder on the track.",
+      "state": "Local album or track, including a playlist or queue row.",
+      "response": "The file manager opens the folder containing the selected file.",
+      "check": "For an incomplete album, a playlist track can be in a different folder from the one shown in the grid.",
       "keys": "o",
       "commands": [
         "open-folder"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L137"
     },
     {
       "id": "files-copy",
@@ -174,10 +175,10 @@
       "box": [640, 540, 452, 358],
       "color": "4",
       "title": "Copy text",
-      "trigger": "The user clicks a menu heading or copies a lyric line.",
-      "state": "Track, album, lyric line or result.",
-      "response": "The clipboard receives the title and artist or a lyric line without a timestamp. The list stays in place.",
-      "check": "The context menu determines the target. Outside the menu, selected search text takes precedence.",
+      "trigger": "Press ⌘/Ctrl+C or click the title in the menu.",
+      "state": "Album, track, playlist, lyric line or search result.",
+      "response": "Copy the playlist name on a cover, Title - Artist on a track or a lyric line without its timestamp.",
+      "check": "A menu targets the clicked item without moving the cursor. In search, selected query text takes priority outside the menu.",
       "keys": "⌘/Ctrl+C",
       "commands": [
         "copy-selection"
@@ -185,14 +186,15 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics",
       "see": [
         "lyrics"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L91"
     },
     {
       "id": "D09",
       "box": [1280, 0, 452, 358],
       "title": "Copy an audio file",
-      "trigger": "Copy a track from the library, catalog, search or queue.",
-      "state": "Local track or a music service that offers MP3 export.",
+      "trigger": "Copy a single track from a playlist, library, catalog, search or queue.",
+      "state": "Local file or a service with MP3 export.",
       "response": "Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.",
       "check": "Esc cancels preparation. If the local copy fails, look for a warning that honeyamp used the original. A failed download leaves no partial file on the clipboard.",
       "keys": "⌘/Ctrl+Shift+C",
@@ -210,9 +212,9 @@
       "box": [1920, 0, 452, 358],
       "title": "Copy the original file",
       "trigger": "Use the original file shortcut. The menu also offers Copy original audio file when artwork or lyrics can be added.",
-      "state": "Any local track.",
+      "state": "A local track, including one in a playlist.",
       "response": "Paste the original right away, including on Linux. No second press is needed.",
-      "check": "Paste it and compare with the source. If the original lacked artwork or lyrics, they are still missing.",
+      "check": "Compare the pasted file with the source. Missing artwork or lyrics stay absent. Copying an occurrence leaves repeats and marks intact.",
       "keys": "⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C",
       "commands": [
         "copy-original"
@@ -227,10 +229,10 @@
       "id": "D11",
       "box": [1280, 540, 452, 358],
       "title": "Create a ZIP archive",
-      "trigger": "On an album, artist or playlist, press ⌘/Ctrl+Shift+C.",
+      "trigger": "Press ⌘/Ctrl+Shift+C on an album, artist or playlist cover.",
       "state": "Local album, artist or playlist, or an album or playlist with MP3 export.",
       "response": "The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.",
-      "check": "Repeated presses keep the same job. Esc cancels it. If a link blocks a ZIP, put the originals first in roots and run :reload-config.",
+      "check": "Repeat to finish the copy. Esc cancels it. For a symbolic link, put originals first in roots and run :reload-config.",
       "keys": "⌘/Ctrl+Shift+C, Esc to cancel",
       "commands": [
         "copy-file"
@@ -269,7 +271,7 @@
       "state": "Service with MP3 export.",
       "response": "Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.",
       "check": "Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L279",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L288",
       "keys": "⌘/Ctrl+Shift+D",
       "commands": ["download"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",

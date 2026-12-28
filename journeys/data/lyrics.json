@@ -322,7 +322,7 @@
         "copy-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L231",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L239",
       "clips": [
         "focus-lyric-copy.gif",
         "menu-line-key.gif"
@@ -481,7 +481,7 @@
       "check": "The menu closes on a track change. A device track without local lyrics never offers another song's local file.",
       "keys": "Right-click · M · Shift+F10",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L700",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L709",
       "clips": [
         "focus-lyric-context.gif",
         "menu-line-key.gif"
@@ -497,7 +497,7 @@
       "response": "The menu copies the heading line and closes, even in full screen. Cursor position has no effect.",
       "check": "The copied line has no timestamp. With no lyrics, the menu shows the track title instead.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L187",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L195",
       "clips": [
         "menu-line-title.gif"
       ]

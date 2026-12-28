@@ -208,7 +208,7 @@ sync listening history or merge a database.
 | `open-folder` | | Open the folder containing the album or track selected in the main window |
 | `context-menu` | | [Open the menu at the keyboard cursor](keyboard.md#context-menus) |
 | `copy-original` | | Copy the original track file without adding artwork or lyrics |
-| `copy-file` | | [Copy a track](keyboard.md#copying-music-files) with missing artwork and lyrics added where possible, or prepare a ZIP of the selected album or artist |
+| `copy-file` | | [Copy a track](keyboard.md#copying-music-files) with missing artwork and lyrics added where possible, or prepare a ZIP of the selected album, artist or [playlist](browsing.md#playlists) |
 | `download` | | [Save a streaming track, album or playlist](library.md#yandex-music) to the local library |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Use a [search shortcut](keyboard.md#the-search-popup) to open the result or its artist, year, genre or album. Outside search, the form without arguments brings the main window to the front |
 | `pick-result <ROW> [queue]` | | The [search shortcut](keyboard.md#the-search-popup) acts like Enter on that row, or Shift+Enter with `queue`. Count from 1 at the first fully visible result, skipping section headings |

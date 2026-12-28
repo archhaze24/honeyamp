@@ -221,12 +221,18 @@ pub(super) fn save(
 enum SaveError {
     #[error("music folder unavailable")]
     Unavailable,
+    #[error("playlist track {0} not found")]
+    MissingTrack(usize),
     #[error("file already exists")]
     Conflict(String),
     #[error("existing file has different contents")]
     Different(String),
     #[error("another copy of this track differs")]
     OtherCopy(String),
+}
+
+pub(super) fn missing_track(number: usize) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, SaveError::MissingTrack(number))
 }
 
 pub(super) fn conflict(name: &str) -> io::Error {
@@ -261,6 +267,9 @@ pub(super) fn failure_label(error: &io::Error, root: Option<&Path>, fallback: &'
                 Some(path) => format!("{} · {label}", folder_label(path, &app::state(cx).config.library.roots)),
                 None => label.to_owned(),
             }
+        }
+        Some(SaveError::MissingTrack(number)) => {
+            honeyamp_i18n::format("playlist-file-missing", &[("number", (*number).into())])
         }
         Some(SaveError::Conflict(name)) => format!("{} · {name}", tr("source-export-exists")),
         Some(SaveError::Different(name)) => format!("{} · {name}", tr("source-export-conflict")),

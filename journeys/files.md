@@ -110,15 +110,15 @@ Library scans, tags, archives, caches and listening history.
 
 `o`
 
-**Start** Album, track or queue.
+**Start** Local album or track, including a playlist or queue row.
 
-**Event** The user clears marks and presses `o` on a track or album.
+**Event** Clear marks with Esc. Press o or choose Open folder on the track.
 
-**Response** The system opens the folder in the file manager and gives it focus.
+**Response** The file manager opens the folder containing the selected file.
 
-**Check** With marks cleared and the cursor in view, does the folder belong to the selected item?
+**Check** For an incomplete album, a playlist track can be in a different folder from the one shown in the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [open-folder](commands.md#open-folder)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L137) · [open-folder](commands.md#open-folder)
 
 ### D08
 
@@ -126,15 +126,15 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+C`
 
-**Start** Track, album, lyric line or result.
+**Start** Album, track, playlist, lyric line or search result.
 
-**Event** The user clicks a menu heading or copies a lyric line.
+**Event** Press ⌘/Ctrl+C or click the title in the menu.
 
-**Response** The clipboard receives the title and artist or a lyric line without a timestamp. The list stays in place.
+**Response** Copy the playlist name on a cover, Title - Artist on a track or a lyric line without its timestamp.
 
-**Check** The context menu determines the target. Outside the menu, selected search text takes precedence.
+**Check** A menu targets the clicked item without moving the cursor. In search, selected query text takes priority outside the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L91) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
 
 ### D09
 
@@ -142,9 +142,9 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C`
 
-**Start** Local track or a music service that offers MP3 export.
+**Start** Local file or a service with MP3 export.
 
-**Event** Copy a track from the library, catalog, search or queue.
+**Event** Copy a single track from a playlist, library, catalog, search or queue.
 
 **Response** Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.
 
@@ -160,13 +160,13 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C`
 
-**Start** Any local track.
+**Start** A local track, including one in a playlist.
 
 **Event** Use the original file shortcut. The menu also offers Copy original audio file when artwork or lyrics can be added.
 
 **Response** Paste the original right away, including on Linux. No second press is needed.
 
-**Check** Paste it and compare with the source. If the original lacked artwork or lyrics, they are still missing.
+**Check** Compare the pasted file with the source. Missing artwork or lyrics stay absent. Copying an occurrence leaves repeats and marks intact.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L353) · [copy-original](commands.md#copy-original)
 
@@ -180,11 +180,11 @@ Library scans, tags, archives, caches and listening history.
 
 **Start** Local album, artist or playlist, or an album or playlist with MP3 export.
 
-**Event** On an album, artist or playlist, press ⌘/Ctrl+Shift+C.
+**Event** Press ⌘/Ctrl+Shift+C on an album, artist or playlist cover.
 
 **Response** The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.
 
-**Check** Repeated presses keep the same job. Esc cancels it. If a link blocks a ZIP, put the originals first in roots and run :reload-config.
+**Check** Repeat to finish the copy. Esc cancels it. For a symbolic link, put originals first in roots and run :reload-config.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460) · [copy-file](commands.md#copy-file)
 
@@ -374,7 +374,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L279) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L288) · [download](commands.md#download) · [Music services](service.md)
 
 ### D23
 
