@@ -1,7 +1,7 @@
 use super::*;
 use honeyamp_ui::album_grid::GridStep;
 
-pub(super) fn f2_renames(keymap: &honeyamp_core::keymap::Keymap, tracks: bool) -> bool {
+pub(in crate::main_window) fn f2_renames(keymap: &honeyamp_core::keymap::Keymap, tracks: bool) -> bool {
     use honeyamp_core::keymap::Context;
     let context = if tracks { Context::Album } else { Context::Grid };
     keymap.allows_fallback(context, KeyStroke::plain(Key::F(2)))
@@ -65,6 +65,16 @@ impl Board {
             grid.update(cx, |g, cx| g.clear_visual(cx));
         }
     }
+    pub(in crate::main_window) fn key_focus(&mut self, cx: &App) -> super::super::grid_keys::PlaylistFocus {
+        self.sync_cursor(cx);
+        super::super::grid_keys::PlaylistFocus {
+            target: self.current().map(|list| (list.summary.id, list.summary.revision)),
+            row: self.editor.as_ref().filter(|_| self.in_tracks(cx)).map(|e| e.cursor),
+            open: self.editor.is_some(),
+            can_undo: self.editor.as_ref().is_some_and(Editor::can_undo),
+        }
+    }
+
     fn sync_cursor(&mut self, cx: &App) {
         let Some(grid) = &self.grid else { return };
         let g = grid.read(cx);
@@ -79,64 +89,28 @@ impl Board {
 }
 
 impl MainWindow {
-    pub(in crate::main_window) fn playlist_key(
+    pub(in crate::main_window) fn run_playlist_key(
         &mut self,
-        stroke: KeyStroke,
-        key: &str,
+        action: Action,
+        key: Option<&str>,
         held: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
-        let shift = Modifiers { shift: true, ..Modifiers::NONE };
-        self.playlists.sync_cursor(cx);
-        let tracks = self.playlists.in_tracks(cx);
-        let order = self.center.read(cx).order_open();
-        let action = match (stroke.modifiers, stroke.key) {
-            (Modifiers::NONE, Key::Char('n')) => Action::New,
-            (Modifiers::NONE, Key::Char('r')) => Action::Rename,
-            (Modifiers::NONE, Key::F(2)) if f2_renames(&app::state(cx).config.keymap, tracks) => Action::Rename,
-            (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) if order => {
-                if !held {
-                    self.awaiting_key_up = Some(key.to_owned());
-                    self.center.update(cx, |c, cx| c.edit_selection_order(None, cx));
-                }
-                return true;
-            }
-            (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) if tracks => Action::Remove,
-            (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) => {
-                if self.playlists.editor.is_some() {
-                    return true;
-                }
-                Action::Delete
-            }
-            (m, Key::Char('d')) if m == shift => Action::Delete,
-            (m, Key::Char('z')) if (m.cmd || m.ctrl) && !m.alt && !m.shift => Action::Undo,
-            (m, Key::Up | Key::Down) if m == shift => {
-                if order {
-                    return false;
-                }
-                if !tracks {
-                    return true;
-                }
-                Action::Move(stroke.key == Key::Down)
-            }
-            _ => return false,
-        };
+    ) {
         // A held key that reveals the target must not edit it on auto-repeat.
         if targets_cursor(&action, self.playlists.has_marks())
             && let Some(grid) = &self.playlists.grid
             && grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))
         {
-            self.awaiting_key_up = Some(key.to_owned());
-            return true;
+            self.awaiting_key_up = key.map(str::to_owned);
+            return;
         }
         if !held || matches!(action, Action::Move(_)) {
             if matches!(action, Action::Remove | Action::Delete) {
-                self.awaiting_key_up = Some(key.to_owned());
+                self.awaiting_key_up = key.map(str::to_owned);
             }
             self.playlist_action(action, window, cx);
         }
-        true
     }
 
     pub(in crate::main_window) fn playlist_command(

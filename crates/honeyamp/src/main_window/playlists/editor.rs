@@ -165,6 +165,10 @@ impl Editor {
         Some(Edit { items, cursor, inverse: Some(Undo::Restore(removed)) })
     }
 
+    pub(super) fn can_undo(&self) -> bool {
+        !self.history.is_empty()
+    }
+
     pub(crate) fn undo(&self) -> Option<Edit> {
         let (cursor, inverse) = self.history.last()?;
         let mut items = self.items();

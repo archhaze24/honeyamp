@@ -13,6 +13,7 @@
 use std::ops::Range;
 use std::time::SystemTime;
 
+use super::grid_keys::{GridKeys, GridShortcut};
 use gpui::SharedString;
 use honeyamp_core::command::{self, Command, CommandUsage};
 use honeyamp_core::keymap::{Context, Keymap};
@@ -69,10 +70,37 @@ const ESSENTIALS: [&str; 8] = [
     "shuffle",
 ];
 
-/// A command bound to keys in one context, as a row of the keys mode.
+/// An extra set of bindings for the place that opened the guide.
+#[derive(Clone, Copy)]
+pub(crate) enum KeyLayer<'a> {
+    Service(&'a ServiceKeys),
+    Grid(GridKeys),
+}
+
+/// Grid edits are local to the window. They have no command line or usage score.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum KeyAction {
+    Run(Command),
+    Grid(GridShortcut),
+}
+
+impl KeyAction {
+    pub(crate) fn command(&self) -> Option<&Command> {
+        match self {
+            Self::Run(command) => Some(command),
+            Self::Grid(_) => None,
+        }
+    }
+
+    pub(crate) fn line(&self) -> String {
+        self.command().map(ToString::to_string).unwrap_or_default()
+    }
+}
+
+/// An action bound to keys in one context, as a row of the keys mode.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct KeyRow {
-    pub command: Command,
+    pub action: KeyAction,
     /// What it does, in short words ([`Command::label`]).
     pub label: String,
     /// The context of the keys; [`Context::Global`] for those that work everywhere.
@@ -93,10 +121,10 @@ fn all_rows(base: &Keymap, service: Option<&ServiceKeys>) -> Vec<KeyRow> {
     for (context, _) in CONTEXTS {
         let mut found: Vec<KeyRow> = Vec::new();
         for (keys, bound) in keymap.bindings(context) {
-            match found.iter_mut().find(|row| row.command == *bound) {
+            match found.iter_mut().find(|row| row.action.command() == Some(bound)) {
                 Some(row) => row.keys.push(keys.strokes().to_vec()),
                 None => found.push(KeyRow {
-                    command: bound.clone(),
+                    action: KeyAction::Run(bound.clone()),
                     label: capitalized(&label(context, bound, service)),
                     context,
                     keys: vec![keys.strokes().to_vec()],
@@ -109,6 +137,31 @@ fn all_rows(base: &Keymap, service: Option<&ServiceKeys>) -> Vec<KeyRow> {
         rows.extend(found);
     }
     rows
+}
+
+/// A key handled before the keymap cannot also start a mapped sequence.
+/// Keep other areas as reference rows, and keep unshadowed alternatives
+/// such as `u` for queue undo while Ctrl+Z edits the playlist.
+fn apply_grid(rows: &mut Vec<KeyRow>, map: &Keymap, context: Context, grid: GridKeys) {
+    for row in rows.iter_mut().filter(|row| row.context == context || row.context == Context::Global) {
+        row.keys.retain(|keys| grid.action(keys[0], map).is_none());
+    }
+    rows.retain(|row| !row.keys.is_empty());
+    for (key, edit) in grid.bindings(map) {
+        let action =
+            if edit == GridShortcut::New { KeyAction::Run(Command::NewPlaylist) } else { KeyAction::Grid(edit) };
+        match rows.iter_mut().find(|row| row.context == context && row.action == action) {
+            Some(row) => row.keys.push(vec![key]),
+            None => rows.push(KeyRow {
+                action,
+                label: edit.label().to_owned(),
+                context,
+                keys: vec![vec![key]],
+                hits: Vec::new(),
+                matches: Vec::new(),
+            }),
+        }
+    }
 }
 
 /// Look up even shortcuts consumed by the palette or desktop without pressing them.
@@ -212,25 +265,44 @@ pub(crate) fn usage_lift(score: f64) -> u32 {
 /// `chord` pressed (which wins), best first. See the [module documentation](self).
 pub(crate) fn key_rows(
     keymap: &Keymap,
-    service: Option<&ServiceKeys>,
+    layer: Option<KeyLayer<'_>>,
     context: Context,
     text: &str,
     chord: Option<&ReadKey>,
     usage: &CommandUsage,
     now: SystemTime,
 ) -> Vec<KeyRow> {
-    let rows = all_rows(keymap, service);
-    // The rows of this context and the global ones first: their keys work here.
-    let here = |row: &KeyRow| {
-        if row.context == context {
-            40
-        } else if row.context == Context::Global {
-            30
-        } else {
-            0
-        }
+    let service = match layer {
+        Some(KeyLayer::Service(keys)) => Some(keys),
+        _ => None,
     };
-    let lift = |row: &KeyRow| usage_lift(usage.line_score(&row.command.to_string(), now));
+    let mut rows = all_rows(keymap, service);
+    if let Some(KeyLayer::Grid(keys)) = layer {
+        apply_grid(&mut rows, keymap, context, keys);
+    }
+    // For an exact shortcut, the focused area outranks global keys and both
+    // outrank other areas, even with the full usage bonus. Keep the smaller
+    // locality bonus for word searches and unfinished sequences.
+    let priority = |row: &KeyRow, exact: bool| {
+        let scope = match row.context {
+            c if c == context => {
+                if exact {
+                    200
+                } else {
+                    40
+                }
+            }
+            Context::Global => {
+                if exact {
+                    100
+                } else {
+                    30
+                }
+            }
+            _ => 0,
+        };
+        scope + row.action.command().map_or(0, |command| usage_lift(usage.line_score(&command.to_string(), now)))
+    };
     let typed = typed_chord(text).map(|stroke| (stroke, None));
     if let Some((key, other)) = chord.or(typed.as_ref()) {
         let mut found: Vec<(u32, KeyRow)> = rows
@@ -243,7 +315,7 @@ pub(crate) fn key_rows(
                     })
                     .collect();
                 let exact = row.hits.iter().any(|&i| row.keys[i].len() == 1);
-                (!row.hits.is_empty()).then(|| (u32::from(exact) * 1000 + here(&row) + lift(&row), row))
+                (!row.hits.is_empty()).then(|| (u32::from(exact) * 1000 + priority(&row, exact), row))
             })
             .collect();
         found.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
@@ -273,7 +345,7 @@ pub(crate) fn key_rows(
             // A key sequence typed whole ranks above one it only starts, and both above
             // what the words find.
             let exact = readings.iter().flatten().any(|keys| row.keys.contains(keys));
-            let words = command::command_matches(text, row.command.name(), &row.label);
+            let words = command::command_matches(text, row.action.command().map_or("", Command::name), &row.label);
             let rank = match (row.hits.is_empty(), words) {
                 (false, words) => {
                     row.matches = words.map(|(_, ranges)| ranges).unwrap_or_default();
@@ -285,7 +357,7 @@ pub(crate) fn key_rows(
                 }
                 (true, None) => return None,
             };
-            Some((rank + here(&row) + lift(&row), row))
+            Some((rank + priority(&row, exact), row))
         })
         .collect();
     // Best first; the sort is stable, so equal ranks keep the order of the contexts.
@@ -299,14 +371,12 @@ fn default_rows(rows: Vec<KeyRow>, context: Context, usage: &CommandUsage, now: 
     let usable = |row: &KeyRow| row.context == Context::Global || row.context == context;
     let mut shown: Vec<KeyRow> = Vec::new();
     let take = |line: &str, shown: &mut Vec<KeyRow>| {
-        if shown.len() >= MOST_USED || shown.iter().any(|row| row.command.to_string() == line) {
+        if shown.len() >= MOST_USED || shown.iter().any(|row| row.action.line() == line) {
             return;
         }
         // The row of this context, if the command has one here.
-        let row = rows
-            .iter()
-            .filter(|row| usable(row) && row.command.to_string() == line)
-            .max_by_key(|row| row.context == context);
+        let row =
+            rows.iter().filter(|row| usable(row) && row.action.line() == line).max_by_key(|row| row.context == context);
         if let Some(row) = row {
             shown.push(row.clone());
         }
@@ -322,7 +392,7 @@ fn default_rows(rows: Vec<KeyRow>, context: Context, usage: &CommandUsage, now: 
     let here = rows.iter().filter(|row| row.context == context);
     let elsewhere = rows.iter().filter(|row| row.context != context);
     for row in here.chain(elsewhere) {
-        if !shown.iter().any(|known| known.command == row.command && known.context == row.context) {
+        if !shown.iter().any(|known| known.action == row.action && known.context == row.context) {
             shown.push(row.clone());
         }
     }
@@ -576,7 +646,7 @@ mod tests {
     }
 
     fn lines(rows: &[KeyRow]) -> Vec<String> {
-        rows.iter().map(|row| row.command.to_string()).collect()
+        rows.iter().map(|row| row.action.line()).collect()
     }
 
     #[test]
@@ -584,8 +654,11 @@ mod tests {
         let map = Keymap::default();
         for service in [None, Some(ServiceKeys::from(map.clone()))] {
             let rows = all_rows(&map, service.as_ref());
-            let play =
-                |context| rows.iter().find(|r| r.context == context && r.command == Command::PlaySelection).unwrap();
+            let play = |context| {
+                rows.iter()
+                    .find(|r| r.context == context && r.action == KeyAction::Run(Command::PlaySelection))
+                    .unwrap()
+            };
             assert_eq!(play(Context::Filter).label, capitalized(honeyamp_i18n::tr("key-play-filter-match")));
             assert_eq!(play(Context::Grid).label, capitalized(&Command::PlaySelection.label()));
         }
@@ -602,8 +675,16 @@ mod tests {
         let hints = continuations(&map, Some(&service), Context::Grid, &[stroke("g")]);
         let usage = CommandUsage::default();
         for (key, role) in [("go", "home"), ("gu", "discover")] {
-            let rows = key_rows(&map, Some(&service), Context::Grid, key, None, &usage, SystemTime::UNIX_EPOCH);
-            assert_eq!(rows[0].command, Command::View(role.into()));
+            let rows = key_rows(
+                &map,
+                Some(KeyLayer::Service(&service)),
+                Context::Grid,
+                key,
+                None,
+                &usage,
+                SystemTime::UNIX_EPOCH,
+            );
+            assert_eq!(rows[0].action, KeyAction::Run(Command::View(role.into())));
             let label = &rows[0].label;
             assert!(label.contains("Mix"));
             assert!(hints.iter().any(|hint| hint.key.as_ref() == &key[1..] && capitalized(&hint.label) == *label));
@@ -640,7 +721,98 @@ mod tests {
         assert_eq!(grid.len(), all.len());
         let queue = rows(Context::Queue, "");
         assert!(lines(&queue[..MOST_USED + 3]).iter().all(|line| line != "queue-add"), "the queue's own come first");
-        assert!(queue.iter().any(|row| row.command.to_string() == "queue-remove" && row.context == Context::Queue));
+        assert!(queue.iter().any(|row| row.action.line() == "queue-remove" && row.context == Context::Queue));
+    }
+
+    fn playlist_keys(row: Option<usize>, order: bool) -> GridKeys {
+        use super::super::grid_keys::PlaylistFocus;
+        let playlist = PlaylistFocus { target: Some((7, 3)), row, open: row.is_some(), can_undo: row.is_some() };
+        GridKeys { playlist: Some(playlist), order }
+    }
+
+    #[test]
+    fn playlist_help_displaces_global_keys_but_keeps_queue_undo_on_u() {
+        let map = Keymap::default();
+        for row in [None, Some(0)] {
+            let context = if row.is_some() { Context::Album } else { Context::Grid };
+            let grid = playlist_keys(row, false);
+            let lookup = |text| {
+                key_rows(
+                    &map,
+                    Some(KeyLayer::Grid(grid)),
+                    context,
+                    text,
+                    None,
+                    &CommandUsage::default(),
+                    SystemTime::UNIX_EPOCH,
+                )
+            };
+            for (key, action) in [
+                ("r", GridShortcut::Rename),
+                ("F2", GridShortcut::Rename),
+                ("D", GridShortcut::Delete),
+                ("Ctrl+Z", GridShortcut::Undo),
+                ("Shift+Down", GridShortcut::Move(true)),
+            ] {
+                assert_eq!(lookup(key)[0].action, KeyAction::Grid(action), "{key} in {context:?}");
+            }
+            assert_eq!(lookup("n")[0].action, KeyAction::Run(Command::NewPlaylist));
+            let undo = &lookup("u")[0];
+            assert_eq!(undo.action, KeyAction::Run(Command::Undo));
+            assert_eq!(undo.keys, [vec![stroke("u")]]);
+            assert!(!lookup("").iter().any(|r| r.action == KeyAction::Run(Command::QueueRandomAlbum)));
+            assert_eq!(grid.enabled(GridShortcut::Undo), row.is_some());
+        }
+        assert_eq!(rows(Context::Grid, "r")[0].action, KeyAction::Run(Command::QueueRandomAlbum));
+    }
+
+    #[test]
+    fn selection_order_and_playlist_edits_beat_frequent_queue_shortcuts() {
+        let mut usage = CommandUsage::default();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(60);
+        for _ in 0..24 {
+            usage.record("queue-remove", now);
+            usage.record("queue-move-down", now);
+        }
+        for (row, order, target) in [
+            (None, false, GridShortcut::Delete),
+            (Some(0), false, GridShortcut::Remove),
+            (Some(0), true, GridShortcut::Unmark),
+        ] {
+            let grid = playlist_keys(row, order);
+            let context = if row.is_some() { Context::Album } else { Context::Grid };
+            let lookup = |text, pressed| {
+                key_rows(&Keymap::default(), Some(KeyLayer::Grid(grid)), context, text, pressed, &usage, now)
+            };
+            for name in ["x", "Delete", "Backspace", "⌫"] {
+                let found = lookup(name, None);
+                assert_eq!(found[0].action, KeyAction::Grid(target), "{name}");
+                assert_eq!(found[0].context, context);
+            }
+            let shift_down = (stroke("<S-Down>"), None);
+            let edit = if order { GridShortcut::Reorder(true) } else { GridShortcut::Move(true) };
+            assert_eq!(lookup("", Some(&shift_down))[0].action, KeyAction::Grid(edit));
+        }
+    }
+
+    #[test]
+    fn playlist_help_respects_a_rebound_function_key() {
+        let mut map = Keymap::default();
+        map.fallback(Context::Grid, "<F2>", Command::ToggleMute);
+        let grid = playlist_keys(None, false);
+        let lookup = |text| {
+            key_rows(
+                &map,
+                Some(KeyLayer::Grid(grid)),
+                Context::Grid,
+                text,
+                None,
+                &CommandUsage::default(),
+                SystemTime::UNIX_EPOCH,
+            )
+        };
+        assert_eq!(lookup("F2")[0].action, KeyAction::Run(Command::ToggleMute));
+        assert_eq!(lookup("r")[0].keys, [vec![stroke("r")]]);
     }
 
     #[test]
@@ -653,23 +825,23 @@ mod tests {
         usage.record("next", now);
         let found = key_rows(&Keymap::default(), None, Context::Grid, "", None, &usage, now);
         assert_eq!(lines(&found[..3]), ["toggle-waveform", "next", "play-pause"]);
-        assert_eq!(found.iter().filter(|row| row.command == Command::Next).count(), 1, "once");
+        assert_eq!(found.iter().filter(|row| row.action == KeyAction::Run(Command::Next)).count(), 1, "once");
         // Among matches alike, the one run often first.
         let found = key_rows(&Keymap::default(), None, Context::Grid, "toggle-", None, &usage, now);
-        assert_eq!(found[0].command, Command::ToggleWaveform);
+        assert_eq!(found[0].action, KeyAction::Run(Command::ToggleWaveform));
     }
 
     #[test]
     fn typed_keys_find_their_command_first() {
         let found = rows(Context::Grid, "gp");
-        assert_eq!(found[0].command, Command::GotoPlaying);
+        assert_eq!(found[0].action, KeyAction::Run(Command::GotoPlaying));
         assert_eq!(found[0].keys[found[0].hits[0]], [stroke("g"), stroke("p")]);
         // `G` is Shift and g.
-        assert_eq!(rows(Context::Grid, "G")[0].command, Command::Bottom);
+        assert_eq!(rows(Context::Grid, "G")[0].action, KeyAction::Run(Command::Bottom));
         // A key bound here ranks above the same key elsewhere.
         let j = rows(Context::LyricsFullscreen, "j");
-        assert_eq!(j[0].command.to_string(), "seek-line next");
-        assert_eq!(rows(Context::Grid, "j")[0].command.to_string(), "move down");
+        assert_eq!(j[0].action.line(), "seek-line next");
+        assert_eq!(rows(Context::Grid, "j")[0].action.line(), "move down");
     }
 
     #[test]
@@ -683,8 +855,8 @@ mod tests {
         let usage = CommandUsage::default();
         for text in ["Ctrl+F9", "<C-F9>"] {
             let found = key_rows(&map, None, Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
-            assert_eq!(found[0].command, Command::ToggleMute, "{text}");
-            assert!(found.iter().any(|r| r.command == Command::Next && !r.hits.is_empty()));
+            assert_eq!(found[0].action, KeyAction::Run(Command::ToggleMute), "{text}");
+            assert!(found.iter().any(|r| r.action == KeyAction::Run(Command::Next) && !r.hits.is_empty()));
         }
     }
 
@@ -723,7 +895,11 @@ mod tests {
             let found = rows(Context::Grid, text);
             let first = found.first().unwrap_or_else(|| panic!("no matches for {text:?}"));
             let expected = Keymap::default().resolve(expected).unwrap();
-            assert!(first.hits.iter().any(|&i| first.keys[i] == expected.0), "{text:?} matched {}", first.command);
+            assert!(
+                first.hits.iter().any(|&i| first.keys[i] == expected.0),
+                "{text:?} matched {}",
+                first.action.line()
+            );
         }
     }
 
@@ -733,18 +909,18 @@ mod tests {
         let usage = CommandUsage::default();
         for text in [" f", "Space f", "space f", "<Space> f", "<leader> f"] {
             let rows = key_rows(&map, None, Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
-            assert_eq!(rows.first().map(|r| &r.command), Some(&Command::ToggleSearchPopup), "{text:?}");
+            assert_eq!(rows.first().and_then(|r| r.action.command()), Some(&Command::ToggleSearchPopup), "{text:?}");
             assert_eq!(rows[0].keys[rows[0].hits[0]], [stroke("<Space>"), stroke("f")]);
         }
         let rows = key_rows(&map, None, Context::Grid, " ", None, &usage, SystemTime::UNIX_EPOCH);
-        assert_eq!(rows[0].command, Command::PlayPause);
-        assert!(rows.iter().any(|r| r.command == Command::ToggleSearchPopup));
+        assert_eq!(rows[0].action, KeyAction::Run(Command::PlayPause));
+        assert!(rows.iter().any(|r| r.action == KeyAction::Run(Command::ToggleSearchPopup)));
     }
 
     #[test]
     fn words_find_commands_by_what_they_do() {
         let found = rows(Context::Grid, "shuffle");
-        assert_eq!(found[0].command, Command::Shuffle(None));
+        assert_eq!(found[0].action, KeyAction::Run(Command::Shuffle(None)));
         assert!(found[0].hits.is_empty(), "no key sequence spells shuffle");
         let start = found[0].label.to_lowercase().find("shuffle").expect("the word");
         assert_eq!(found[0].matches, vec![start..start + "shuffle".len()]);

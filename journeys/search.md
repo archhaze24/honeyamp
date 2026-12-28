@@ -36,7 +36,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3401) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -294,7 +294,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3670) · [command-palette](commands.md#command-palette) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3665) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
@@ -368,15 +368,16 @@ Search results, the command palette and the desktop popup.
 
 **Event** Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.
 
-**Response** Exact shortcuts appear first, with their context. Gamepad input shows assigned buttons. The next keystroke brings back keyboard shortcuts.
+**Response** Exact keys for the current area come first. In Playlists, `r` finds Rename. Gamepad input shows assigned buttons until you use the keyboard again.
 
 **Check** Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md) · [First launch](start.md) · [Selections and playlists](playlists.md)
 
 - GIF · [A search for gp in shortcut help closes in two steps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif)
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif)
+- GIF · [On a playlist track, the shortcut guide finds Rename for r. Enter opens the name field, and the new name appears on the cover and the open playlist.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/201a298ae3247a6641b74a0d89f73420c8f827e1/clips/search-playlist-rename.gif)
 
 ### F22
 

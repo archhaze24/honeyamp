@@ -41,6 +41,7 @@ mod external_playback;
 mod external_queue;
 pub(crate) mod feedback;
 mod gesture;
+pub(crate) mod grid_keys;
 mod history_sync;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
@@ -2702,34 +2703,15 @@ impl MainWindow {
         if matches!(context, KeyContext::Grid | KeyContext::Album)
             && self.keys.sequence.allows_local_key(context)
             && !self.screen_shown
-            && self.browse_screen() != BrowseScreen::Source
+            && let Some(keys) = self.grid_keys(cx)
+            && let Some(shortcut) = keys.action(stroke, &app::state(cx).config.keymap)
         {
-            if self.browse_screen() == BrowseScreen::Playlists && self.playlist_key(stroke, &key.key, held, window, cx)
-            {
-                self.keys.cancel(Clock::global(cx));
-                cx.stop_propagation();
-                return;
+            if keys.enabled(shortcut) {
+                self.run_grid_key(shortcut, Some(&key.key), held, window, cx);
             }
-            let shift = Modifiers { shift: true, ..Modifiers::NONE };
-            let edit = if stroke == KeyStroke::plain(Key::Char('x')) {
-                Some(None)
-            } else if stroke == KeyStroke::new(shift, Key::Up) {
-                Some(Some(-1))
-            } else if stroke == KeyStroke::new(shift, Key::Down) {
-                Some(Some(1))
-            } else {
-                None
-            };
-            if let Some(delta) = edit
-                && self.center.update(cx, |center, cx| center.edit_selection_order(delta, cx))
-            {
-                self.keys.cancel(Clock::global(cx));
-                if delta.is_none() {
-                    self.awaiting_key_up = Some(key.key.clone());
-                }
-                cx.stop_propagation();
-                return;
-            }
+            self.keys.cancel(Clock::global(cx));
+            cx.stop_propagation();
+            return;
         }
         // A link may take h or l on its own, but not after the leader key.
         if context == KeyContext::LyricsFullscreen
@@ -3447,7 +3429,11 @@ impl MainWindow {
         };
         let mut palette = match mode {
             PaletteMode::Commands => Palette::new(context, cx),
-            PaletteMode::Keys => Palette::keys(context, cx),
+            PaletteMode::Keys => {
+                let grid =
+                    if matches!(context, KeyContext::Grid | KeyContext::Album) { self.grid_keys(cx) } else { None };
+                Palette::keys(context, grid, cx)
+            }
         };
         if self.source.active {
             if mode == PaletteMode::Commands {
@@ -3558,6 +3544,15 @@ impl MainWindow {
         }
         let typed = self.command.read(cx).text().to_string();
         match self.palette.take(&typed) {
+            Taken::Grid(keys, shortcut) => {
+                self.close_command_line(window, cx);
+                if self.grid_keys(cx) == Some(keys) {
+                    self.run_grid_key(shortcut, None, false, window, cx);
+                } else {
+                    let message = if keys.playlist.is_some() { "playlist-stale" } else { "app-unavailable" };
+                    self.notify_error(honeyamp_i18n::tr(message).to_owned(), cx);
+                }
+            }
             Taken::Source(id) => {
                 self.close_command_line(window, cx);
                 crate::api::select_source(id, cx);

@@ -4,6 +4,7 @@ mod dialog;
 mod editor;
 mod navigation;
 mod view;
+pub(super) use navigation::f2_renames;
 pub(super) use view::glide;
 
 use super::MainWindow;
@@ -17,7 +18,7 @@ use gpui::{prelude::*, *};
 use honeyamp_core::{
     catalog::Catalog,
     command::{Command, Direction, FilterOrder, Vertical},
-    keys::{Key, KeyStroke, Modifiers},
+    keys::{Key, KeyStroke},
     paths,
     queue::Placement,
     store::{Playlist, PlaylistSummary, PlaylistTrack, UserStore},

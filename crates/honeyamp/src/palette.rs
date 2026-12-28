@@ -32,7 +32,8 @@ use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, Pal
 use crate::app;
 use crate::main_window::Watched;
 use crate::main_window::feedback::{output_delay, seconds};
-use crate::main_window::key_sheet::{self, KeyRow, ReadKey, keys_text, usage_lift};
+use crate::main_window::grid_keys::{GridKeys, GridShortcut};
+use crate::main_window::key_sheet::{self, KeyAction, KeyLayer, KeyRow, ReadKey, keys_text, usage_lift};
 use crate::platform::login::{self, LoginState};
 use crate::player;
 
@@ -116,6 +117,7 @@ pub(crate) enum Taken {
     Fill(String),
     /// A command to run.
     Run(Command),
+    Grid(GridKeys, GridShortcut),
     /// Nothing typed or chosen: the palette closes.
     Nothing,
     /// The line is no command; the palette says why.
@@ -135,6 +137,7 @@ struct SourceActions {
 #[derive(Clone, Debug)]
 pub(crate) struct Palette {
     service_keys: Option<key_sheet::ServiceKeys>,
+    grid_keys: Option<GridKeys>,
     hidden_actions: Vec<Command>,
     dig: Option<dig::Dig>,
     scroll: Option<Entity<PaletteScroll>>,
@@ -164,17 +167,18 @@ pub(crate) struct Palette {
 impl Palette {
     /// A palette opened from `context`, listing every command.
     pub(crate) fn new(context: Context, cx: &mut App) -> Self {
-        Self::with_mode(PaletteMode::Commands, context, cx)
+        Self::with_mode(PaletteMode::Commands, context, None, cx)
     }
 
     /// The palette looking up the keys, opened from `context`: the commands run most
     /// and those of `context` until something is typed.
-    pub(crate) fn keys(context: Context, cx: &mut App) -> Self {
-        Self::with_mode(PaletteMode::Keys, context, cx)
+    pub(crate) fn keys(context: Context, grid_keys: Option<GridKeys>, cx: &mut App) -> Self {
+        Self::with_mode(PaletteMode::Keys, context, grid_keys, cx)
     }
 
-    fn with_mode(mode: PaletteMode, context: Context, cx: &mut App) -> Self {
+    fn with_mode(mode: PaletteMode, context: Context, grid_keys: Option<GridKeys>, cx: &mut App) -> Self {
         let mut palette = Self {
+            grid_keys,
             service_keys: None,
             hidden_actions: Vec::new(),
             dig: None,
@@ -266,7 +270,7 @@ impl Palette {
             self.rows = with_usage(cx, |usage| {
                 key_sheet::key_rows(
                     keymap,
-                    self.service_keys.as_ref(),
+                    self.service_keys.as_ref().map(KeyLayer::Service).or_else(|| self.grid_keys.map(KeyLayer::Grid)),
                     self.context,
                     text,
                     self.chord.as_ref(),
@@ -276,18 +280,20 @@ impl Palette {
             });
             if crate::api::active_library(cx).is_some() {
                 let building = building_caches(cx);
-                self.rows.retain(|row| !crate::dispatch::needs_local_library(&row.command, building));
+                self.rows.retain(|row| {
+                    row.action.command().is_some_and(|command| !crate::dispatch::needs_local_library(command, building))
+                });
             } else {
-                self.rows.retain(|row| row.command != Command::Sync);
+                self.rows.retain(|row| row.action.command() != Some(&Command::Sync));
             }
             if !crate::api::supports_likes(cx) {
-                self.rows.retain(|row| row.command != Command::Like);
+                self.rows.retain(|row| row.action.command() != Some(&Command::Like));
             }
             if self.hidden_actions.contains(&Command::Download) {
-                self.rows.retain(|row| row.command != Command::Download);
+                self.rows.retain(|row| row.action.command() != Some(&Command::Download));
             }
             if !crate::api::supports_playing_like(cx) {
-                self.rows.retain(|row| row.command != Command::LikePlaying);
+                self.rows.retain(|row| row.action.command() != Some(&Command::LikePlaying));
             }
             let searched = !text.is_empty() || self.chord.is_some();
             self.selected = (searched && !self.rows.is_empty()).then_some(0);
@@ -562,10 +568,10 @@ impl Palette {
     // popup and the grid. A shortcut listed for another area is reference only.
     fn reference_only(&self) -> bool {
         self.mode == PaletteMode::Keys
-            && self
-                .selected
-                .and_then(|index| self.rows.get(index))
-                .is_some_and(|row| row.context != Context::Global && row.context != self.context)
+            && self.selected.and_then(|index| self.rows.get(index)).is_some_and(|row| match row.action {
+                KeyAction::Grid(edit) => self.grid_keys.is_none_or(|keys| !keys.enabled(edit)),
+                KeyAction::Run(_) => row.context != Context::Global && row.context != self.context,
+            })
     }
 
     /// Keep the footer and the action in sync even for partial names and arguments.
@@ -580,7 +586,10 @@ impl Palette {
         if self.mode == PaletteMode::Keys {
             return Ok(match self.selected.and_then(|index| self.rows.get(index)) {
                 Some(_) if self.reference_only() => Taken::Invalid,
-                Some(row) => Taken::Run(row.command.clone()),
+                Some(row) => match &row.action {
+                    KeyAction::Run(command) => Taken::Run(command.clone()),
+                    KeyAction::Grid(edit) => self.grid_keys.map_or(Taken::Invalid, |keys| Taken::Grid(keys, *edit)),
+                },
                 None => Taken::Nothing,
             });
         }
@@ -623,7 +632,7 @@ impl Palette {
 
     fn enter_hint(&self, text: &str) -> (&'static str, bool) {
         match self.resolve(text) {
-            Ok(Taken::Source(_)) => (honeyamp_i18n::tr("app-run"), false),
+            Ok(Taken::Source(_) | Taken::Grid(..)) => (honeyamp_i18n::tr("app-run"), false),
             Ok(Taken::Play(_)) => (honeyamp_i18n::tr("app-play"), false),
             Ok(Taken::Run(command)) => (honeyamp_i18n::tr("app-run"), crate::dispatch::keeps_palette(&command)),
             Ok(Taken::Fill(_)) => (honeyamp_i18n::tr("app-complete"), false),
@@ -757,8 +766,12 @@ impl Palette {
                     name: row.label.clone().into(),
                     matches: row.matches.clone(),
                     arguments: SharedString::default(),
-                    description: row.command.to_string().into(),
-                    state: key_sheet::context_name(row.context).map(Into::into),
+                    description: row.action.line().into(),
+                    state: match &row.action {
+                        KeyAction::Run(_) => key_sheet::context_name(row.context),
+                        KeyAction::Grid(edit) => Some(edit.scope()),
+                    }
+                    .map(Into::into),
                     keys_lit: keys.iter().enumerate().filter(|(_, (_, lit))| *lit).map(|(index, _)| index).collect(),
                     keys: keys.into_iter().map(|(text, _)| text.into()).collect(),
                 }
@@ -1402,6 +1415,7 @@ mod tests {
     fn palette_used(text: &str, usage: &CommandUsage) -> Palette {
         let mut palette = Palette {
             service_keys: None,
+            grid_keys: None,
             hidden_actions: Vec::new(),
             dig: None,
             scroll: None,

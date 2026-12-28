@@ -13,7 +13,8 @@ and then shortcuts for other areas.
 
 - Search by action, such as `shuffle`, or type the keys. `gp` and `g p` both find the playing playlist or album.
 - Type `Space` or `Shift+Enter`. You can also paste a shortcut such as `<leader>f` from your [config file](configuration.md#keymap).
-  To look up Control+J, type `ctrl+j`. Pressing Control+J moves the selection down. System shortcuts can also run immediately.
+  To look up Control+J, type `ctrl+j`. Pressing Control+J moves the selection down. Type `Backspace` to look it up.
+  System shortcuts can also run immediately.
 - ↑, ↓, Control+J, Control+K, Tab and Shift+Tab move through the list.
 - Enter or a click runs the selected command if it works where you opened `?`. Other rows are for reference.
   For example, from the grid, selecting the `open-folder` row marked **queue** shows **Not available here**.
@@ -242,6 +243,7 @@ the entire selection in the order shown by Shift+Space. `i` plays them next in t
 Press `gs` in the local library. Use the arrow keys to select a cover.
 Press Enter to open the playlist, then `j` or ↓ to select the first track.
 [Playlist edits](browsing.md#playlists) save automatically. They leave the copy in the queue alone.
+With a playlist selected, press `?`, type `r` and press Enter to rename it. The same key adds a random album in Albums.
 You can type shortcuts like `,c` or `]` in a name without running them.
 With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+Z leaves the queue alone, even on a closed cover.
 
@@ -253,11 +255,13 @@ With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+
 | Shift+V | Start a range. Move to the last track and press Shift+V again |
 | Shift+↑, Shift+↓ | Move a track or a group of adjacent marked tracks |
 | `x`, Delete, Backspace | Remove the marked tracks or just the selected copy. On a closed playlist cover, ask to delete the playlist |
-| Command+Z on macOS, Ctrl+Z on Windows and Linux | Undo a move or removal while the playlist is open, even after removing its last track |
+| Command+Z on macOS, Ctrl+Z on Windows and Linux | Undo a move or removal, even after removing the last track. Closing the playlist clears its undo history |
 | Shift+D | Ask to delete the playlist. Enter cancels by default. Choose **Delete** and press Enter to confirm. Your music files stay in place |
 
-Press Shift+Space to see your marked tracks. In that list, `x` only unmarks a track.
-Shift+↑ and Shift+↓ change the order in which the marked tracks will play. Press Esc to return to the playlist.
+Press Shift+Space to list your marked tracks. In `?`, look for **Selection order** next to the shortcuts for this list.
+Here `x`, Delete and Backspace unmark a track without removing it from the playlist.
+Shift+↑ and Shift+↓ reorder the selection without changing the playlist or the queue.
+Press `a` to append the selection to the queue in that order, or Esc to return to the playlist.
 
 ## The queue
 

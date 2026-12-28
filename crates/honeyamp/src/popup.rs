@@ -244,7 +244,7 @@ impl PopupWindow {
     fn enter_palette(&mut self, mode: PaletteMode, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
         let mut opened = match mode {
             PaletteMode::Commands => Palette::new(KeyContext::Search, cx),
-            PaletteMode::Keys => Palette::keys(KeyContext::Search, cx),
+            PaletteMode::Keys => Palette::keys(KeyContext::Search, None, cx),
         };
         if self.service.is_some() {
             if mode == PaletteMode::Commands {
@@ -369,7 +369,7 @@ impl PopupWindow {
             }
             Taken::Nothing if !stay => self.hide(window, cx),
             Taken::Nothing => {}
-            Taken::Invalid => self.show_palette(cx),
+            Taken::Invalid | Taken::Grid(..) => self.show_palette(cx),
             Taken::Run(command) => {
                 if setup::needs_setup_done(&command) && setup::active(window, cx) {
                     current.set_message(PaletteHint::Error(honeyamp_i18n::tr("welcome-command-blocked").into()));

@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3401"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3383"
     },
     {
       "id": "F03",
@@ -357,7 +357,7 @@
         "search-palette-reopen.gif",
         "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3670",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3665",
       "see": [
         "start"
       ]
@@ -426,7 +426,7 @@
       "title": "Find a shortcut",
       "trigger": "Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.",
       "state": "Any pane or either setup step.",
-      "response": "Exact shortcuts appear first, with their context. Gamepad input shows assigned buttons. The next keystroke brings back keyboard shortcuts.",
+      "response": "Exact keys for the current area come first. In Playlists, `r` finds Rename. Gamepad input shows assigned buttons until you use the keyboard again.",
       "check": "Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.",
       "keys": "? · :help",
       "commands": [
@@ -435,12 +435,14 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard",
       "see": [
         "window",
-        "start"
+        "start",
+        "playlists"
       ],
       "clips": [
         "search-help.gif",
         "search-dismiss.gif",
-        "settings-intro-shortcuts.gif"
+        "settings-intro-shortcuts.gif",
+        "search-playlist-rename.gif"
       ]
     },
     {
