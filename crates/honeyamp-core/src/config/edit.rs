@@ -5,7 +5,24 @@ use std::sync::Mutex;
 use tempfile::NamedTempFile;
 use toml_edit::{DocumentMut, Item, Value};
 
-use super::{ConfigError, ConfigProblem, LoadedConfig, parse};
+use super::{ConfigError, ConfigProblem, LoadedConfig, default_config_text, parse};
+
+// Opening the editor, adding a folder and saving a setting can race on first use.
+static WRITER: Mutex<()> = Mutex::new(());
+
+/// Create the commented defaults for an editor. Leave existing files alone,
+/// including invalid files the user wants to repair.
+pub fn ensure_config_file(path: &Path) -> io::Result<()> {
+    let _guard = WRITER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if path.is_file() {
+        return Ok(());
+    }
+    match replace(path, None, &default_config_text()) {
+        // An external editor may have created the file in the meantime.
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_file() => Ok(()),
+        result => result,
+    }
+}
 
 /// A scalar value as written in the config file.
 #[derive(Clone, Debug, PartialEq)]
@@ -86,8 +103,6 @@ pub(super) fn edit_file(
     path: &Path,
     edit: impl FnOnce(&mut DocumentMut) -> Result<bool, ConfigError>,
 ) -> Result<(LoadedConfig, bool), ConfigError> {
-    // Both folder and settings edits must read the previous writer's result.
-    static WRITER: Mutex<()> = Mutex::new(());
     let _guard = WRITER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let original = match std::fs::read_to_string(path) {
         Ok(text) => Some(text),
@@ -221,10 +236,35 @@ mod tests {
     }
 
     #[test]
+    fn opening_the_editor_initializes_only_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings/config.toml");
+        ensure_config_file(&path).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), default_config_text());
+        std::fs::write(&path, "broken = [").unwrap();
+        ensure_config_file(&path).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken = [");
+        assert!(ensure_config_file(dir.path()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn opening_a_dangling_link_does_not_create_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let target = dir.path().join("missing");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(ensure_config_file(&path).is_err());
+        assert!(path.is_symlink());
+        assert!(!target.exists());
+    }
+
+    #[test]
     fn concurrent_folder_and_setting_edits_both_survive() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         std::thread::scope(|scope| {
+            scope.spawn(|| ensure_config_file(&path).unwrap());
             scope.spawn(|| change_library_roots(&path, &RootChange::Add("music".into())).unwrap());
             edit_settings(&path, &[OFFLINE]).unwrap();
         });

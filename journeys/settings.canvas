@@ -814,7 +814,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the configuration file\n\n`c · ,o · :open-config`\n\nThe user presses `c` in settings.\n\n**Response** The player creates `config.toml` if needed and opens it in the system editor.\n\n[[settings#S69|S69]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L116)"
+      "text": "### Open the configuration file\n\n`c · ,o · :open-config`\n\nPress `c` in Settings or choose Open config.toml.\n\n**Response** The editor opens `config.toml` as it is, even if it contains errors. A new file uses the default values.\n\n[[settings#S69|S69]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L116)"
     },
     {
       "id": "S70",

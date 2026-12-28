@@ -2,7 +2,10 @@
 
 use std::fmt::Write as _;
 
-use super::{AppearanceConfig, HOTKEY_EXAMPLES, PlaybackConfig, default_popup_hotkey, default_views};
+use super::{
+    AppearanceConfig, HOTKEY_EXAMPLES, LibraryConfig, NetworkConfig, PlaybackConfig, default_popup_hotkey,
+    default_views,
+};
 use crate::keymap::{Context, DEFAULT_LEADER, default_bindings};
 
 /// A TOML string literal.
@@ -14,6 +17,8 @@ fn quoted(text: &str) -> String {
 /// explain each setting. The example links and the default key bindings are included as
 /// comments. Reading the text back gives exactly the default config.
 pub fn default_config_text() -> String {
+    let library = LibraryConfig::default();
+    let network = NetworkConfig::default();
     let playback = PlaybackConfig::default();
     let appearance = AppearanceConfig::default();
     let mut text = String::new();
@@ -21,27 +26,34 @@ pub fn default_config_text() -> String {
         text,
         r#"# honeyamp configuration
 #
-# Every setting below is set to its default; a setting that is left out keeps its default.
-# Unknown keys are reported and ignored.
+# Omitted settings keep their defaults. honeyamp reports unknown keys and ignores them.
 
 [library]
-# Folders with music. They are only ever read. A leading ~ is the home folder.
+# Folders with music. A leading ~ means your home folder. Scanning leaves your files alone.
+# History sync and downloads from music services can add files if you choose to use them.
 roots = []
-# Turn off access to playlists without deleting them.
-playlists = true
-# Note albums whose tags lack MusicBrainz IDs (no release ID, artists without an ID or matched
-# by name). Set it to
-# false for a library that was never tagged with MusicBrainz; the other tag notes stay. The
-# musicbrainz-warnings command switches it, and the choice is kept.
-musicbrainz_warnings = true
+# Set this to false to hide Playlists without deleting them.
+playlists = {playlists}
+# Position of the Playlists tab. Use 1 for the first tab.
+playlist_position = {playlist_position}
+# Warn about missing MusicBrainz IDs and artists matched by name.
+# Turn this off if you don't use MusicBrainz tags. Other tag warnings stay on.
+musicbrainz_warnings = {musicbrainz_warnings}
 
 [network]
-# Look up lyrics for the current track and the next local track on LRCLIB, even with a synced .lrc.
-# Disable LRCLIB in Settings → Plugins or use :lyrics-source local to skip automatic lookups for one track.
-# Fetch artist pictures from MusicBrainz, Wikidata and Wikimedia Commons.
-# Each provider also needs permission on this device. The :network command updates this setting.
-# Use :network off to disable all online lookups.
-enabled = true
+# Allow network access after setup. Run :network off to turn it off.
+# Online lyrics and artist photos each need your permission in Settings → Plugins.
+# LRCLIB gets the playing track's details, including streams, even with synced lyrics.
+# It also gets the next track's details if that track is a local file.
+# With missing tags, song and album titles can come from file and folder names.
+enabled = {network_enabled}
+# Maximum disk space for streamed audio in GiB. Set 0 to clear the cache and stop storing audio.
+audio_cache_gib = {audio_cache_gib}
+# Load the current track for the waveform and spectrum if it fits in the cache, even on pause.
+stream_analysis = {stream_analysis}
+# Skip preloading album track lists and upcoming music. To avoid downloading a new
+# track on pause, set data_saver = true and stream_analysis = false.
+data_saver = {data_saver}
 
 [playback]
 # Loudness normalisation from ReplayGain and Opus R128 tags: "auto" uses the album gain while
@@ -68,8 +80,8 @@ output_delay = {delay}
 pause_at_zero_volume = {pause_at_zero}
 # Hide lyrics without timestamps during playback and in search. Keep instrumental labels.
 synced_lyrics_only = {synced_lyrics_only}
-# When the queue ends: "stop", "next-album" (the next album of the current view) or
-# "random-album".
+# At the end of the local queue, "next-album" follows the current view.
+# You can also choose "stop" or "random-album".
 queue_end = {queue_end}
 # "Previous" restarts the track once more than this many seconds were played, and goes to
 # the previous track before that.
@@ -82,7 +94,7 @@ play_count_after_seconds = {after:?}
 font_family = {font}
 # Tint the window with the colours of the playing album's cover.
 cover_tint = {tint}
-# Replace animations with instant changes.
+# Skip movement and stop scrolling long titles. Short fades remain.
 reduce_motion = {motion}
 # On macOS, "auto" uses borderless full screen on a display with a notch and native full
 # screen elsewhere. "borderless" fills the display without switching desktops. "native"
@@ -103,18 +115,15 @@ spectrum = {spectrum}
 ui_scale = {ui_scale}
 # Use the system language or a code listed by :language.
 language = "{language}"
-# What the / filter keeps, in what order: "relevance" (the best matches first) or "view" (the
-# order of the view). The filter-order command switches it, and the choice is kept.
+# The / filter puts the best matches first with "relevance". Use "view" to keep the order in the current tab.
 filter_order = {filter_order}
 # How often what moves with the music draws (the spectrum, the playing markers, the visuals
 # behind the full-screen lyrics, at the rates the fps command sets): "auto" draws at those rates
 # on mains power, holds the small markers to 30 frames a second on battery and keeps all of it
 # still in Low Power Mode; "full" and "saver" draw at those rates or keep it still whatever the
-# power. The power command switches it, and the choice is kept.
+# power.
 power = {power}
-# Show artist pictures on the artists' tiles and in the search popup, and look them up on the
-# network. With false, covers show instead and no picture is looked up. The artist-pictures
-# command switches it, and the choice is kept.
+# Set this to false to skip photo lookups and show album covers in Artists and search.
 artist_pictures = {artist_pictures}
 # The most frames a second a window draws while it is in the background: "auto" (as many as in
 # front on mains power, 30 on battery, in Low Power Mode and with power = "saver") or a number.
@@ -139,6 +148,13 @@ inactive_fps = {inactive_fps}
 # albums. "order" and "group_order" are "ascending" or "descending". Defining any view
 # replaces all of these.
 "#,
+        playlists = library.playlists,
+        playlist_position = library.playlist_position,
+        musicbrainz_warnings = library.musicbrainz_warnings,
+        network_enabled = network.enabled,
+        audio_cache_gib = network.audio_cache_gib,
+        stream_analysis = network.stream_analysis,
+        data_saver = network.data_saver,
         gain = quoted(playback.gain.name()),
         preamp = playback.preamp_db,
         r128 = playback.r128_offset_db,

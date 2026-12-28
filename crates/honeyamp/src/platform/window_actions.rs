@@ -4,11 +4,10 @@
 //! Each returns an [`Outcome`], so that the dispatcher can run them for commands of
 //! the keymap as well. Hiding and showing applications only does something on macOS.
 
-use std::fs;
 use std::path::Path;
 
 use gpui::{AnyWindowHandle, App};
-use honeyamp_core::config::default_config_text;
+use honeyamp_core::config::ensure_config_file;
 
 #[cfg(target_os = "macos")]
 use super::macos::fullscreen::{self, ExitAction};
@@ -104,14 +103,12 @@ pub(crate) fn show_all_apps(cx: &mut App) -> Outcome {
 pub(crate) fn open_config(cx: &mut App) -> Outcome {
     let path =
         app::config_path(cx).ok_or_else(|| DispatchError::Config(honeyamp_i18n::tr("platform-home-unknown").into()))?;
-    if !path.exists() {
-        write_default_config(&path).map_err(|error| {
-            DispatchError::Config(honeyamp_i18n::format(
-                "platform-config-write-failed",
-                &[("path", path.display().to_string().into()), ("error", error.to_string().into())],
-            ))
-        })?;
-    }
+    ensure_config_file(&path).map_err(|error| {
+        DispatchError::Config(honeyamp_i18n::format(
+            "platform-config-write-failed",
+            &[("path", path.display().to_string().into()), ("error", error.to_string().into())],
+        ))
+    })?;
     open_in_editor(&path, cx);
     Ok(Some(honeyamp_i18n::format("platform-config-opened", &[("path", app::config_path_text(cx).to_string().into())])))
 }
@@ -138,14 +135,6 @@ fn with_main_window(cx: &mut App, action: impl FnOnce(&mut gpui::Window, &mut Ap
     let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
     main.update(cx, |_, window, cx| action(window, cx)).map_err(|_| DispatchError::NoWindow)?;
     Ok(None)
-}
-
-/// Writes the commented default config, creating its folder.
-fn write_default_config(path: &Path) -> std::io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    fs::write(path, default_config_text())
 }
 
 /// Opens a text file in the user's editor: on macOS the default text editor (a

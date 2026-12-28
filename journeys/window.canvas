@@ -320,7 +320,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120)"
+      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117)"
     },
     {
       "id": "window-motion",

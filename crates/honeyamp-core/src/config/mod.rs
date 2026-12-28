@@ -32,7 +32,7 @@ use crate::paths::expand_home;
 use crate::queue::QueueEndPolicy;
 
 pub use advanced::{AdvancedSetting, advanced_settings, edit_advanced, edit_advanced_checked};
-pub use edit::{SettingEdit, SettingValue, edit_settings, edit_settings_and_roots};
+pub use edit::{SettingEdit, SettingValue, edit_settings, edit_settings_and_roots, ensure_config_file};
 pub use hotkeys::{HOTKEY_EXAMPLES, HotkeyError, Hotkeys, default_popup_hotkey};
 pub use links::{LinkTemplate, Tag, TemplateError, UrlTemplate};
 pub use locate::Location;
@@ -779,7 +779,12 @@ mod tests {
     #[test]
     fn the_default_file_reads_back_as_the_defaults() {
         let text = default_config_text();
-        assert!(text.lines().any(|line| line == "fullscreen = \"auto\""));
+        let template: toml::Table = text.parse().unwrap();
+        assert_eq!(template["appearance"]["fullscreen"].as_str(), Some("auto"));
+        assert_eq!(template["library"]["playlist_position"].as_integer(), Some(5));
+        assert_eq!(template["network"]["audio_cache_gib"].as_integer(), Some(5));
+        assert_eq!(template["network"]["stream_analysis"].as_bool(), Some(true));
+        assert_eq!(template["network"]["data_saver"].as_bool(), Some(false));
         let loaded = load(&text);
         assert_eq!(loaded.config, Config::default());
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);

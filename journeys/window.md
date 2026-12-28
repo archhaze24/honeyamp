@@ -424,7 +424,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** If there is a report, check the UTC time and version. Reports omit error text and library paths.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120) · [crash-logs](commands.md#crash-logs)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117) · [crash-logs](commands.md#crash-logs)
 
 ### W25
 

@@ -502,7 +502,7 @@
         "crash-logs"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117"
     },
     {
       "id": "window-motion",

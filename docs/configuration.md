@@ -15,6 +15,8 @@ Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+,
   Press Esc on the page to return to the same plugin in the list or search results.
 - **Modified** lists values that differ from their defaults.
   Press `r` when the footer shows **Reset row**. Change network access directly in **Network**.
+  **Reset preferences** restores player defaults, including the music cache limit.
+  It keeps network access, folders, launch at login, shortcuts, links, plugin settings, permissions and accounts.
 - **General → Launch at login** starts honeyamp in the background when you sign in.
   In [Flatpak](linux.md#launch-at-login), wait for your desktop to confirm the change.
 - In **General**, choose **Reopen setup…** to repeat [the first two steps](getting-started.md#first-start).
@@ -26,9 +28,12 @@ honeyamp reads `~/.config/honeyamp/config.toml` on macOS and Linux, and
 `%USERPROFILE%\.config\honeyamp\config.toml` on Windows. Set `XDG_CONFIG_HOME` to an absolute path to use
 `honeyamp/config.toml` under that directory. The file uses [TOML](https://toml.io). Omitted settings keep their defaults.
 
-Choose **Open config** from the title-bar ellipsis, press `,o`, or run `:open-config` in the
-[command palette](commands.md). honeyamp creates the file if needed and opens it in your editor. The generated
-file explains the settings and their defaults.
+In Settings, press `c` or choose **Open config.toml**. In a narrow window the button says **TOML**.
+In the main window, press `,o`, choose **⋯ → Open config** or run `:open-config` in the [command palette](commands.md).
+
+If the file is missing, honeyamp creates it with the default values. Lines starting with `#`
+are comments. An existing file opens as it is, even if it contains errors.
+To read the defaults without changing your file, run `honeyamp default-config` in a terminal.
 
 ## Upgrading honeyamp
 
@@ -58,8 +63,9 @@ If you had no config file before upgrading, move the new one out of the config f
 ## Applying changes
 
 After saving the file, type `:reload-config` in the main window and press Enter. You can also press `,r`
-or choose **Reload Config** from the macOS app menu. This applies playback, appearance, views and key bindings
-and scans the library if the folder list changed. Restart the player to apply changes to `[hotkeys]`.
+or choose **Reload Config** from the macOS app menu. Network settings, playback, appearance, views and
+key bindings take effect on reload. Changing the folder list also starts a scan.
+Restart the player to apply changes to `[hotkeys]`.
 
 A file honeyamp cannot use (a TOML syntax error, a value of the wrong type or out of range, an unknown command in a
 binding) is reported with its line and column, for example `config.toml:2:8: …`. On `reload-config` the message
@@ -107,27 +113,34 @@ Before reloading or quitting, fix the file or its permissions and save `enabled 
 | `enabled` | boolean | `true` if omitted | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
 | `stream_analysis` | boolean | `true` | Load the current track in full to draw the waveform and scale the spectrum if the track fits in the audio cache. This can happen even on pause. |
-| `data_saver` | boolean | `false` | Skip preloading album track lists, paused tracks and upcoming music. Wait longer before searching a service as you type. Full track analysis still works. |
+| `data_saver` | boolean | `false` | Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
+
+### Reduce data use
 
 To avoid downloading music in advance, turn on **Data Saver** and turn off **Analyse full streamed tracks**
-in **Settings → Network**. Together these settings prevent preloading a new track while paused.
+in **Settings → Network**.
 Turning off analysis alone still allows preloading paused and upcoming tracks.
 Pausing playback can leave a request in progress. Data Saver does not turn off automatic lyrics or artist pictures.
 
+### Clear streamed music and covers
+
 If a stream supports seeking, honeyamp can reuse audio when you replay the track or jump to another point.
 Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.
-Music plugins share a separate 512 MiB cache for covers and page previews, including search results.
-Honeyamp shows a preview while it refreshes the page. Both caches discard the least recently used data first.
+Music plugins share a separate 512 MiB cache (0.5 GiB) for covers and page previews, including search results.
+honeyamp shows a preview while it refreshes the page. Both caches discard the least recently used data first.
 In **Settings → Network**, choose **Clear cached music** to free space once.
 To clear it and stop storing streamed audio, select **Music cache limit (GiB)**, press Enter, type `0`
 and press Tab. Both options keep the current track playing. You can still seek within the part held in memory.
 Pending downloads cannot refill the cache. Playing the track again needs a new request.
-**Clear cached covers and metadata** removes covers and page previews. That cache stays enabled
-and fills again as you browse.
+**Clear cached covers and metadata** removes service covers and page previews. Cached lyrics and artist
+photos stay on disk. The service cache fills again as you browse.
+
+### Go offline
 
 In the main window, type `:network off` and press Enter to suspend streaming and block new requests
 by honeyamp and its sandboxed plugins. Requests already sent may finish.
 [External plugins](plugins.md#check-a-plugin-before-installing) can still use their own network connections.
+Look for **External** or **Sandboxed** next to the version under **Permissions and details** on the plugin page.
 A [saved change](#applying-changes) survives restarts. Cached lyrics and artist pictures still appear.
 After `:network off`, run `:network on` to allow network requests again. Plugins with existing permissions can resume requests without asking again.
 Playback stays paused. If you only lost your internet connection, leave network access on and wait for the connection to return.
@@ -136,15 +149,24 @@ If the same song is still paused, press Play to resume at the saved position.
 Streams that don't let you jump to another point in the song start over.
 Playing the track again from its service page also starts it over.
 
-First launch starts offline. Leaving the switch off or choosing **Skip setup** saves `enabled = false` if honeyamp can write the file. The file default applies if you remove the setting.
-LRCLIB and Artist Pictures each need your permission even when `enabled` is `true`.
+### Allow lyrics and artist photos
+
+On first launch, network access starts off. Leaving the switch off or choosing **Skip setup**
+saves `enabled = false` if honeyamp can write the file. [Removing the setting](#applying-changes) turns access back on after setup.
+
+Turn on **Network access** in **Settings → Network**. LRCLIB and Artist Pictures each need your permission.
 Under **Settings → Plugins → Installed**, open either built-in plugin and choose **Permissions**.
 You can also press `p` on its name in the list. Review what the sites receive.
 Cancel has focus. Press Right, then Enter to allow or revoke access. Esc keeps your current choice.
 For artist photos, also turn on **Artist photos** in **Settings → Network**.
+This sets `artist_pictures = true` under `[appearance]`.
+
+### Connect to a private server
 
 To let one plugin reach a home server, add this table to `config.toml`.
-Replace all three values with the `id` from the plugin's `plugin.json`, its approved hostname and your server's private address.
+Use the `id` from the plugin's `plugin.json`, its approved hostname and your server's private address.
+Enter only the DNS name in `host`. Leave out the scheme, port and path. IP addresses and names
+ending in `.local`, `.localhost`, `.internal` or `.home.arpa` do not work as hostnames.
 
 ```toml
 [network.private_server]
@@ -159,23 +181,28 @@ and approve the new package. Every DNS answer must match
 the address you chose (private IPv4 or IPv6 in `fc00::/7`). The server needs a publicly trusted
 HTTPS certificate for that name on port 443. Redirects and loopback addresses are blocked.
 
+### What the services receive
+
 Music plugins need separate permission to send search terms, page requests and track IDs to their approved hosts.
 For an installed package, check the domains under **Permissions and details** on its [page](plugins.md#open-a-plugin).
 The built-in services send the following data.
 
-- **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of the current and next local track,
-  even with a synced `.lrc` file, unless you chose [local lyrics](playback.md#lyrics) for that track.
-  For music from a streaming service, automatic lookups cover only the current track.
-  In local mode, `:lyrics-fetch` skips the current track. For local files, `:lyrics-fetch album` and
+- **LRCLIB** (`lrclib.net`) gets the artist, title, album and duration of the playing track,
+  even if you have synced lyrics. It also gets these details for the next track in the queue
+  if that track is a local file. If the file lacks a title or album tag, honeyamp can use
+  the file name for the title and the folder name for the album.
+  [Choosing `:lyrics-source local`](playback.md#lyrics-from-lrclib) for a track stops automatic lookups
+  and `:lyrics-fetch` for that track. For local files, `:lyrics-fetch album` and
   [`build-caches`](commands.md#building-the-caches) can still send those details.
 - **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
   result needs a picture, or when `build-caches` looks for missing pictures.
-- **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**
-  (`commons.wikimedia.org`, `upload.wikimedia.org`) the name of the picture file Wikidata gives for it.
+- **Wikidata** (`www.wikidata.org`) gets the artist's MusicBrainz ID, whether it came from a tag or a name lookup.
+- **Wikimedia Commons** (`commons.wikimedia.org`, `upload.wikimedia.org`) gets the image filename from Wikidata.
 
-Each of these built-in requests names honeyamp and its version in its `User-Agent`, and nothing else about you or your library: no
-account, no file names, no play history. The answers are kept in honeyamp's cache folder (`lyrics-lrclib/` and
-`artist-pictures/`), never in the music folders; see [The cache](library.md#the-cache).
+These built-in requests identify honeyamp, its version and its GitHub page.
+They omit local paths, account details and play history. The replies go into
+[the cache](library.md#the-cache) under `lyrics-lrclib/` and `artist-pictures/`.
+See [when honeyamp checks for lyrics again](playback.md#lyrics-from-lrclib).
 
 ## `[playback]`
 
@@ -328,7 +355,6 @@ Key notation, as in vim:
   `<D-…>` the app modifier. They combine: `<C-S-f>`. With a modifier, letter case does not matter
   (`<C-F>` is `<C-f>`).
 - A sequence is keys one after another; spaces between them are ignored: `gg` and `g g` are the same.
-  `<leader>` stands for the leader key.
 
 `<C-…>` is Control on every system. See [Keyboard](keyboard.md) for the extra Ctrl bindings on Windows and Linux
 and for bindings that take a different key when the app modifier is Ctrl.

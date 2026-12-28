@@ -54,11 +54,11 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Start** Terminal.
 
-**Event** The user runs `commands`, `help`, `default-config`, `--version` or `completions`.
+**Event** Run `honeyamp` followed by `commands`, `help`, `default-config`, `--version` or `completions bash`.
 
 **Response** The terminal shows the command list, help, default settings, version or shell completions.
 
-**Check** Do invalid arguments produce help text and exit code 2?
+**Check** `honeyamp default-config` shows `audio_cache_gib` and `data_saver`. An extra argument points to `--help` and returns exit code 2.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion)
 

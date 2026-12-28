@@ -1172,11 +1172,11 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** Selected section.
 
-**Event** The user presses `c` in settings.
+**Event** Press `c` in Settings or choose Open config.toml.
 
-**Response** The player creates `config.toml` if needed and opens it in the system editor.
+**Response** The editor opens `config.toml` as it is, even if it contains errors. A new file uses the default values.
 
-**Check** Opening errors appear in settings. The user saves edits and returns to the player.
+**Check** If the player cannot create the file, Settings shows an error. Existing files stay intact.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L116) · [open-config](commands.md#open-config)
 

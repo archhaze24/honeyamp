@@ -88,10 +88,10 @@
       "box": [0, 540, 452, 358],
       "color": "6",
       "title": "CLI help",
-      "trigger": "The user runs `commands`, `help`, `default-config`, `--version` or `completions`.",
+      "trigger": "Run `honeyamp` followed by `commands`, `help`, `default-config`, `--version` or `completions bash`.",
       "state": "Terminal.",
       "response": "The terminal shows the command list, help, default settings, version or shell completions.",
-      "check": "Do invalid arguments produce help text and exit code 2?",
+      "check": "`honeyamp default-config` shows `audio_cache_gib` and `data_saver`. An extra argument points to `--help` and returns exit code 2.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion"
     },
     {
