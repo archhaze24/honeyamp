@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the context menu\n\n`Shift+F10 · Shift+M · Right-click`\n\nPress Shift+F10 or Shift+M on a cover or track. You can also right-click it.\n\n**Response** On a marked item, actions apply to the selection. On an unmarked item, opening the menu clears the marks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif) · [[library#B16|B16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L556) · [[queue.canvas|Queue]]"
+      "text": "### Open the context menu\n\n`Shift+F10 · Shift+M · Right-click`\n\nPress Shift+F10 or Shift+M on a cover or track. You can also right-click it.\n\n**Response** On a marked item, actions apply to the selection. On an unmarked item, opening the menu clears the marks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif) · [[library#B16|B16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L568) · [[queue.canvas|Queue]]"
     },
     {
       "id": "B17",

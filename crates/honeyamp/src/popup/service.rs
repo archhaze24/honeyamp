@@ -762,10 +762,10 @@ impl PopupWindow {
     pub(super) fn export_selection(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(service) = self.current_service(cx) else { return };
         let Some(item) = self.service_selection(cx) else { return };
-        if !export_shortcut(&service.source, item, save, window, cx)
+        if let Some(items) = export_shortcut(&service.source, item, save, window, cx)
             && let Some((id, position)) = self.popup.read(cx).selected_menu_target()
         {
-            self.open_result_menu(id, position, true, cx);
+            self.present_result_menu(id, true, super::ContextMenu::new(position, items), cx);
         }
     }
 

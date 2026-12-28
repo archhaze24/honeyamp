@@ -147,7 +147,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open the selection menu\n\n`Right-click`\n\nThe user right-clicks a marked item.\n\n**Response** The menu offers actions for the entire selection.\n\n[[playlists#L08|L08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L556)"
+      "text": "### Open the selection menu\n\n`Right-click`\n\nThe user right-clicks a marked item.\n\n**Response** The menu offers actions for the entire selection.\n\n[[playlists#L08|L08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L568)"
     },
     {
       "id": "L09",
@@ -628,7 +628,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Copy a playlist as ZIP\n\n`⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D`\n\nPress ⌘/Ctrl+Shift+C on a cover for a ZIP or on a track for one file. Use ⌘/Ctrl+Shift+D to save service MP3s.\n\n**Response** Click Copy ZIP if prompted, or repeat the shortcut. Numbered audio files and Playlist.m3u8 preserve the order and repeats.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0fe20bfffe33efbb8858078744f95becf6f8495d/clips/playlist-copy-zip.gif) · [[playlists#L46|L46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L93)"
+      "text": "### Copy a playlist as ZIP\n\n`⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D`\n\nPress ⌘/Ctrl+Shift+C on a cover for a ZIP or on a track for one file. Use ⌘/Ctrl+Shift+D to save service MP3s.\n\n**Response** Click Copy ZIP if prompted, or repeat the shortcut. Playlist.m3u8 keeps the order and repeats. For downloads, choose a folder if asked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0fe20bfffe33efbb8858078744f95becf6f8495d/clips/playlist-copy-zip.gif) · [[playlists#L46|L46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L97)"
     }
   ],
   "edges": [

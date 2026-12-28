@@ -229,7 +229,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The menu closes on a track change. A device track without local lyrics never offers another song's local file.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L709)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L721)
 
 - GIF · [The line menu opens the lyrics timing controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif)
 - GIF · [Ctrl+C copies the line at the top of the menu and shows a confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-key.gif)
@@ -248,7 +248,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** An open menu takes precedence over the cursor, even when they point to different lines.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L239) · [copy-selection](commands.md#copy-selection)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L251) · [copy-selection](commands.md#copy-selection)
 
 - GIF · [A confirmation appears after copying with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-copy.gif)
 - GIF · [Ctrl+C copies the line at the top of the menu and shows a confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-key.gif)

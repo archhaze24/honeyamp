@@ -25,16 +25,16 @@ pub(crate) fn export_menu(source: &api::SourceId, item: &Item, cx: &App) -> Vec<
     }
 }
 
-/// Return false to let the caller open its menu for a choice of library folders.
+/// Return a folder picker only for downloads with more than one destination.
 pub(crate) fn export_shortcut(
     source: &api::SourceId,
     item: &Item,
     save: bool,
-    window: &mut Window,
+    window: &Window,
     cx: &mut App,
-) -> bool {
-    if !exportable(item) || api::mp3_export_folder(source, cx).is_none() {
-        return true;
+) -> Option<Vec<honeyamp_ui::context_menu::MenuItem>> {
+    if !exportable(item) {
+        return None;
     }
     if item.kind == Kind::Track {
         remote::shortcut(source, &item.id, save, window, cx)

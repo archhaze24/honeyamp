@@ -216,7 +216,7 @@ If that title is gone, restore it on one copy and rescan.
 Open **Settings → Plugins → Installed** and choose **Yandex Music** under **Music source**.
 If it is missing, [install the plugin and sign in](plugins.md#music-sources).
 
-Turn on **Settings → Network → Network access**. Try copying one song first.
+Turn on **Settings → Network → Network access**.
 Your account must be able to play the full track as an MP3. The player checks when you request the copy.
 Only save music you have permission to copy.
 
@@ -234,14 +234,17 @@ Turn on **Settings → Queue → Playlists** and save it again.
 Find it in [Local library → Playlists](browsing.md#playlists) on this computer, in order and with repeats.
 Saving again reuses a list with the same name, tracks and order. If you have edited it, you get a separate copy.
 
-To add a destination, switch to **Local library** and choose **⋯ → Add music folder…**.
-Repeat for each folder, then return to Yandex Music.
+To add a destination, type `:source`, select **Local library** and press Enter.
+Choose **⋯ → Add music folder…** for each folder. Use `:source` to return to Yandex Music.
 Select a track, album or playlist and press ⌘⇧D on Mac or Ctrl+Shift+D on Windows and Linux.
-In the separate [search window](search.md#the-popup), select a result with the arrow keys and use the same shortcut. Enter starts playback.
-You can also right-click a result and choose **Save to local library**.
-If you have several music folders, either method opens a menu.
-If several folders have the same name, the menu shows enough of each path to tell them apart,
-such as `East/Library/Music` and `West/Library/Music`. Use ↑ or ↓ to select the destination and press Enter.
+In the [search window](search.md#the-popup), highlight a result with the arrow keys and use the same shortcut.
+
+With one music folder, the download starts right away. With several, the shortcut opens a list of folders.
+The first folder is selected. Use ↑ or ↓ to change it, then press Enter to save or Esc to cancel.
+You can also right-click a track, album or playlist and choose **Save to local library**.
+With several folders, choose the entry that names the one you want.
+If folders share a name, both menus show enough of each path to tell them apart,
+such as `East/Library/Music` and `West/Library/Music`.
 
 If the selected folder is missing or looks empty after holding music, honeyamp stops and names the folder.
 Reconnect the drive and try again, or choose another folder. A new empty folder works too.

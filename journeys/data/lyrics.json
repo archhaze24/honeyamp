@@ -322,7 +322,7 @@
         "copy-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L239",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L251",
       "clips": [
         "focus-lyric-copy.gif",
         "menu-line-key.gif"
@@ -481,7 +481,7 @@
       "check": "The menu closes on a track change. A device track without local lyrics never offers another song's local file.",
       "keys": "Right-click · M · Shift+F10",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L709",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L721",
       "clips": [
         "focus-lyric-context.gif",
         "menu-line-key.gif"

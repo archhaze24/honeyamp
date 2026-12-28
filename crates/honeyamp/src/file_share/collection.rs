@@ -48,9 +48,15 @@ pub(crate) fn catalog(source: &api::SourceId, item: &Item, cx: &App) -> Vec<Menu
     selection(item).actions(Some(source.clone()), cx)
 }
 
-pub(crate) fn shortcut(source: &api::SourceId, item: &Item, save: bool, window: &mut Window, cx: &mut App) -> bool {
+pub(crate) fn shortcut(
+    source: &api::SourceId,
+    item: &Item,
+    save: bool,
+    window: &Window,
+    cx: &mut App,
+) -> Option<Vec<MenuItem>> {
     if !item.open || !matches!(item.kind, Kind::Album | Kind::Playlist) {
-        return false;
+        return None;
     }
     if save
         && item.kind == Kind::Playlist
@@ -58,11 +64,10 @@ pub(crate) fn shortcut(source: &api::SourceId, item: &Item, save: bool, window: 
         && remote::Export::new(source, cx).is_some()
     {
         playlists_disabled(window, cx);
-        return true;
+        return None;
     }
-    remote::run_shortcut(source, save, window, cx, |export, root, w, cx| {
-        selection(item).start(Some(export), root, w, cx)
-    })
+    let batch = selection(item);
+    remote::run_shortcut(source, save, window, cx, move |export, root, w, cx| batch.start(Some(export), root, w, cx))
 }
 
 fn saved(list: &Playlist) -> Batch {
@@ -89,22 +94,22 @@ pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
     saved(list).actions(source, cx)
 }
 
-// Return false only when the user needs the menu to choose a destination.
-pub(crate) fn playlist_shortcut(list: &Playlist, save: bool, w: &Window, cx: &mut App) -> bool {
+pub(crate) fn playlist_shortcut(list: &Playlist, save: bool, w: &Window, cx: &mut App) -> Option<Vec<MenuItem>> {
     if list.entries.is_empty() {
-        return true;
+        return None;
     }
     match export_source(list, cx) {
         Ok(Some(source)) => {
-            return remote::run_shortcut(&source, save, w, cx, |export, root, w, cx| {
-                saved(list).start(Some(export), root, w, cx)
+            let batch = saved(list);
+            return remote::run_shortcut(&source, save, w, cx, move |export, root, w, cx| {
+                batch.start(Some(export), root, w, cx)
             });
         }
         Ok(None) if !save => saved(list).start(None, None, w, cx),
         Ok(None) => {}
         Err(_) => notice(w.window_handle(), ToastText::Error(export_unavailable(cx).into()), cx),
     }
-    true
+    None
 }
 
 pub(crate) fn export_unavailable(cx: &App) -> &'static str {
@@ -148,14 +153,27 @@ pub(crate) fn row_actions(track: &PlaylistTrack, context: Option<Keys>, cx: &App
     remote::menu(
         "source-export-copy",
         context,
-        move |root, w, cx| {
-            if source_changed(&export, cx) {
-                return notice(w.window_handle(), ToastText::Error(export_unavailable(cx).into()), cx);
-            }
-            remote::start(export.clone(), id.clone(), root, w, cx)
-        },
+        move |root, w, cx| start_row(export.clone(), id.clone(), root, w, cx),
         cx,
     )
+}
+
+pub(crate) fn row_shortcut(
+    source: &api::SourceId,
+    track: &str,
+    save: bool,
+    w: &Window,
+    cx: &mut App,
+) -> Option<Vec<MenuItem>> {
+    let id = track.to_owned();
+    remote::run_shortcut(source, save, w, cx, move |export, root, w, cx| start_row(export, id, root, w, cx))
+}
+
+fn start_row(export: remote::Export, id: String, root: Option<PathBuf>, w: &Window, cx: &mut App) {
+    if source_changed(&export, cx) {
+        return notice(w.window_handle(), ToastText::Error(export_unavailable(cx).into()), cx);
+    }
+    remote::start(export, id, root, w, cx)
 }
 
 fn playlist_source<'a>(

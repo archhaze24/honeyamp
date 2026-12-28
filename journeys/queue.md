@@ -253,7 +253,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Esc closes the menu. Clearing marks enables dragging.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L317) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L329) · [context-menu](commands.md#context-menu)
 
 ### Q15
 

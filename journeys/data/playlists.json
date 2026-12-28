@@ -184,7 +184,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L556"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L568"
     },
     {
       "id": "L09",
@@ -934,10 +934,10 @@
       "title": "Copy a playlist as ZIP",
       "state": "A nonempty playlist. Service tracks in one archive need the same enabled plugin with MP3 export.",
       "trigger": "Press ⌘/Ctrl+Shift+C on a cover for a ZIP or on a track for one file. Use ⌘/Ctrl+Shift+D to save service MP3s.",
-      "response": "Click Copy ZIP if prompted, or repeat the shortcut. Numbered audio files and Playlist.m3u8 preserve the order and repeats.",
+      "response": "Click Copy ZIP if prompted, or repeat the shortcut. Playlist.m3u8 keeps the order and repeats. For downloads, choose a folder if asked.",
       "check": "Esc cancels. Reconnect a missing drive. Try `:source local` before export. A different selected service or an outdated package blocks the copy.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L93",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L97",
       "keys": "⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D",
       "commands": [
         "copy-file",

@@ -1,5 +1,5 @@
 use super::*;
-use crate::file_share::{collection, remote};
+use crate::file_share::collection;
 use honeyamp_core::library::TrackKey;
 use honeyamp_ui::album_grid::GridStep;
 
@@ -295,9 +295,9 @@ impl MainWindow {
             }
             Command::CopyFile | Command::Download if row.is_none() => {
                 if let Some(list) = self.playlists.focused_cover(cx)
-                    && !collection::playlist_shortcut(list, *cmd == Command::Download, window, cx)
+                    && let Some(items) = collection::playlist_shortcut(list, *cmd == Command::Download, window, cx)
                 {
-                    self.playlist_menu(None, menu, cx);
+                    self.choose_download_folder(menu, items, cx);
                 }
             }
             Command::CopyFile | Command::CopyOriginal | Command::Download => {
@@ -313,8 +313,10 @@ impl MainWindow {
                     }
                     PlaylistTrack::Provider { .. } | PlaylistTrack::Stream(_) if *cmd != Command::CopyOriginal => {
                         if let Some((source, id)) = collection::playlist_row(track, cx) {
-                            if !remote::shortcut(&source, id, *cmd == Command::Download, window, cx) {
-                                self.playlist_menu(Some(i), menu, cx);
+                            if let Some(items) =
+                                collection::row_shortcut(&source, id, *cmd == Command::Download, window, cx)
+                            {
+                                self.choose_download_folder(menu, items, cx);
                             }
                         } else {
                             self.notify_error(collection::export_unavailable(cx).to_owned(), cx);

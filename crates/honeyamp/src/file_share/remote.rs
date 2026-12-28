@@ -31,29 +31,40 @@ impl Export {
     }
 }
 
-pub(crate) fn shortcut(source: &api::SourceId, track: &str, save: bool, window: &mut Window, cx: &mut App) -> bool {
-    run_shortcut(source, save, window, cx, |export, root, w, cx| start(export, track.to_owned(), root, w, cx))
+pub(crate) fn shortcut(
+    source: &api::SourceId,
+    track: &str,
+    save: bool,
+    window: &Window,
+    cx: &mut App,
+) -> Option<Vec<MenuItem>> {
+    let track = track.to_owned();
+    run_shortcut(source, save, window, cx, move |export, root, w, cx| start(export, track, root, w, cx))
 }
 
+/// Return just the destination choices if a save needs one. Capture the target
+/// and sign-in now, even if the cursor or the active account changes later.
 pub(super) fn run_shortcut(
     source: &api::SourceId,
     save: bool,
     window: &Window,
     cx: &mut App,
-    run: impl FnOnce(Export, Option<PathBuf>, &Window, &mut App),
-) -> bool {
-    let Some(export) = Export::new(source, cx) else { return false };
+    run: impl FnOnce(Export, Option<PathBuf>, &Window, &mut App) + Clone + 'static,
+) -> Option<Vec<MenuItem>> {
+    let export = Export::new(source, cx)?;
     let root = match app::state(cx).config.library.roots.as_slice() {
         _ if !save => None,
         [] => {
             notice(window.window_handle(), ToastText::Error(tr("source-export-folder").into()), cx);
-            return true;
+            return None;
         }
         [root] => Some(root.clone()),
-        _ => return false,
+        roots => {
+            return Some(folder_choices(roots, move |root, w, cx| run.clone()(export.clone(), Some(root), w, cx)));
+        }
     };
     run(export, root, window, cx);
-    true
+    None
 }
 
 pub(crate) fn actions(source: &api::SourceId, track: &str, cx: &App) -> Vec<MenuItem> {
@@ -73,34 +84,33 @@ pub(super) fn menu(
     run: impl Fn(Option<PathBuf>, &Window, &mut App) + Clone + 'static,
     cx: &App,
 ) -> Vec<MenuItem> {
-    let roots = &app::state(cx).config.library.roots;
-    let action = |label: String, root: Option<PathBuf>| {
-        let run = run.clone();
-        let command = if root.is_none() { Command::CopyFile } else { Command::Download };
-        let hint = if root.is_some() && roots.len() != 1 {
-            None
-        } else {
-            context.and_then(|ctx| crate::main_window::mouse::shortcut_hint(cx, ctx, &command))
-        };
-        MenuItem::new(label, hint, move |w, cx| run(root.clone(), w, cx))
-    };
-    let mut items = vec![action(tr(copy).into(), None)];
-    if roots.is_empty() {
-        items.push(MenuItem::new(tr("source-export-save"), None, |w, cx| {
+    let hint = |command| context.and_then(|ctx| crate::main_window::mouse::shortcut_hint(cx, ctx, &command));
+    let copy_file = run.clone();
+    let mut items = vec![MenuItem::new(tr(copy), hint(Command::CopyFile), move |w, cx| copy_file(None, w, cx))];
+    match app::state(cx).config.library.roots.as_slice() {
+        [] => items.push(MenuItem::new(tr("source-export-save"), None, |w, cx| {
             notice(w.window_handle(), ToastText::Error(tr("source-export-folder").into()), cx)
-        }));
+        })),
+        [root] => {
+            let path = root.clone();
+            items.push(MenuItem::new(tr("source-export-save"), hint(Command::Download), move |w, cx| {
+                run(Some(path.clone()), w, cx)
+            }));
+        }
+        roots => items.extend(folder_choices(roots, move |root, w, cx| run(Some(root), w, cx))),
     }
+    items
+}
+
+fn folder_choices(roots: &[PathBuf], run: impl Fn(PathBuf, &Window, &mut App) + Clone + 'static) -> Vec<MenuItem> {
+    let mut items = Vec::with_capacity(roots.len());
     for root in roots {
-        let label = if roots.len() == 1 {
-            tr("source-export-save").to_owned()
-        } else {
-            format!("{} · {}", folder_label(root, roots), tr("source-export-save"))
-        };
-        items.push(action(label, Some(root.clone())));
+        let label = format!("{} · {}", folder_label(root, roots), tr("source-export-save"));
+        let path = root.clone();
+        let run = run.clone();
+        items.push(MenuItem::new(label, None, move |w, cx| run(path.clone(), w, cx)));
     }
-    if roots.len() > 1 {
-        MenuItem::fit_labels(&mut items[1..]);
-    }
+    MenuItem::fit_labels(&mut items);
     items
 }
 

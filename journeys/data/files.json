@@ -268,14 +268,18 @@
       "color": "4",
       "title": "Download to the library",
       "trigger": "Press ⌘/Ctrl+Shift+D on a song, album or playlist. In a local playlist, use the cover for the list or a row for one track.",
-      "state": "Online with MP3 export enabled for that service.",
-      "response": "Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.",
-      "check": "Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L295",
+      "state": "Online with MP3 export and a music folder.",
+      "response": "With several folders, the shortcut selects the first. Check the path, then use ↑ or ↓ and Enter. Esc cancels. Honeyamp saves by release and rescans.",
+      "check": "Esc during transfer keeps finished files. Reconnect a missing drive. With Playlists off, saving a playlist stops. Turn it on and save twice. One list keeps the order and repeats.",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L47",
       "keys": "⌘/Ctrl+Shift+D",
       "commands": ["download"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",
-      "see": ["service"]
+      "see": ["service"],
+      "clips": [
+        "files-choose-folder.gif"
+      ],
+      "demo": true
     },
     {
       "id": "files-folder",

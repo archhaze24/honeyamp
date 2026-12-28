@@ -8,7 +8,7 @@ use honeyamp_core::keymap::{Context as KeyContext, KeyMatch, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{GridEvent, GridFocus, GridMenuTarget, TrackMark};
-use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
+use honeyamp_ui::context_menu::{ContextMenu, MenuAnchor, MenuItem};
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::queue::QueueMenuTarget;
 
@@ -211,6 +211,18 @@ impl MainWindow {
             && !self.key_context(window, cx).is_text_input()
     }
 
+    pub(super) fn choose_download_folder(
+        &mut self,
+        anchor: impl Into<MenuAnchor>,
+        items: Vec<MenuItem>,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = ContextMenu::new(anchor, items);
+        menu.navigate(true);
+        menu.present(&mut self.context_menu, cx);
+        cx.notify();
+    }
+
     pub(super) fn file_at_cursor(&mut self, area: Area, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_copy_at_cursor(window, cx) {
             return;
@@ -221,10 +233,10 @@ impl MainWindow {
         {
             let source = (remote.provider.clone(), remote.digest);
             if command != Command::CopyOriginal
-                && crate::api::mp3_export_folder(&source, cx).is_some()
-                && !crate::file_share::remote::shortcut(&source, &remote.id, command == Command::Download, window, cx)
+                && let Some(items) =
+                    crate::file_share::remote::shortcut(&source, &remote.id, command == Command::Download, window, cx)
             {
-                self.open_cursor_menu(area, window, cx);
+                self.choose_download_folder(self.queue.read(cx).menu_anchor(), items, cx);
             }
             return;
         }

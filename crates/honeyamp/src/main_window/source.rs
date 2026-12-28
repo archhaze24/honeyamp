@@ -2126,12 +2126,9 @@ impl MainWindow {
         }
         if matches!(cmd, Command::Download | Command::CopyFile) {
             let Some((source, item)) = self.source.export_target(cx) else { return true };
-            if !shortcuts::export_shortcut(source, item, *cmd == Command::Download, window, cx) {
-                // Keep the exact header or track target when choosing a library folder.
-                let items = shortcuts::export_menu(source, item, cx);
+            if let Some(items) = shortcuts::export_shortcut(source, item, *cmd == Command::Download, window, cx) {
                 let position = self.source.current.as_ref().unwrap().menu_anchor(cx);
-                honeyamp_ui::context_menu::ContextMenu::new(position, items).present(&mut self.context_menu, cx);
-                cx.notify();
+                self.choose_download_folder(position, items, cx);
             }
             return true;
         }

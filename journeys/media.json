@@ -161,6 +161,12 @@
     "sha256": "5d2ca93815669712c1c4885f8807641aa5a44ce44bf5b8510b20d0deaf97e0fc",
     "size": [557, 310]
   },
+  "files-choose-folder.gif": {
+    "caption": "In search, the folder list opens on music. The selection moves to Studio. A message confirms the save.",
+    "revision": "5570015fea51a3a8f0a042caa00a05b3a8a501de",
+    "sha256": "60ff9c1102d54ef7f4592cdb87d894c99a81a2099b195b91d6900f8ee9d93b21",
+    "size": [748, 228]
+  },
   "files-copy.gif": {
     "caption": "The pasted ZIP contains two songs, a lyrics file and an album cover",
     "revision": "045ca20059b9fa5d07713730c3b44e433bbeea00",
