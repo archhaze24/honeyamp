@@ -1490,7 +1490,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a shortcut\n\n`? · :help`\n\nType ?playing playlist to look up the shortcut, or ?gp to check what those keys do.\n\n**Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
+      "text": "### Find a shortcut\n\n`? · :help`\n\nPress `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.\n\n**Response** Exact shortcuts appear first, with their context. Gamepad input shows assigned buttons. The next keystroke brings back keyboard shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
     },
     {
       "id": "F22",
@@ -4775,7 +4775,7 @@
       "y": 17804,
       "width": 452,
       "height": 358,
-      "text": "### Leader key\n\n`Enter → Tab`\n\nThe user enters one key in the leader field and presses Tab.\n\n**Response** Sequences that use the leader now start with this key. The field stays open on error.\n\n[[settings#S57|S57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)"
+      "text": "### Leader key\n\n`Enter → Tab`\n\nPress Enter, replace the current value with an unused character such as `;` and press Tab.\n\n**Response** With `;` as the leader, `;f` opens search. The old `,f` shortcut stops working.\n\n[[settings#S57|S57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)"
     },
     {
       "id": "S58",

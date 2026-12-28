@@ -289,7 +289,7 @@ impl Palette {
             if !crate::api::supports_playing_like(cx) {
                 self.rows.retain(|row| row.command != Command::LikePlaying);
             }
-            let searched = !text.trim().is_empty() || self.chord.is_some();
+            let searched = !text.is_empty() || self.chord.is_some();
             self.selected = (searched && !self.rows.is_empty()).then_some(0);
             return;
         }
@@ -764,7 +764,7 @@ impl Palette {
                 }
             })
             .collect();
-        let searched = !text.trim().is_empty() || self.chord.is_some();
+        let searched = !text.is_empty() || self.chord.is_some();
         let (enter, stay_open) = self.enter_hint(text);
         let summary: SharedString = match (searched, self.rows.len()) {
             _ if self.reference_only() => honeyamp_i18n::tr("app-unavailable").into(),

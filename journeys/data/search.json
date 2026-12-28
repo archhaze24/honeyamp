@@ -422,9 +422,9 @@
       "box": [1280, 2160, 452, 358],
       "color": "5",
       "title": "Find a shortcut",
-      "trigger": "Type ?playing playlist to look up the shortcut, or ?gp to check what those keys do.",
+      "trigger": "Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.",
       "state": "Any pane or either setup step.",
-      "response": "Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.",
+      "response": "Exact shortcuts appear first, with their context. Gamepad input shows assigned buttons. The next keystroke brings back keyboard shortcuts.",
       "check": "Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.",
       "keys": "? · :help",
       "commands": [

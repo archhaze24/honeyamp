@@ -138,20 +138,53 @@ fn typed_chord(text: &str) -> Option<KeyStroke> {
     if held == Modifiers::NONE {
         return None;
     }
-    let key = match rest {
+    Some(KeyStroke::new(held, cap_key(rest)?))
+}
+
+/// Names as printed on key caps. In a chord the modifier, not the case
+/// of the key name, says whether Shift is down.
+fn cap_key(name: &str) -> Option<Key> {
+    Some(match name.to_lowercase().as_str() {
         "↑" => Key::Up,
         "↓" => Key::Down,
         "←" => Key::Left,
         "→" => Key::Right,
-        _ => {
-            let stroke = format!("<{}>", rest.to_lowercase()).parse::<KeyStroke>().ok()?;
+        "↩" => Key::Enter,
+        "⇥" => Key::Tab,
+        "⌫" => Key::Backspace,
+        "⌦" => Key::Delete,
+        "pgup" => Key::PageUp,
+        "pgdn" => Key::PageDown,
+        name => {
+            let stroke = format!("<{name}>").parse::<KeyStroke>().ok()?;
             if stroke.modifiers != Modifiers::NONE {
                 return None;
             }
             stroke.key
         }
-    };
-    Some(KeyStroke::new(held, key))
+    })
+}
+
+/// Accept the printed spelling ("Space j", "g p") as well as a binding
+/// copied from config.toml. A leading literal space is itself a key.
+fn displayed_strokes(keymap: &Keymap, text: &str) -> Option<Vec<KeyStroke>> {
+    if text.starts_with(' ') {
+        return None;
+    }
+    if text.contains('<')
+        && let Ok(keys) = keymap.resolve(text)
+    {
+        return Some(keys.0);
+    }
+    text.split_whitespace()
+        .map(|name| {
+            if name.len() == 1 {
+                return Some(KeyStroke::plain(Key::Char(name.chars().next()?)));
+            }
+            typed_chord(name).or_else(|| cap_key(name).map(KeyStroke::plain))
+        })
+        .collect::<Option<Vec<_>>>()
+        .filter(|keys| !keys.is_empty())
 }
 
 /// The keys of `text` typed one by one: a capital as Shift and its letter, a space as
@@ -161,18 +194,9 @@ fn text_strokes(text: &str) -> Option<Vec<KeyStroke>> {
         .map(|c| match c {
             ' ' => Some(KeyStroke::plain(Key::Space)),
             c if c.is_control() => None,
-            c if c.is_uppercase() => {
-                let lower = c.to_lowercase().next()?;
-                Some(KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Char(lower)))
-            }
             c => Some(KeyStroke::plain(Key::Char(c))),
         })
         .collect()
-}
-
-/// Whether the bound `sequence` starts with `keys`.
-fn starts_with(sequence: &[KeyStroke], keys: &[KeyStroke]) -> bool {
-    sequence.len() >= keys.len() && sequence.iter().zip(keys).all(|(bound, key)| bound == key)
 }
 
 /// How much a command run often from the palettes is lifted among rows that match
@@ -218,26 +242,37 @@ pub(crate) fn key_rows(
                         first == Some(key) || (other.is_some() && first == other.as_ref())
                     })
                     .collect();
-                (!row.hits.is_empty()).then(|| (here(&row) + lift(&row), row))
+                let exact = row.hits.iter().any(|&i| row.keys[i].len() == 1);
+                (!row.hits.is_empty()).then(|| (u32::from(exact) * 1000 + here(&row) + lift(&row), row))
             })
             .collect();
         found.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
         return found.into_iter().map(|(_, row)| row).collect();
     }
-    let text = text.trim_start();
     if text.is_empty() {
         return default_rows(rows, context, usage, now);
     }
-    let strokes = text_strokes(text).unwrap_or_default();
+    let mut literal = text_strokes(text);
+    // Keep accepting "? gp" unless the leading space belongs to a shortcut.
+    let text = if text.starts_with(' ')
+        && !text.trim_start().is_empty()
+        && !literal.as_ref().is_some_and(|keys| rows.iter().flat_map(|row| &row.keys).any(|s| s.starts_with(keys)))
+    {
+        literal = text_strokes(text.trim_start());
+        text.trim_start()
+    } else {
+        text
+    };
+    let readings = [literal, displayed_strokes(keymap, text)];
     let mut found: Vec<(u32, KeyRow)> = rows
         .into_iter()
         .filter_map(|mut row| {
-            if !strokes.is_empty() {
-                row.hits = (0..row.keys.len()).filter(|index| starts_with(&row.keys[*index], &strokes)).collect();
-            }
+            row.hits = (0..row.keys.len())
+                .filter(|&i| readings.iter().flatten().any(|keys| row.keys[i].starts_with(keys)))
+                .collect();
             // A key sequence typed whole ranks above one it only starts, and both above
             // what the words find.
-            let exact = row.keys.contains(&strokes);
+            let exact = readings.iter().flatten().any(|keys| row.keys.contains(keys));
             let words = command::command_matches(text, row.command.name(), &row.label);
             let rank = match (row.hits.is_empty(), words) {
                 (false, words) => {
@@ -635,6 +670,75 @@ mod tests {
         let j = rows(Context::LyricsFullscreen, "j");
         assert_eq!(j[0].command.to_string(), "seek-line next");
         assert_eq!(rows(Context::Grid, "j")[0].command.to_string(), "move down");
+    }
+
+    #[test]
+    fn a_complete_chord_beats_a_longer_binding_with_the_same_start() {
+        let map = honeyamp_core::config::Config::from_toml(
+            "[keymap.global]\n\"<C-F9>\" = \"mute\"\n[keymap.grid]\n\"<C-F9> j\" = \"next\"",
+        )
+        .unwrap()
+        .config
+        .keymap;
+        let usage = CommandUsage::default();
+        for text in ["Ctrl+F9", "<C-F9>"] {
+            let found = key_rows(&map, None, Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
+            assert_eq!(found[0].command, Command::ToggleMute, "{text}");
+            assert!(found.iter().any(|r| r.command == Command::Next && !r.hits.is_empty()));
+        }
+    }
+
+    #[test]
+    fn all_default_shortcuts_can_be_typed_as_printed_on_either_platform() {
+        let map = Keymap::default();
+        for context in Context::ALL {
+            for (keys, _) in map.bindings(context) {
+                for mac in [true, false] {
+                    let text = keys.0.iter().map(|k| cap_for(k, mac)).collect::<Vec<_>>().join(" ");
+                    assert_eq!(displayed_strokes(&map, &text).as_deref(), Some(keys.strokes()), "{context:?} {text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn printed_names_and_literal_sequences_find_the_same_binding() {
+        for (text, expected) in [
+            (" ", "<Space>"),
+            ("Space", "<Space>"),
+            ("space", "<Space>"),
+            ("<Space>", "<Space>"),
+            ("g p", "gp"),
+            (" gp", "gp"),
+            ("g T", "gT"),
+            ("g t", "gt"),
+            (", f", ",f"),
+            ("<leader>f", ",f"),
+            ("↓", "<Down>"),
+            ("PgDn", "<PageDown>"),
+            ("↩", "<Enter>"),
+            ("Shift+Enter", "<S-Enter>"),
+            ("⇧↩", "<S-Enter>"),
+        ] {
+            let found = rows(Context::Grid, text);
+            let first = found.first().unwrap_or_else(|| panic!("no matches for {text:?}"));
+            let expected = Keymap::default().resolve(expected).unwrap();
+            assert!(first.hits.iter().any(|&i| first.keys[i] == expected.0), "{text:?} matched {}", first.command);
+        }
+    }
+
+    #[test]
+    fn a_space_leader_searches_for_the_whole_shortcut() {
+        let map = Keymap::with_defaults(stroke("<Space>"));
+        let usage = CommandUsage::default();
+        for text in [" f", "Space f", "space f", "<Space> f", "<leader> f"] {
+            let rows = key_rows(&map, None, Context::Grid, text, None, &usage, SystemTime::UNIX_EPOCH);
+            assert_eq!(rows.first().map(|r| &r.command), Some(&Command::ToggleSearchPopup), "{text:?}");
+            assert_eq!(rows[0].keys[rows[0].hits[0]], [stroke("<Space>"), stroke("f")]);
+        }
+        let rows = key_rows(&map, None, Context::Grid, " ", None, &usage, SystemTime::UNIX_EPOCH);
+        assert_eq!(rows[0].command, Command::PlayPause);
+        assert!(rows.iter().any(|r| r.command == Command::ToggleSearchPopup));
     }
 
     #[test]

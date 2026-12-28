@@ -965,13 +965,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter → Tab`
 
-**Start** Keyboard section.
+**Start** In Settings → Keyboard, select Leader key.
 
-**Event** The user enters one key in the leader field and presses Tab.
+**Event** Press Enter, replace the current value with an unused character such as `;` and press Tab.
 
-**Response** Sequences that use the leader now start with this key. The field stays open on error.
+**Response** With `;` as the leader, `;f` opens search. The old `,f` shortcut stops working.
 
-**Check** The user corrects invalid input in the field. Pressing `r` restores the comma.
+**Check** Edit the row again. Type `g` and press Tab. The field stays open because `g` starts other shortcuts. Esc cancels the edit. Press `r` on the row to restore the comma.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)
 

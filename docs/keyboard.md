@@ -11,9 +11,9 @@ For actions on an item, press Shift+F10 or right-click it. [Context menus](#cont
 When you open `?`, you see frequently used commands first, followed by shortcuts for the area with keyboard focus
 and then shortcuts for other areas.
 
-- Type `gp` to find shortcuts that start with those keys, or search for an action such as `shuffle`.
-- Type a shortcut name such as `ctrl+j`, `cmd+shift+o` or `shift+right` to look it up safely.
-  If you press Control+J instead, the selection moves down. System shortcuts can also run immediately.
+- Search by action, such as `shuffle`, or type the keys. `gp` and `g p` both find the playing playlist or album.
+- Type `Space` or `Shift+Enter`. You can also paste a shortcut such as `<leader>f` from your [config file](configuration.md#keymap).
+  To look up Control+J, type `ctrl+j`. Pressing Control+J moves the selection down. System shortcuts can also run immediately.
 - ↑, ↓, Control+J, Control+K, Tab and Shift+Tab move through the list.
 - Enter or a click runs the selected command if it works where you opened `?`. Other rows are for reference.
   For example, from the grid, selecting the `open-folder` row marked **queue** shows **Not available here**.
@@ -22,9 +22,9 @@ and then shortcuts for other areas.
   as opening a folder, switching views or confirming a change.
 - Esc clears the search. With an empty search, Esc or `?` closes the palette.
 
-Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
-Shift+Enter, `<A-1>` Option+1 (Alt+1 on Windows and Linux), and `<D-q>` the app modifier plus Q.
-`gg` is `g` twice, and `<leader>` starts a shortcut sequence. Its default key is `,`. A capital letter means Shift: `G` is Shift+G.
+In the tables below, `<C-d>` means Control+D, `<S-Enter>` means Shift+Enter and `<A-1>` means Option+1 on macOS
+or Alt+1 on Windows and Linux. `<D-q>` uses the app modifier. Press `g` twice for `gg` and Shift+G for `G`.
+The first key in shortcuts such as `,f` is called the leader. By default, `<leader>` means comma.
 The Command column shows the command each key runs for [rebinding](#changing-the-keys).
 
 The **app modifier** (`<D-…>`) is Command on macOS and Alt by default on Windows and Linux. On Windows and Linux
@@ -439,18 +439,10 @@ Change the key or add other global shortcuts under [`[hotkeys]`](configuration.m
 
 ## Changing the keys
 
-Bindings live in the config file under `[keymap.<context>]`, one table per section above: `global`, `grid`, `album`,
-`queue`, `lyrics`, `lyrics-fullscreen`, `filter`, `command-line` and `search`. A binding replaces the default for the
-same keys, and `""` removes one:
+Open **⋯ → Settings → Keyboard**, select **Leader key** and press Enter. Replace the comma with an unused
+character such as `;` and press Tab to save. For a function key, type its name with the brackets, such as `<F8>`.
+If the key is already in use, correct it in the field or press Esc to cancel. Press `r` on the row to restore the comma.
 
-```toml
-[keymap]
-leader = "<Space>"
-
-[keymap.global]
-"<leader> j" = "seek +30"
-"s" = ""
-```
-
-`honeyamp default-config` prints every default binding, commented out, to copy from. [Configuration](configuration.md#keymap)
-explains the notation.
+For other shortcuts, edit [config.toml](configuration.md#keymap). The example there moves play and pause to
+`t` so you can use Space as the leader. Run `:reload-config` after saving. Changes to
+[system-wide shortcuts](configuration.md#hotkeys) in `[hotkeys]` take effect after you restart honeyamp.

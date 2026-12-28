@@ -324,55 +324,54 @@ order = "descending"
 
 ## `[keymap]`
 
-Key bindings, per context. The defaults are listed in [Keyboard](keyboard.md); `honeyamp default-config` prints them
-too, commented out.
+[Keyboard](keyboard.md) lists the default shortcuts. Run `honeyamp default-config` to see them as commented TOML.
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `leader` | one key | `","` | The key that `<leader>` stands for. |
+| `leader` | one key | `","` | The first key of shortcuts such as `,f`. |
 | `command-modifier` | `"alt"`, `"ctrl"` or `"super"` | `"alt"` | The app modifier (`<D-…>`) on Windows and Linux. macOS uses Command. |
 
 For example, set `command-modifier = "ctrl"` under `[keymap]` to switch the app shortcuts to Ctrl on Windows or
 Linux. Super is usually the Windows-logo key. The desktop may intercept its shortcuts.
 
-Each context has a table of its own: `[keymap.global]`, `[keymap.grid]`, `[keymap.album]`, `[keymap.queue]`,
-`[keymap.lyrics]`, `[keymap.search]`, `[keymap.command-line]`, `[keymap.filter]` and `[keymap.lyrics-fullscreen]`. In
-a table, each key is a key sequence and each value a command as typed on the `:` command line ([Commands](commands.md)).
-A binding replaces the default for the same keys in that context; `""` removes it.
-Older command names still work as [aliases](commands.md).
-If an existing binding uses `search` to narrow the current view, change it to `filter`. Any query stays the same,
-for example `search ambient` becomes `filter ambient`.
+Use a separate table for each part of the player. The tables are `[keymap.global]`, `[keymap.grid]`, `[keymap.album]`,
+`[keymap.queue]`, `[keymap.lyrics]`, `[keymap.search]`, `[keymap.command-line]`, `[keymap.filter]` and `[keymap.lyrics-fullscreen]`.
+Each entry assigns a [command](commands.md) to a shortcut in that table. Use `""` to remove a binding.
+
+To use Space as the leader, move play and pause to `t`. Otherwise, a single press of Space waits one second
+for the next key before it toggles playback. Merge these entries into the existing tables if present.
 
 ```toml
 [keymap]
 leader = "<Space>"
 
 [keymap.global]
+"<Space>" = ""
+"t" = "play-pause"
 "<leader> j" = "seek +30"
 "<leader> k" = "seek -30"
-"r" = ""                 # no random album on r
-
-[keymap.grid]
-"o" = "open"
 ```
 
-Key notation, as in vim:
+Save the file and run `:reload-config`. Press Space, then `j` to jump forward 30 seconds or Space, then `k` to go back.
+To check the binding, open `?` and type `Space j`.
+
+If you used `search` in a shortcut to narrow the current tab, replace it with `filter`. For example,
+change `search ambient` to `filter ambient`. Keep `search` if you want to open the search window.
 
 - A printable character is written as itself: `j`, `G` (Shift+G), `?`, `]`. Write `<lt>` for `<`, `<Bar>` for `|`
   and `<Bslash>` for `\`.
-- Other keys go in angle brackets: `<Space>`, `<Enter>` (`<CR>`, `<Return>`), `<Esc>`, `<Tab>`, `<BS>`, `<Del>`,
+- Other keys go in angle brackets: `<Space>`, `<Enter>` (`<CR>`, `<Return>`), `<Esc>`, `<Tab>`, `<BS>` (Backspace), `<Del>`,
   `<Insert>`, `<Up>`, `<Down>`, `<Left>`, `<Right>`, `<Home>`, `<End>`, `<PageUp>`, `<PageDown>`, `<F1>` to `<F24>`.
 - Modifiers go in front, in the brackets: `<C-…>` Control, `<S-…>` Shift, `<A-…>` or `<M-…>` Alt (Option),
   `<D-…>` the app modifier. They combine: `<C-S-f>`. With a modifier, letter case does not matter
   (`<C-F>` is `<C-f>`).
 - A sequence is keys one after another; spaces between them are ignored: `gg` and `g g` are the same.
 
-`<C-…>` is Control on every system. See [Keyboard](keyboard.md) for the extra Ctrl bindings on Windows and Linux
+See [Keyboard](keyboard.md) for the extra Ctrl bindings on Windows and Linux
 and for bindings that take a different key when the app modifier is Ctrl.
 
-The global context applies to the main window outside text fields. A binding in the focused context takes
-precedence. Filter, command-line and search each bind the shortcuts for opening library search and the command
-palette so they work while typing.
+Outside text fields, honeyamp uses `[keymap.global]` unless the focused area has its own binding for the same keys.
+The filter, command line and search field each have their own shortcuts for opening library search and the command palette.
 
 ## `[hotkeys]`
 

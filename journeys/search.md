@@ -365,9 +365,9 @@ Search results, the command palette and the desktop popup.
 
 **Start** Any pane or either setup step.
 
-**Event** Type ?playing playlist to look up the shortcut, or ?gp to check what those keys do.
+**Event** Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.
 
-**Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.
+**Response** Exact shortcuts appear first, with their context. Gamepad input shows assigned buttons. The next keystroke brings back keyboard shortcuts.
 
 **Check** Hold ? and release it. Help stays open. Esc clears the search, then closes help. Clicking outside closes help without activating the control beneath.
 

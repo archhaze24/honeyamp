@@ -704,7 +704,7 @@ impl Keymap {
     }
 
     /// Resolve a shortcut entered in the same notation as the config file.
-    pub(crate) fn resolve(&self, text: &str) -> Result<KeySequence, KeyError> {
+    pub fn resolve(&self, text: &str) -> Result<KeySequence, KeyError> {
         Ok(self.platform.sequence(text.parse::<KeyTokens>()?.resolve(self.leader)))
     }
 
