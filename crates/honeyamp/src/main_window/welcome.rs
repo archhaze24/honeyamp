@@ -237,6 +237,10 @@ impl Welcome {
         Some(Action::SaveFolders)
     }
 
+    fn focused(&self, control: Control) -> bool {
+        self.picker.is_none() && self.cursor == control
+    }
+
     fn pointer(&mut self, position: Point<Pixels>, pressed: bool) -> bool {
         let anchor = *self.anchor.get_or_insert(position);
         let moved = f32::from(position.x - anchor.x).hypot(f32::from(position.y - anchor.y));
@@ -730,6 +734,23 @@ mod tests {
         let last = Language::choices().last().unwrap();
         assert_eq!(press(&mut state, Key::Enter), Some(Action::Language(last)));
         assert!(state.picker.is_none());
+    }
+
+    #[test]
+    fn choosing_folders_by_mouse_keeps_the_next_keyboard_action_visible() {
+        let mut state = setup();
+        assert!(state.pointer(Point::default(), true));
+        assert_eq!(state.activate(Control::Add), Some(Action::PickFolders));
+        assert_eq!(state.add_folders(vec!["album".into()]), Some(Action::SaveFolders));
+        assert!(state.mouse && state.focused(Control::Primary));
+        assert_eq!(press(&mut state, Key::Enter), None);
+        assert!(state.focused(Control::Network));
+        assert!(state.pointer(point(px(15.), px(60.)), false));
+        assert!(state.focused(Control::Network));
+        state.open_picker();
+        assert!(!state.focused(Control::Network));
+        state.close_picker();
+        assert!(state.focused(Control::Network));
     }
 
     #[test]

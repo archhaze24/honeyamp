@@ -613,7 +613,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L106) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L109) · [Playback and audio](playback.md)
 
 - GIF · [Turn on Pause at zero volume and reset it with r](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif)
 

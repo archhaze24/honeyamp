@@ -641,7 +641,7 @@
       "check": "Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.",
       "keys": "Enter · Esc · - · + · Space · m · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L106",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/popup_motion.rs#L109",
       "clips": [
         "settings-toggle-reset.gif"
       ],

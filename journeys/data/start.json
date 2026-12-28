@@ -72,7 +72,7 @@
       "response": "The welcome card fades in. Add music folder has focus. Music services needs no local files.",
       "check": "Relaunch during setup to see saved folders. After setup the library opens directly.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L856",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L877",
       "clips": [
         "settings-intro-open.gif",
         "settings-intro-glow.gif"
@@ -92,7 +92,7 @@
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L402",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L406",
       "clips": [
         "settings-intro-language.gif",
         "settings-intro-preview.gif"
@@ -129,7 +129,7 @@
       "response": "The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.",
       "check": "Going back keeps your choices on screen without saving them. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L339",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L343",
       "see": [
         "settings",
         "plugins"

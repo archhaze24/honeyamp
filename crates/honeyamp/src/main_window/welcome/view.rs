@@ -110,9 +110,16 @@ fn help() -> Div {
 /// the folder list. A wheel gesture may scroll it away until the next key.
 #[derive(Default)]
 pub(super) struct Focus {
+    hovered: Cell<Option<Hover>>,
     follow: Cell<bool>,
     measured: Cell<Option<(Control, gpui::Size<gpui::Pixels>)>>,
     hidden: Cell<Option<Control>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hover {
+    Button(Control),
+    Language(honeyamp_i18n::Language),
 }
 
 impl Focus {
@@ -126,6 +133,7 @@ impl Focus {
 
     fn marker(self: &Rc<Self>, state: &Welcome, control: Control) -> gpui::Canvas<()> {
         let focus = self.clone();
+        let motion = state.motion.clone();
         let body = state.body_scroll[state.page as usize].clone();
         let list = matches!(control, Control::Remove(_)).then(|| state.folders_scroll.clone());
         gpui::canvas(
@@ -153,7 +161,10 @@ impl Focus {
                             view.set_offset(gpui::point(at.x, y));
                             top += y - at.y;
                             bottom += y - at.y;
-                            window.refresh();
+                            // A fully clipped destination may have no animation
+                            // to drive the next frame after this prepaint pass.
+                            motion.keep_target();
+                            window.request_animation_frame();
                         }
                     }
                 }
@@ -236,13 +247,25 @@ struct Card<'a> {
 }
 
 impl Card<'_> {
-    fn focused(&self, control: Control) -> bool {
-        !self.state.mouse && self.state.picker.is_none() && self.state.cursor == control
+    // Hover never changes what Enter will activate. A parked pointer stops
+    // tinting rows as soon as the user resumes keyboard navigation.
+    fn tint(&self, item: Stateful<Div>, target: Hover, enabled: bool, rest: Rgba, hover: Rgba) -> Stateful<Div> {
+        let focus = self.state.focus.clone();
+        let active = enabled && self.state.mouse && focus.hovered.get() == Some(target);
+        let amount = self.state.motion.value(format!("hover-{target:?}"), active);
+        item.bg(mix(rest, hover, amount)).when(enabled, |item| {
+            item.on_hover(move |inside, window, _| {
+                let next = inside.then_some(target);
+                if (*inside || focus.hovered.get() == Some(target)) && focus.hovered.replace(next) != next {
+                    window.refresh();
+                }
+            })
+        })
     }
 
-    fn button(&self, control: Control) -> Stateful<Div> {
+    fn button(&self, control: Control, rest: Rgba) -> Stateful<Div> {
         let entity = self.entity.clone();
-        let active = self.focused(control);
+        let active = self.state.focused(control);
         let primary = control == Control::Primary;
         let scrolling = matches!(
             control,
@@ -271,8 +294,8 @@ impl Card<'_> {
             Control::Network | Control::Plugin(_) => 10.0,
             _ => 8.0,
         };
-        row()
-            .id(SharedString::from(format!("setup-{control:?}")))
+        let button = row().id(SharedString::from(format!("setup-{control:?}")));
+        self.tint(button, Hover::Button(control), enabled, rest, hover)
             .gap(px(8.0))
             .rounded(px(radius))
             .border_1()
@@ -284,7 +307,6 @@ impl Card<'_> {
                 button.relative().child(self.state.focus.marker(self.state, control))
             })
             .when(enabled, |button| button.cursor_pointer())
-            .when(enabled && self.state.mouse, |button| button.hover(move |style| style.bg(hover)))
             .when(enabled, |button| {
                 button.on_click(move |_, _, cx| {
                     entity.update(cx, |this, cx| {
@@ -338,7 +360,7 @@ impl Card<'_> {
         let bounds = self.state.language_bounds.clone();
         let menu = self.state.picker.is_some();
         let button = self
-            .button(Control::Language)
+            .button(Control::Language, white(0.0))
             .h(px(34.0))
             .px(px(9.0))
             .text_color(rgb(INK))
@@ -382,12 +404,11 @@ impl Card<'_> {
 
     fn choice(&self, control: Control, glyph: gpui::Svg, title: &'static str, detail: &'static str) -> Stateful<Div> {
         let local = control == Control::Add;
-        self.button(control)
+        self.button(control, if local { warm(0.078) } else { white(0.04) })
             .w_full()
             .px(px(if self.narrow { 12.0 } else { 17.0 }))
             .py(px(if self.compact { 9.0 } else { 15.0 }))
             .gap(px(if self.narrow { 9.0 } else { 14.0 }))
-            .bg(if local { warm(0.078) } else { white(0.04) })
             .border_color(if local { warm(0.25) } else { white(0.10) })
             .child(
                 row()
@@ -444,9 +465,9 @@ impl Card<'_> {
             let path = &item.path;
             let size = item.size.value(self.now);
             let close = if item.size.target() > 0.0 && state.folders.get(item.index) == Some(path) {
-                self.button(Control::Remove(item.index))
+                self.button(Control::Remove(item.index), white(0.05))
             } else {
-                row().id(("leaving-folder", slot)).rounded(px(8.0)).border_1()
+                row().id(("leaving-folder", slot)).rounded(px(8.0)).border_1().bg(white(0.05))
             };
             let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
             row()
@@ -466,7 +487,7 @@ impl Card<'_> {
                         .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
                         .child(small().truncate().child(honeyamp_core::paths::display(path))),
                 )
-                .child(close.size(px(32.0)).justify_center().bg(white(0.05)).border_color(white(0.09)).child(icon(
+                .child(close.size(px(32.0)).justify_center().border_color(white(0.09)).child(icon(
                     Icon::Close,
                     14.0,
                     rgb(INK),
@@ -495,8 +516,7 @@ impl Card<'_> {
                     .mt(px(12.0))
                     .gap(px(8.0))
                     .child(
-                        self.button(Control::Add)
-                            .bg(white(0.055))
+                        self.button(Control::Add, white(0.055))
                             .border_color(white(0.09))
                             .px(px(11.0))
                             .h(px(36.0))
@@ -504,7 +524,7 @@ impl Card<'_> {
                             .child(tr("welcome-another")),
                     )
                     .child(
-                        self.button(Control::Services)
+                        self.button(Control::Services, white(0.0))
                             .px(px(11.0))
                             .h(px(36.0))
                             .child(section_icon("radio", rgb(DIM)))
@@ -527,13 +547,16 @@ impl Card<'_> {
             line = line.opacity(0.64 + 0.36 * self.state.motion.value("network", enabled));
         }
         if enabled {
+            let focus = self.state.motion.value(format!("permission-{control:?}"), self.state.focused(control));
             line = line.child(
-                self.button(control)
+                self.button(control, white(0.02 * focus))
+                    .rounded(px(0.0))
+                    .when(control == Control::Network, |row| row.rounded_t(px(13.0)))
+                    .when(control == Control::Plugin(self.state.grants.len() - 1), |row| row.rounded_b(px(13.0)))
                     .w_full()
                     .px(px(12.0))
                     .py(px(10.0))
                     .gap(px(12.0))
-                    .when(self.focused(control), |button| button.bg(white(0.02)))
                     .children(children),
             );
         } else {
@@ -584,7 +607,7 @@ impl Card<'_> {
         let body = intro.child(permissions);
         if self.state.services {
             body.child(
-                self.button(Control::CustomCatalog)
+                self.button(Control::CustomCatalog, white(0.0))
                     .mt(px(10.0))
                     .px(px(11.0))
                     .h(px(36.0))
@@ -609,7 +632,7 @@ impl Card<'_> {
 
     fn footer(&self, window: &Window, family: SharedString) -> Div {
         let state = self.state;
-        let active = self.focused(Control::Primary);
+        let active = self.state.focused(Control::Primary);
         let gold = state.can_continue() && (active || state.mouse);
         let amount = state.motion.value("primary", gold);
         let next = match state.page {
@@ -632,14 +655,13 @@ impl Card<'_> {
         let padding = if self.narrow { 9.0 } else { 18.0 };
         let width = f32::from(text_width).ceil() + 2.0 * (padding + 1.0);
         let mut primary = self
-            .button(Control::Primary)
+            .button(Control::Primary, mix(rgb(0x2b2b2e), rgb(GOLD), amount))
             .relative()
             .overflow_hidden()
             .w(px(state.motion.dimension("primary-width".into(), width)))
             .opacity(0.45 + 0.55 * state.motion.value("available", state.can_continue()))
             .h(px(37.0))
             .font_weight(FontWeight::SEMIBOLD)
-            .bg(mix(rgb(0x2b2b2e), rgb(GOLD), amount))
             .text_color(mix(rgb(INK), rgb(DARK), amount));
         for key in ["welcome-continue", "welcome-catalog", "welcome-open"] {
             let alpha = state.motion.dimension(key.into(), f32::from(next == key));
@@ -657,7 +679,7 @@ impl Card<'_> {
             }
         }
         let quiet = |control, label| {
-            self.button(control)
+            self.button(control, white(0.0))
                 .h(px(37.0))
                 .px(px(if self.narrow { 4.0 } else { 7.0 }))
                 .gap(px(5.0))
@@ -732,16 +754,15 @@ impl Card<'_> {
             });
         let choices = picker.choices.iter().copied().enumerate().map(|(index, language)| {
             let entity = self.entity.clone();
-            row()
-                .id(("setup-language", index))
+            let chosen = open && index == picker.index;
+            let focus = self.state.motion.value(format!("language-{language:?}"), chosen);
+            let item = row().id(("setup-language", index));
+            self.tint(item, Hover::Language(language), open, white(0.08 * focus), white(0.1))
                 .h(px(30.0))
                 .px(px(10.0))
                 .rounded(px(7.0))
                 .cursor_pointer()
-                .when(open && (active || !self.state.mouse) && index == picker.index, |item| {
-                    item.relative().bg(white(0.08)).when(!active, |item| item.child(self.state.motion.marker()))
-                })
-                .when(self.state.mouse, |item| item.hover(|style| style.bg(white(0.07))))
+                .when(chosen && !active, |item| item.relative().child(self.state.motion.marker()))
                 .child(language.name())
                 .child(div().flex_1())
                 .when(language == self.state.language, |item| item.text_color(rgb(GOLD)).child("✓"))
@@ -857,7 +878,6 @@ impl MainWindow {
         let scan = self.scan_bar(window, cx);
         let Some(state) = self.welcome.as_mut() else { return div() };
         state.motion.begin(window, cx);
-        state.motion.layer(u8::from(state.picker.is_some()));
         let menu = state.motion.value("menu", state.picker.is_some());
         let frame = Frame::begin(window, cx);
         let image = about_icon(cx);
@@ -892,23 +912,16 @@ impl MainWindow {
         let choices = list < 0.5;
         let folder_change =
             (!state.folders.is_empty() || choices) && state.folder_rows.sync(&state.folders, frame.now, clock);
-        let sliding = (step > 0.0 && step < 1.0) || (list > 0.0 && list < 1.0) || folder_change;
         let active = if state.page == Page::Library { 1.0 - step } else { step };
         let content_alpha = |amount: f32| (amount * 2.0 - 1.0).clamp(0.0, 1.0);
         let library_alpha = (list * 2.0 - 1.0).abs();
-        let ring_alpha = match state.cursor {
-            Control::Add
-            | Control::Services
-            | Control::Remove(_)
-            | Control::Network
-            | Control::Plugin(_)
-            | Control::CustomCatalog => {
-                content_alpha(active) * if state.page == Page::Library { library_alpha } else { 1.0 }
-            }
-            _ => 1.0,
-        };
-        state.motion.opacity(if state.picker.is_some() { menu } else { shown * ring_alpha });
-        state.motion.align_while_sliding(shown < 1.0 || sliding || (state.picker.is_some() && menu < 1.0));
+        // The destination pane may not be laid out on the first frame of a
+        // step. Keep one continuous outline across page and folder transitions.
+        if active < 1.0 || library_alpha < 1.0 || folder_change || (state.picker.is_some() && menu < 1.0) {
+            state.motion.keep_target();
+        }
+        state.motion.opacity(shown);
+        state.motion.align_while_sliding(shown < 1.0);
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let width = (viewport.0 - 20.0).clamp(1.0, 615.0);

@@ -1433,14 +1433,14 @@
   },
   "settings-intro-added.gif": {
     "caption": "Adding a third folder expands the list and moves focus to Continue",
-    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
-    "sha256": "83a007f08808ee2c15c35140cdf1736eca9eb51ec3d0c04ac49a29088d059975",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "a4f44cca542c92006ffbfe404c0a6b50bebc99412fb6291bc77b971f57b57353",
     "size": [668, 628]
   },
   "settings-intro-drop.gif": {
     "caption": "Clicking the X removes a folder from the setup list",
-    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
-    "sha256": "f7e3e149288e52a0557ce5c9096fac5f06ae7d30c3be15c32e563e4c174af725",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "8d8013f7ff2d2aade437c3adb77cda5474e056a47094d6c2e80dd8972a373319",
     "size": [668, 628]
   },
   "settings-intro-finish.gif": {
@@ -1457,26 +1457,26 @@
   },
   "settings-intro-grants.gif": {
     "caption": "The network switch enables or disables two permission controls",
-    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
-    "sha256": "494921d4f5f703d0ba94fe7ee2d8f39c7b0cf9fc9db4fadb6332dfe2df8a52b3",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "d0192d6c4a1b7610cf98418522742cd026346484e019246132b65888a31ee213",
     "size": [668, 628]
   },
   "settings-intro-language.gif": {
     "caption": "The language menu resizes as a search by code narrows the list",
-    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
-    "sha256": "3b9d282269d0e36f7040030be155b879fc6a92b7eb735a2e12a0840d50094741",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "354f8a95cd175a25045b7a2f5d89c4e9b9bf01b8e5261a37e6914f082a19bd0d",
     "size": [668, 628]
   },
   "settings-intro-library.gif": {
     "caption": "Picking two music folders brings up the folder list and starts a scan",
-    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
-    "sha256": "5fcf479ed9d120bd4006c66160c37c3ce2a499691ce0bd4f7ae60cb3a86e7bc6",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "736727fcea073f335743ce0146b9e42fb1d091c92d68af522035ade7fc2d260e",
     "size": [668, 628]
   },
   "settings-intro-network.gif": {
     "caption": "Focus moves to Continue and the step indicator advances",
-    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
-    "sha256": "66d97228a05ab6d5a88ee94c807f62efc0b404b28713707a2a1b3139d5315d60",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "5bf8c9d18ba74999ac01e149b173ff5aef26f74fb1d2d5308a13ed1fe2371ce6",
     "size": [668, 628]
   },
   "settings-intro-open.gif": {
@@ -1487,20 +1487,20 @@
   },
   "settings-intro-preview.gif": {
     "caption": "The welcome message changes language without a restart",
-    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
-    "sha256": "0f59c99a9655d1e4a4e3575809a86adacea5c4d8672dd7e1a9269f2406194873",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "0009dafedffe659502d1fcaaee213c05507c9399f4c274dca4ecd64b86512490",
     "size": [668, 628]
   },
   "settings-intro-ready.gif": {
     "caption": "Esc returns to the folders and Continue changes to Open library on the next step",
-    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
-    "sha256": "c52956766e232383d84039968a9e895e1e37cb2ddb80257986c5533252324f7d",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "dcfb436eefb138e19cc90d306c1bfd1fe29499a835f929eefd4ff75a6b1cd339",
     "size": [668, 628]
   },
   "settings-intro-services.gif": {
     "caption": "Music services leads to network consent and Connect catalog without adding a folder",
-    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
-    "sha256": "13704b2e46141e61a00ff40d4f47106bc1982042ed8d5cc5aa0bf18b5d1c113e",
+    "revision": "f7d865d757e111ccd88cd4d7195d1ba9a0aef66e",
+    "sha256": "c0059a7777cfb8e33bb72a1c39f2c272cc4fe092931f1a7badc7ff01dd02cb9b",
     "size": [668, 628]
   },
   "settings-intro-skip.gif": {
