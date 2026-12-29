@@ -88,6 +88,7 @@ To keep a local library filter and seek, press Enter to return to the grid, then
 | `h` `j` `k` `l`, arrows | `move` | Move the cursor |
 | `L` | `like` | Like or unlike the selected track, album, artist or playlist when supported. In the queue, select a track. In lyrics, this acts on the playing track. |
 | `<D-S-l>` | `like-playing` | Like or unlike the playing track without moving the cursor. |
+| `W` | `track-wave` | [Start track radio](browsing.md#track-radio) for a selected service track. In lyrics, use the playing track. |
 | `gg`, `<Home>` | `top` | First item |
 | `G`, `<End>` | `bottom` | Last item |
 | `<C-d>`, `<C-u>` | `half-page` | Half a page down, up |
@@ -468,6 +469,7 @@ for `activate` and `play-from-line`. Check the labels below the results.
 | `<Enter>` | `activate` | Run the [primary action](search.md#music-service-results), usually play or open |
 | `<S-Enter>` | `queue-add` | Add it to the end of the queue |
 | `<C-Enter>` | `play-next` | Play it next |
+| `<C-S-Enter>` | `track-wave` | [Start track radio](browsing.md#track-radio) if the service offers it |
 | Command+Enter or Option+Enter on macOS, Alt+Enter on Windows and Linux (Super+Enter if selected) | `play-from-line` | Play from a local lyric line or use the [alternate service action](search.md#the-popup), such as opening an album |
 | ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the folder for the selected album, track or lyric line |
 | `<D-o>` | `open-in-window` | Show the result in the main window |

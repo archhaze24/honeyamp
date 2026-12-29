@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3464) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3472) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L682)"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available actions and shortcuts. Right-click a second service result and choose Start track radio. The station uses the clicked track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L682) · [[service.canvas|Music services]]"
     },
     {
       "id": "F17",
@@ -250,7 +250,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress `:` once.\n\n**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3749) · [[start.canvas|First launch]]"
+      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress `:` once.\n\n**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3772) · [[start.canvas|First launch]]"
     },
     {
       "id": "F18",
@@ -270,7 +270,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Run a command\n\n`Enter · Shift+Enter`\n\nPress Enter or Shift+Enter.\n\n**Response** Enter runs a command. A plugin action uses the result selected before the palette opened. Shift+Enter keeps playback controls open. Esc cancels.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F19|F19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)"
+      "text": "### Run a command\n\n`Enter · Shift+Enter`\n\nPress Enter or Shift+Enter.\n\n**Response** Enter runs a command. Plugin actions and :track-wave use the result selected before the palette opened. Shift+Enter keeps playback controls open. Esc cancels.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F19|F19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [[service.canvas|Music services]]"
     },
     {
       "id": "F20",

@@ -424,6 +424,7 @@ pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender
 #[derive(Default)]
 struct Directory {
     external_service: std::sync::Arc<std::sync::OnceLock<Option<String>>>,
+    track_radio: std::sync::Arc<std::sync::OnceLock<bool>>,
     export_folders: BTreeMap<String, String>,
     loaded: bool,
     changes: rules::Changes,
@@ -584,6 +585,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     if source_changed || settings_changed || account_changed {
         directory.search_revision = directory.search_revision.wrapping_add(1);
         directory.external_service = Default::default();
+        directory.track_radio = Default::default();
     }
     if source_changed || settings_changed || grants_changed {
         directory.invalidate_pages();
@@ -960,7 +962,7 @@ pub(crate) fn source_job(
         .source
         .as_ref()
         .filter(|(name, hash)| name == &id && hash == &digest)
-        .map(|_| directory.external_service.clone());
+        .map(|_| (directory.external_service.clone(), directory.track_radio.clone()));
     let warm = live::warmer(cx);
     move || {
         let session = session.ok_or(SOURCE_CHANGED)?;
@@ -980,8 +982,9 @@ pub(crate) fn source_job(
             drop(preview);
             let reply =
                 registry.invoke_source_at(&id, digest, session, &req, &mut host).map_err(|e| host.page_error(e))?;
-            if let (Some(slot), source::Reply::Descriptor(descriptor)) = (service, &reply) {
-                let _ = slot.set(descriptor.external_service.clone());
+            if let (Some((external, radio)), source::Reply::Descriptor(descriptor)) = (service, &reply) {
+                let _ = external.set(descriptor.external_service.clone());
+                let _ = radio.set(descriptor.track_radio);
             }
             return Ok(reply);
         };

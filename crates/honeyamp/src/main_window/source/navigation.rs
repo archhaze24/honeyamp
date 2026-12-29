@@ -127,6 +127,11 @@ impl MainWindow {
         let Some(subject) = loc.page.subject.as_deref() else { return };
         let Some(source) = &self.source.selected else { return };
         let mut items = Vec::new();
+        if !self.source.showing_offline()
+            && let Some(station) = api::TrackStation::for_item(source, subject, cx)
+        {
+            items.push(crate::main_window::mouse::station_menu_item(station, None, cx));
+        }
         for (action, label) in api::item_actions(source, cx) {
             if !subject.allows_action(&action)
                 || matches!(action.as_str(), "like" | "unlike") && likes::action(subject) != Some(action.as_str())

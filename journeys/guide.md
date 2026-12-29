@@ -82,6 +82,10 @@
 
 [U13 · Select a track](service.md#u13) · [U14 · Scroll a list](service.md#u14) · [U15 · Load more rows](service.md#u15) · [U16 · Open an item menu](service.md#u16) · [U17 · Open a track page](service.md#u17) · [U67 · Choose a track view](service.md#u67)
 
+### [browsing / track radio](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio)
+
+[U80 · Start track radio](service.md#u80) · [U81 · Keep the current track](service.md#u81)
+
 ### [browsing / views](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views)
 
 [B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [U08 · Move between sections](service.md#u08) · [U09 · Show the full list](service.md#u09) · [U10 · Expand an album](service.md#u10) · [U11 · Play from a track](service.md#u11) · [U12 · Play the whole album](service.md#u12) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U20 · Open an artist profile](service.md#u20) · [U21 · Play next](service.md#u21) · [U22 · Append to the queue](service.md#u22) · [U24 · Open a related page](service.md#u24) · [U25 · Return to an item](service.md#u25)
@@ -448,11 +452,11 @@
 
 ### [search / local library results](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results)
 
-[F05 · Search by text](search.md#f05) · [F07 · Select a result](search.md#f07) · [F08 · Page through results](search.md#f08) · [F09 · Play a numbered result](search.md#f09) · [F10 · Play a collection](search.md#f10) · [F11 · Play a song or line](search.md#f11) · [F12 · Queue a result](search.md#f12) · [F13 · Open a related item](search.md#f13) · [F14 · Reveal a file](search.md#f14) · [F15 · Copy a result](search.md#f15) · [F16 · Open a result menu](search.md#f16)
+[F05 · Search by text](search.md#f05) · [F07 · Select a result](search.md#f07) · [F08 · Page through results](search.md#f08) · [F09 · Play a numbered result](search.md#f09) · [F10 · Play a collection](search.md#f10) · [F11 · Play a song or line](search.md#f11) · [F12 · Queue a result](search.md#f12) · [F13 · Open a related item](search.md#f13) · [F14 · Reveal a file](search.md#f14) · [F15 · Copy a result](search.md#f15)
 
 ### [search / music service results](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results)
 
-[U41 · Select by number](service.md#u41) · [U42 · Use the primary action](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U45 · Queue a search result](service.md#u45) · [U75 · Search offline](service.md#u75)
+[F16 · Open a result menu](search.md#f16) · [U41 · Select by number](service.md#u41) · [U42 · Use the primary action](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U45 · Queue a search result](service.md#u45) · [U75 · Search offline](service.md#u75)
 
 ### [search / search](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search)
 

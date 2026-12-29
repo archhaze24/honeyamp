@@ -624,6 +624,9 @@ impl MainWindow {
                 hint(Command::Activate),
                 Action::Play(i),
             ));
+            if let Some(station) = self.playlists.track_station(Some(i), cx) {
+                items.push(super::mouse::station_menu_item(station, focused.then_some(context), cx));
+            }
             let mark = if focused { shortcut_hint(cx, context, &Command::Visual) } else { None };
             items.push(item(if marked { "playlist-unmark" } else { "playlist-mark" }, mark, Action::Mark(i)));
             items.push(item("playlist-add", hint(Command::AddToPlaylist), Action::AddTo));

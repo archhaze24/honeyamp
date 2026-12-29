@@ -911,7 +911,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L845",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L847",
       "clips": [
         "settings-sign-out.gif"
       ],
@@ -955,7 +955,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1194",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1197",
       "clips": [
         "settings-plugin-action.gif"
       ]
@@ -994,7 +994,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1170",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1173",
       "see": [
         "service"
       ],

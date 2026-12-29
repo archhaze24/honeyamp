@@ -476,6 +476,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [B04 · Scroll the grid](library.md#b04) · [U13 · Select a track](service.md#u13)
 
+### track-wave
+
+[U80 · Start track radio](service.md#u80) · [U81 · Keep the current track](service.md#u81) · [Y60 · Start My Wave from a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y60)
+
 ### ui-scale
 
 [S26 · Interface scale](settings.md#s26)

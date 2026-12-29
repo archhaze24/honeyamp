@@ -149,7 +149,24 @@ pub(super) fn file_menu_items(
     items
 }
 
+pub(super) fn station_menu_item(station: crate::api::TrackStation, context: Option<KeyContext>, cx: &App) -> MenuItem {
+    let hint = context.and_then(|context| shortcut_hint(cx, context, &Command::TrackWave));
+    MenuItem::new(honeyamp_i18n::tr("command-track-wave"), hint, move |_, cx| {
+        station.clone().start(cx);
+    })
+}
+
 impl MainWindow {
+    pub(super) fn open_playing_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.dialog_open() || self.command_open {
+            return;
+        }
+        if let Some(station) = crate::api::TrackStation::playing(cx) {
+            let item = station_menu_item(station, None, cx);
+            ContextMenu::new(position, vec![item]).present(&mut self.context_menu, cx);
+        }
+    }
+
     pub(super) fn open_cursor_menu(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
         match if self.screen_shown { Area::Lyrics } else { area } {
             Area::Lyrics => {
@@ -444,9 +461,25 @@ impl MainWindow {
                         )
                     })
                 };
+                let station = if let QueueMenuTarget::Track { track, .. } = target {
+                    queue_remote(entry, track, cx).and_then(|remote| crate::api::TrackStation::for_stream(&remote, cx))
+                } else {
+                    None
+                };
                 let action =
                     |label, command, action| queue_menu_action(label, command, action, entry, entries.clone(), cx);
                 let mut items = vec![action(label, play, Action::Play(pick))];
+                if let Some(station) = station {
+                    let focused = self.queue.read(cx).cursor()
+                        == Some((
+                            entry,
+                            match target {
+                                QueueMenuTarget::Track { track, .. } => Some(track),
+                                _ => None,
+                            },
+                        ));
+                    items.push(station_menu_item(station, focused.then_some(KeyContext::Queue), cx));
+                }
                 if matches!(target, QueueMenuTarget::Album(_))
                     && let Some(expanded) = expanded
                 {

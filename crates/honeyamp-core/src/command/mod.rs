@@ -633,6 +633,8 @@ pub enum Command {
     Like,
     /// Toggle the player heart regardless of the selection.
     LikePlaying,
+    /// Start a radio station using the selected service track.
+    TrackWave,
     /// Play the track of the selected lyric line from that line; any other selection plays
     /// as `activate` would. Enter plays a lyric line's track from its start.
     PlayFromLine,
@@ -900,6 +902,7 @@ impl Command {
             Command::PlayNext => "play-next",
             Command::QueueAdd => "queue-add",
             Command::Like => "like",
+            Command::TrackWave => "track-wave",
             Command::LikePlaying => "like-playing",
             Command::PlayFromLine => "play-from-line",
             Command::QueueRandomAlbum => "queue-random-album",
@@ -1076,6 +1079,7 @@ impl Command {
             Command::PlayNext => "key-play-next",
             Command::QueueAdd => "key-queue-add",
             Command::Like => "key-like",
+            Command::TrackWave => "key-track-wave",
             Command::LikePlaying => "key-like-playing",
             Command::QueueRandomAlbum => "key-queue-random",
             Command::QueueRemove => "key-queue-remove",

@@ -1019,7 +1019,7 @@ impl PopupWindow {
     /// use for goes to the dispatcher.
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         if self.service.is_some() && matches!(command, Command::OpenFolder | Command::CopyOriginal)
-            || self.service.is_none() && command == Command::Download
+            || self.service.is_none() && matches!(command, Command::Download | Command::TrackWave)
         {
             return;
         }
@@ -1054,7 +1054,7 @@ impl PopupWindow {
                 }
             }
             Command::CopySelection => self.copy_selection(cx),
-            Command::Like | Command::Plugin { .. } if item_action => {
+            Command::Like | Command::TrackWave | Command::Plugin { .. } if item_action => {
                 if let Some(id) = popup.read(cx).selected_id()
                     && self.run_service_command(id, &command, None, cx)
                 {

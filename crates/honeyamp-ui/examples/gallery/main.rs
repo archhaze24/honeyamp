@@ -1048,6 +1048,7 @@ impl Gallery {
     fn on_player_event(&mut self, event: PlayerBarEvent, cx: &mut Context<Self>) {
         match event {
             PlayerBarEvent::ShowTrack
+            | PlayerBarEvent::TrackMenu(_)
             | PlayerBarEvent::ShowScreen
             | PlayerBarEvent::ShowSound
             | PlayerBarEvent::StopExternal

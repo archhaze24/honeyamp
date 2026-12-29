@@ -35,6 +35,7 @@ fn command_targets_cursor(cmd: &Command, marked: bool) -> bool {
         | Command::OpenFolder
         | Command::CopyOriginal
         | Command::CopyFile
+        | Command::TrackWave
         | Command::Download => true,
         Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => !marked,
         _ => false,
@@ -65,6 +66,19 @@ impl Board {
 
     pub(super) fn row_track(&self, row: usize) -> Option<&PlaylistTrack> {
         Some(&self.editor.as_ref()?.playlist.entries.get(row)?.track)
+    }
+
+    pub(in crate::main_window) fn track_station(
+        &self,
+        row: Option<usize>,
+        cx: &App,
+    ) -> Option<crate::api::TrackStation> {
+        let row = row.or_else(|| self.focused_row(cx))?;
+        if self.editor.as_ref()?.group_at(row) {
+            return None;
+        }
+        let PlaylistTrack::Stream(track) = self.metadata.display(self.row_track(row)?) else { return None };
+        crate::api::TrackStation::for_stream(track, cx)
     }
 
     pub(in crate::main_window) fn file_commands(&self, cx: &App) -> &'static [Command] {

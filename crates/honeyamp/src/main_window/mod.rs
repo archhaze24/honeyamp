@@ -1084,6 +1084,7 @@ impl MainWindow {
             PlayerBarEvent::ShowTrack => Command::GotoPlayingIn(Facet::Album),
             PlayerBarEvent::ShowScreen => Command::ToggleLyricsFullscreen,
             PlayerBarEvent::ShowSound => return crate::sound::open(cx),
+            PlayerBarEvent::TrackMenu(position) => return self.open_playing_menu(position, cx),
             PlayerBarEvent::ToggleMute => Command::ToggleMute,
             PlayerBarEvent::Shuffle => Command::Shuffle(None),
             PlayerBarEvent::Repeat => Command::Repeat(None),
@@ -1205,6 +1206,7 @@ impl MainWindow {
                 command,
                 Command::CopySelection
                     | Command::Like
+                    | Command::TrackWave
                     | Command::ContextMenu
                     | Command::CopyFile
                     | Command::Download
@@ -1258,7 +1260,8 @@ impl MainWindow {
                 | Command::Download
                 | Command::CopyOriginal
                 | Command::CopySelection
-                | Command::Like => {
+                | Command::Like
+                | Command::TrackWave => {
                     return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-single-item")));
                 }
                 _ => {}
@@ -1342,6 +1345,11 @@ impl MainWindow {
         }
         match command {
             Command::Sync => self.sync_collection(cx),
+            Command::TrackWave => {
+                if !self.track_station(self.key_context(window, cx), cx).is_some_and(|station| station.start(cx)) {
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+                }
+            }
             Command::LikePlaying => {
                 if !self.toggle_stream_like(None, cx) {
                     return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
@@ -3519,6 +3527,8 @@ impl MainWindow {
                 Palette::keys(context, grid, cx)
             }
         };
+        palette.track_station =
+            if self.command_open { self.palette.track_station.clone() } else { self.track_station(context, cx) };
         if self.source.active {
             if mode == PaletteMode::Commands {
                 palette.hide_unavailable(|cmd| self.source_shortcut_allowed(context, cmd, cx));
@@ -3528,6 +3538,9 @@ impl MainWindow {
             palette.playlist_files(self.playlists.file_commands(cx), cx);
         } else if !self.source_shortcut_allowed(context, &Command::Download, cx) {
             palette.hide_download();
+        }
+        if palette.track_station.is_some() && !self.source.active {
+            palette.refresh("", cx);
         }
         self.palette = palette;
         self.command_open = true;
@@ -3658,6 +3671,16 @@ impl MainWindow {
             Taken::Invalid => self.show_palette(cx),
             Taken::Run(command) => {
                 if self.welcome_command(&command, window, cx) {
+                    return;
+                }
+                if command == Command::TrackWave {
+                    if self.palette.track_station.clone().is_some_and(|station| station.start(cx)) {
+                        palette::remember(&command, cx);
+                        self.close_command_line(window, cx);
+                    } else {
+                        self.palette.set_message(PaletteHint::Error(honeyamp_i18n::tr("app-unavailable").into()));
+                        self.show_palette(cx);
+                    }
                     return;
                 }
                 palette::remember(&command, cx);

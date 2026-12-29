@@ -1771,6 +1771,18 @@
       "box": [2840, 24112, 480, 410],
       "color": "4",
       "event": "U78"
+    },
+    {
+      "id": "r13-c-0-U80",
+      "box": [710, 15432, 480, 410],
+      "color": "5",
+      "event": "U80"
+    },
+    {
+      "id": "r13-c-1-Y60",
+      "box": [1420, 15432, 480, 410],
+      "color": "5",
+      "event": "Y60"
     }
   ],
   "edges": [
@@ -4470,6 +4482,24 @@
       "toSide": "left",
       "color": "4",
       "label": "Sign out"
+    },
+    {
+      "id": "e-r13-c-0-U80-r13-c-1-Y60",
+      "fromNode": "r13-c-0-U80",
+      "toNode": "r13-c-1-Y60",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Shift+W"
+    },
+    {
+      "id": "e-r13-c-1-Y60-r13-a-3-Y46",
+      "fromNode": "r13-c-1-Y60",
+      "toNode": "r13-a-3-Y46",
+      "fromSide": "top",
+      "toSide": "left",
+      "color": "4",
+      "label": "Next batch"
     }
   ],
   "routes": {
@@ -4552,8 +4582,8 @@
     },
     "13": {
       "title": "My Wave",
-      "description": "The player requests recommendations with two tracks left. The user can pause and resume the station.",
-      "branch": "Pause the station",
+      "description": "Start My Wave on Home or choose one track for recommendations. The queue refills with two tracks left.",
+      "branch": "Start from a track, pause and resume",
       "main": [
         "Y17",
         "Y43",
@@ -4565,6 +4595,8 @@
         "R01"
       ],
       "alternative": [
+        "U80",
+        "Y60",
         "Y46",
         "Y44",
         "R01",

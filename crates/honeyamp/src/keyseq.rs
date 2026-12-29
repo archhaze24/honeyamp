@@ -359,6 +359,7 @@ pub(crate) fn single_press_action(command: &Command) -> bool {
             | Command::ArtistPictures(Switch::Toggle)
             | Command::LaunchAtLogin(Switch::Toggle)
             | Command::SelectionOrder
+            | Command::TrackWave
             | Command::Like
             | Command::LikePlaying
             | Command::ContextMenu

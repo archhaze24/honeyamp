@@ -258,6 +258,11 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Queue, "L", "like"),
     (Context::Lyrics, "L", "like"),
     (Context::LyricsFullscreen, "L", "like"),
+    (Context::Grid, "W", "track-wave"),
+    (Context::Album, "W", "track-wave"),
+    (Context::Queue, "W", "track-wave"),
+    (Context::Lyrics, "W", "track-wave"),
+    (Context::LyricsFullscreen, "W", "track-wave"),
     (Context::Grid, "p", "play-album"),
     (Context::Grid, "<S-Enter>", "play-selection"),
     (Context::Grid, "i", "play-next"),
@@ -306,6 +311,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Search, "<Enter>", "activate"),
     (Context::Search, "<S-Enter>", "queue-add"),
     (Context::Search, "<C-Enter>", "play-next"),
+    (Context::Search, "<C-S-Enter>", "track-wave"),
     (Context::Search, "<D-Enter>", "play-from-line"),
     (Context::Search, "<D-o>", "open-in-window"),
     // What the selected result belongs to, in the main window.
@@ -1149,7 +1155,7 @@ mod tests {
     }
 
     #[test]
-    fn like_only_acts_outside_text_inputs() {
+    fn service_track_letters_only_act_outside_text_inputs() {
         for platform in [
             Platform::Mac,
             Platform::Pc(CommandModifier::Alt),
@@ -1157,7 +1163,10 @@ mod tests {
             Platform::Pc(CommandModifier::Super),
         ] {
             let map = Keymap::defaults_for(platform, leader());
-            for (binding, command) in [("L", Command::Like), ("<D-S-l>", Command::LikePlaying)] {
+            assert_eq!(map.lookup(Context::Search, &keys("<C-S-Enter>")), KeyMatch::Command(&Command::TrackWave));
+            for (binding, command) in
+                [("L", Command::Like), ("<D-S-l>", Command::LikePlaying), ("W", Command::TrackWave)]
+            {
                 let sequence = map.resolve(binding).unwrap();
                 for area in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen]
                 {

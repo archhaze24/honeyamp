@@ -498,6 +498,7 @@ impl Service {
         Actions {
             source: &self.source.0,
             playback: self.playback_target(cx),
+            track_radio: !self.offline && api::TrackStation::available(&self.source, cx),
             rules: &self.search_actions,
             declared: api::item_actions(&self.source, cx),
         }
@@ -778,6 +779,9 @@ impl PopupWindow {
         service.playback = service.playback_target(cx);
         let Some(service) = self.current_service(cx) else { return };
         let item = service.palette_hit.and_then(|id| service.hit(id));
+        if !service.offline && opened.track_station.is_none() {
+            opened.track_station = item.and_then(|item| api::TrackStation::for_item(&service.source, item, cx));
+        }
         let actions = service.actions(cx);
         let mut keys = ServiceKeys::from(app::state(cx).config.keymap.clone());
         let export = !service.offline && api::mp3_export_folder(&service.source, cx).is_some();
@@ -817,7 +821,7 @@ impl PopupWindow {
     pub(super) fn is_service_item_command(&self, command: &Command, cx: &App) -> bool {
         let Some(service) = &self.service else { return false };
         match command {
-            Command::Like => true,
+            Command::Like | Command::TrackWave => true,
             Command::Plugin { id, action } if id == &service.source.0 => {
                 self.current_service(cx).is_none() || service.actions(cx).owns(id, action)
             }
@@ -831,6 +835,20 @@ impl PopupWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if *command == Command::TrackWave {
+            let station = self
+                .current_service(cx)
+                .filter(|s| !s.offline)
+                .and_then(|_| self.palette.as_ref()?.track_station.clone());
+            if station.is_some_and(|station| station.start(cx)) {
+                palette::remember(command, cx);
+                self.hide(window, cx);
+            } else if let Some(current) = &mut self.palette {
+                current.set_message(PaletteHint::Error(tr("app-unavailable").into()));
+                self.show_palette(cx);
+            }
+            return true;
+        }
         let Some(service) = &self.service else { return false };
         if !matches!(command, Command::Activate | Command::PlayFromLine | Command::QueueAdd | Command::PlayNext)
             && !self.is_service_item_command(command, cx)
@@ -919,6 +937,9 @@ impl PopupWindow {
         if actions.playback.supports(item, &Command::QueueAdd) {
             items.push(action(tr("app-enqueue").into(), Command::QueueAdd));
         }
+        if actions.supports(Some(item), &Command::TrackWave) {
+            items.push(action(tr("command-track-wave").into(), Command::TrackWave));
+        }
         for (name, _) in &actions.declared {
             let Some(extra) = actions.item(item, name) else { continue };
             if extra == primary || Some(extra) == secondary {
@@ -974,6 +995,10 @@ impl PopupWindow {
         }
         let Some(item) = service.hit(id) else { return false };
         let actions = service.actions(cx);
+        if *command == Command::TrackWave {
+            return actions.supports(Some(item), command)
+                && api::TrackStation::for_item(&service.source, item, cx).is_some_and(|station| station.start(cx));
+        }
         let Some(action) = actions.command(item, command) else { return false };
         if expected.is_some_and(|expected| action.intent() != *expected) {
             return false;
@@ -1036,7 +1061,27 @@ mod tests {
 
     fn actions(playback: ServicePlayback) -> Actions<'static> {
         static DEFAULTS: search_actions::Overrides = search_actions::Overrides(Vec::new());
-        Actions { source: "music", playback, rules: &DEFAULTS, declared: Vec::new() }
+        Actions { source: "music", playback, track_radio: false, rules: &DEFAULTS, declared: Vec::new() }
+    }
+
+    #[test]
+    fn track_radio_never_replaces_play_or_accepts_locked_and_station_rows() {
+        let mut service = actions(RESOLVER);
+        let mut item = track("one");
+        assert!(!service.supports(Some(&item), &Command::TrackWave));
+        service.track_radio = true;
+        assert!(service.supports(Some(&item), &Command::TrackWave));
+        assert_eq!(service.command(&item, &Command::Activate), Some(ResultAction::Play(None)));
+        assert!(!service.supports(None, &Command::TrackWave));
+        item.play = false;
+        item.open = true;
+        assert!(!service.supports(Some(&item), &Command::TrackWave));
+        item.play = true;
+        item.radio_cursor = Some("old".into());
+        assert!(!service.supports(Some(&item), &Command::TrackWave));
+        item.kind = Kind::Album;
+        item.radio_cursor = None;
+        assert!(!service.supports(Some(&item), &Command::TrackWave));
     }
 
     #[test]

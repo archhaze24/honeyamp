@@ -309,6 +309,19 @@ edges of a row. If the last row is short, ↓ lands on the last track in place o
 Press Enter to play a track. If the track has its own page, its menu includes **Open**.
 Press `o` to open that page directly. Press Esc or `gb` to go back.
 
+### Track radio
+
+In a service that supports it, select a track in a list, album, playlist or queue and press
+Shift+W or run `:track-wave`. In either [search window](search.md#music-service-results),
+press Ctrl+Shift+Enter instead. You can also right-click the track and choose **Start track radio**.
+To use the playing track, right-click its title in the player bar or press Shift+W in lyrics.
+
+The service chooses songs based on that track. The first recommendation replaces the queue.
+If you chose the playing or paused track, it keeps its position. Recommendations replace
+the rest of the queue.
+A failed start leaves the queue alone. To leave the station, play a different album or track.
+Track radio needs network access. Local files and offline results do not offer it.
+
 ### Listen offline
 
 Open a service while connected and sign in if it asks. If the service allows offline use,

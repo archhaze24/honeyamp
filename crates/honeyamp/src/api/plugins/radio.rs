@@ -1,6 +1,8 @@
 //! Start a station on explicit playback and continue its queue.
 //! Browsing another library has no effect on the playing provider.
+mod track;
 use super::{BrowseHost, PlayerHost, open_registry, stream_available};
+use crate::api::PlaybackChoice;
 use gpui::{App, AppContext, Global};
 use honeyamp_core::{
     net::playback::Remote,
@@ -16,6 +18,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+pub(crate) use track::TrackStation;
 
 #[derive(Default)]
 struct Radio {
@@ -99,7 +102,12 @@ impl Retry {
 struct RadioHost {
     retry: Retry,
     browse: BrowseHost,
-    cancelled: Arc<AtomicBool>,
+    cancel: Cancellation,
+}
+
+enum Cancellation {
+    Start(PlaybackChoice),
+    Refill(Arc<AtomicBool>),
 }
 
 impl Host for RadioHost {
@@ -120,7 +128,10 @@ impl Host for RadioHost {
     }
 
     fn cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Acquire)
+        match &self.cancel {
+            Cancellation::Start(choice) => choice.superseded() || self.browse.0.scope.load(Ordering::Acquire),
+            Cancellation::Refill(flag) => flag.load(Ordering::Acquire),
+        }
     }
 
     fn deadline(&self) -> Option<Instant> {
@@ -154,20 +165,41 @@ impl Host for RadioHost {
     }
 }
 
+pub(crate) enum RadioStart {
+    Station { id: String, cursor: String },
+    Track { id: String, skip_seed: bool },
+}
+
 pub(crate) fn start_radio_job(
     (provider, digest): super::SourceId,
     session: u64,
-    station: String,
-    cursor: String,
+    start: RadioStart,
+    choice: PlaybackChoice,
     attempt: usize,
     cx: &App,
 ) -> impl FnOnce() -> Result<Arc<Remote>, (String, Option<Duration>)> + Send + 'static {
-    let mut host =
-        RadioHost { retry: Retry::default(), browse: BrowseHost(PlayerHost::new(cx)), cancelled: Arc::default() };
+    let mut host = RadioHost {
+        retry: Retry::default(),
+        browse: BrowseHost(PlayerHost::new(cx)),
+        cancel: Cancellation::Start(choice),
+    };
     move || {
         open_registry()
-            .and_then(|registry| registry.radio_next(&provider, digest, session, &cursor, &mut host))
-            .and_then(|page| first_track(&provider, digest, session, &station, page))
+            .and_then(|registry| {
+                let (station, page) = match start {
+                    RadioStart::Station { id, cursor } => {
+                        (id, registry.radio_next(&provider, digest, session, &cursor, &mut host)?)
+                    }
+                    RadioStart::Track { id, skip_seed } => {
+                        let page = registry.start_track_radio(&provider, digest, session, &id, skip_seed, &mut host)?;
+                        if skip_seed && page.items.first().is_some_and(|row| row.id == id) {
+                            return Err("The station repeated the playing track.".into());
+                        }
+                        (format!("track-radio:{id}"), page)
+                    }
+                };
+                first_track(&provider, digest, session, &station, page)
+            })
             .map_err(|error| (error, host.retry.after(attempt)))
     }
 }
@@ -243,8 +275,11 @@ fn current_request(cancelled: &Arc<AtomicBool>, cx: &App) -> Option<(u64, Arc<Re
 fn fetch(cancelled: Arc<AtomicBool>, attempt: usize, cx: &mut App) {
     let Some((_, seed)) = current_request(&cancelled, cx) else { return };
     let (Some(session), Some(cursor)) = (seed.session, seed.radio_cursor.clone()) else { return };
-    let mut host =
-        RadioHost { retry: Retry::default(), browse: BrowseHost(PlayerHost::new(cx)), cancelled: cancelled.clone() };
+    let mut host = RadioHost {
+        retry: Retry::default(),
+        browse: BrowseHost(PlayerHost::new(cx)),
+        cancel: Cancellation::Refill(cancelled.clone()),
+    };
     cx.spawn(async move |cx| {
         let (result, delay) = cx
             .background_spawn(async move {
@@ -327,7 +362,7 @@ mod tests {
         let mut radio = RadioHost {
             retry: Retry::default(),
             browse: BrowseHost(super::super::tests::host()),
-            cancelled: Arc::new(AtomicBool::new(true)),
+            cancel: Cancellation::Refill(Arc::new(AtomicBool::new(true))),
         };
         let next = json!({"method":"POST","path":"/radio/one/tracks"});
         let denied = "Invalid account request.";

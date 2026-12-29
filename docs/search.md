@@ -55,6 +55,10 @@ See [local library results](#local-library-results) for shortcuts when searching
 
 ### Music service results
 
+To [start a station from a track](browsing.md#track-radio), select it and press Ctrl+Shift+Enter
+or right-click it and choose **Start track radio**. These controls appear only in services that
+support track radio.
+
 In a service that supports [offline playback](browsing.md#listen-offline), click **Available offline**
 or press Tab to search only complete local copies. In a narrow window, the switch says **Offline**.
 It starts on when network access is off. Type a title, artist or album. Enter plays the selected

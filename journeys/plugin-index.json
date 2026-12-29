@@ -524,6 +524,14 @@
       "clips": [
         "svc-playlist-remove.gif"
       ]
+    },
+    {
+      "id": "Y60",
+      "title": "Start My Wave from a track",
+      "keys": "Shift+W · Ctrl+Shift+Enter",
+      "commands": [
+        "track-wave"
+      ]
     }
   ]
 }

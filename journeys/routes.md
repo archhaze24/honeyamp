@@ -102,11 +102,11 @@
 
 ## Route 13
 
-**My Wave**. The player requests recommendations with two tracks left. The user can pause and resume the station.
+**My Wave**. Start My Wave on Home or choose one track for recommendations. The queue refills with two tracks left.
 
 [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) → [Y43 · Start My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y43) → [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y47 · Retry recommendations](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y47) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45) → [R01 · Play or pause](playback.md#r01)
 
-**Pause the station** · [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y44 · Pause My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y44) → [R01 · Play or pause](playback.md#r01) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46)
+**Start from a track, pause and resume** · [U80 · Start track radio](service.md#u80) → [Y60 · Start My Wave from a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y60) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y44 · Pause My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y44) → [R01 · Play or pause](playback.md#r01) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46)
 
 ## Route 14
 

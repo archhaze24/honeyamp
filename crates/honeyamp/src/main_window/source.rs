@@ -2062,7 +2062,9 @@ impl MainWindow {
         if let Some(loc) = &self.source.current {
             self.source.show_loading(Some((AlbumKey(loc.cursor as u64), None)), false, cx);
         }
-        let job = api::start_radio_job(id.clone(), session, station.clone(), cursor.clone(), attempt, cx);
+        let Some(choice) = self.source.playback.clone() else { return };
+        let request = api::RadioStart::Station { id: station.clone(), cursor: cursor.clone() };
+        let job = api::start_radio_job(id.clone(), session, request, choice, attempt, cx);
         cx.spawn(async move |this, cx| {
             let result = cx.background_spawn(async move { job() }).await;
             if let Err((_, Some(delay))) = &result {
@@ -2305,6 +2307,11 @@ impl MainWindow {
                 items.push(action("app-enqueue", Command::QueueAdd));
             }
         }
+        if !self.source.showing_offline()
+            && let Some(station) = api::TrackStation::for_item(&source, item, cx)
+        {
+            items.push(super::mouse::station_menu_item(station, Some(context), cx));
+        }
         items.extend(playlists);
         if item.kind != Kind::Album && shortcuts::related(item, Facet::Album).is_some() {
             items.push(action("app-show-album", Command::GotoCursor(Facet::Album)));
@@ -2383,11 +2390,13 @@ impl MainWindow {
                         | Command::GotoCursor(_)
                         | Command::TagNotes
                         | Command::Like
+                        | Command::TrackWave
                         | Command::RevealCursor
                         | Command::SelectionOrder
                 );
         }
-        if (super::grid_cursor_action(cmd) || matches!(cmd, Command::Like | Command::GotoCursor(_)))
+        if (super::grid_cursor_action(cmd)
+            || matches!(cmd, Command::Like | Command::TrackWave | Command::GotoCursor(_)))
             && self.reveal_source_cursor(cx)
         {
             return true;
@@ -2406,7 +2415,7 @@ impl MainWindow {
         if matches!(cmd, Command::CopyOriginal) {
             return true;
         }
-        if matches!(cmd, Command::LikePlaying | Command::CopySelection) {
+        if matches!(cmd, Command::LikePlaying | Command::TrackWave | Command::CopySelection) {
             return false;
         }
         if matches!(cmd, Command::Like) {

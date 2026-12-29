@@ -91,6 +91,8 @@ pub enum PlayerBarEvent {
     ShowScreen,
     /// Open the Sound window.
     ShowSound,
+    /// Open the playing track's actions at the pointer.
+    TrackMenu(gpui::Point<Pixels>),
     /// Reveal the current track in its album.
     ShowTrack,
     /// Toggle between playing and paused.
@@ -743,7 +745,14 @@ impl PlayerBar {
             .gap(px(metadata_gap))
             .pl(metadata_inset);
         if self.track.is_some() {
-            now_playing = now_playing.child(self.swipe.measure().left(metadata_inset).right_0().top_0().bottom_0());
+            now_playing = now_playing
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|_, event: &gpui::MouseDownEvent, _, cx| {
+                        cx.emit(PlayerBarEvent::TrackMenu(event.position));
+                    }),
+                )
+                .child(self.swipe.measure().left(metadata_inset).right_0().top_0().bottom_0());
         }
         let presence = self.cover.presence(now);
         let pictures = self.cover.frame(now);

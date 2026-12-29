@@ -118,7 +118,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** For an incomplete album, a playlist track can be in a different folder from the one shown in the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L154) · [open-folder](commands.md#open-folder)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L168) · [open-folder](commands.md#open-folder)
 
 ### D08
 
@@ -134,7 +134,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** A menu targets the clicked item without moving the cursor. In search, selected query text takes priority outside the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L108) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L122) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
 
 ### D09
 

@@ -141,6 +141,7 @@ pub(crate) struct Palette {
     service_keys: Option<key_sheet::ServiceKeys>,
     grid_keys: Option<GridKeys>,
     hidden_actions: Vec<Command>,
+    pub(crate) track_station: Option<crate::api::TrackStation>,
     dig: Option<dig::Dig>,
     scroll: Option<Entity<PaletteScroll>>,
     suggestions: Vec<Suggestion>,
@@ -184,6 +185,7 @@ impl Palette {
             device: None,
             service_keys: None,
             hidden_actions: Vec::new(),
+            track_station: None,
             dig: None,
             scroll: Some(cx.new(|_| PaletteScroll::default())),
             suggestions: Vec::new(),
@@ -326,6 +328,9 @@ impl Palette {
             } else {
                 self.rows.retain(|row| row.action.command() != Some(&Command::Sync));
             }
+            if self.track_station.is_none() {
+                self.rows.retain(|row| row.action.command() != Some(&Command::TrackWave));
+            }
             if !crate::api::supports_likes(cx) {
                 self.rows.retain(|row| row.action.command() != Some(&Command::Like));
             }
@@ -394,6 +399,7 @@ impl Palette {
                 "sync" => !local,
                 "like" => likes,
                 "like-playing" => playing_like,
+                "track-wave" => self.track_station.is_some(),
                 "dig" => local,
                 "build-caches" if !local => building && matches!(row.line.trim(), "build-caches" | "build-caches stop"),
                 _ => local || !crate::dispatch::local_library_command(name),
@@ -1669,6 +1675,7 @@ mod tests {
             service_keys: None,
             grid_keys: None,
             hidden_actions: Vec::new(),
+            track_station: None,
             dig: None,
             scroll: None,
             suggestions: Vec::new(),

@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- [Start a radio station from a track](docs/browsing.md#track-radio) with Shift+W or Ctrl+Shift+Enter in search when the service supports it.
 - [Keep music offline](docs/browsing.md#listen-offline) in services that allow it. Find downloaded tracks with **Available offline** in search.
 - Plugins can [subscribe to library and playlist changes](docs/plugins.md#playback-notifications). The [local API](docs/api.md#watch-for-changes) keeps a separate event history for each topic.
 - Music services can customize their [home and artist pages](docs/plugins.md#lay-out-a-service-page) and choose [actions in search](docs/search.md#music-service-results). Check the shortcuts below the selected result.

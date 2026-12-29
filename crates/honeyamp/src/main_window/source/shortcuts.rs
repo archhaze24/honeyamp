@@ -178,7 +178,27 @@ impl MainWindow {
         keys
     }
 
+    pub(in crate::main_window) fn track_station(&self, context: Keys, cx: &mut App) -> Option<api::TrackStation> {
+        match context {
+            Keys::Lyrics | Keys::LyricsFullscreen => api::TrackStation::playing(cx),
+            Keys::Queue if !self.queue.read(cx).visual_active() => {
+                let (entry, row) = self.queue.read(cx).cursor()?;
+                api::TrackStation::for_stream(queue_remote(entry, row?, cx)?.as_ref(), cx)
+            }
+            Keys::Grid | Keys::Album if self.source.active && !self.source.showing_offline() => {
+                let source = self.source.selected.as_ref()?;
+                let item = self.selected_source_item(source, cx)?;
+                api::TrackStation::for_item(source, &item, cx)
+            }
+            Keys::Grid | Keys::Album if self.playlists.active => self.playlists.track_station(None, cx),
+            _ => None,
+        }
+    }
+
     pub(crate) fn source_shortcut_allowed(&self, context: Keys, command: &Command, cx: &mut App) -> bool {
+        if command == &Command::TrackWave {
+            return self.track_station(context, cx).is_some();
+        }
         if context == Keys::Queue && matches!(command, Command::Download | Command::CopyFile) {
             if let Some((entry, Some(row))) = self.queue.read(cx).cursor()
                 && let Some(remote) = queue_remote(entry, row, cx)

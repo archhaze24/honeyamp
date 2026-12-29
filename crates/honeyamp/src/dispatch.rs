@@ -186,6 +186,7 @@ pub fn route(command: &Command) -> Route {
         | Command::PlayNext
         | Command::QueueAdd
         | Command::Like
+        | Command::TrackWave
         | Command::QueueMoveUp | Command::QueueMoveDown | Command::QueueRemove => Route::Window,
         Command::PlayPause
         | Command::Play
@@ -460,6 +461,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::OpenConfig
         | Command::CrashLogs
         | Command::Like
+        | Command::TrackWave
         | Command::LikePlaying
         | Command::PlayPause
         | Command::Play
@@ -1292,6 +1294,7 @@ mod tests {
             Command::PlayNext,
             Command::QueueAdd,
             Command::Like,
+            Command::TrackWave,
             Command::LikePlaying,
             Command::Sync,
             Command::QueueRemove,
@@ -1371,6 +1374,7 @@ mod tests {
             "play-pause",
             "like",
             "like-playing",
+            "track-wave",
             "next",
             "volume +5",
             "lyrics-offset -0.1",

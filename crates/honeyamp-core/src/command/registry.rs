@@ -449,6 +449,7 @@ static COMMANDS: &[CommandSpec] = &[
     spec("like", &[], Playback, NO_ARGS, "Like or unlike a track, album or artist on a music service", |_| {
         Ok(Command::Like)
     }),
+    spec("track-wave", &[], Playback, NO_ARGS, "Start a station from the selected track", |_| Ok(Command::TrackWave)),
     spec("like-playing", &[], Playback, NO_ARGS, "Like or unlike the playing track on a music service", |_| {
         Ok(Command::LikePlaying)
     }),

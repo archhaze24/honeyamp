@@ -85,6 +85,7 @@ tied albums once a day at midnight UTC.
 | `resume-library` | | Resume the selected library's saved queue. [Disconnect other players and check for missing files first](browsing.md#playlists) |
 | `like` | | Like or unlike the selected track, album, artist or playlist when supported. In lyrics this affects the playing track. |
 | `like-playing` | | Like or unlike the playing track, regardless of the selection. |
+| `track-wave` | | [Start track radio](browsing.md#track-radio) for the selected service track. In lyrics, use the playing track. |
 | `pause` | | Pause playback |
 | `stop` | | Stop playback or disconnect the device you control |
 | `next` | | Go to the next track |

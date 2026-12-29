@@ -5,6 +5,7 @@ use honeyamp_plugins::source::search_actions::{Action, Overrides};
 pub(super) struct Actions<'a> {
     pub source: &'a str,
     pub playback: ServicePlayback,
+    pub track_radio: bool,
     pub rules: &'a Overrides,
     pub declared: Vec<(String, String)>,
 }
@@ -101,6 +102,12 @@ impl Actions<'_> {
 
     pub fn supports(&self, item: Option<&Item>, command: &Command) -> bool {
         match command {
+            Command::TrackWave => {
+                self.track_radio
+                    && item.is_some_and(|item| {
+                        item.kind == Kind::Track && item.play && item.radio_cursor.is_none() && accessible(item)
+                    })
+            }
             Command::OpenFolder | Command::CopyOriginal => false,
             Command::Download | Command::CopyFile => item.is_some_and(exportable),
             Command::ShowInWindow(Some(facet)) => item.and_then(|i| related(i, *facet)).is_some(),

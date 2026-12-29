@@ -67,7 +67,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1130",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1131",
       "clips": [
         "queue-append.gif"
       ]
@@ -247,7 +247,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1743",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1751",
       "see": [
         "playback"
       ]
@@ -298,13 +298,16 @@
       "trigger": "The user right-clicks with several marks active.",
       "state": "Multiple marks.",
       "response": "On a mark, the menu controls the selection. Elsewhere it controls one row.",
-      "check": "Esc closes the menu. Clearing marks enables dragging.",
+      "check": "Esc closes the menu. Clearing marks enables dragging. Right-click a single service track to check for Start track radio.",
       "keys": "Right-click",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L330"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L347",
+      "see": [
+        "service"
+      ]
     },
     {
       "id": "Q15",

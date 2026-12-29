@@ -464,6 +464,8 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+F10 · Enter`   [U77 · Remove an offline copy](service.md#u77)
 - `Tab · Enter · Esc`   [U78 · Choose what to keep](service.md#u78)
 - `Enter`   [U79 · Leave edits for later](service.md#u79)
+- `Shift+W · Ctrl+Shift+Enter`   [U80 · Start track radio](service.md#u80)
+- `Right click · Shift+W`   [U81 · Keep the current track](service.md#u81)
 
 ## Yandex Music
 
@@ -510,6 +512,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+W · Show window`   [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
 - `Shift+P · Shift+M · Enter · Esc`   [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58)
 - `Shift+M · Esc · → · Enter`   [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
+- `Shift+W · Ctrl+Shift+Enter`   [Y60 · Start My Wave from a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y60)
 
 ## Default bindings
 
@@ -632,6 +635,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `,n` | `,n` | [new-playlist](commands.md#new-playlist) |
 | `o` · `Cmd+Shift+o` | `o` · `Ctrl+Shift+o` | [open-folder](commands.md#open-folder) |
 | `L` | `L` | [like](commands.md#like) |
+| `W` | `W` | [track-wave](commands.md#track-wave) |
 | `p` | `p` | [play-album](commands.md#play-album) |
 | `Shift+Enter` | `Shift+Enter` | [play-selection](commands.md#play-selection) |
 | `i` | `i` | [play-next](commands.md#play-next) |
@@ -651,6 +655,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `,n` | `,n` | [new-playlist](commands.md#new-playlist) |
 | `o` · `Cmd+Shift+o` | `o` · `Ctrl+Shift+o` | [open-folder](commands.md#open-folder) |
 | `L` | `L` | [like](commands.md#like) |
+| `W` | `W` | [track-wave](commands.md#track-wave) |
 | `Shift+Enter` · `p` | `Shift+Enter` · `p` | [play-album](commands.md#play-album) |
 | `Cmd+Enter` | `Alt+Enter` | [play-from-line](commands.md#play-from-line) |
 | `!` | `!` | [tag-warnings](commands.md#tag-warnings) |
@@ -663,6 +668,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 |---|---|---|
 | `o` · `Cmd+Shift+o` | `o` · `Ctrl+Shift+o` | [open-folder](commands.md#open-folder) |
 | `L` | `L` | [like](commands.md#like) |
+| `W` | `W` | [track-wave](commands.md#track-wave) |
 | `dd` · `x` · `Delete` | `dd` · `x` · `Delete` | [queue-remove](commands.md#queue-remove) |
 | `Shift+Up` | `Shift+Up` | [queue-move-up](commands.md#queue-move-up) |
 | `Shift+Down` | `Shift+Down` | [queue-move-down](commands.md#queue-move-down) |
@@ -674,6 +680,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | macOS | Linux and Windows | Command |
 |---|---|---|
 | `L` | `L` | [like](commands.md#like) |
+| `W` | `W` | [track-wave](commands.md#track-wave) |
 | `<` | `<` | [lyrics-offset -0.1](commands.md#lyrics-offset) |
 | `>` | `>` | [lyrics-offset +0.1](commands.md#lyrics-offset) |
 | `Backspace` | `Backspace` | [lyrics-offset 0](commands.md#lyrics-offset) |
@@ -684,6 +691,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | macOS | Linux and Windows | Command |
 |---|---|---|
 | `L` | `L` | [like](commands.md#like) |
+| `W` | `W` | [track-wave](commands.md#track-wave) |
 | `v` | `v` | [lyrics-visual next](commands.md#lyrics-visual) |
 | `b` | `b` | [lyrics-bars](commands.md#lyrics-bars) |
 | `j` | `j` | [seek-line next](commands.md#seek-line) |
@@ -703,6 +711,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `Enter` | `Enter` | [activate](commands.md#activate) |
 | `Shift+Enter` | `Shift+Enter` | [queue-add](commands.md#queue-add) |
 | `Ctrl+Enter` | `Ctrl+Enter` | [play-next](commands.md#play-next) |
+| `Ctrl+Shift+Enter` | `Ctrl+Shift+Enter` | [track-wave](commands.md#track-wave) |
 | `Cmd+Enter` · `Option+Enter` | `Alt+Enter` | [play-from-line](commands.md#play-from-line) |
 | `Cmd+o` | `Alt+o` | [open-in-window](commands.md#open-in-window) |
 | `Cmd+1` | `Alt+1` | [open-in-window album](commands.md#open-in-window) |
