@@ -13,6 +13,10 @@ name = "dejid9"
 url = "https://github.com/dejid9"
 
 [[friends]]
+name = "RGBlueberry"
+url = "https://bsky.app/profile/rgblueberry.bsky.social"
+
+[[friends]]
 name = "Artemida-code"
 url = "https://github.com/Artemida-code"
 
