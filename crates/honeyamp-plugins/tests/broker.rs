@@ -143,6 +143,74 @@ fn radio_pages_use_the_original_approved_source_without_a_selection() {
 }
 
 #[test]
+fn track_radio_requires_explicit_support_and_keeps_regular_playback_separate() {
+    use honeyamp_plugins::source::{Reply, Request, SOURCE};
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let mut host = Player::default();
+    let supported = json!({
+        "id":"tracks","permissions":[{"network":"audio.example.org"}],
+        "provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.2.0","honeyamp.radio":"1.1.0"}
+    });
+    let flags = json!({"item_actions":true,"external_service":true,"search_actions":true,"links":true,
+        "playlist_add_for_recent":true,"collection_query":true,"collection_tracks":true,
+        "roles":true,"release_separator":true,"track_radio":true});
+    let describe =
+        json!({"api":1,"method":"interface.call","params":{"interface":SOURCE,"method":"describe","params":flags}});
+    let descriptor = json!({"name":"Tracks","tabs":[{"id":"songs","title":"Songs"}],"search":true,"track_radio":true});
+    let module = matching_reply(Some(describe), json!({"error":"wrong flags"}), descriptor.clone());
+    install(&mut registry, supported.clone(), &module);
+    registry.select(SOURCE, Some("tracks")).unwrap();
+    let (digest, epoch) = approved_session(&registry, "tracks");
+    let reply = registry.invoke_source_at("tracks", digest, epoch, &Request::Describe, &mut host).unwrap();
+    let Reply::Descriptor(service) = reply else { panic!() };
+    assert!(service.track_radio);
+    assert!(serde_json::to_value(service).unwrap().get("track_radio").is_none());
+    for (id, interface) in [("older", SOURCE), ("legacy", "honeyamp.radio")] {
+        let mut older = supported.clone();
+        older["id"] = json!(id);
+        older["provides"][interface] = json!("1.0.0");
+        install(&mut registry, older, &matching(None, json!({"result":descriptor})));
+        registry.select(SOURCE, Some(id)).unwrap();
+        let (digest, epoch) = approved_session(&registry, id);
+        let reply = registry.invoke_source_at(id, digest, epoch, &Request::Describe, &mut host).unwrap();
+        assert!(matches!(reply, Reply::Descriptor(d) if !d.track_radio));
+        assert!(registry.start_track_radio(id, digest, epoch, "track:42", false, &mut host).is_err());
+    }
+}
+
+#[test]
+fn starting_a_station_passes_the_chosen_edition_to_the_selected_service_only() {
+    use honeyamp_plugins::source::SOURCE;
+    let params = json!({"interface":"honeyamp.radio","method":"start","params":{
+        "track_id":"track:42:album:9","skip_seed":true,"cache_reads":true,"stream_details":true,
+        "buffered_audio":true,"item_actions":true}});
+    let request = json!({"api":1,"method":"interface.call","params":params});
+    let stream = json!({"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,"extension":"flac"});
+    let page = json!({"items":[{"id":"song","stream":stream,"event_context":"new_song"}],"next_cursor":"more"});
+    let module = matching_reply(Some(request), json!({"error":"wrong track"}), page);
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let manifest = json!({"id":"station","permissions":[{"network":"audio.example.org"}],
+        "provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.2.0","honeyamp.radio":"1.1.0"}});
+    install(&mut registry, manifest, &module);
+    let (digest, session) = approved_session(&registry, "station");
+    let run = |db: &Registry, track: &str| {
+        db.start_track_radio("station", digest, session, track, true, &mut Player::default())
+    };
+    let id = "track:42:album:9";
+    assert!(run(&registry, id).is_err());
+    registry.select(SOURCE, Some("station")).unwrap();
+    let reply = run(&registry, id).unwrap();
+    assert_eq!(reply.items[0].event_context.as_deref(), Some("new_song"));
+    assert_eq!(reply.next_cursor.as_deref(), Some("more"));
+    assert!(run(&registry, "").is_err());
+    assert!(run(&registry, "track:1").is_err());
+    registry.revoke("station").unwrap();
+    registry.approve("station", digest).unwrap();
+    registry.select(SOURCE, Some("station")).unwrap();
+    assert!(run(&registry, id).is_err());
+}
+
+#[test]
 fn offline_access_needs_the_selected_source_playback_and_current_approval() {
     use honeyamp_plugins::source::{OFFLINE, SOURCE};
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();

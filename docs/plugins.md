@@ -1162,10 +1162,12 @@ To show a station before choosing its first track, return an item like this in `
 ```
 
 When the listener chooses Play, the player calls `next` with `{"cursor":"start:mix"}`.
-Both versions use the same queue rules. Return one track in `items` and a fresh `next_cursor` for this session.
+On that initial `next` call return one track in `items`. If there are more tracks,
+return a fresh `next_cursor` for this session.
 The listener cannot queue or save the station itself.
 
-To start with a known track, put `radio_cursor` beside `"play":true` on a track item.
+To start a station every time the listener plays a particular track, put `radio_cursor` beside
+`"play":true` on its item. For a separate menu action, use [track radio](#start-a-station-from-a-selected-track).
 
 In both cases, when one or two tracks remain, the player calls `next` with the last track's cursor.
 For a station, this is the `next_cursor` you returned. For a known track, the first call uses its `radio_cursor`.
@@ -1183,15 +1185,55 @@ Return the same items in order, including each [`event_context`](#receive-playba
 If the service advances on each request, keep the last batch for that account and station session
 until one of its tracks starts or the player requests the next batch.
 
-If the service needs an authenticated POST for the next page, set `radio_post` inside
+If the service needs an authenticated POST to start a station or load the next page, set `radio_post` inside
 [`account`](#account-sign-in) to a list of up to four paths, for example
-`["/stations/{session}/tracks","/stations/{session}/feedback"]`. In `next`, use `account.request` with
+`["/stations/new","/stations/{session}/tracks","/stations/{session}/feedback"]`. In `start` and `next`, use `account.request` with
 `{"method":"POST","path":"/stations/abc/tracks","body":{}}`.
 For feedback, put a nonsecret session ID such as `abc` in each track's `event_context`. In `event`,
 use it to POST to `/stations/abc/feedback`.
 The optional `{session}` segment accepts up to 256 ASCII letters, digits, underscores or hyphens.
 For an ID longer than 128 characters, put a short lookup key in `event_context` and keep
-the ID in the plugin cache. Queries are rejected.
+the ID in the plugin cache. Neither a declared path nor a POST path can include a query string.
+
+#### Start a station from a selected track
+
+To offer [Start track radio](browsing.md#track-radio), declare network access and provide
+at least the following minor versions within version 1.
+
+```json
+{"permissions":[{"network":"music.example.org"}],"provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.0.0","honeyamp.radio":"1.1.0"}}
+```
+
+Replace `music.example.org` with the host your plugin contacts. In `describe`, call
+`honeyamp_plugin_sdk::source::track_radio(&params, &mut descriptor)`. This adds
+`"track_radio":true` to the descriptor only if `params.track_radio` is true. Return ordinary playable tracks
+without `radio_cursor` so Enter keeps its usual action. External playback devices cannot start track radio.
+
+When the listener chooses the action, handle this `interface.call` request.
+
+```json
+{"api":1,"method":"interface.call","params":{"interface":"honeyamp.radio","method":"start","params":{"track_id":"a","skip_seed":true,"cache_reads":true,"stream_details":true,"item_actions":true}}}
+```
+
+You can ignore `cache_reads`, `stream_details` and `item_actions`. Only when the corresponding
+flag is true can you cache metadata reads, include [extra stream fields](#stream-a-track)
+or offer like actions. Omit `cache_read` in `account.request` when starting or advancing a station.
+
+Ask the service for recommendations based on the exact `track_id`. With `skip_seed: true`,
+the track is already playing or paused. Skip its leading repeats. If necessary, fetch one more
+page to find a different track. Otherwise the chosen track can be the first item.
+Return one track in the [radio page format](#radio-queues). Store any remaining tracks and
+the service cursor under a new station key. Return that key as `next_cursor`, or omit the field
+if this track ends the station. Each `next` after `start` can return up to 20 tracks. Serve the
+stored tracks first. To resume after a restart, persist the mapping for that account.
+If the key has expired, return `{"items":[]}` to end the station.
+If the service declines or you find no eligible track, return
+`Err("No recommendations".into())` in Rust. This leaves the previous queue intact.
+
+To test, return a distinct song for each pair of `(track_id, skip_seed)`. Play A and pause it.
+Press Shift+W on A. Check that its position stays fixed and the song for `("a", true)` comes
+next. In search, select B and press Ctrl+Shift+Enter. You should hear the song for `("b", false)`.
+Repeat on A while B's recommendation plays. Expect the song for `("a", false)`.
 
 ### Account sign-in
 

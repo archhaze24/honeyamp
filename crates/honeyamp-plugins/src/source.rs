@@ -66,6 +66,9 @@ pub struct Descriptor {
     /// The current service session can add a track from player-owned listening history.
     #[serde(default, skip_serializing)]
     pub playlist_add_for_recent: bool,
+    /// The listener can explicitly open a station from a track, independent of Play.
+    #[serde(default, skip_serializing)]
+    pub track_radio: bool,
     pub search: bool,
     #[serde(default, skip_serializing_if = "search_actions::Overrides::is_empty")]
     pub search_actions: search_actions::Overrides,

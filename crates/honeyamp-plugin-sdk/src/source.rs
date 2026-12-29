@@ -5,6 +5,13 @@ pub mod playlist;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+/// Offer the selected track as a radio seed when the player supports `honeyamp.radio.start`.
+pub fn track_radio(params: &Value, descriptor: &mut Value) {
+    if params["track_radio"] == true && descriptor["external_service"].is_null() {
+        descriptor["track_radio"] = true.into();
+    }
+}
+
 /// Route explicit selections to a manual playback service after user consent.
 pub fn external_service(params: &Value, descriptor: &mut Value, action: &str) {
     if params["external_service"] == true {
@@ -219,6 +226,19 @@ pub fn form(id: &str, title: &str, fields: &[(&str, &str)], submit: &str) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_radio_requires_host_support_and_local_playback() {
+        let support = json!({"track_radio":true});
+        let mut reply = json!({});
+        track_radio(&json!({}), &mut reply);
+        assert_eq!(reply, json!({}));
+        track_radio(&support, &mut reply);
+        assert_eq!(reply, support);
+        let mut device = json!({"external_service":"desk"});
+        track_radio(&support, &mut device);
+        assert_eq!(device, json!({"external_service":"desk"}));
+    }
 
     #[test]
     fn track_columns_keep_the_list_intact_and_require_host_support() {

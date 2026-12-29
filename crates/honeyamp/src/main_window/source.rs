@@ -3424,6 +3424,7 @@ mod tests {
                 playlists_detail: None,
                 saved_playlists_link: None,
                 playlist_add_for_recent: false,
+                track_radio: false,
                 release_separator: None,
                 external_service: None,
                 tabs: vec![

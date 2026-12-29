@@ -563,6 +563,20 @@ impl Resident<'_> {
     }
 }
 
+enum RadioCall<'a> {
+    Next(&'a str),
+    Start { track_id: &'a str, skip_seed: bool },
+}
+
+fn supports_track_radio(m: &Manifest) -> bool {
+    provides_v1(m, source::SOURCE)
+        && m.provides[source::SOURCE].minor >= 3
+        && provides_v1(m, source::PLAYBACK)
+        && provides_v1(m, source::RADIO)
+        && m.provides[source::RADIO].minor >= 1
+        && m.permissions.iter().any(|p| matches!(p, Permission::Network(_)))
+}
+
 impl Registry {
     fn account_epoch(&self, package: &Package) -> Result<Option<u64>, String> {
         let manifest = package.manifest();
@@ -855,9 +869,31 @@ impl Registry {
         cursor: &str,
         host: &mut dyn Host,
     ) -> Result<source::RadioPage, String> {
-        if !crate::settings::valid_text(cursor, 1024) {
-            return Err("invalid radio cursor".into());
-        }
+        self.radio_call(id, digest, session, RadioCall::Next(cursor), host)
+    }
+
+    /// The initial request belongs to the currently selected service. Later pages
+    /// belong to that queue even if the listener switches to a different library.
+    pub fn start_track_radio(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        track_id: &str,
+        skip_seed: bool,
+        host: &mut dyn Host,
+    ) -> Result<source::RadioPage, String> {
+        self.radio_call(id, digest, session, RadioCall::Start { track_id, skip_seed }, host)
+    }
+
+    fn radio_call(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        call: RadioCall<'_>,
+        host: &mut dyn Host,
+    ) -> Result<source::RadioPage, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         let m = package.manifest();
         if package.digest() != digest
@@ -868,7 +904,20 @@ impl Registry {
         {
             return Err("unavailable radio capability".into());
         }
-        let mut input = json!({"cursor":cursor});
+        let (method, mut input, selected, cursor) = match call {
+            RadioCall::Next(cursor) => {
+                if !crate::settings::valid_text(cursor, 1024) {
+                    return Err("invalid radio cursor".into());
+                }
+                ("next", json!({"cursor":cursor}), None, cursor)
+            }
+            RadioCall::Start { track_id, skip_seed } => {
+                if !supports_track_radio(m) || !crate::settings::valid_text(track_id, 256) {
+                    return Err("unavailable track radio".into());
+                }
+                ("start", json!({"track_id":track_id,"skip_seed":skip_seed}), Some((source::SOURCE, id)), "")
+            }
+        };
         if m.provides[source::RADIO].minor >= 1 {
             input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
@@ -877,8 +926,8 @@ impl Registry {
             }
             input["item_actions"] = json!(true);
         }
-        let params = interface_request(source::RADIO, "next", input)?;
-        let value = self.invoke_package_at(&package, Some(session), "interface.call", params, None, host)?;
+        let params = interface_request(source::RADIO, method, input)?;
+        let value = self.invoke_package_at(&package, Some(session), "interface.call", params, selected, host)?;
         source::radio_reply(value, cursor)
     }
 
@@ -998,6 +1047,10 @@ impl Registry {
         // Describe runs before the first authenticated read on cold start.
         // Negotiate support here. Each operation still checks the current session.
         let allow_recent = input["playlist_add_for_recent"] == true;
+        let allow_track_radio = matches!(request, source::Request::Describe) && supports_track_radio(m);
+        if allow_track_radio {
+            input["track_radio"] = json!(true);
+        }
         let search_actions = input["search_actions"] == true;
         let components = input["components"] == true;
         let params = interface_request(request.interface(), request.method(), input)?;
@@ -1010,6 +1063,9 @@ impl Registry {
             }),
             source::Reply::Page(page) if !components => page.components = None,
             _ => {}
+        }
+        if let source::Reply::Descriptor(d) = &mut reply {
+            d.track_radio &= allow_track_radio && d.external_service.is_none();
         }
         if matches!(&reply, source::Reply::Descriptor(d) if d.playlist_add_for_recent && !allow_recent) {
             return Err("unavailable playlist provider".into());
