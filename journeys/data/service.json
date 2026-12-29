@@ -56,7 +56,7 @@
       "trigger": "Type `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.",
       "state": "A music service plugin is enabled.",
       "response": "Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.",
-      "check": "After sign-in, Open service has focus. Switching sources leaves a paused track paused.",
+      "check": "After sign-in, Open service has focus. A paused track stays paused. A dialog or plugin panel blocks `:source local` in global search.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L797",
       "see": [
@@ -224,7 +224,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1269"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1278"
     },
     {
       "id": "U62",
@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3143",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3152",
       "see": [
         "library"
       ],
@@ -439,7 +439,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2292",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2297",
       "clips": [
         "svc-rows.gif",
         "svc-track-scroll.gif",
@@ -501,7 +501,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2157",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2162",
       "clips": [
         "svc-key-menu.gif",
         "svc-menu.gif"
@@ -522,7 +522,7 @@
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2292",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2297",
       "see": [
         "playlists"
       ],
@@ -570,7 +570,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1934",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1939",
       "see": [
         "playback"
       ],
@@ -593,7 +593,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2292",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2297",
       "clips": [
         "svc-related.gif"
       ],
@@ -614,7 +614,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1874",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1879",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif",
@@ -736,7 +736,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2368",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2373",
       "see": [
         "queue"
       ],
@@ -883,10 +883,10 @@
       "box": [1280, 2160, 452, 358],
       "color": "5",
       "title": "Filter a list",
-      "trigger": "The user presses / in a service list.",
+      "trigger": "Press `/`.",
       "state": "Service list.",
       "response": "The field gains focus. The bar above the results expands to show where to search.",
-      "check": "In a narrow list, check the List and Catalog buttons. `cmd filter QUERY` switches back to List. On Home it fills the field and waits for Enter.",
+      "check": "In a narrow window, Catalog means Entire catalog. Close any dialog before running `cmd filter QUERY`. In a list it switches back to List. On Home it fills the field and waits for Enter.",
       "keys": "/ · ⌘/Ctrl+F",
       "commands": [
         "filter"
@@ -1074,7 +1074,7 @@
       "title": "Open catalog search",
       "trigger": "Click the search icon or run `honeyamp cmd search QUERY`.",
       "state": "Type `:source` in the player. Enter selects the highlighted service.",
-      "response": "Clicking focuses the field. The command opens the window and submits when the catalog is ready.",
+      "response": "Clicking focuses the field. The command opens the window and submits when the catalog is ready. If a dialog is open, such as a playlist picker, it keeps focus and the command sends nothing.",
       "check": "Esc or a source switch cancels an unsent query. The terminal can print `popup shown` before submission. Check the service for results.",
       "keys": "⌘/Alt+Shift+F",
       "commands": [
@@ -1105,7 +1105,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1874"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1879"
     },
     {
       "id": "U36",
@@ -1177,7 +1177,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L594",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L585",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1197,7 +1197,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L594",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L585",
       "see": [
         "settings"
       ],
@@ -1253,13 +1253,13 @@
       "trigger": "Select a result with the arrows and press Enter.",
       "state": "Music service selected.",
       "response": "Enter plays the playlist. Global search returns you to the previous app. A service that only supports browsing opens the page instead.",
-      "check": "For an artist, Enter plays popular tracks or opens the profile when another device handles playback.",
+      "check": "Enter on an artist plays popular tracks or opens the profile on an external player. During a playlist edit, Command+O or Alt+O keeps the result in global search.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L853",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L862",
       "see": [
         "playback"
       ],
@@ -1283,7 +1283,7 @@
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L208",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L199",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1303,7 +1303,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L774",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L765",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1348,7 +1348,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2592",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2597",
       "see": [
         "plugins",
         "yandex"
@@ -1516,7 +1516,7 @@
       "trigger": "Press Shift+M on a track. Choose the playlist action with the service name, then Load more playlists. Select a list and press Enter.",
       "state": "A service with editing and more than one page of playlists.",
       "response": "The service adds one copy. P still opens the local picker. Playback and the queue stay as they were.",
-      "check": "Press Esc during loading. A late reply must not reopen the picker. After a read error, Retry reloads choices without adding anything.",
+      "check": "Esc in global search returns to the picker. Esc while loading cancels it even if the reply arrives later. After a read error, Retry reloads choices without adding anything.",
       "keys": "Shift+M · Enter · Esc",
       "commands": [
         "context-menu"
@@ -1536,7 +1536,7 @@
       "trigger": "Select a track in the playlist, press Shift+M and choose Remove from this playlist…. Press → then Enter.",
       "state": "A playlist you can edit.",
       "response": "Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.",
-      "check": "Esc cancels. Remove one of two copies. Check the other copy and the queue. If the reply is lost, run `:sync` and reopen the list before retrying.",
+      "check": "Esc cancels. Closing global search or running `honeyamp cmd filter-clear` keeps Cancel selected. Remove one of two copies. Check the other and the queue. If the reply is lost, run `:sync` and reopen before retrying.",
       "keys": "Shift+M · Esc · → · Enter",
       "commands": [
         "context-menu"

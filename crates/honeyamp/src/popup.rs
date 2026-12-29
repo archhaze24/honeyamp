@@ -351,7 +351,12 @@ impl PopupWindow {
         }) {
             return;
         }
+        let blocked = !self.embedded && dispatch::browser_busy(cx);
         match current.take(&typed) {
+            Taken::Source(_) if blocked => {
+                current.set_message(PaletteHint::Error(honeyamp_i18n::tr("app-dialog-open").into()));
+                self.show_palette(cx);
+            }
             Taken::Source(id) => {
                 self.hide(window, cx);
                 crate::api::select_source(id, cx);
@@ -372,6 +377,11 @@ impl PopupWindow {
             Taken::Run(command) => {
                 if setup::needs_setup_done(&command) && setup::active(window, cx) {
                     current.set_message(PaletteHint::Error(honeyamp_i18n::tr("welcome-command-blocked").into()));
+                    self.show_palette(cx);
+                    return;
+                }
+                if blocked && dispatch::needs_window(&command) {
+                    current.set_message(PaletteHint::Error(honeyamp_i18n::tr("app-dialog-open").into()));
                     self.show_palette(cx);
                     return;
                 }
@@ -578,8 +588,7 @@ impl PopupWindow {
                     SearchChoice::PlayFromLine => Action::PlayFromLine(pick),
                     SearchChoice::ShowInWindow => show_action(*id, None),
                 };
-                dispatch::post(action, Origin::Window, cx);
-                self.hide(window, cx);
+                self.run_result(action, window, cx);
             }
             SearchPopupEvent::Dismissed => self.hide(window, cx),
             SearchPopupEvent::SelectionChanged(_) => {
@@ -708,8 +717,7 @@ impl PopupWindow {
                 host.update(cx, |popup, cx| {
                     if !popup.is_hiding() && popup.menu_result == Some(id) && popup.popup.read(cx).result(id).is_some()
                     {
-                        dispatch::post(action.clone(), Origin::Window, cx);
-                        popup.hide(window, cx);
+                        popup.run_result(action.clone(), window, cx);
                     }
                 })
                 .ok();
@@ -772,6 +780,25 @@ impl PopupWindow {
         } else {
             player::clipboard_text(Pick::SearchResult { id }, &title, cx)
         })
+    }
+
+    // Keep the result and query available if the main window belongs to a
+    // dialog. Embedded search already owns that window and yields on hide.
+    fn can_open_result(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.embedded || !dispatch::browser_busy(cx) {
+            return true;
+        }
+        let message = ToastText::Error(honeyamp_i18n::tr("app-dialog-open").into());
+        ToastSlot::show(self, |this| &mut this.toast, message, STATE_TIME, cx);
+        false
+    }
+
+    fn run_result(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(action, Action::ShowInWindow(..)) && !self.can_open_result(cx) {
+            return;
+        }
+        dispatch::post(action, Origin::Window, cx);
+        self.hide(window, cx);
     }
 
     fn show_copied(&mut self, cx: &mut Context<Self>) {
@@ -849,8 +876,7 @@ impl PopupWindow {
         }
         // The same way as Command-O: the popup goes, the window comes forward (opened
         // if it was closed) and shows the place, scrolled to with the cursor on it.
-        dispatch::post(show_action(id, Some(facet)), Origin::Window, cx);
-        self.hide(window, cx);
+        self.run_result(show_action(id, Some(facet)), window, cx);
     }
 
     /// Reads a keystroke with the `search` context of the keymap. Returns whether it

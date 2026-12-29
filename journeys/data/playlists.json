@@ -92,7 +92,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1099",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1108",
       "clips": [
         "marked-album.gif",
         "focus-mark-clear.gif"
@@ -335,7 +335,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1743",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1752",
       "see": [
         "playback"
       ]
@@ -354,7 +354,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1743",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1752",
       "see": [
         "queue"
       ]
@@ -373,7 +373,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1743",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1752",
       "see": [
         "queue"
       ]
@@ -437,7 +437,7 @@
       "trigger": "Press `,` then `n`. In Playlists, `n` alone works. Type a name and press Enter.",
       "state": "Library grid.",
       "response": "A playlist appears. The player clears the filter if it would hide the new tile.",
-      "check": "Hold `n` in Playlists. The field stays empty. Press `n` again to type it. After Esc, `ga` opens Albums and keeps the queue intact.",
+      "check": "Hold `n` in Playlists. Only the next `n` types. Run `honeyamp cmd next-view` or try to open a global search result. Close search and keep typing. Press Esc then `ga` to open Albums and keep the queue.",
       "keys": ", n · n in Playlists",
       "commands": [
         "new-playlist"

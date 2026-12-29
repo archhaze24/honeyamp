@@ -69,7 +69,7 @@
         "search-open.gif",
         "search-popup-reopen.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3403"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3412"
     },
     {
       "id": "F03",
@@ -92,7 +92,7 @@
       "clips": [
         "search-desktop.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1256"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1282"
     },
     {
       "id": "search-scope",
@@ -276,7 +276,7 @@
       "title": "Open a related item",
       "trigger": "The user jumps to a result or related view.",
       "state": "Search result.",
-      "response": "The main window shows the selected item, album, artist, year or genre.",
+      "response": "The main window shows the selected item, album, artist, year or genre. If a dialog or plugin panel is open there, global search keeps the result and explains why.",
       "check": "Use gb to return. On PC with Ctrl selected, Ctrl+O opens the result and Alt+1 through 4 open related views. With Super selected use Super for both.",
       "keys": "⌘/Alt+O · ⌘/Alt + 1…4",
       "commands": [
@@ -286,7 +286,8 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "see": [
         "library"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L787"
     },
     {
       "id": "F14",
@@ -328,7 +329,7 @@
       "trigger": "Right-click a result or press Shift+F10.",
       "state": "Result row.",
       "response": "The menu lists available commands and shortcuts.",
-      "check": "Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.",
+      "check": "Click the heading to copy the result. Reopen the menu during the fade. Its bottom rows stay visible. If a dialog blocks Open, the results stay visible.",
       "keys": "Shift+F10 · Right-click",
       "commands": [
         "context-menu"
@@ -339,7 +340,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L671"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L680"
     },
     {
       "id": "F17",
@@ -361,7 +362,7 @@
         "search-palette-reopen.gif",
         "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3688",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3697",
       "see": [
         "start"
       ]
@@ -395,7 +396,7 @@
       "trigger": "Press Enter or Shift+Enter.",
       "state": "The palette shows Run beside Enter.",
       "response": "Enter runs a command. Shift+Enter keeps the palette open for playback controls. Esc cancels. Some commands require setup. Gamepad hints omit Shift+Enter.",
-      "check": "Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the search shortcut instead. It leaves music and history alone.",
+      "check": "Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the shortcut without changing music or history. During a dialog, `:view 2` shows an error in global search.",
       "keys": "Enter · Shift+Enter",
       "commands": [
         "activate"

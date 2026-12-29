@@ -1839,6 +1839,11 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), &'static str> {
+        // Catalog search shares the filter field. A dialog above it would
+        // still handle the query's keystrokes, including Enter to remove a track.
+        if !self.can_focus_browser(cx) {
+            return Err(tr("app-dialog-open"));
+        }
         if self.source.selected.is_none() || self.source.selected != api::active_library(cx) {
             return Err(tr("source-search-changed"));
         }

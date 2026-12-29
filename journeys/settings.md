@@ -18,7 +18,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The card rises 9 px over 320 ms. General takes focus. File errors appear in the card.
 
-**Check** Finish setup or close any playlist dialog first. A second command cannot hide a confirmation.
+**Check** Finish setup or close any playlist dialog or plugin panel first. A second command cannot hide a confirmation.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L74) · [settings](commands.md#settings) · [Route 08](routes.md#route-08) · [Route 10](routes.md#route-10)
 

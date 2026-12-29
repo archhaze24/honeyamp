@@ -1079,7 +1079,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The white stripe moves one place. All four stripes stay visible. Esc or the close button stops the task.
 
-**Check** Hold a key, switch windows, release it and return. The key should be up.
+**Check** Hold a key, switch windows, release it and return. The key stays up. Run `honeyamp cmd view 2` and press Space. The command fails and the stripe still moves.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L344)
 

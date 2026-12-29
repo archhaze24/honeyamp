@@ -172,15 +172,6 @@ fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool, export: bool,
     });
 }
 
-fn open(source: SourceId, id: String, artist: Option<String>, cx: &mut App) {
-    cx.defer(move |cx| {
-        if api::active_library(cx).as_ref() == Some(&source) {
-            let opened = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
-            dispatch::finish(opened, cx, |result, cx| dispatch::report(result, dispatch::Origin::Popup, cx));
-        }
-    });
-}
-
 #[derive(Debug, PartialEq, Eq)]
 enum ResultAction<'a> {
     Play(Option<Placement>),
@@ -771,10 +762,28 @@ impl PopupWindow {
         }
     }
 
-    pub(super) fn service_related(&self, id: u64, facet: Facet, cx: &mut App) -> bool {
+    pub(super) fn service_related(&mut self, id: u64, facet: Facet, cx: &mut Context<Self>) -> bool {
         let Some(service) = self.current_service(cx) else { return false };
         let Some(target) = service.hit(id).and_then(|item| related(item, facet)) else { return false };
-        open(service.source.clone(), target.to_owned(), None, cx);
+        self.open_service_result(service.source.clone(), target.to_owned(), None, cx)
+    }
+
+    fn open_service_result(
+        &mut self,
+        source: SourceId,
+        id: String,
+        artist: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.can_open_result(cx) {
+            return false;
+        }
+        cx.defer(move |cx| {
+            if api::active_library(cx).as_ref() == Some(&source) {
+                let opened = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
+                dispatch::finish(opened, cx, |result, cx| dispatch::report(result, dispatch::Origin::Popup, cx));
+            }
+        });
         true
     }
 
@@ -850,7 +859,7 @@ impl PopupWindow {
         Some((kind_label(item.kind), items))
     }
 
-    pub(super) fn activate_service(&self, id: u64, choice: SearchChoice, cx: &mut App) -> bool {
+    pub(super) fn activate_service(&mut self, id: u64, choice: SearchChoice, cx: &mut Context<Self>) -> bool {
         let Some(service) = self.current_service(cx) else { return false };
         let Some(item) = service.hit(id) else {
             return false;
@@ -861,7 +870,7 @@ impl PopupWindow {
             }
             Some(ResultAction::Open(id)) => {
                 let artist = (item.kind == Kind::Album).then(|| item.artist_id.clone()).flatten();
-                open(service.source.clone(), id.to_owned(), artist, cx);
+                return self.open_service_result(service.source.clone(), id.to_owned(), artist, cx);
             }
             None => return false,
         }

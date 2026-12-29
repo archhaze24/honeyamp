@@ -61,7 +61,7 @@
       "trigger": "Choose Settings in the window menu.",
       "state": "Main window.",
       "response": "The card rises 9 px over 320 ms. General takes focus. File errors appear in the card.",
-      "check": "Finish setup or close any playlist dialog first. A second command cannot hide a confirmation.",
+      "check": "Finish setup or close any playlist dialog or plugin panel first. A second command cannot hide a confirmation.",
       "keys": "⌘/Ctrl+, · :settings",
       "commands": [
         "settings"

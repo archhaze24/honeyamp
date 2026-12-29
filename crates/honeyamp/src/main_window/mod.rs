@@ -767,8 +767,17 @@ impl MainWindow {
         self.welcome.is_some() && (self.command_open || self.active_search(cx).is_some())
     }
 
+    fn modal_open(&self) -> bool {
+        self.dialog_open() || self.command_open || self.about || self.confirming()
+    }
+
     pub(crate) fn panel_available(&self) -> bool {
-        !self.dialog_open() && self.search.is_none() && !self.command_open && !self.about && !self.confirming()
+        !self.modal_open() && self.search.is_none()
+    }
+
+    pub(crate) fn can_focus_browser(&self, cx: &App) -> bool {
+        // A filter command from the popup runs while the popup is fading out.
+        !self.modal_open() && !crate::panels::active(cx) && self.active_search(cx).is_none()
     }
 
     pub(crate) fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {

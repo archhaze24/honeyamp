@@ -101,11 +101,11 @@ Where `honeyamp cmd search QUERY` sends your query depends on what you're browsi
 
 - In **Local library**, it opens the search popup and searches your files. The main window can stay closed.
 - In a music service, it opens the main window and submits the query to that service as soon as the catalog
-  is ready. Press Esc to return to the service tab. If the service doesn't support catalog search,
+  is ready. Press Esc in the main window to return to the service tab. If the service doesn't support catalog search,
   the player tells you and sends no query.
 
 `popup shown` confirms that the player accepted the command. It doesn't tell you whether the service
-received the query. Switching sources cancels a query still waiting to go out. The new source never receives it.
+received the query. Pressing Esc or switching sources cancels a query still waiting to go out. The new source never receives it.
 
 Omit `QUERY` to open the field without submitting anything. In a script, pass the query directly.
 On Wayland, `popup shown` doesn't guarantee that the window has keyboard focus.
@@ -124,9 +124,24 @@ honeyamp cmd shuffle albums
 honeyamp cmd help seek
 ```
 
-Use `honeyamp cmd filter QUERY` to filter a local view or a service list. In a list, this switches
-back to list filtering even if you selected **Entire catalog**. On a service's Home page, the command
-fills the catalog search field. Press Enter to send the query or Esc to clear it.
+`honeyamp cmd view 2` selects the second tab. You can also use the original tab name in the local library
+or the displayed title in a service. See [Panels and views](commands.md#panels-and-views).
+
+Use `honeyamp cmd filter slowdive` to [filter the current tab](browsing.md#the-live-filter) just as you would with `/`.
+Run `honeyamp cmd filter-clear` to clear the filter. In a service list, `cmd filter` switches back to the list
+even if you selected **Entire catalog**. On the service's Home page, it fills the catalog search field.
+Press Enter to send the query or Esc to clear it.
+
+While a dialog or [plugin panel](plugins.md#interactive-panels) is open in the main window,
+`honeyamp cmd` exits with code 1 if you try to change tabs, move keyboard focus, filter a list or
+search a service. Finish the dialog or close the panel before trying again. Esc cancels a dialog
+or stops the plugin task. With `-w`, honeyamp asks the desktop to bring the window to the front
+before it checks the command.
+
+Playback, volume and the separate search popup still work. In **Local library**, `cmd search` opens that popup.
+
+If you're browsing a [local playlist](browsing.md#playlists) with no dialog open, `honeyamp cmd view 2`
+switches tabs. The player saves moves and removals automatically.
 
 `honeyamp search-popup` opens or closes the [search popup](search.md#the-popup). In a service with catalog
 search, a pause in typing sends the text so far to the service. Without catalog search, the popup shows
@@ -146,7 +161,7 @@ honeyamp cmd -w goto-playing
 honeyamp cmd --show-window view Artists
 ```
 
-Select **Local library** to get a new estimate, start a cache build or merge a database.
+Select **Local library** to estimate cache disk space, start a cache build or merge a database.
 Cache commands work with the window closed. Leave honeyamp running. `honeyamp cmd build-caches`
 prints an estimate or the progress of a running build. The estimate can cache a sample waveform and cover.
 `build-caches start` prepares waveforms and cover images and runs any online lookups you've enabled.
@@ -159,7 +174,7 @@ honeyamp cmd build-caches
 honeyamp cmd build-caches start
 ```
 
-If honeyamp is closed, `honeyamp quit` still succeeds. `default-config` and `commands` print without opening
+If honeyamp isn't running, `honeyamp quit` still succeeds. `default-config` and `commands` print without opening
 the player. Commands that need a running player exit with 1 and explain why they could not run.
 Invalid arguments exit with 2.
 

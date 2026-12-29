@@ -41,19 +41,26 @@ in the popup. If you're browsing a music service, the same command opens the mai
 Type a query and use Down or Up to select a result. Press Esc or click outside to cancel.
 The separate window also closes when it loses focus by default.
 
+You can still play or queue tracks from global search while a dialog or
+[plugin panel](plugins.md#interactive-panels) is open in the main window.
+If you try to open a result there, the popup keeps your query and explains why it can't open the result.
+Esc closes global search and clears the query. To open the result, close the dialog or panel,
+then type the query again in global search.
+
 On Windows and Linux, the tables below assume the default Alt shortcuts.
 If you chose Super (usually the Windows key), use it in place of Alt for Enter, O and the numbers 1 to 4.
 If you chose Ctrl, use Ctrl+O but keep Alt+Enter and Alt+1 to 4. Ctrl+Enter still plays a song next.
 
-In the [local library](#local-library-results), Enter on a track replaces the queue with its album and starts at that track.
-To queue just that song, press Ctrl+Enter to play it next or Shift+Enter to append it.
+See [local library results](#local-library-results) for shortcuts when searching your files.
 
 ### Music service results
 
 Type `:source` in the empty popup. A check mark shows which source you're searching.
-To switch, select a service, press Enter and reopen search.
+To switch, close any dialog or plugin panel in the main window first.
+Select a service or **Local library**, press Enter and reopen search.
 The shortcuts at the bottom of the popup follow the selected result.
-Hold Command on macOS or Alt on Windows and Linux to see related actions. If you chose Super, hold Super.
+To see related actions, hold Command on macOS or Alt on Windows and Linux, even if you chose Ctrl.
+If you chose Super, hold Super.
 
 When honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,
@@ -70,7 +77,8 @@ queue, even if you're browsing a different service.
 Check the label beside Enter. **Play playlist** replaces the service queue when honeyamp handles playback.
 Global search closes so you can keep working in the previous app.
 To [restore the previous queue](browsing.md#the-queue), press `u` in the main window.
-Shift+Enter appends the playable tracks to the queue. Ctrl+Enter puts them next, in playlist order.
+Shift+Enter appends the playable tracks to the active queue. Ctrl+Enter puts them next, in playlist order.
+If you're listening to local music, both shortcuts add the songs to your local queue.
 To open the playlist in the main window without playing it, press Command+O on macOS or Alt+O on Windows and Linux.
 
 If the service only supports browsing, the label says **Open playlist**. Enter opens the page without playing it.
@@ -155,7 +163,8 @@ To open a search result’s folder, use the shortcut in the results list.
   `lyrics-offset +0.2`, `launch-at-login on`…) run in place, and the popup closes. Shift+Enter runs the command and
   keeps the popup open for another one.
 - Commands that move around the library or change what the window shows (`goto-playing`, `view Artists`, `filter`,
-  `help`…) open the window first and run there.
+  `help`…) open the window first and run there. If a dialog or plugin panel is open there,
+  navigation commands such as `:view Artists` fail immediately. Close the dialog or panel and try again.
 - A command that cannot run says why in the popup, which stays open to correct it.
 - Backspace on an empty line, over the `:`, goes back to searching. Esc closes the popup.
 
@@ -195,8 +204,8 @@ live filter's field say what the query was corrected to.
 
 **Lyrics** search the [preferred local text](library.md#lyrics) for each track, ignoring case, diacritics
 and punctuation. If the track has both an `.lrc` file and lyrics in its tags, only the winning source is searched.
-A result without a timestamp plays the track from the beginning. Turn on [Synced lyrics only](playback.md#lyrics)
-to skip untimed lines in both search and the [tab filter](browsing.md#the-live-filter).
+Turn on [Synced lyrics only](playback.md#lyrics) to skip untimed lines in both search and the
+[tab filter](browsing.md#the-live-filter).
 You can still find the track by title or artist. Search only reads lyrics in your files and tags.
 It skips [LRCLIB lyrics](playback.md#lyrics-from-lrclib), even after honeyamp saves them in the cache.
 

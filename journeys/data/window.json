@@ -41,7 +41,7 @@
       "trigger": "The user presses Tab or Shift+Tab.",
       "state": "Grid, queue or left panel.",
       "response": "Focus cycles through the grid, queue and left panel. The active panel has a brighter border.",
-      "check": "Switching panels clears the selection and keeps the queue. Esc returns to the grid.",
+      "check": "Switching panels clears the selection and keeps the queue. Esc returns to the grid. A dialog or plugin panel keeps focus after `honeyamp cmd focus-next`.",
       "keys": "Tab · Shift+Tab",
       "commands": [
         "focus-next",
@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L833"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L842"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L884"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L893"
     },
     {
       "id": "W06",
@@ -481,7 +481,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3097",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3106",
       "see": [
         "yandex"
       ],

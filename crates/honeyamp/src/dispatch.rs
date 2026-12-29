@@ -332,6 +332,18 @@ pub fn needs_window(command: &Command) -> bool {
     changes_view(command) || route(command) == Route::Window || *command == Command::Help(None)
 }
 
+// A plugin panel owns the keyboard until its job ends. A terminal or a
+// second window must not move focus to a control beneath it. These window
+// commands only use the current track or service, or print help in the CLI.
+fn conflicts_with_plugin_panel(command: &Command) -> bool {
+    needs_window(command)
+        && !matches!(command, Command::Help(_) | Command::SeekLine(_) | Command::LikePlaying | Command::Sync)
+}
+
+pub(crate) fn browser_busy(cx: &App) -> bool {
+    app::main_window(cx).is_some_and(|main| main.read(cx).is_ok_and(|view| !view.can_focus_browser(cx)))
+}
+
 /// Shift-Enter keeps the input active only when it will not steal focus
 /// from the command itself or intercept the action as an editing shortcut.
 pub(crate) fn keeps_palette(command: &Command) -> bool {
@@ -777,12 +789,43 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         return Err(DispatchError::DeviceControl(honeyamp_i18n::tr("external-stop-first")));
     }
     if let Action::Command(command) = &action {
+        if crate::panels::active(cx) && conflicts_with_plugin_panel(command) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-dialog-open")));
+        }
         // Custom field shortcuts and global hotkeys can bypass both palettes.
         if matches!(origin, Origin::Keymap | Origin::Hotkey)
             && setup::conflicts_with_setup(command)
             && setup::visible(cx)
         {
             return Err(DispatchError::NotHere(honeyamp_i18n::tr("welcome-command-blocked")));
+        }
+        // Reject navigation before source_view can switch tabs or prepare_navigation
+        // can take focus out of a dialog, even if the command would find no matches.
+        let grid_navigation = changes_view(command)
+            || matches!(
+                command,
+                Command::Filter(_)
+                    | Command::FilterClear
+                    | Command::SearchNext
+                    | Command::SearchPrevious
+                    | Command::GotoPlaying
+                    | Command::GotoPlayingTrack
+                    | Command::Back
+            );
+        let moves_focus = grid_navigation
+            || matches!(
+                command,
+                Command::Focus(_)
+                    | Command::FocusPanel(_)
+                    | Command::FocusNext
+                    | Command::FocusPrevious
+                    | Command::GotoPlayingIn(_)
+                    | Command::GotoCursor(_)
+                    | Command::GotoQueueCurrent
+                    | Command::GotoLyricsCurrent
+            );
+        if moves_focus && browser_busy(cx) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-dialog-open")));
         }
         if changes_view(command) {
             let streaming = crate::api::active_library(cx).is_some();
@@ -801,18 +844,8 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         } else {
             validate_source(command, cx)?;
         }
-        if !origin.in_main_window()
-            && (changes_view(command)
-                || matches!(
-                    command,
-                    Command::Filter(_)
-                        | Command::FilterClear
-                        | Command::SearchNext
-                        | Command::SearchPrevious
-                        | Command::GotoPlaying
-                        | Command::GotoPlayingTrack
-                        | Command::Back
-                ))
+        if grid_navigation
+            && !origin.in_main_window()
             && let Some(main) = app::main_window(cx)
         {
             main.update(cx, MainWindow::prepare_navigation).ok();
@@ -898,6 +931,9 @@ pub(crate) fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Started {
     }
     Ok(Completion::main(target.is_none(), move |main, cx| {
         if let Some(target) = target {
+            if browser_busy(cx) {
+                return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-dialog-open")));
+            }
             main.update(cx, |main, window, cx| main.show_target(target, window, cx))
                 .map_err(|_| DispatchError::NoWindow)?;
         }
@@ -1168,6 +1204,31 @@ mod tests {
             assert!(changes_view(&command));
             assert!(needs_window(&command));
             assert!(!keeps_palette(&command));
+        }
+    }
+
+    #[test]
+    fn plugin_panel_keeps_keyboard_input_but_allows_playback_and_separate_search() {
+        for command in [
+            Command::Filter(Some("needle".into())),
+            Command::NextView,
+            Command::View("Artists".into()),
+            Command::Focus(Area::Grid),
+            Command::Settings,
+            Command::NewPlaylist,
+            Command::Activate,
+        ] {
+            assert!(conflicts_with_plugin_panel(&command), "{command}");
+        }
+        for command in [
+            Command::PlayPause,
+            Command::Volume(Change::To(40)),
+            Command::LikePlaying,
+            Command::Sync,
+            Command::Help(None),
+            Command::ToggleSearchPopup,
+        ] {
+            assert!(!conflicts_with_plugin_panel(&command), "{command}");
         }
     }
 
