@@ -2015,9 +2015,9 @@
   },
   "svc-playlist-add.gif": {
     "caption": "Choose a service playlist on the next page",
-    "revision": "fb8f62381a78df6090f33e5119d87ca525d3f1d3",
-    "sha256": "010dc55007ac43d37cc48a4719527241eac364752c0cb32c40887e937ea13fb5",
-    "size": [620, 600]
+    "revision": "06b42074d18a7f76357eb1886c0ead96e806be87",
+    "sha256": "781f061930f182977556cceea306a9a3a30a730f26553e4f2a30832ead5863f5",
+    "size": [632, 574]
   },
   "svc-playlist-groups.gif": {
     "caption": "Liked playlists appear below your own without moving the selected cover",
@@ -2026,16 +2026,16 @@
     "size": [1280, 800]
   },
   "svc-playlist-picker.gif": {
-    "caption": "P opens the playlist picker for a track and Esc cancels the addition",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "a313d3745aee8fa4e32a6cd3a4783af214ca0a589b57047cce9f4ed18543ad5a",
-    "size": [724, 522]
+    "caption": "Shift+P opens the service playlist picker and Esc cancels",
+    "revision": "06b42074d18a7f76357eb1886c0ead96e806be87",
+    "sha256": "07cf353411aceedd3d6238fb69704bc71c31e54f8266632638e605cd657cb378",
+    "size": [632, 574]
   },
   "svc-playlist-remove.gif": {
     "caption": "Remove the second copy of a track from a service playlist",
-    "revision": "fb8f62381a78df6090f33e5119d87ca525d3f1d3",
-    "sha256": "a147545662f29c6394e5cd08d9d43d9ca885911c28b605065c669cf08ec10a5e",
-    "size": [620, 600]
+    "revision": "06b42074d18a7f76357eb1886c0ead96e806be87",
+    "sha256": "487c266f0a9e03d3494032ea79b9ab687a23e68f6245f95954a61674e261f0e8",
+    "size": [632, 574]
   },
   "svc-popup-alt.gif": {
     "caption": "Alt+Enter opens the third search result and Esc returns to the track list",

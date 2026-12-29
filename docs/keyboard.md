@@ -146,9 +146,11 @@ After opening an album, press ↓ until a track is highlighted. Enter plays the 
 Press Shift+M or Shift+F10 to open the selected track's menu, or right-click a track.
 If the track is out of view, press the shortcut once to show the selection and again to open
 the menu. Press Esc to close it. You can also use shortcuts directly on a selected track.
-With playback in honeyamp, press `i` to play it next, `a` to add it to the queue or `P` to save it
-to a local playlist. To [edit a playlist in your service account](browsing.md#edit-a-playlist-in-a-music-service),
-use Shift+M and choose the action with the service's name or **Remove from this playlist…**.
+Press Shift+P to [add the track to a playlist in your service account](browsing.md#edit-a-playlist-in-a-music-service).
+This shortcut and **Add to playlist…** appear only on tracks the plugin lets you add.
+To remove a track, open a playlist you can edit and choose **Remove from this playlist…** in the track menu.
+
+With playback in honeyamp, press `i` to play the track next or `a` to add it to the queue.
 When honeyamp controls [another device](playback.md#playback-on-another-device),
 `a` adds a track from the same service to that device's queue. Play next is unavailable.
 
@@ -156,8 +158,8 @@ On an artist profile, press ↑ from the first track to focus a button above the
 Press Shift+M there to open the artist's menu if the service offers one.
 
 On a track page, press ↑ from the first row to reach the buttons above the list. Select **Play**
-and press Enter to play the track at the top. With focus on a button, `i`, `a` and `P` also act
-on that track. Press ↓ or Esc to return to the list.
+and press Enter to play the track at the top. With focus on a button, `i`, `a` and Shift+P also act
+on that track when available. Press ↓ or Esc to return to the list.
 
 When a service track is playing, `gp` opens its album or the track itself if it has no album.
 If this switches sources, Esc takes you back. Use `gP` to open the track directly.

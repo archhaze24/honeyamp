@@ -81,6 +81,23 @@ fn insert(items: &mut Vec<Item>, item: Item) {
 }
 
 impl Location {
+    // History retains track identities, never a service grant or a playlist occurrence.
+    // The same song can also appear in a different section on the very same page.
+    pub(super) fn playlist_item<'a>(&self, item: &'a Item, allow_recent: bool) -> Option<std::borrow::Cow<'a, Item>> {
+        use honeyamp_plugins::source::playlist::Edits;
+        use std::borrow::Cow;
+
+        if !self.is_history() && !self.recent_tracks().iter().any(|row| std::ptr::eq(row, item)) {
+            return item.playlist_edit.as_ref().map(|_| Cow::Borrowed(item));
+        }
+        if !allow_recent || !item.play || !safe(item) {
+            return None;
+        }
+        let mut row = item.clone();
+        row.playlist_edit = Some(Box::new(Edits { add: true, remove: None }));
+        Some(Cow::Owned(row))
+    }
+
     fn replace_history_rows(&mut self, items: Vec<Item>) {
         let selected = self.page.items.get(self.cursor);
         let cursor = selected
@@ -499,5 +516,17 @@ mod tests {
         assert_eq!(loc.track_list(3), Some(1..6));
         let full = super::super::Location { request: req, page: *all, cursor: 3, native: Default::default() };
         assert_eq!(full.track_list(3), Some(0..LIMIT));
+        for page in [&loc, &full] {
+            let item = &page.page.items[3];
+            assert!(page.playlist_item(item, false).is_none());
+            let row = page.playlist_item(item, true).unwrap();
+            let edits = row.playlist_edit.as_ref().unwrap();
+            assert!(edits.add && edits.remove.is_none());
+            assert!(item.playlist_edit.is_none());
+        }
+        loc.page.items[6] = loc.page.items[3].clone();
+        assert!(loc.playlist_item(&loc.page.items[6], true).is_none());
+        loc.page.items[3].play = false;
+        assert!(loc.playlist_item(&loc.page.items[3], true).is_none());
     }
 }

@@ -137,6 +137,9 @@ INSERT INTO session_entries SELECT '', * FROM old_session_entries;
 DROP TABLE old_session_entries;
 DROP TABLE old_session;",
     playlists::RULE_MIGRATION,
+    // Older builds saved service picks on this computer under a provider ID.
+    // Keep those lists reachable from Local when the service picker goes online.
+    "UPDATE playlists SET library = NULL WHERE library IS NOT NULL;",
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's

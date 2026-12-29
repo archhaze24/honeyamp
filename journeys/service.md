@@ -282,11 +282,11 @@ Motion without a recording · Tab moves
 
 **Event** Select a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.
 
-**Response** The menu opens by the row or pointer. Services with editing have a separate playlist action. Esc closes the menu. On playable tiles, `p` plays and `i` or `a` queues the track.
+**Response** The menu opens beside the track or pointer. Add to playlist… appears once if the service allows it. Esc closes the menu. On playable tiles, `p` plays and `i` or `a` queues the track.
 
 **Check** Use the wheel to scroll the selection out of view. Shift+M reveals it. Press again to open its menu. Services that only offer browsing omit playback actions.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2232) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2187) · [context-menu](commands.md#context-menu)
 
 - Demo · [Shift+M and Shift+F10 open the menu next to two different tracks in Recently played](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif)
 - Demo · [The track menu opens and the highlight moves before Esc closes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/77dbf65fa18179b34344332fcc64a33d8e6153ab/clips/svc-menu.gif)
@@ -401,21 +401,21 @@ Motion without a recording · Tab moves
 
 ### U23
 
-**Choose a local playlist**
+**Choose a service playlist**
 
-`P`
+`Shift+P · Esc`
 
-**Start** Playlists enabled. The service can play tracks in honeyamp.
+**Start** The service lets you add this track.
 
-**Event** Press Shift+P on a track row, heading or tile for one song. Select an album cover for the whole album.
+**Event** Select a track and press Shift+P. Try a row, a tile and the heading on a track page.
 
-**Response** The local picker opens. Saving leaves playback and the service account unchanged.
+**Response** Only editable playlists in this account appear. Esc cancels without changing the queue.
 
-**Check** Press Esc, switch tabs or click another row before the reply. The picker stays closed. Repeat the cancellation while playlists load.
+**Check** Recently played keeps this action after a restart if the plugin supports it. If the menu has no Add to playlist… item, Shift+P does nothing. Local playlists stay in Local library.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2367) · [add-to-playlist](commands.md#add-to-playlist) · [Selections and playlists](playlists.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L80) · [add-to-playlist](commands.md#add-to-playlist) · [Selections and playlists](playlists.md)
 
-- Demo · [P opens the playlist picker for a track and Esc cancels the addition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-playlist-picker.gif)
+- Demo · [Shift+P opens the service playlist picker and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-picker.gif)
 
 ### U24
 
@@ -1228,21 +1228,21 @@ Motion without a recording · Tab moves
 
 **Start** A service with editing and more than one page of playlists.
 
-**Event** Press Shift+M on a track. Choose the playlist action with the service name, then Load more playlists. Select a list and press Enter.
+**Event** Press Shift+M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.
 
-**Response** The service adds one copy. P still opens the local picker. Playback and the queue stay as they were.
+**Response** The service adds one copy. Playback and the queue stay as they were.
 
-**Check** Esc in global search returns to the picker. Esc while loading ignores late replies. Retry after a read error adds nothing. On a cached liked track, check that the service offers adding it before the action appears.
+**Check** Esc in global search returns to the picker. Esc closes the picker even while it loads. Retry reloads playlists without adding a track. If the service limits requests, wait. If a change is unconfirmed, check the playlist first.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L159) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L160) · [context-menu](commands.md#context-menu)
 
-- Demo · [Choose a service playlist on the next page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-add.gif)
+- Demo · [Choose a service playlist on the next page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-add.gif)
 
 ### U70
 
 **Remove from a service playlist**
 
-`Shift+M · Esc · → · Enter`
+`Shift+M · → · Enter · Esc`
 
 **Start** A playlist you can edit.
 
@@ -1250,8 +1250,8 @@ Motion without a recording · Tab moves
 
 **Response** Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.
 
-**Check** Esc cancels. Closing search or running `honeyamp cmd filter-clear` keeps Cancel selected. Check the remaining copy and queue. Removing the last track clears its filter. If the reply is lost, run `:sync` and reopen before retrying.
+**Check** Esc cancels. Closing search keeps Cancel selected. Check the remaining copy and queue. Removing the last track clears its filter. If the reply is lost, run `:sync` and reopen before retrying.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L212) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L214) · [context-menu](commands.md#context-menu)
 
-- Demo · [Remove the second copy of a track from a service playlist](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-remove.gif)
+- Demo · [Remove the second copy of a track from a service playlist](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif)

@@ -239,7 +239,6 @@ pub(super) struct Browser {
     // Only one source request runs at a time. A cancelled request may still
     // own the worker, but it no longer owns mouse or keyboard input.
     in_flight: Option<u64>,
-    picker: Option<Arc<()>>,
     retry: Option<(Request, Option<Command>)>,
     failure: PageFailure,
     pending: Option<(Request, Option<Command>)>,
@@ -305,7 +304,6 @@ impl Browser {
     }
 
     fn finish_resolution(&mut self) -> Option<api::PlaybackChoice> {
-        self.picker = None;
         self.resolving = false;
         self.playback.take()
     }
@@ -595,21 +593,12 @@ impl Browser {
             .is_some_and(|generation| self.pending.is_some() || (generation == self.generation && !self.prefetch))
     }
 
-    // A mouse press can cancel a pending picker before the row handles it.
-    // The request generation changes, but the page and filtered row do not.
+    // A late mouse press still has to match the visible occurrence.
     fn accepts_row(&self, index: usize, key: (u64, Option<usize>)) -> bool {
         self.active
             && !self.blocks_input()
             && self.preview.is_none()
             && self.current.as_ref().is_some_and(|loc| index < loc.page.items.len() && loc.row_key(index) == key)
-    }
-
-    fn picking(&self) -> bool {
-        self.picker.is_some()
-            || matches!(
-                self.current.as_ref().and_then(|loc| loc.native.after_load.as_ref()),
-                Some((_, Command::AddToPlaylist))
-            )
     }
 
     fn playlist_preview(&self) -> bool {
@@ -668,7 +657,6 @@ impl Browser {
     }
 
     fn cancel_requests(&mut self) {
-        self.picker = None;
         self.catalog_pending = false;
         self.prefetch_page = None;
         self.release = None;
@@ -1235,16 +1223,6 @@ impl MainWindow {
         });
     }
 
-    pub(super) fn cancel_source_picker(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.source.picking() {
-            return false;
-        }
-        self.source.cancel_requests();
-        self.source.show_loading(None, false, cx);
-        self.center.update(cx, |_, cx| cx.notify());
-        true
-    }
-
     fn fetch_source(&mut self, req: Request, cx: &mut Context<Self>) {
         self.fetch_source_at(req, None, cx)
     }
@@ -1262,14 +1240,13 @@ impl MainWindow {
             if &item.id != id || !playback.supports(item, action.as_ref().unwrap_or(&Command::Activate)) {
                 return;
             }
-            if playback.external && action != Some(Command::AddToPlaylist) {
+            if playback.external {
                 api::external_item(source, item, placement, cx);
                 return;
             }
         }
-        self.source.playback = (action != Some(Command::AddToPlaylist)
-            && (matches!(req, Request::Resolve { .. }) || action.is_some()))
-        .then(|| api::PlaybackChoice::begin(placement, cx));
+        self.source.playback = (matches!(req, Request::Resolve { .. }) || action.is_some())
+            .then(|| api::PlaybackChoice::begin(placement, cx));
         self.fetch_source_request(req, action, cx);
     }
 
@@ -1282,7 +1259,7 @@ impl MainWindow {
         // Never join tracks from two revisions. A partial list cannot prove
         // which copy the listener selected after an earlier row was removed.
         if self.source.edited_cursor(&req) {
-            let interrupted = self.source.playback.is_some() || self.source.picking();
+            let interrupted = self.source.playback.is_some();
             self.source.cancel_requests();
             self.reload_changed_tab(cx);
             if interrupted {
@@ -1313,7 +1290,6 @@ impl MainWindow {
         self.source.retry = None;
         self.source.failure = PageFailure::Retry;
         self.source.resolving = false;
-        self.source.picker = (action == Some(Command::AddToPlaylist)).then(Arc::default);
         self.source.generation += 1;
         self.source.catalog_pending = matches!(req, Request::Search { cursor: None, .. });
         self.source.opening_page =
@@ -1379,7 +1355,6 @@ impl MainWindow {
             let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
         }) {
             self.source.in_flight = None;
-            self.source.picker = None;
             self.source.opening_page = false;
             self.source.catalog_pending = false;
             self.source.prefetch_page = None;
@@ -1395,9 +1370,6 @@ impl MainWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.in_flight = None;
-                    if this.source.generation == generation {
-                        this.source.picker = None;
-                    }
                     this.source.opening_page = false;
                     this.source.catalog_pending = false;
                     this.source.prefetch = false;
@@ -1540,7 +1512,6 @@ impl MainWindow {
                                 Some(Command::PlayNext) => Some(Placement::Next),
                                 _ => None,
                             };
-                            let add = matches!(action, Some(Command::AddToPlaylist));
                             let request = match playback {
                                 Playback::Unavailable { .. } => {
                                     this.notify_error(tr("playlist-unavailable").to_owned(), cx);
@@ -1557,35 +1528,19 @@ impl MainWindow {
                                         this.notify_error(tr("playlist-missing").to_owned(), cx);
                                         return;
                                     }
-                                    if add {
-                                        this.add_source_to_playlist(
-                                            vec![honeyamp_core::store::PlaylistTrack::Local(key)],
-                                            cx,
-                                        );
-                                        return;
-                                    }
                                     PlayerRequest::LibrarySelection(id.0, vec![Target::Track(key)], placement)
                                 }
                                 Playback::Remote { stream } => {
                                     let Request::Resolve { id: track } = req else { return };
                                     let mut item = Remote::new(id.0, id.1, track, &stream).in_session(session);
                                     if let Some(mut row) = selected_row {
-                                        if !add {
-                                            item.event_context = row.event_context.take();
-                                            if placement.is_none() {
-                                                item.radio_cursor = row.radio_cursor.take();
-                                            }
+                                        item.event_context = row.event_context.take();
+                                        if placement.is_none() {
+                                            item.radio_cursor = row.radio_cursor.take();
                                         }
                                         apply_row(&mut item, row);
                                     }
                                     let item = std::sync::Arc::new(item);
-                                    if add {
-                                        this.add_source_to_playlist(
-                                            vec![honeyamp_core::store::PlaylistTrack::Stream(item)],
-                                            cx,
-                                        );
-                                        return;
-                                    }
                                     PlayerRequest::Stream(item, placement)
                                 }
                             };
@@ -1686,7 +1641,7 @@ impl MainWindow {
     }
 
     pub(super) fn source_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.cancel_playlist_picker(cx);
+        self.cancel_playlist_picker();
         self.source.return_source = None;
         self.enter_source_tab(index, TabEntry::Browse, window, cx);
     }
@@ -1805,7 +1760,7 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.cancel_playlist_picker(cx);
+        self.cancel_playlist_picker();
         let Some(d) = &self.source.descriptor else {
             if self.source.active && self.source.in_flight.is_some() {
                 self.source.destination = Some(Destination::View(command.clone(), steps));
@@ -2250,13 +2205,14 @@ impl MainWindow {
         loc.cursor = index;
         loc.focus_navigation(None, cx);
         loc.native.set_section(index, cx);
+        let Some(loc) = self.source.current.as_ref() else { return };
         let Some(item) = loc.focused_item(cx) else { return };
         let context = if loc.track_context(cx) {
             honeyamp_core::keymap::Context::Album
         } else {
             honeyamp_core::keymap::Context::Grid
         };
-        let playlists = Self::service_playlist_menu(&source, item, cx);
+        let playlists = Self::service_playlist_menu(self.source.playlist_target(cx), context, cx);
         let plugin_actions: Vec<_> = api::item_actions(&source, cx)
             .into_iter()
             .filter(|(action, _)| match action.as_str() {
@@ -2313,14 +2269,6 @@ impl MainWindow {
             }
             if playback.supports(item, &Command::QueueAdd) {
                 items.push(action("app-enqueue", Command::QueueAdd));
-            }
-            if app::state(cx).config.library.playlists && playback.supports(item, &Command::AddToPlaylist) {
-                let label = if item.playlist_edit.as_deref().is_some_and(|edits| edits.add) {
-                    "playlist-local-add"
-                } else {
-                    "playlist-add"
-                };
-                items.push(action(label, Command::AddToPlaylist));
             }
         }
         items.extend(playlists);
@@ -2388,15 +2336,13 @@ impl MainWindow {
                         | Command::Page(_)
                         | Command::HalfPage(_)
                         | Command::GotoCursor(_)
-                        | Command::AddToPlaylist
                         | Command::TagNotes
                         | Command::Like
                         | Command::RevealCursor
                         | Command::SelectionOrder
                 );
         }
-        if (super::grid_cursor_action(cmd)
-            || matches!(cmd, Command::Like | Command::AddToPlaylist | Command::GotoCursor(_)))
+        if (super::grid_cursor_action(cmd) || matches!(cmd, Command::Like | Command::GotoCursor(_)))
             && self.source.current.as_ref().is_some_and(|loc| loc.reveal_hidden(cx))
         {
             self.center.update(cx, |_, cx| cx.notify());
@@ -2420,7 +2366,13 @@ impl MainWindow {
             // Preserve header focus until the command has picked its subject.
             return false;
         }
-        if matches!(cmd, Command::PlayAlbum | Command::QueueAdd | Command::PlayNext | Command::AddToPlaylist)
+        if *cmd == Command::AddToPlaylist {
+            if let Some(track) = self.source.playlist_target(cx).filter(api::ServiceTrack::can_add) {
+                self.open_service_playlist_picker(track, None, window, cx);
+            }
+            return true;
+        }
+        if matches!(cmd, Command::PlayAlbum | Command::QueueAdd | Command::PlayNext)
             && !self.source_shortcut_allowed(honeyamp_core::keymap::Context::Grid, cmd, cx)
         {
             return true;
@@ -2473,10 +2425,7 @@ impl MainWindow {
                 }
             }
             Command::Back | Command::Close => self.source_back(window, cx),
-            Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
-                if matches!(cmd, Command::AddToPlaylist) && !app::state(cx).config.library.playlists {
-                    return true;
-                }
+            Command::PlayNext | Command::QueueAdd => {
                 if !self.source.blocks_input()
                     && let Some(item) = self.source.current.as_ref().and_then(Location::page_track)
                 {
@@ -3388,6 +3337,7 @@ mod tests {
                 roles: Default::default(),
                 playlists_detail: None,
                 saved_playlists_link: None,
+                playlist_add_for_recent: false,
                 release_separator: None,
                 external_service: None,
                 tabs: vec![
@@ -3849,7 +3799,7 @@ mod tests {
     }
 
     #[test]
-    fn a_playlist_refresh_waits_for_the_running_play_or_picker_and_keeps_its_choice() {
+    fn a_playlist_refresh_waits_for_the_running_play_and_keeps_its_choice() {
         let mut b = browser();
         let source = b.selected.clone().unwrap();
         let mut detail = location(1);
@@ -3867,11 +3817,9 @@ mod tests {
         order.interrupt(false);
         assert!(choice.superseded());
 
-        b.picker = Some(Default::default());
         b.resolving = true;
         assert!(!b.can_refresh());
         assert!(b.finish_resolution().is_none());
-        assert!(!b.picking());
         assert!(b.can_refresh() && b.playlist_needs_refresh());
     }
 
@@ -4206,7 +4154,7 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_a_picker_frees_the_same_row_before_the_worker_returns() {
+    fn cancelling_a_request_frees_the_same_row_before_the_worker_returns() {
         let mut b = browser();
         let mut loc = location(1);
         loc.page = serde_json::from_value(serde_json::json!({"items":[
@@ -4216,13 +4164,8 @@ mod tests {
         let key = loc.row_key(1);
         b.current = Some(loc);
         b.in_flight = Some(b.generation);
-        b.picker = Some(Default::default());
-        let ticket = std::sync::Arc::downgrade(b.picker.as_ref().unwrap());
-        assert!(b.picking());
         assert!(!b.accepts_row(1, key));
         b.cancel_requests();
-        assert!(!b.picking());
-        assert!(ticket.upgrade().is_none());
         assert!(b.in_flight.is_some());
         assert!(b.accepts_row(1, key));
         assert!(!b.accepts_row(2, key));
@@ -4233,16 +4176,12 @@ mod tests {
     }
 
     #[test]
-    fn only_a_pending_add_to_playlist_claims_the_next_page_for_the_picker() {
+    fn cancelling_a_request_also_clears_the_action_waiting_for_the_next_page() {
         let mut b = browser();
         let mut page = location(1);
         page.native.after_load = Some((1, Command::PlayNext));
         b.current = Some(page);
-        assert!(!b.picking());
-        b.current.as_mut().unwrap().native.after_load = Some((1, Command::AddToPlaylist));
-        assert!(b.picking());
         b.cancel_requests();
-        assert!(!b.picking());
         assert!(b.current.unwrap().native.after_load.is_none());
     }
 

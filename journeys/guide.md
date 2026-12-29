@@ -36,7 +36,7 @@
 
 ### [browsing / edit a playlist in a music service](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service)
 
-[U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70)
+[U23 · Choose a service playlist](service.md#u23) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70)
 
 ### [browsing / grid zoom](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom)
 
@@ -56,7 +56,7 @@
 
 ### [browsing / playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists)
 
-[L19 · Choose a playlist](playlists.md#l19) · [L20 · Add to a playlist](playlists.md#l20) · [L21 · Save a new playlist](playlists.md#l21) · [L25 · Save a smart playlist](playlists.md#l25) · [L26 · Browse playlists](playlists.md#l26) · [L27 · Expand a playlist](playlists.md#l27) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [L30 · Filter playlists](playlists.md#l30) · [L31 · Clear the playlist filter](playlists.md#l31) · [L32 · Explore a playlist track](playlists.md#l32) · [L33 · Find the playing copy](playlists.md#l33) · [L34 · Play a playlist row](playlists.md#l34) · [L35 · Play a playlist](playlists.md#l35) · [L36 · Queue a playlist copy](playlists.md#l36) · [L38 · Move a block](playlists.md#l38) · [L39 · Drag a track](playlists.md#l39) · [L40 · Remove playlist tracks](playlists.md#l40) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [L44 · Rename a playlist](playlists.md#l44) · [L45 · Delete a playlist](playlists.md#l45) · [L46 · Copy a playlist as ZIP](playlists.md#l46) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [U07 · Resume a library queue](service.md#u07) · [U23 · Choose a local playlist](service.md#u23)
+[L19 · Choose a playlist](playlists.md#l19) · [L20 · Add to a playlist](playlists.md#l20) · [L21 · Save a new playlist](playlists.md#l21) · [L25 · Save a smart playlist](playlists.md#l25) · [L26 · Browse playlists](playlists.md#l26) · [L27 · Expand a playlist](playlists.md#l27) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [L30 · Filter playlists](playlists.md#l30) · [L31 · Clear the playlist filter](playlists.md#l31) · [L32 · Explore a playlist track](playlists.md#l32) · [L33 · Find the playing copy](playlists.md#l33) · [L34 · Play a playlist row](playlists.md#l34) · [L35 · Play a playlist](playlists.md#l35) · [L36 · Queue a playlist copy](playlists.md#l36) · [L38 · Move a block](playlists.md#l38) · [L39 · Drag a track](playlists.md#l39) · [L40 · Remove playlist tracks](playlists.md#l40) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [L44 · Rename a playlist](playlists.md#l44) · [L45 · Delete a playlist](playlists.md#l45) · [L46 · Copy a playlist as ZIP](playlists.md#l46) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [U07 · Resume a library queue](service.md#u07)
 
 ### [browsing / selecting several albums or tracks](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks)
 
@@ -152,7 +152,7 @@
 
 ### [configuration / library](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library)
 
-[S18 · Library folders](settings.md#s18) · [S19 · Add folders](settings.md#s19) · [S20 · Remove a path](settings.md#s20) · [S21 · Save folders](settings.md#s21) · [S22 · Reset folders](settings.md#s22) · [S23 · MusicBrainz warnings](settings.md#s23) · [S24 · Match order](settings.md#s24)
+[S18 · Library folders](settings.md#s18) · [S19 · Add folders](settings.md#s19) · [S20 · Remove a path](settings.md#s20) · [S21 · Save folders](settings.md#s21) · [S22 · Reset folders](settings.md#s22) · [S23 · MusicBrainz warnings](settings.md#s23) · [S24 · Match order](settings.md#s24) · [S40 · Playlist access](settings.md#s40)
 
 ### [configuration / links](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links)
 
@@ -164,7 +164,7 @@
 
 ### [configuration / playback](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
 
-[S35 · Pause at zero](settings.md#s35) · [S36 · Previous track threshold](settings.md#s36) · [S37 · Listen fraction](settings.md#s37) · [S38 · Listen duration](settings.md#s38) · [S39 · End of queue](settings.md#s39) · [S40 · Playlist access](settings.md#s40) · [S73 · Show synced lyrics only](settings.md#s73)
+[S35 · Pause at zero](settings.md#s35) · [S36 · Previous track threshold](settings.md#s36) · [S37 · Listen fraction](settings.md#s37) · [S38 · Listen duration](settings.md#s38) · [S39 · End of queue](settings.md#s39) · [S73 · Show synced lyrics only](settings.md#s73)
 
 ### [configuration / upgrading honeyamp](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp)
 

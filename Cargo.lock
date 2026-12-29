@@ -2773,7 +2773,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ashpd 0.13.13",
  "async-channel",
@@ -2835,7 +2835,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-audio"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ape-decoder",
  "cpal",
@@ -2850,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-bundled"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "honeyamp-artist-pictures",
  "honeyamp-lrclib",
@@ -2859,7 +2859,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -2895,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-i18n"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "fluent-bundle",
  "serde",
@@ -2905,7 +2905,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-library"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64",
  "fast_image_resize",
@@ -2928,7 +2928,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-lrc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-plugin-sdk"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2956,7 +2956,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-plugins"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -2979,7 +2979,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-search"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "memchr",
  "nucleo-matcher",
@@ -2989,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-channel",
  "gpui",

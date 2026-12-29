@@ -457,6 +457,33 @@ mod tests {
     }
 
     #[test]
+    fn previous_service_picker_lists_move_to_local_once_without_merging_names_or_occurrences() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.db");
+        let mut store = UserStore::open(&path).unwrap();
+        let local = store.playlists(true).create_with_tracks("Mix", &[Local(key("One"))]).unwrap();
+        let track = Provider { provider: "service".into(), id: "two".into() };
+        let mut service = store.playlists_for(true, Some("service"));
+        let saved = service.create_with_tracks("First", &[track.clone(), track]).unwrap();
+        let saved = service.rename(saved.summary.id, saved.summary.revision, "Mix").unwrap();
+        store.conn.pragma_update(None, "user_version", 13).unwrap();
+        drop(store);
+
+        let mut store = UserStore::open(&path).unwrap();
+        let mut lists = store.playlists(true);
+        assert_eq!(lists.get(local.summary.id).unwrap(), local);
+        assert_eq!(lists.get(saved.summary.id).unwrap(), saved);
+        let mut service = store.playlists_for(true, Some("service"));
+        assert!(service.list().unwrap().is_empty());
+        let new = service.create("API list").unwrap();
+        drop(store);
+
+        let mut store = UserStore::open(&path).unwrap();
+        assert_eq!(store.playlists(true).list().unwrap().len(), 2);
+        assert_eq!(store.playlists_for(true, Some("service")).get(new.summary.id).unwrap(), new);
+    }
+
+    #[test]
     fn upgrading_preserves_user_data_and_duplicate_entries_survive_reordering_and_reopen() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("user.db");

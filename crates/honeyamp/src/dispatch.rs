@@ -264,6 +264,7 @@ pub(crate) fn local_library_command(name: &str) -> bool {
             | "build-caches"
             | "tag-warnings"
             | "history-sync"
+            | "new-playlist"
     )
 }
 

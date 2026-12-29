@@ -951,14 +951,20 @@ impl Registry {
             input["buffered_audio"] = json!(true);
         }
         if input.get("action_labels").is_some()
-            && package.manifest().has_account()
+            && m.has_account()
             && self.account_key_at(id, digest, epoch).is_ok_and(|key| host.account_active(&key))
         {
             input["likes"] = json!(true);
         }
+        // Describe runs before the first authenticated read on cold start.
+        // Negotiate support here. Each operation still checks the current session.
+        let allow_recent = input["playlist_add_for_recent"] == true;
         let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package_at(&package, epoch, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;
+        if matches!(&reply, source::Reply::Descriptor(d) if d.playlist_add_for_recent && !allow_recent) {
+            return Err("unavailable playlist provider".into());
+        }
         if m.provides[source::SOURCE].minor < 3
             && let source::Reply::Page(page) = &reply
             && (page.playlist_add_for_queue_ids

@@ -324,9 +324,9 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 `P`
 
-**Start** Album grid or track list.
+**Start** Album grid or track list in Local library.
 
-**Event** Press Shift+P on a cover or track. Use v to mark several items.
+**Event** Select a cover or track, or mark several items with v. Press Shift+P.
 
 **Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. Shift+P reveals a scrolled-off item first. Press it again to choose a playlist.
 

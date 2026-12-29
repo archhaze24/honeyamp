@@ -693,11 +693,11 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user disables playlists.
 
-**Response** Saved playlists disappear from view. Trying to save a service playlist points back to Settings → Queue → Playlists before any tracks download.
+**Response** Local playlists disappear. Trying to download a playlist points back to Settings → Queue → Playlists before any tracks download.
 
-**Check** Enable Playlists again to restore access to your lists. Saving a service playlist works again.
+**Check** Shift+P still opens the service picker on supported tracks. Enable Playlists again to restore local lists and downloads.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Selections and playlists](playlists.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Selections and playlists](playlists.md)
 
 ### S41
 

@@ -138,7 +138,11 @@ impl MainWindow {
                 }
             }));
         }
-        items.extend(Self::service_playlist_menu(source, subject, cx));
+        items.extend(Self::service_playlist_menu(
+            api::ServiceTrack::selected(source, subject, cx),
+            honeyamp_core::keymap::Context::Album,
+            cx,
+        ));
         items.extend(shortcuts::export_menu(source, subject, cx));
         if !items.is_empty() {
             ContextMenu::new(position, items).present(&mut self.context_menu, cx);
@@ -327,12 +331,8 @@ impl MainWindow {
         {
             return false;
         }
-        if matches!(cmd, Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist | Command::PlayAlbum)
-            && loc.header_track().is_some()
-        {
-            if !matches!(cmd, Command::AddToPlaylist) || app::state(cx).config.library.playlists {
-                self.run_heading_track(cmd.clone(), cx);
-            }
+        if matches!(cmd, Command::PlayNext | Command::QueueAdd | Command::PlayAlbum) && loc.header_track().is_some() {
+            self.run_heading_track(cmd.clone(), cx);
             return true;
         }
         let controls = self.source.controls(cx);

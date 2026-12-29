@@ -103,8 +103,10 @@ Read `queue.list` when `queue_changed` is true and `player.state` for elapsed ti
 
 ## Playlists
 
-All `playlists.*` methods use the library you are browsing. List playlists again after switching libraries.
-Existing playlists, including those with provider tracks, stay in Local. Disabling a source hides its lists until you enable it again.
+The `playlists.*` methods manage lists on this computer. They use the library you are browsing.
+List playlists again after switching libraries. On upgrade, earlier lists, including those with
+provider tracks, appear under **Local library**. To [edit a playlist in a service account](browsing.md#edit-a-playlist-in-a-music-service),
+use the track menu in the player.
 
 Playlists stay on this computer. Turning off [library.playlists](configuration.md#library) blocks
 access and keeps saved playlists. A playlist summary contains `id`, `name`, `revision` and `entry_count`.

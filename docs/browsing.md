@@ -154,7 +154,11 @@ Playing or queuing the selection leaves the cursor in place and clears the marks
 
 ## Playlists
 
-Each music source has its own playlists and saved queue. Switching sources leaves playback alone.
+Type `:source` and choose **Local library**. Press `gs` to see the playlists saved on this computer,
+including lists you saved while browsing a service in earlier builds.
+To change a playlist in your account, [open the service](#edit-a-playlist-in-a-music-service) instead.
+
+Each music source has its own saved queue. Switching sources leaves playback alone.
 **Play next** and **Add to queue** change the queue you are listening to.
 If you control [another device](playback.md#playback-on-another-device), disconnect with `:stop`
 before you resume a saved queue.
@@ -172,8 +176,6 @@ intact. Your current music keeps playing and you can retry later.
 
 Press Shift+P on an album cover to add the whole album. On a track row, Shift+P adds just that song.
 If you [marked any items](#selecting-several-albums-or-tracks), even one, Shift+P uses the marks instead of the cursor.
-In a music service, select an album cover for the whole album. For one song, select its row,
-its tile or the heading on its page. The service must support playback in honeyamp.
 
 **New playlist** starts selected. Press Enter, type a name and press Enter again to save your selection in it.
 To add to an existing playlist, press ↓ to choose it and Enter to add the tracks in selection order, including duplicates.
@@ -185,9 +187,8 @@ With nothing marked, the first Shift+P brings a track or album you scrolled past
 Press Shift+P again to choose a playlist. If you scroll past the highlighted playlist, Enter shows
 it again. A second Enter adds the tracks.
 
-Press Esc to cancel. Marks you made with `v` before Shift+P stay in place. Esc also works while
-you wait for a music service or the list of playlists. If you move to another track or tab while
-waiting, the picker stays closed.
+Press Esc to cancel. Marks you made with `v` before Shift+P stay in place.
+If you move to another track or tab while the list loads, the picker stays closed.
 
 To start with an empty playlist, press `,` then `n` in the grid. In the local **Playlists** tab, `n` alone also works.
 
@@ -310,19 +311,22 @@ Press `o` to open that page directly. Press Esc or `gb` to go back.
 
 ### Edit a playlist in a music service
 
-In the service, right-click a track or press Shift+M. Plugins that support editing
-offer these actions even if local playlists are off.
+Select a track in the service. Press Shift+P or open the track menu with Shift+M or a right-click
+and choose **Add to playlist…**. You only see playlists you can edit in that account.
+If the list is empty, create a playlist in the service's app or on its website, then reopen the picker.
+If the plugin doesn't offer this action on the track, the menu item and shortcut are unavailable.
+The service can still edit playlists when [local playlists](configuration.md#library) are off.
 
-- To add the track to an online playlist, choose the item with the service's name,
-  for example **Add to Yandex Music playlist…**. Select a playlist and press Enter or click its name.
+- To add the track, select a playlist and press Enter or click its name.
   **Load more playlists** shows more choices. Esc closes the list without adding the track.
 - To remove one copy, open the playlist in the service and select that copy.
   Choose **Remove from this playlist…**, check the playlist name and choose **Remove**.
   The dialog starts on **Cancel**. Press → then Enter to confirm with the keyboard.
 
 These actions change the playlist in your account. The queue stays as it was.
-If the service doesn't confirm the change, run `:sync`. Reopen the playlist and check whether the edit went through before trying again.
-Press `P` to [save to a local playlist](#playlists) instead.
+If the service doesn't confirm the change, run `:sync` to refresh your collection.
+Reopen the playlist and check whether the edit went through before trying again.
+If the service limits requests, wait before trying again.
 
 ## The live filter
 

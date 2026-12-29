@@ -1042,9 +1042,7 @@ impl MainWindow {
     fn source_album_action(&mut self, cmd: Command, cx: &mut Context<Self>) {
         let Some(loc) = &self.source.current else { return };
         let Some(item) = loc.page.items.get(loc.cursor) else { return };
-        if !matches!(item.kind, Kind::Album | Kind::Playlist)
-            || !self.source.playback_options(cx).supports(item, &cmd)
-            || cmd == Command::AddToPlaylist && !app::state(cx).config.library.playlists
+        if !matches!(item.kind, Kind::Album | Kind::Playlist) || !self.source.playback_options(cx).supports(item, &cmd)
         {
             return;
         }
@@ -1105,9 +1103,7 @@ impl MainWindow {
     pub(super) fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
         let Some((_, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
         let Some(item) = page.items.get(index) else { return };
-        if !self.source.playback_options(cx).supports(item, &cmd)
-            || cmd == Command::AddToPlaylist && !app::state(cx).config.library.playlists
-        {
+        if !self.source.playback_options(cx).supports(item, &cmd) {
             return;
         }
         if cmd == Command::Activate {
@@ -1155,8 +1151,7 @@ impl MainWindow {
             return;
         }
         if let Some(next) = self.source.current.as_ref().and_then(Location::more_tracks) {
-            self.source.playback = (cmd != Command::AddToPlaylist)
-                .then(|| choice.unwrap_or_else(|| api::PlaybackChoice::begin(placement, cx)));
+            self.source.playback = Some(choice.unwrap_or_else(|| api::PlaybackChoice::begin(placement, cx)));
             if let Some(loc) = &mut self.source.current {
                 loc.native.after_load = Some((index, cmd));
             }
@@ -1198,7 +1193,7 @@ impl MainWindow {
         let Some(id) = self.source.selected.clone() else { return };
         let playback = self.source.playback_options(cx);
         let Some((item, _)) = rows.get(start).filter(|(row, _)| playback.supports(row, &cmd)) else { return };
-        if playback.external && cmd != Command::AddToPlaylist {
+        if playback.external {
             if placement.is_some() {
                 if rows.len() == 1 {
                     api::external_item(&id, item, placement, cx);
@@ -1254,16 +1249,12 @@ impl MainWindow {
 
         self.source.cancel_requests();
         let generation = self.source.generation;
-        self.source.playback = (cmd != Command::AddToPlaylist)
-            .then(|| choice.unwrap_or_else(|| api::PlaybackChoice::begin(placement, cx)));
+        self.source.playback = Some(choice.unwrap_or_else(|| api::PlaybackChoice::begin(placement, cx)));
         self.source.resolving = true;
         self.center.update(cx, |_, cx| cx.notify());
         let worker = self.source.playback.clone();
-        self.source.picker = (cmd == Command::AddToPlaylist).then(Arc::default);
-        let picker = self.source.picker.as_ref().map(Arc::downgrade);
         let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, move || {
             worker.as_ref().is_some_and(api::PlaybackChoice::superseded)
-                || picker.as_ref().is_some_and(|picker| picker.strong_count() == 0)
         });
         let session = list.as_ref().map(|list| (id.clone(), list.session));
         cx.spawn(async move |this, cx| {
@@ -1293,23 +1284,16 @@ impl MainWindow {
                 if !grants.valid(cx) {
                     return;
                 }
-                let add = matches!(cmd, Command::AddToPlaylist);
                 let context = context.map(std::sync::Arc::new);
                 for ((track, mut row), occurrence) in tracks.iter_mut().zip(rows).zip(occurrences) {
                     if let PlaylistTrack::Stream(remote) = track {
                         let remote = std::sync::Arc::make_mut(remote);
-                        if !add {
-                            remote.event_context = row.event_context.take();
-                            remote.queue_context.clone_from(&context);
-                            remote.queue_origin = list.as_ref().map(|list| (list.clone(), occurrence));
-                            remote.collection = list.as_ref().and_then(|list| list.collection);
-                        }
+                        remote.event_context = row.event_context.take();
+                        remote.queue_context.clone_from(&context);
+                        remote.queue_origin = list.as_ref().map(|list| (list.clone(), occurrence));
+                        remote.collection = list.as_ref().and_then(|list| list.collection);
                         super::apply_row(remote, row);
                     }
-                }
-                if add {
-                    this.add_source_to_playlist(tracks, cx);
-                    return;
                 }
                 let Some(choice) = choice else { return };
                 choice.accepted();
@@ -1449,7 +1433,7 @@ impl MainWindow {
                     return true;
                 }
             }
-            Command::PlayAlbum | Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
+            Command::PlayAlbum | Command::PlayNext | Command::QueueAdd => {
                 match loc.grid_playback(cmd, row) {
                     // Track tiles use the same commands and list context as track rows.
                     GridPlayback::PageTrack => return false,
@@ -1562,7 +1546,7 @@ mod tests {
                 unreachable!()
             };
             let mut loc = Location { request, page: *page, cursor: 0, native: View::default() };
-            for key in ['p', 'i', 'a', 'P'] {
+            for key in ['p', 'i', 'a'] {
                 let stroke = KeyStroke::plain(Key::Char(key));
                 let KeyMatch::Command(cmd) = keys.lookup(Context::Grid, &[stroke]) else { panic!() };
                 loc.cursor = 1;
@@ -1571,7 +1555,7 @@ mod tests {
                 assert_eq!(track.id, "song");
                 assert!(local.supports(track, cmd), "{key}");
                 assert_eq!(external.supports(track, cmd), matches!(key, 'p' | 'a'));
-                assert_eq!(other.supports(track, cmd), key == 'P');
+                assert!(!other.supports(track, cmd));
                 assert!(!ServicePlayback::default().supports(track, cmd));
                 loc.cursor = 0;
                 assert_eq!(loc.grid_playback(cmd, None), GridPlayback::Album);

@@ -59,6 +59,9 @@ pub struct Descriptor {
     pub playlists_detail: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_playlists_link: Option<String>,
+    /// The current service session can add a track from player-owned listening history.
+    #[serde(default, skip_serializing)]
+    pub playlist_add_for_recent: bool,
     pub search: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection_query: Option<String>,
@@ -637,6 +640,7 @@ impl Request {
         }
         if minor >= 3 && matches!(self, Self::Describe) {
             params["links"] = json!(true);
+            params["playlist_add_for_recent"] = json!(true);
             params["collection_query"] = json!(true);
             params["collection_tracks"] = json!(true);
             params["roles"] = json!(true);
@@ -906,6 +910,20 @@ mod tests {
         ] {
             assert_eq!(refresh_tabs(&value), None);
         }
+    }
+
+    #[test]
+    fn recent_playlist_support_is_negotiated_per_session_and_never_exported() {
+        let req = Request::Describe;
+        assert!(req.localized_params(2, None).unwrap().get("playlist_add_for_recent").is_none());
+        assert_eq!(req.localized_params(3, None).unwrap()["playlist_add_for_recent"], true);
+        let descriptor = json!({"name":"Service","search":true,"tabs":[{"title":"Home","id":"home"}],
+            "playlist_add_for_recent":true});
+        let reply = req.reply(descriptor).unwrap();
+        assert!(matches!(&reply, Reply::Descriptor(d) if d.playlist_add_for_recent));
+        let public = reply.into_value();
+        assert!(public.get("playlist_add_for_recent").is_none());
+        assert!(matches!(req.reply(public).unwrap(), Reply::Descriptor(d) if !d.playlist_add_for_recent));
     }
 
     #[test]

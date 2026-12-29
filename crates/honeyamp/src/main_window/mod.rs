@@ -1155,6 +1155,9 @@ impl MainWindow {
                 return Ok(None);
             }
         }
+        if screen == BrowseScreen::Source && matches!(command, Command::AddToPlaylist | Command::NewPlaylist) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+        }
         // Whether the keyboard cursor is in a track list of the grid.
         let in_tracks = screen == BrowseScreen::Library && self.grid.read(cx).focus() == GridFocus::Tracks;
         // Acting on an existing selection is intentional, even off screen.
@@ -2533,7 +2536,7 @@ impl MainWindow {
     }
 
     fn dismiss_transients(&mut self, cx: &mut Context<Self>) {
-        self.cancel_playlist_picker(cx);
+        self.cancel_playlist_picker();
         self.dismiss_menu(cx);
         self.title.update(cx, TitleView::close_more);
         self.keys.cancel(Clock::global(cx));
@@ -2681,7 +2684,7 @@ impl MainWindow {
         };
         // A slow picker must not steal the second key of a chord or open
         // over another panel. Escape cancels just the request, like a visible picker.
-        if !held && self.cancel_playlist_picker(cx) && stroke == KeyStroke::plain(Key::Escape) {
+        if !held && self.cancel_playlist_picker() && stroke == KeyStroke::plain(Key::Escape) {
             self.awaiting_key_up = Some(key.key.clone());
             cx.stop_propagation();
             return;
@@ -3826,11 +3829,11 @@ impl MainWindow {
                 let click = entity.clone();
                 window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture {
-                        let _ = click.update(cx, |this, cx| {
-                            this.cancel_playlist_picker(cx);
+                        let _ = click.update(cx, |this, _cx| {
+                            this.cancel_playlist_picker();
                             #[cfg(not(target_os = "macos"))]
                             if this.panel_swipe.is_some() {
-                                this.cancel_pointer_swipe(cx);
+                                this.cancel_pointer_swipe(_cx);
                             }
                         });
                     }

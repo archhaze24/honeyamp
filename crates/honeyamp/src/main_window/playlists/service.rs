@@ -3,15 +3,13 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use gpui::{Context, Window};
+use honeyamp_core::{command::Command, keymap::Context as Keys};
 use honeyamp_i18n::tr;
-use honeyamp_plugins::source::{
-    Item,
-    playlist::{Choices, Destination, Failure, Occurrence, Reply, Request},
-};
+use honeyamp_plugins::source::playlist::{Choices, Destination, Failure, Occurrence, Reply, Request};
 use honeyamp_ui::context_menu::MenuItem;
 
 use super::{Focus, Kind, MainWindow};
-use crate::api;
+use crate::{api, main_window::mouse::shortcut_hint};
 
 pub(in crate::main_window::playlists) struct Prompt {
     track: api::ServiceTrack,
@@ -26,7 +24,7 @@ struct Picker {
     seen: BTreeSet<String>,
     next: Option<String>,
     pending: Option<Arc<()>>,
-    failed: bool,
+    failure: Option<&'static str>,
 }
 
 impl Picker {
@@ -49,7 +47,7 @@ impl Picker {
     fn tail(&self) -> Option<&'static str> {
         if self.pending.is_some() {
             Some(tr("plugins-busy"))
-        } else if self.failed {
+        } else if self.failure.is_some() {
             Some(tr("playlist-retry"))
         } else {
             self.next.as_ref().map(|_| tr("playlist-service-more"))
@@ -85,8 +83,8 @@ impl Prompt {
     pub(super) fn message(&self) -> Option<&'static str> {
         if self.removing() {
             None
-        } else if self.picker.failed {
-            Some(tr("playlist-service-load-failed"))
+        } else if let Some(message) = self.picker.failure {
+            Some(tr(message))
         } else if self.rows() == 0 {
             Some(self.picker.tail().unwrap_or_else(|| tr("playlist-service-empty")))
         } else {
@@ -105,55 +103,58 @@ impl Prompt {
     }
 
     pub(super) fn failed(&self) -> bool {
-        self.picker.failed
+        self.picker.failure.is_some()
     }
 }
 
 impl MainWindow {
     pub(in crate::main_window) fn service_playlist_menu(
-        source: &api::SourceId,
-        item: &Item,
+        track: Option<api::ServiceTrack>,
+        context: Keys,
         cx: &mut Context<Self>,
     ) -> Vec<MenuItem> {
-        let Some(track) = api::ServiceTrack::selected(source, item, cx) else { return Vec::new() };
-        let name = api::plugin_name(&source.0, cx);
-        let entry = |label: String, remove: Option<Occurrence>| {
+        let Some(track) = track else { return Vec::new() };
+        let entry = |label, hint, remove: Option<Occurrence>| {
             let owner = cx.weak_entity();
             let track = track.clone();
-            let name = name.clone();
-            MenuItem::new(label, None, move |window, cx| {
+            MenuItem::new(tr(label), hint, move |window, cx| {
                 let _ = owner.update(cx, |this, cx| {
-                    if this.playlists.service_saving {
-                        this.notify_user(tr("plugins-busy").to_owned(), window, cx);
-                        return;
-                    }
-                    if !track.current(cx) || this.dialog_open() {
-                        return;
-                    }
-                    let prompt = Prompt {
-                        track: track.clone(),
-                        name: name.clone(),
-                        remove: remove.clone(),
-                        picker: Picker::default(),
-                    };
-                    this.open_playlist_dialog(Kind::Service(Box::new(prompt)), window, cx);
-                    if remove.is_none() {
-                        this.load_service_playlists(window, cx);
-                    }
+                    this.open_service_playlist_picker(track.clone(), remove.clone(), window, cx);
                 });
             })
         };
         let mut menu = Vec::new();
-        if let Some(edits) = &item.playlist_edit {
-            if edits.add {
-                let label = honeyamp_i18n::format("playlist-service-add", &[("service", name.as_str().into())]);
-                menu.push(entry(label, None));
-            }
-            if let Some(occurrence) = edits.remove.clone() {
-                menu.push(entry(tr("playlist-service-remove").to_owned(), Some(occurrence)));
-            }
+        if track.can_add() {
+            let hint = shortcut_hint(cx, context, &Command::AddToPlaylist);
+            menu.push(entry("playlist-add", hint, None));
+        }
+        if let Some(occurrence) = track.item.playlist_edit.as_ref().and_then(|e| e.remove.clone()) {
+            menu.push(entry("playlist-service-remove", None, Some(occurrence)));
         }
         menu
+    }
+
+    pub(in crate::main_window) fn open_service_playlist_picker(
+        &mut self,
+        track: api::ServiceTrack,
+        remove: Option<Occurrence>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.playlists.service_saving {
+            self.notify_user(tr("plugins-busy").to_owned(), window, cx);
+            return;
+        }
+        if !track.current(cx) || self.dialog_open() {
+            return;
+        }
+        let adding = remove.is_none();
+        let name = api::plugin_name(&track.source.0, cx);
+        let prompt = Prompt { track, name, remove, picker: Picker::default() };
+        self.open_playlist_dialog(Kind::Service(Box::new(prompt)), window, cx);
+        if adding {
+            self.load_service_playlists(window, cx);
+        }
     }
 
     fn load_service_playlists(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -166,11 +167,11 @@ impl MainWindow {
         let token = Arc::new(());
         let ticket = Arc::downgrade(&token);
         picker.pending = Some(token);
-        picker.failed = false;
+        picker.failure = None;
         let request = Request::Choices { cursor: picker.next.clone() };
         let handle = self.window_handle;
         let owner = cx.weak_entity();
-        let started = prompt.track.request(request, Some(ticket.clone()), cx, move |result, cx| {
+        let started = prompt.track.request(request, Some(ticket.clone()), cx, move |result, throttled, cx| {
             let Some(token) = ticket.upgrade() else { return };
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = owner.update(cx, |this, cx| {
@@ -187,9 +188,10 @@ impl MainWindow {
                     }
                     let first = picker.items.len();
                     picker.pending = None;
-                    picker.failed = match result {
-                        Ok(Reply::Choices(page)) => !picker.append(page),
-                        _ => true,
+                    picker.failure = match result {
+                        Ok(Reply::Choices(page)) => (!picker.append(page)).then_some("playlist-service-load-failed"),
+                        _ if throttled => Some("playlist-service-throttled"),
+                        _ => Some("playlist-service-load-failed"),
                     };
                     if first == 0 || dialog.focus == Focus::Row(first) {
                         let rows = dialog.rows();
@@ -202,7 +204,7 @@ impl MainWindow {
         });
         if started.is_err() {
             picker.pending = None;
-            picker.failed = true;
+            picker.failure = Some("playlist-service-load-failed");
             let retry = picker.items.len();
             dialog.focus(Focus::Row(retry), window, cx);
         }
@@ -232,7 +234,7 @@ impl MainWindow {
         let track = prompt.track.clone();
         let handle = self.window_handle;
         let owner = cx.weak_entity();
-        let started = prompt.track.request(request, None, cx, move |result, cx| {
+        let started = prompt.track.request(request, None, cx, move |result, throttled, cx| {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = owner.update(cx, |this, cx| {
                     this.playlists.service_saving = false;
@@ -243,16 +245,10 @@ impl MainWindow {
                     if !track.current(cx) {
                         return;
                     }
-                    let error = match result {
-                        Ok(Reply::Edited(Ok(()))) => {
-                            let text = if remove { "playlist-service-removed" } else { "playlist-added" };
-                            this.notify_user(tr(text).to_owned(), window, cx);
-                            return;
-                        }
-                        Ok(Reply::Edited(Err(Failure::Changed))) => "playlist-stale",
-                        Ok(Reply::Edited(Err(Failure::NotAllowed))) => "playlist-service-denied",
-                        Ok(Reply::Edited(Err(Failure::Unavailable))) => "playlist-service-failed",
-                        _ => "playlist-service-uncertain",
+                    let Some(error) = edit_error(result, throttled) else {
+                        let text = if remove { "playlist-service-removed" } else { "playlist-added" };
+                        this.notify_user(tr(text).to_owned(), window, cx);
+                        return;
                     };
                     this.notify_error(tr(error).to_owned(), cx);
                 });
@@ -269,9 +265,33 @@ impl MainWindow {
     }
 }
 
+// A failed verification read can follow a successful write. Only suggest
+// retrying if the plugin knows that the service did not apply the change.
+fn edit_error(result: Result<Reply, ()>, throttled: bool) -> Option<&'static str> {
+    Some(match result {
+        Ok(Reply::Edited(Ok(()))) => return None,
+        Ok(Reply::Edited(Err(Failure::Changed))) => "playlist-stale",
+        Ok(Reply::Edited(Err(Failure::NotAllowed))) => "playlist-service-denied",
+        Ok(Reply::Edited(Err(Failure::Unavailable))) if throttled => "playlist-service-throttled",
+        Ok(Reply::Edited(Err(Failure::Unavailable))) => "playlist-service-failed",
+        _ => "playlist-service-uncertain",
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Choices, Destination, Picker};
+    use super::{Choices, Destination, Failure, Picker, Reply, edit_error};
+
+    #[test]
+    fn throttled_verification_must_not_suggest_repeating_a_write() {
+        let unavailable = || Ok(Reply::Edited(Err(Failure::Unavailable)));
+        assert_eq!(edit_error(unavailable(), true), Some("playlist-service-throttled"));
+        assert_eq!(edit_error(unavailable(), false), Some("playlist-service-failed"));
+        let unconfirmed = Ok(Reply::Edited(Err(Failure::Uncertain)));
+        assert_eq!(edit_error(unconfirmed, true), Some("playlist-service-uncertain"));
+        assert_eq!(edit_error(Err(()), true), Some("playlist-service-uncertain"));
+        assert_eq!(edit_error(Ok(Reply::Edited(Ok(()))), true), None);
+    }
 
     #[test]
     fn failed_continuation_preserves_the_visible_page_and_retry_cursor() {

@@ -324,7 +324,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open an item menu\n\n`Shift+M · Shift+F10 · Right click · Esc`\n\nSelect a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.\n\n**Response** The menu opens by the row or pointer. Services with editing have a separate playlist action. Esc closes the menu. On playable tiles, `p` plays and `i` or `a` queues the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif) · [[service#U16|U16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2232)"
+      "text": "### Open an item menu\n\n`Shift+M · Shift+F10 · Right click · Esc`\n\nSelect a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.\n\n**Response** The menu opens beside the track or pointer. Add to playlist… appears once if the service allows it. Esc closes the menu. On playable tiles, `p` plays and `i` or `a` queues the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif) · [[service#U16|U16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2187)"
     },
     {
       "id": "U23",
@@ -334,7 +334,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Choose a local playlist\n\n`P`\n\nPress Shift+P on a track row, heading or tile for one song. Select an album cover for the whole album.\n\n**Response** The local picker opens. Saving leaves playback and the service account unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-playlist-picker.gif) · [[service#U23|U23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2367) · [[playlists.canvas|Selections and playlists]]"
+      "text": "### Choose a service playlist\n\n`Shift+P · Esc`\n\nSelect a track and press Shift+P. Try a row, a tile and the heading on a track page.\n\n**Response** Only editable playlists in this account appear. Esc cancels without changing the queue.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-picker.gif) · [[service#U23|U23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L80) · [[playlists.canvas|Selections and playlists]]"
     },
     {
       "id": "U57",
@@ -895,7 +895,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Add to a service playlist\n\n`Shift+M · Enter · Esc`\n\nPress Shift+M on a track. Choose the playlist action with the service name, then Load more playlists. Select a list and press Enter.\n\n**Response** The service adds one copy. P still opens the local picker. Playback and the queue stay as they were.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-add.gif) · [[service#U69|U69]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L159)"
+      "text": "### Add to a service playlist\n\n`Shift+M · Enter · Esc`\n\nPress Shift+M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.\n\n**Response** The service adds one copy. Playback and the queue stay as they were.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-add.gif) · [[service#U69|U69]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L160)"
     },
     {
       "id": "U70",
@@ -905,7 +905,7 @@
       "width": 452,
       "height": 358,
       "color": "3",
-      "text": "### Remove from a service playlist\n\n`Shift+M · Esc · → · Enter`\n\nSelect a track in the playlist, press Shift+M and choose Remove from this playlist…. Press → then Enter.\n\n**Response** Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-remove.gif) · [[service#U70|U70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L212)"
+      "text": "### Remove from a service playlist\n\n`Shift+M · → · Enter · Esc`\n\nSelect a track in the playlist, press Shift+M and choose Remove from this playlist…. Press → then Enter.\n\n**Response** Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif) · [[service#U70|U70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L214)"
     },
     {
       "id": "service-clip-svc-playlist-add",
@@ -914,7 +914,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "![Choose a service playlist on the next page|262](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-add.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-add.gif)"
+      "text": "![Choose a service playlist on the next page|279](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-add.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-add.gif)"
     },
     {
       "id": "service-clip-svc-playlist-remove",
@@ -923,7 +923,7 @@
       "y": 4320,
       "width": 452,
       "height": 358,
-      "text": "![Remove the second copy of a track from a service playlist|262](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-remove.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fb8f62381a78df6090f33e5119d87ca525d3f1d3/clips/svc-playlist-remove.gif)"
+      "text": "![Remove the second copy of a track from a service playlist|279](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif)"
     }
   ],
   "edges": [
@@ -1302,7 +1302,7 @@
       "toNode": "U23",
       "fromSide": "left",
       "toSide": "right",
-      "label": "Esc, P",
+      "label": "Esc, Shift+P",
       "color": "4"
     },
     {
@@ -1842,7 +1842,7 @@
       "toNode": "U69",
       "fromSide": "left",
       "toSide": "right",
-      "label": "Service",
+      "label": "Choose list",
       "color": "4"
     },
     {

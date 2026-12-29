@@ -14,7 +14,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### add-to-playlist
 
-[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a local playlist](service.md#u23)
+[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a service playlist](service.md#u23) · [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58)
 
 ### artist-pictures
 

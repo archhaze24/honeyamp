@@ -505,26 +505,22 @@ impl MainWindow {
         .detach();
     }
 
-    pub(super) fn cancel_playlist_picker(&mut self, cx: &mut Context<Self>) -> bool {
-        let pending = self.playlists.pending_picker.take().is_some();
-        self.cancel_source_picker(cx) || pending
+    pub(super) fn cancel_playlist_picker(&mut self) -> bool {
+        self.playlists.pending_picker.take().is_some()
     }
 
     // The picker needs names, counts and revisions. It must not replace the
     // Playlists tab's lists or wait for every track and cover to load.
     fn request_playlist_picker(&mut self, tracks: Vec<PlaylistTrack>, cx: &mut Context<Self>) {
         use crate::api;
-        let library = api::active_library(cx);
-        let session = library.as_ref().and_then(|id| api::active_session(id, cx));
-        let provider = library.as_ref().map(|id| id.0.clone());
-        if self.playlists.library != provider || library.is_some() && session.is_none() {
+        if self.playlists.library.is_some() || api::active_library(cx).is_some() {
             return;
         }
         let ticket = Arc::new(());
         self.playlists.pending_picker = Some(ticket.clone());
         let job = cx.background_spawn(async move {
             let mut db = store()?;
-            db.playlists_for(true, provider.as_deref()).list().map_err(|e| e.to_string())
+            db.playlists(true).list().map_err(|e| e.to_string())
         });
         let handle = self.window_handle;
         cx.spawn(async move |this, cx| {
@@ -537,8 +533,7 @@ impl MainWindow {
                     this.playlists.pending_picker = None;
                     if !this.panel_available()
                         || !app::state(cx).config.library.playlists
-                        || library != api::active_library(cx)
-                        || session != library.as_ref().and_then(|id| api::active_session(id, cx))
+                        || api::active_library(cx).is_some()
                     {
                         return;
                     }
@@ -550,12 +545,6 @@ impl MainWindow {
             });
         })
         .detach();
-    }
-
-    pub(super) fn add_source_to_playlist(&mut self, tracks: Vec<PlaylistTrack>, cx: &mut Context<Self>) {
-        if app::state(cx).config.library.playlists {
-            self.request_playlist_picker(tracks, cx);
-        }
     }
 
     pub(super) fn add_picks_to_playlist(&mut self, picks: Vec<Pick>, window: &mut Window, cx: &mut Context<Self>) {

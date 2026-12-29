@@ -12,6 +12,14 @@ pub fn offer_add(params: &Value, track: &mut Value) {
     }
 }
 
+/// Call when describing a service that can add tracks by ID from its
+/// Recently played list. The player supplies no original playlist context.
+pub fn offer_add_for_recent(params: &Value, descriptor: &mut Value) {
+    if params["playlist_add_for_recent"] == true {
+        descriptor["playlist_add_for_recent"] = json!(true);
+    }
+}
+
 /// Call on the first liked tracks page after setting the complete `queue_ids`.
 /// Only opt in if every playable ID can be added, including rows the player
 /// fills from cached titles. Use [`offer_add`] for the rows you send.
@@ -112,6 +120,15 @@ pub fn edited(result: Result<(), Failure>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offer_add_for_recent_is_optional() {
+        let mut descriptor = json!({});
+        offer_add_for_recent(&json!({}), &mut descriptor);
+        assert_eq!(descriptor, json!({}));
+        offer_add_for_recent(&json!({"playlist_add_for_recent":true}), &mut descriptor);
+        assert_eq!(descriptor["playlist_add_for_recent"], true);
+    }
 
     #[test]
     fn cached_likes_need_both_capabilities_and_a_live_list() {

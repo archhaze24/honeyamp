@@ -538,8 +538,7 @@ with Play next. Selecting an artist opens the profile without starting the devic
 
 If one of your service actions already controls playback, honeyamp sends new selections to that
 action. It keeps the same device when the listener selects an item in the queue after changing
-library tabs. A plugin that also provides `honeyamp.playback` can save tracks to local playlists
-while the device is active.
+library tabs. [Service playlist edits](#edit-playlists-in-a-music-service) work independently of device playback.
 
 Handle `play`, `pause`, `next`, `previous` and `seek` through the same field.
 For `seek`, read the absolute position from `context.external_control.position_ms`.
@@ -693,7 +692,9 @@ If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known
 
 Honeyamp 0.5.0 adds a [playlist picker and removal dialog](browsing.md#edit-a-playlist-in-a-music-service)
 for `honeyamp.music-source` 1.3. The plugin reads and edits its own service through its existing network
-permissions. `playlist_write` and `playlists.splice` apply only to local playlists.
+permissions. When `playlist_edit.add` is true, **Add to playlist…** and Shift+P open your service's
+picker. Otherwise honeyamp hides both on that track. `playlist_write` and `playlists.splice` apply
+only to playlists stored on the computer.
 
 On `browse`, `search` and `detail`, check for `params.playlist_edits: true`, including on later pages.
 If absent, omit `playlist_edit`. Set `add` on tracks the listener can add. Offer `remove` only inside a
@@ -722,6 +723,12 @@ Return `"playlist_add_for_queue_ids":true` alongside `"liked_collection":true` a
 only if every playable ID can be added. Keep setting `playlist_edit` on the tracks you return.
 In Rust, call `source::playlist::offer_add_for_queue_ids(params, &mut page)` after setting `queue_ids`.
 The player never saves permission to edit a playlist in the disk cache. Removal always needs a specific entry.
+
+For **Recently played**, the player supplies the rows. If `describe` receives
+`params.playlist_add_for_recent: true`, return `"playlist_add_for_recent":true` only if you can add
+tracks by ID from this account's listening history. The track may have no album ID.
+In Rust, call `source::playlist::offer_add_for_recent(params, &mut descriptor)`.
+Check the account and destination on each edit. History never grants removal.
 
 Handle two `interface.call` methods. Both receive the selected track in `params.selection` without
 `playlist_edit`. They can also receive `params.locale`.

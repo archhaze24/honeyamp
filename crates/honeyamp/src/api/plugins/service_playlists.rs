@@ -30,6 +30,10 @@ impl ServiceTrack {
         Some(Self { source: source.clone(), session, item: item.clone() })
     }
 
+    pub(crate) fn can_add(&self) -> bool {
+        self.item.playlist_edit.as_deref().is_some_and(|edits| edits.add)
+    }
+
     pub(crate) fn approved(&self, cx: &App) -> bool {
         active_session(&self.source, cx) == Some(self.session)
     }
@@ -45,13 +49,13 @@ impl ServiceTrack {
         request: Request,
         picker: Option<Weak<()>>,
         cx: &mut App,
-        done: impl FnOnce(Result<Reply, ()>, &mut App) + 'static,
+        done: impl FnOnce(Result<Reply, ()>, bool, &mut App) + 'static,
     ) -> Result<(), ()> {
         let editing = !matches!(request, Request::Choices { .. });
         if !self.current(cx) || editing == picker.is_some() {
             return Err(());
         }
-        let mut host = PlaylistHost { player: PlayerHost::new(cx), picker };
+        let mut host = PlaylistHost { player: PlayerHost::new(cx), picker, throttled: false };
         let directory = cx.default_global::<Directory>();
         if host.cancelled() || directory.running + directory.background.count() >= 8 {
             return Err(());
@@ -74,13 +78,13 @@ impl ServiceTrack {
                     }
                     reply
                 });
-                let _ = tx.try_send(result.map_err(|_| ()));
+                let _ = tx.try_send((result.map_err(|_| ()), host.throttled));
             })
             .map_err(|_| ())?;
         directory.running += 1;
         let (source, session) = (self.source.clone(), self.session);
         cx.spawn(async move |cx| {
-            let result = rx.recv().await.unwrap_or(Err(()));
+            let (result, throttled) = rx.recv().await.unwrap_or((Err(()), false));
             cx.update(|cx| {
                 let directory = cx.default_global::<Directory>();
                 directory.running -= 1;
@@ -91,7 +95,7 @@ impl ServiceTrack {
                     directory.invalidate_pages();
                     directory.search_revision = directory.search_revision.wrapping_add(1);
                 }
-                done(result, cx);
+                done(result, throttled, cx);
             });
         })
         .detach();
@@ -104,6 +108,7 @@ impl ServiceTrack {
 struct PlaylistHost {
     player: PlayerHost,
     picker: Option<Weak<()>>,
+    throttled: bool,
 }
 
 impl Host for PlaylistHost {
@@ -136,14 +141,16 @@ impl Host for PlaylistHost {
         params: Value,
         current: &dyn Fn() -> bool,
     ) -> Result<Value, String> {
-        honeyamp_core::net::account::request(
+        let reply = honeyamp_core::net::account::request(
             account,
             key,
             params,
             self.picker.is_some(),
             self.player.started + Duration::from_secs(6),
             || !self.cancelled() && current(),
-        )
+        );
+        self.throttled |= reply.as_ref().is_ok_and(|value| value["status"] == 429);
+        reply
     }
 
     fn call(&mut self, _: &str, _: Value) -> Result<Value, String> {

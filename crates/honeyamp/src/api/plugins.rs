@@ -685,9 +685,6 @@ impl ServicePlayback {
         }
         let track = item.kind == Kind::Track && item.play;
         let collection = item.open && matches!(item.kind, Kind::Album | Kind::Playlist);
-        if *command == Command::AddToPlaylist {
-            return self.resolver && (track || collection);
-        }
         if self.other_device {
             return false;
         }
@@ -1404,7 +1401,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn service_playback_requires_a_grant_and_keeps_playlist_resolution_separate_from_device_playback() {
+    fn service_playback_requires_a_grant_and_never_resolves_playlist_edits() {
         let source = ("music".to_owned(), [1; 32]);
         let track: source::Item = serde_json::from_value(json!({
             "kind":"track", "id":"song", "title":"Song", "open":true, "play":true
@@ -1416,21 +1413,20 @@ mod tests {
         // A 1.0 resolver uses individual lookups, without batched metadata support.
         let local = directory.playback(&source, None);
         assert!(local.supports(&track, &Command::PlayNext));
-        assert!(local.supports(&track, &Command::AddToPlaylist));
         directory.external_service.set(Some("desk".into())).unwrap();
         let owner = external::DeviceOwner { source: source.clone(), session: 7, chip: 2 };
         let hybrid = directory.playback(&source, Some(&owner));
-        assert!(hybrid.supports(&track, &Command::AddToPlaylist));
         assert!(hybrid.supports(&track, &Command::QueueAdd));
         assert!(!hybrid.supports(&track, &Command::PlayNext));
         let other = external::DeviceOwner { source: ("other".to_owned(), [2; 32]), ..owner };
         let blocked = directory.playback(&source, Some(&other));
         assert!(!blocked.supports(&track, &Command::Activate));
         assert!(!blocked.supports(&track, &Command::QueueAdd));
-        assert!(blocked.supports(&track, &Command::AddToPlaylist));
         directory.resolver = false;
         let external = directory.playback(&source, None);
-        assert!(!external.supports(&track, &Command::AddToPlaylist));
+        for mode in [local, hybrid, blocked, external] {
+            assert!(!mode.supports(&track, &Command::AddToPlaylist));
+        }
         let mut locked = track.clone();
         locked.play = false;
         let mut missing = track.clone();

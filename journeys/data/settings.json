@@ -732,10 +732,10 @@
       "title": "Playlist access",
       "trigger": "The user disables playlists.",
       "state": "Queue section.",
-      "response": "Saved playlists disappear from view. Trying to save a service playlist points back to Settings → Queue → Playlists before any tracks download.",
-      "check": "Enable Playlists again to restore access to your lists. Saving a service playlist works again.",
+      "response": "Local playlists disappear. Trying to download a playlist points back to Settings → Queue → Playlists before any tracks download.",
+      "check": "Shift+P still opens the service picker on supported tracks. Enable Playlists again to restore local lists and downloads.",
       "keys": "Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
       "see": [
         "playlists"
       ]

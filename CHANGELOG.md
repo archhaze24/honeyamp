@@ -6,69 +6,32 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
+### Highlights
+
+- **Plugins.** Install [Yandex Music](docs/getting-started.md#connect-a-music-service) or [Gamepad](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad) under **Settings → Plugins → Find plugins**. Type `:source` to switch between a music service and your library without interrupting playback. Each keeps its own queue and position.
+- **Playlists.** In your library, press `Shift+P` to add tracks or albums to a [local playlist](docs/browsing.md#playlists). Drag tracks to reorder them or export the playlist as a ZIP. In a service that supports editing, `Shift+P` adds a track to [a playlist in your account](docs/browsing.md#edit-a-playlist-in-a-music-service).
+- **What fits in 40 minutes?** Type `:dig` for up to three albums from your library. Try [`:dig 40 90s post-rock`](docs/commands.md#find-an-album-with-dig) for post-rock from the 1990s, up to 40 minutes per album. Hide a pick for 30 days without changing your play history. [Watch the demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/87a850b7d77b3144b44acb8368c16ea247ae58f2/clips/search-dig.gif).
+- **Searchable settings.** Type `:settings` to find an option, see what you changed or reset a single preference. Under **Playback**, turn on **Synced lyrics only** to hide untimed lyrics.
+
 ### Upgrading from 0.4.0
 
-Quit honeyamp. [Back up your data folder](docs/getting-started.md#where-honeyamp-keeps-its-files) and, if it exists, your config file.
-The data folder includes your queue and playback position. The first launch updates the database and restores playback paused.
-If songs are missing, see [how to recover the queue](docs/playback.md#resume-after-quitting).
-To try the interface on sample albums without changing your library, [run the new version with `--demo`](docs/cli.md) instead.
+> **Before you open 0.5.0**, quit honeyamp and [back up your data folder](docs/getting-started.md#where-honeyamp-keeps-its-files). Include `config.toml` if you have one. The first launch updates the database. Your music folders and play history stay in place. The queue opens paused. To go back to 0.4.0, [restore your original backup](docs/configuration.md#upgrading-honeyamp) first.
 
-On upgrade, [settings saved in the player](docs/configuration.md#upgrading-honeyamp) replace matching values in `config.toml`.
-If the file has errors, choose **Skip setup**, fix the file and restart before restoring manual edits.
-After setup, copy any values you want to keep from your backup into `config.toml` and run `:reload-config`.
-Network access starts off if you disabled it in the player or in `config.toml`.
-Honeyamp waits for your choice before streaming or looking up lyrics and pictures.
-**Skip setup** [turns network access off](docs/configuration.md#go-offline) for honeyamp and its sandboxed plugins, even after a restart.
+The upgrade copies [settings saved in the player](docs/configuration.md#upgrading-honeyamp) into `config.toml`, replacing matching values. After setup, copy any values you prefer from your backup into the file and run `:reload-config`.
 
-**Going back to 0.4.0** requires the old database. Quit honeyamp and save a separate copy of your new data and settings.
-Restore the original data folder and config file before starting 0.4.0 again. If you had no config file, move the new `config.toml` out of the config folder.
-Changes since the backup, including new playlists, won't appear in 0.4.0.
+Setup asks what can go online. If you enable [LRCLIB lyrics lookup](docs/playback.md#lyrics-from-lrclib), honeyamp sends the artist, title, album and duration of the current and next local tracks even if you have synced lyrics.
 
-### Added
+**Skip setup** keeps honeyamp and sandboxed plugins like Yandex Music offline until you enable access in **Settings → Network**. [External plugins](docs/plugins.md#check-a-plugin-before-installing) like Gamepad run with your permissions and can still access files and the network.
 
-- On a [fresh install](docs/getting-started.md#first-start), add music folders or choose **Music services**, then decide what can go online. Skipping setup keeps your language and folders.
-- In the main window, type `:settings` and press Enter to search preferences, see what you changed and reset individual values. Open a [plugin page](docs/plugins.md#open-a-plugin) to review permissions, manage your account or restore a previous version.
-- Press `P` to save a selection to a [local playlist](docs/browsing.md#playlists). In the local library, press `gs` to browse playlists, drag tracks to reorder them or press F2 to rename a playlist. You can choose a cover, find playlists in global search and copy a local playlist as a ZIP with its audio files and their play order.
-- In a music service, press Shift+M on a track to [add it to a playlist in that account or remove a copy](docs/browsing.md#edit-a-playlist-in-a-music-service). The plugin must support editing.
-- Type [`:dig`](docs/commands.md#find-an-album-with-dig) for up to three local albums. `:dig 40 90s post-rock` finds albums from the 1990s that match "post-rock" and last at most 40 minutes. **Hide for 30 days** skips an album without changing your play history.
-- Press `gv` to choose from all tabs. While [filtering a tab](docs/browsing.md#the-live-filter) with `/`, press Shift+Enter to play the highlighted match.
-- Press `w` to go back ten seconds or `e` to go forward ten. Press `R` to repeat the queue, the current album or playlist, or one song. The queue marks disc boundaries.
-- In [Settings → Playback](docs/playback.md#lyrics), choose **Synced lyrics only** to hide untimed lyrics in playback and search. Type `:lyrics-sync words` to highlight individual words when timings are available. Press `,i` to mark a track as instrumental or undo the choice. When the lyrics panel shows **Instrumental** or **No lyrics**, `:instrumental` switches between moving strings and spectrum bars.
-- To add a music service after upgrading, turn on network access and open [Settings → Plugins → Find plugins](docs/plugins.md#connect-a-plugin-catalog). Choose **Connect official catalog**, install the service's plugin and sign in. You can also install a plugin from a file.
-- [Sandboxed plugins](docs/plugins.md#check-a-plugin-before-installing) run inside honeyamp. **External** plugins run as separate programs with your permissions. They can change files and go online even with network access off in honeyamp. You can confirm installation after ten seconds for External plugins or five for Sandboxed plugins.
-- When you select **Check for updates**, honeyamp immediately disables versions the catalog publisher revoked and plugins that depend on them. Updating honeyamp alone leaves catalogs unchanged. [Compatible catalog updates](docs/plugins.md#updating-a-plugin-with-a-saved-account) keep your sign-in by default. For a file update, select the checkbox to keep your sign-in if offered. Otherwise, sign in again.
-- Type `:source` to browse a music service or return to your library while playback continues. Each source keeps its own queue and position. Use `:resume-library` to play the saved queue of the source you're browsing. Signing out pauses playback from that account. The player keeps your saved playlists and clears the service's cached search results.
-- Press Shift+M on a service track and choose [Track view → Columns](docs/browsing.md#track-lists-in-music-services) on pages that list only tracks. Press Enter to play a track, `o` to open its page if available and Esc to go back. In supported services, press Shift+Enter on an artist to play their popular tracks.
-- While [filtering a service list](docs/browsing.md#the-live-filter), press Tab to switch to the catalog and Enter to search it. With the [Yandex Music plugin](docs/library.md#yandex-music) you can also save tracks, albums and playlists as tagged MP3s when your account allows it.
-- In [Settings → Network](docs/configuration.md#reduce-data-use), turn on **Data Saver** and turn off **Analyse full streamed tracks** to reduce background downloads. The music cache defaults to 5 GiB. Set the limit to zero to clear and disable it. Streaming still needs a connection.
-- [Plugins](docs/plugins.md) can add music services, control [another playback device](docs/plugins.md#external-playback), build smart playlists and let you use a gamepad. [Build a plugin in Rust](docs/plugins.md#build-the-echo-example) or use the [local JSON API](docs/api.md) to search, control playback and edit playlists.
-- With network access on, sandboxed plugins can [ask for sign-in details](docs/plugin-web-requests.md) and submit forms to approved sites. Before granting access, check which sites receive the values and whether the plugin can read them.
-- Plugins can [let you seek within the part of a track already loaded](docs/plugins.md#tracks-without-byte-ranges) even when a server sends tracks only in order. If the service allows caching, you can replay a complete track from the cache.
-- Type [`:crash-logs`](docs/commands.md#crash-reports) to find local crash reports. Only some crashes produce reports. Honeyamp keeps up to ten and sends none automatically.
-- On [Windows](docs/getting-started.md#windows), you can install honeyamp for your account from the setup file. The zip and Scoop package are still available.
-- On Arch Linux, [use `makepkg`](packaging/README.md#arch-linux) to install a published release on x86_64 or ARM64.
+### Also in 0.5.0
 
-### Changed
+- Press `gv` to pick a tab. While filtering with `/`, press `Shift+Enter` to play the highlighted result.
+- Windows now has an [installer](docs/getting-started.md#windows). On Arch Linux, you can [build a package with `makepkg`](packaging/README.md#arch-linux).
+- We fixed a crash when swiping on Windows touchpads and many bugs in queue recovery, library scans, seeking and keyboard navigation.
 
-- `Command+,` on macOS and `Ctrl+,` on Windows and Linux now open Settings. Use `:open-config` for the file. Commands such as `:network off` update `config.toml` and preserve comments. Apply manual edits with `:reload-config`.
-- With network access and the [LRCLIB lyrics service](docs/playback.md#lyrics-from-lrclib) enabled, automatic lookups include the current and next local track even when you have synced lyrics. For streams, honeyamp checks only the playing track. The built-in LRCLIB and Artist Pictures plugins update with the player and keep your cached lyrics and photos.
-- New installations use the [Aurora background](docs/playback.md#lyrics) in full-screen lyrics. Upgrading preserves your background. Click the cover in the player bar to enter or leave full screen.
-- In an open album the highlight follows playback independently of your keyboard selection. Long artist credits keep names and "feat." together. Click the number beside the artists to see all their names.
-- The library filter (`/`) now ranks matches in album titles or group names first. Lyrics searches use a larger index to speed up lookups. Skipping a song stops the player from analysing its remaining audio for the waveform.
-
-### Fixed
-
-- If a song in the saved queue is missing at startup, honeyamp waits for the [scan](docs/library.md#correct-a-title-or-move-a-track) to find new or moved files before removing it.
-- The queue keeps the FLAC file you selected. When two files have the same tags but different audio checksums, each gets its own play count unless MusicBrainz identifies them as the same track. Albums with MusicBrainz IDs that start alike stay separate.
-- A scan waits briefly for a busy database. Removed music folders stay out of the library after a restart. Artist filters find guest appearances and keep names with spaces and quotes intact.
-- Seeking near the end of one track no longer skips the start of the next. Stop resets the track to the beginning even after a restart. Switching output devices while idle lets the new device sleep.
-- Dragging a song in the queue keeps it selected for Delete. Holding the second `d` of `dd` no longer removes another song. Undoing a reorder after the queue ends leaves playback stopped.
-- [LRCLIB](docs/playback.md#lyrics-from-lrclib) recognises guest credits in either the title or the artist field. Untimed lyrics no longer replace synced lyrics.
-- Clicking outside the command palette or shortcut list no longer presses the button underneath. Resizing keeps the selected track in view in an open album. Returning with `gb` restores the selection.
-- While a dialog or plugin panel is open, [terminal commands](docs/cli.md#running-commands) that move focus or switch tabs exit with code 1. [Global search](docs/search.md#the-popup) can still play or queue music, but can't open results in the main window.
-- On Windows, releasing a two-finger swipe on a precision touchpad no longer crashes the player.
-- On macOS, the File menu follows folder changes made with commands. The app includes a small icon with transparency for Force Quit.
-- On Linux, [terminal commands](docs/linux.md#controlling-the-desktop-player) can reach the player across different runtime folders. Flatpak supports the tray icon and startup at login on desktops that offer them. Search shortcuts recognise Shift on Russian and German PC layouts.
+[Installation](docs/getting-started.md#install) · [Keyboard shortcuts](docs/keyboard.md) · [Build a plugin](docs/plugins.md#build-the-echo-example) · [Known issues](docs/known-issues.md)
 
 ## [0.4.0] - 2026-12-12
 

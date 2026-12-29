@@ -77,18 +77,16 @@ goes into the `.deb` and the `.rpm` is set in `crates/honeyamp/Cargo.toml`.
 
 ### Arch Linux
 
-The `honeyamp-bin` package uses the Linux release archive for your CPU. To build it locally,
+The `honeyamp-bin` package uses the Linux release archive for x86_64 or ARM64. To build it locally,
 install `base-devel`, `curl` and `git`. As a regular user, run these commands from the
 root of the current `main` branch. To get a copy, run
 `git clone --depth 1 https://github.com/archhaze24/honeyamp.git` and `cd honeyamp`.
 
-Choose a [stable release](https://github.com/archhaze24/honeyamp/releases) and set `tag`
-below. The example installs 0.4.0. For plugins before 0.5.0 ships,
-[build from source](../docs/getting-started.md#building-on-linux).
-The script generates a package recipe from the release checksums.
+Set `tag` below to a [published stable release](https://github.com/archhaze24/honeyamp/releases).
+Plugins require 0.5.0 or later.
 
 ```sh
-tag=v0.4.0
+tag=v0.5.0
 dir="target/arch/$tag"
 mkdir -p "$dir"
 curl -fL "https://github.com/archhaze24/honeyamp/releases/download/$tag/SHA256SUMS" -o "$dir/SHA256SUMS"
@@ -96,7 +94,7 @@ bash .github/scripts/render-aur.sh "$tag" "$dir" "$dir"
 cat "$dir/PKGBUILD"
 ```
 
-Check that the version and download URLs in `PKGBUILD` match the release. In the same shell,
+In `PKGBUILD`, check `pkgver` and the download URLs in `source_x86_64` and `source_aarch64` against the release. In the same shell,
 run `makepkg -si` to download and verify the archive, install missing dependencies and install
 the package.
 
@@ -105,9 +103,10 @@ the package.
 honeyamp --version
 ```
 
-To update, refresh your checkout and repeat both steps with the new tag. Pacman updates
-`/usr/bin/honeyamp`. A copy in `~/.local/bin` or `/usr/local/bin` stays in place.
-Run `type -a honeyamp` to see which copy starts first. On a minimal desktop, install
+To update, run `git pull --ff-only` in the repository and repeat both steps with the new tag.
+If `type -a honeyamp` lists an older copy first, run `/usr/bin/honeyamp` to start the package.
+Move the older copy out of your `PATH` and open a new terminal to use the package by default.
+On a minimal desktop, install
 `perl-file-mimeinfo` if `xdg-open ./plugin.hamp` cannot find honeyamp.
 
 ## Windows

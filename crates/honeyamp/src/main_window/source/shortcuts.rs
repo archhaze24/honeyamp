@@ -77,6 +77,17 @@ pub(crate) fn related(item: &Item, facet: Facet) -> Option<&str> {
 }
 
 impl Browser {
+    pub(super) fn playlist_target(&self, cx: &App) -> Option<api::ServiceTrack> {
+        if self.preview.is_some() || self.waiting_for_destination() || self.blocks_input() {
+            return None;
+        }
+        let loc = self.current.as_ref()?;
+        let item = loc.action_target(loc.focused_item(cx))?;
+        let allow_recent = self.descriptor.as_ref().is_some_and(|d| d.playlist_add_for_recent);
+        let row = loc.playlist_item(item, allow_recent)?;
+        api::ServiceTrack::selected(self.selected.as_ref()?, &row, cx)
+    }
+
     pub(super) fn export_target(&self, cx: &App) -> Option<(&api::SourceId, &Item)> {
         if self.preview.is_some() || self.waiting_for_destination() || self.blocks_input() {
             return None;
@@ -252,8 +263,8 @@ impl MainWindow {
                 })
             }),
             Command::Visual | Command::VisualRange | Command::SelectionOrder | Command::PlayFromLine if grid => false,
-            Command::AddToPlaylist | Command::NewPlaylist if !app::state(cx).config.library.playlists => false,
-            Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist if grid => loc
+            Command::AddToPlaylist => grid && self.source.playlist_target(cx).is_some_and(|t| t.can_add()),
+            Command::PlayNext | Command::QueueAdd if grid => loc
                 .and_then(|l| l.focused_item(cx).filter(|i| i.kind == Kind::Track || l.native.grid.is_some()))
                 .is_some_and(|item| {
                     item.kind != Kind::Artist && self.source.playback_options(cx).supports(item, command)
