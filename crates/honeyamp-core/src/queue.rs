@@ -691,6 +691,28 @@ impl Queue {
         self.insert(vec![entry], placement, self.shuffle).start
     }
 
+    /// Keep the playing occurrence, but give the station its own block and continuation.
+    pub(crate) fn track_radio(&mut self, name: String, first: Arc<Remote>) {
+        let Some(index) = self.current_index() else { return };
+        let mut current = self.entries.swap_remove(index);
+        self.clear();
+        current.group = None;
+        current.playlist = Some(PlaylistGroup { id: self.next_group, name: name.into(), origin: None });
+        self.next_group += 1;
+        if let Some(remote) = &mut Arc::make_mut(&mut current.track).remote {
+            let item = Arc::make_mut(remote);
+            item.queue_context = None;
+            item.queue_origin = None;
+            item.collection = None;
+            item.radio_cursor = None;
+            item.station_id.clone_from(&first.station_id);
+        }
+        self.entries.push(current);
+        self.order.push(0);
+        self.cursor = Cursor::At(0);
+        self.append_batch(std::iter::once(first.queued()));
+    }
+
     /// New station or collection tracks belong to the same insertion, even across albums.
     pub(crate) fn append_batch(&mut self, tracks: impl Iterator<Item = Track>) {
         let group = self.entries.last().and_then(|entry| entry.playlist.clone());
@@ -2062,6 +2084,68 @@ mod tests {
         }
         q.move_cursor_to(0);
         assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), [0]);
+    }
+
+    #[test]
+    fn track_radio_keeps_the_current_occurrence_and_replaces_the_collection() {
+        use crate::net::playback::{CollectionArt, QueueContext, QueueList};
+        let mut q = queue();
+        let collection = Arc::new(QueueCollection {
+            source: ("music".into(), [1; 32]),
+            list: Arc::new(QueueList {
+                session: 4,
+                id: "likes".into(),
+                tab: true,
+                section: None,
+                collection: Some(CollectionArt::Likes),
+                tracks: None,
+            }),
+            context: Arc::new(QueueContext { name: "Likes".into(), subtitle: Some("Library".into()), portrait: None }),
+        });
+        let remote = |id: &str| {
+            let metadata = serde_json::from_value(serde_json::json!({
+                "artist":"Sky","album":"Blue","title":id,"extension":"wav","duration_ms":10000
+            }))
+            .unwrap();
+            Remote::from_metadata("music".into(), [1; 32], id.into(), metadata).in_session(4)
+        };
+        let mut seed = remote("seed");
+        seed.queue_context = Some(collection.context.clone());
+        seed.queue_origin = Some((collection.list.clone(), 1));
+        seed.collection = collection.list.collection;
+        seed.radio_cursor = Some("old".into());
+        let track = Arc::new(seed).queued();
+        let rows = vec![(Some((1, 1)), track.clone()), (Some((1, 2)), track.clone()), (None, track)];
+        q.apply_selection(vec![Selection::Playlist("Likes".into(), rows)], None);
+        q.bind_collection(collection);
+        q.move_cursor_to(1);
+        q.set_shuffle(Shuffle::Tracks);
+        let previous = q.clone();
+        let mut first = remote("next");
+        first.station_id = Some("wave".into());
+        first.radio_cursor = Some("more".into());
+        q.track_radio("Wave".into(), Arc::new(first));
+        assert_eq!(q.current_index(), Some(0));
+        assert_eq!(q.entry_id(0), previous.entry_id(1));
+        assert!(previous.index_of(q.entry_id(1).unwrap()).is_none());
+        assert_eq!(q.shuffle(), Shuffle::Tracks);
+        assert!(q.upcoming().eq([1]));
+        assert!(q.tail_collection().is_none());
+        let group = q.playlist(0).unwrap();
+        assert_ne!(group.id, previous.playlist(1).unwrap().id);
+        assert_eq!(&*group.name, "Wave");
+        assert_eq!(group.origin, None);
+        assert!(q.same_block(0, 1));
+        let seed = q.current().unwrap().remote.as_ref().unwrap();
+        assert_eq!(seed.id, "seed");
+        assert_eq!(seed.station_id.as_deref(), Some("wave"));
+        assert!(seed.queue_context.is_none() && seed.queue_origin.is_none() && seed.collection.is_none());
+        assert!(seed.radio_cursor.is_none());
+        assert_eq!(q.track(1).unwrap().remote.as_ref().unwrap().radio_cursor.as_deref(), Some("more"));
+        q.append_batch(std::iter::once(Arc::new(remote("later")).queued()));
+        assert!(q.same_block(0, 2));
+        assert_eq!(q.next(QueueEndPolicy::Stop), Advance::Play(1));
+        assert_eq!(q.next(QueueEndPolicy::Stop), Advance::Play(2));
     }
 
     #[test]

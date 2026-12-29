@@ -259,6 +259,15 @@ pub enum Request {
     },
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
+    /// Keep the current track playing and replace the rest of the queue with its station.
+    TrackRadio {
+        /// Queue entry that was current when the station opened.
+        anchor: EntryId,
+        /// Station name for the queue header.
+        name: String,
+        /// First recommendation after the current track.
+        first: Arc<crate::net::playback::Remote>,
+    },
     /// Append a radio batch only while this provider's queue is still playing
     /// and ends with the entry that requested the batch.
     ContinueLibrary {

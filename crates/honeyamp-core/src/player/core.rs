@@ -57,6 +57,8 @@ use honeyamp_library::covers::{CoverCache, CoverOptions};
 mod preferences;
 mod restore;
 #[cfg(test)]
+mod track_radio_tests;
+#[cfg(test)]
 mod waveform_tests;
 use super::stream_events::{Run, StreamPhase, decoded_format};
 use restore::Restore;
@@ -2347,7 +2349,30 @@ impl Core {
 
     // Requests.
 
+    fn can_start_track_radio(&self, anchor: EntryId, first: &crate::net::playback::Remote) -> bool {
+        let Some(current) = self.queue.current().and_then(|track| track.remote.as_ref()) else { return false };
+        self.external_session.is_none()
+            && self.playback() != Playback::Stopped
+            && self.shown_entry() == Some(anchor)
+            && self.queue.current_index().and_then(|i| self.queue.entry_id(i)) == Some(anchor)
+            && !first.provider.is_empty()
+            && self.playing_library == first.provider
+            && current.provider == first.provider
+            && current.id != first.id
+            && !current.offline_only()
+            && !first.offline_only()
+            && self.stream_grants.is_some()
+            && self.stream_enabled(current)
+            && self.stream_enabled(first)
+    }
+
     fn request(&mut self, request: Request) {
+        // Check a late station reply before cancelling a resume or recording an edit.
+        if let Request::TrackRadio { anchor, first, .. } = &request
+            && !self.can_start_track_radio(*anchor, first)
+        {
+            return;
+        }
         let edits_queue = matches!(
             &request,
             Request::Play(_)
@@ -2358,6 +2383,7 @@ impl Core {
                 | Request::LibraryPlaylist(..)
                 | Request::SourceTracks(..)
                 | Request::PlayCollection { .. }
+                | Request::TrackRadio { .. }
                 | Request::Stream(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
@@ -2487,6 +2513,10 @@ impl Core {
                 self.play_tracks(library, Some(name), rows, placement)
             }
             Request::ResumeLibrary(library) => self.resume_library(library.unwrap_or_default()),
+            Request::TrackRadio { name, first, .. } => {
+                self.queue.track_radio(name, first);
+                self.sync_engine();
+            }
             Request::ContinueLibrary { tracks, .. } => {
                 self.queue.append_batch(tracks.into_iter().map(|item| item.queued()));
                 self.sync_engine();

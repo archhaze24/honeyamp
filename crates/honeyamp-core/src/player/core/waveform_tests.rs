@@ -8,15 +8,15 @@ use honeyamp_audio::output::NullSink;
 
 // Hold completed worker messages until after the queue changes. The engine cannot
 // advance the test queue on its own, so even a cache hit exercises the same race.
-struct Player {
-    core: Core,
+pub(super) struct Player {
+    pub(super) core: Core,
     inputs: Receiver<Input>,
     published: Receiver<Arc<Waveform>>,
     _dir: tempfile::TempDir,
 }
 
 impl Player {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("local.wav");
         let mut wav =
