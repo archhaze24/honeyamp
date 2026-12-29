@@ -35,29 +35,46 @@ If you're working with an agent, point it to [AGENTS.md](.github/AGENTS.md).
 
 ## Sending a patch
 
-Once you've got my go-ahead in the issue, fork the repo and make a branch for the change. Keep the patch focused
-on the issue. Write comments, docs, and commit messages in English. A short subject like
-`fix: keep keyboard focus when opening the queue` is plenty.
-[GitHub's guide to forks, branches, and pull requests](https://docs.github.com/en/pull-requests/get-started/pull-request-quickstart)
+Once you've got my go-ahead in the issue, [fork the repo](https://docs.github.com/en/pull-requests/get-started/pull-request-quickstart)
+and clone your fork. `main` tracks the latest stable release, including its README, docs and journey maps.
+Start your patch from `dev`, where we work on the next release.
+
+You can fetch `dev` from my repo even if your fork only has `main`. In your clone, run these commands
+one after the other. `FETCH_HEAD` points to the branch you just fetched. Replace `fix/queue-focus`
+with a name for your branch.
+
+```sh
+git fetch https://github.com/archhaze24/honeyamp.git dev
+git switch -c fix/queue-focus FETCH_HEAD
+```
+
+Keep the patch focused on the issue. Write comments, docs, and commit messages in English.
+A short subject like `fix: keep keyboard focus when opening the queue` is plenty.
 
 Give the change a spin on the platform you use. If you changed the interface, go through the interaction with the
 keyboard and mouse, and update the docs if the steps changed.
 
-Check the [journey maps](journeys/README.md) for every patch. They show how the player responds to
+Check the [journey maps](journeys/README.md) in your checkout for every patch. They show how the player responds to
 actions and events. Update all affected maps in the same patch, including links to code or docs you moved.
 If you edited a map, [rebuild it](journeys/README.md#updating-a-journey). For every patch, run
 `python3 journeys/build.py --check` from the repository root.
 
-Open your pull request against `main`. Tell me what changed, how you checked it, and which OS you tried it on.
-List the IDs on the event cards you updated, such as [L03](journeys/playlists.md#l03), or explain why the maps still apply.
-If a screenshot or a short recording helps show the change, add one you can share. Link the issue and use
-`Closes #123` with the actual issue number if the patch resolves it.
-[Linking pull requests to issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
+After you commit, run `git push -u origin HEAD` to push your branch to your fork.
+When you open the pull request, choose **`dev` as the base branch** in `archhaze24/honeyamp`.
+Tell me what changed, how you checked it, and which OS you tried it on.
+List the journey IDs you updated, such as [L03](journeys/playlists.md#l03), or explain why the maps still apply.
+If a screenshot or a short recording helps show the change, add one you can share.
+Mention the issue by number, such as `#123`. GitHub [ignores closing keywords](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
+in pull requests to `dev`.
 
 ## Build and check
 
 Build your branch using the instructions for your platform in [Getting started](docs/getting-started.md).
-For the test dependencies, including reference audio encoders, see the [CI workflow](.github/workflows/ci.yml).
+Skip the clone step and run the build commands in your existing checkout.
+
+Some audio tests skip checks if their encoders are missing. To match the [checks on GitHub](.github/workflows/ci.yml),
+use `sudo apt install flac opus-tools lame wavpack` on Ubuntu or `brew install flac opus-tools lame wavpack mac`
+on macOS. The Windows tests run without these encoders on GitHub.
 
 If you changed Rust code, install the [cargo-nextest test runner](https://nexte.st/docs/installation/pre-built-binaries/)
 and run all four commands below from the root of your checkout. Mention any checks you couldn't run in your pull request.
