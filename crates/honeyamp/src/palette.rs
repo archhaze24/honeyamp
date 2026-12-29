@@ -38,8 +38,8 @@ use crate::main_window::key_sheet::{self, KeyAction, KeyLayer, KeyRow, ReadKey, 
 use crate::platform::login::{self, LoginState};
 use crate::player;
 
-/// The most suggestions listed: every command fits.
-const LISTED: usize = 120;
+/// Limit dynamic argument lists without dropping commands added by the player.
+const ARGUMENT_LIMIT: usize = 120;
 /// The most keys shown for a suggestion or a row of the keys mode.
 const KEYS_SHOWN: usize = 2;
 const ROW_KEYS_SHOWN: usize = 3;
@@ -1058,7 +1058,9 @@ fn scored(text: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
             },
         ));
     }
-    found.truncate(LISTED);
+    if found.first().is_some_and(|(_, item)| item.kind == SuggestionKind::Argument) {
+        found.truncate(ARGUMENT_LIMIT);
+    }
     found
 }
 
