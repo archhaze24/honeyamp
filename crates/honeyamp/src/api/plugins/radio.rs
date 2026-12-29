@@ -33,12 +33,21 @@ impl Radio {
     }
 
     fn start(&mut self, tail: u64, seed: &Arc<Remote>) -> Option<Arc<AtomicBool>> {
-        let key = (tail, seed.clone());
-        if self.last.as_ref() == Some(&key) {
+        // Resolving the last track can change its bitrate or like state while a refill
+        // is waiting. Only a different queue entry or station request resets the retry delay.
+        if let Some((entry, previous)) = &self.last
+            && tail == *entry
+            && previous.provider == seed.provider
+            && previous.digest == seed.digest
+            && previous.session == seed.session
+            && previous.id == seed.id
+            && previous.station_id == seed.station_id
+            && previous.radio_cursor == seed.radio_cursor
+        {
             return None;
         }
         self.cancel(None);
-        self.last = Some(key);
+        self.last = Some((tail, seed.clone()));
         self.cancelled = Arc::default();
         Some(self.cancelled.clone())
     }
@@ -386,6 +395,25 @@ mod tests {
         assert!(radio.pending(&previous).is_none());
         assert!(radio.pending(&Arc::default()).is_none());
         assert_eq!(radio.pending(&current).unwrap().1.session, Some(8));
+    }
+
+    #[test]
+    fn refreshing_metadata_on_the_last_track_preserves_its_radio_retry() {
+        let mut radio = Radio::default();
+        let mut seed = start(7);
+        let pending = radio.start(42, &seed).unwrap();
+        // Opening the last stream can fill in data missing from the radio page.
+        Arc::make_mut(&mut seed).bitrate_kbps = Some(192);
+        assert!(radio.start(42, &seed).is_none());
+        Arc::make_mut(&mut seed).liked = Some(true);
+        assert!(radio.start(42, &seed).is_none());
+        assert!(radio.pending(&pending).is_some());
+
+        Arc::make_mut(&mut seed).radio_cursor = Some("three".into());
+        let next = radio.start(42, &seed).unwrap();
+        assert!(radio.pending(&pending).is_none());
+        assert!(radio.start(43, &seed).is_some());
+        assert!(radio.pending(&next).is_none());
     }
 
     #[test]
