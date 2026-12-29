@@ -1,5 +1,7 @@
 //! Rust entry points for Honeyamp plugins.
 
+pub mod page;
+pub mod search_actions;
 pub mod source;
 
 use serde::{Deserialize, Serialize};
