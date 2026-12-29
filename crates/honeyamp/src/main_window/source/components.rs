@@ -127,10 +127,9 @@ pub(super) fn grid_metrics(
 }
 
 pub(super) fn entrance(page: &Page, request: &Request, clock: &Clock) -> Option<Tween> {
-    let fades = page.components.as_ref().map_or_else(
-        || !matches!(request, Request::Browse { .. }),
-        |c| c.0.iter().any(|c| !matches!(c, Component::Notice { .. }) && c.style().motion == page::Motion::Fade),
-    );
+    let fades = page.components.as_ref().map_or(!matches!(request, Request::Browse { .. }), |c| {
+        c.0.iter().any(|c| !matches!(c, Component::Notice { .. }) && c.style().motion == page::Motion::Fade)
+    });
     fades.then(|| clock.tween(0.65, 1., Motion::REFLOW))
 }
 
