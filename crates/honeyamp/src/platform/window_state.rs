@@ -154,6 +154,9 @@ pub(crate) fn watch<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Sub
     // Closing by the window's own button or the window manager: note the frame
     // while the window is still there.
     window.on_window_should_close(cx, |window, cx| {
+        if super::window_actions::quit_instead_of_close(true, cx) {
+            return false;
+        }
         remember(window, cx);
         true
     });

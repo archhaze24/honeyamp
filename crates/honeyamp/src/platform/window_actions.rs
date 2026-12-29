@@ -15,10 +15,22 @@ use crate::app;
 use crate::dispatch::{DispatchError, Outcome};
 use crate::log;
 
-/// Closes the window that has the keyboard: the search popup or the menu bar panel
-/// if one of them has it, the main window otherwise. Closing the main window leaves
-/// the app running in the menu bar.
-pub(crate) fn close_window(cx: &mut App) -> Outcome {
+/// The macOS Window menu and Command+W always leave the app running.
+fn quits_on_close(enabled: bool, mac: bool, button: bool) -> bool {
+    enabled && (!mac || button)
+}
+
+/// Let the normal quit path save the session after this window update returns.
+pub(super) fn quit_instead_of_close(button: bool, cx: &mut App) -> bool {
+    if !quits_on_close(app::state(cx).config.appearance.quit_on_close, cfg!(target_os = "macos"), button) {
+        return false;
+    }
+    cx.defer(app::quit);
+    true
+}
+
+/// The close preference only applies to the main window.
+pub(crate) fn close_window(button: bool, cx: &mut App) -> Outcome {
     let floating = [app::popup_window(cx), app::panel_window(cx)];
     for window in floating.into_iter().flatten() {
         if is_active(window, cx) && window.update(cx, |_, window, _| window.remove_window()).is_ok() {
@@ -26,6 +38,9 @@ pub(crate) fn close_window(cx: &mut App) -> Outcome {
         }
     }
     with_main_window(cx, |window, cx| {
+        if quit_instead_of_close(button, cx) {
+            return;
+        }
         #[cfg(target_os = "macos")]
         if fullscreen::after_borderless_exit(window, cx, ExitAction::Close) {
             return;
@@ -75,6 +90,18 @@ pub(crate) fn enter_full_screen(window: &gpui::Window, cx: &App) {
     } else {
         window.toggle_fullscreen();
     }
+}
+
+#[test]
+fn closing_only_quits_when_requested_and_command_w_stays_in_the_background() {
+    for mac in [false, true] {
+        for button in [false, true] {
+            assert!(!quits_on_close(false, mac, button));
+        }
+        assert!(quits_on_close(true, mac, true));
+    }
+    assert!(quits_on_close(true, false, false));
+    assert!(!quits_on_close(true, true, false));
 }
 
 #[cfg(target_os = "macos")]

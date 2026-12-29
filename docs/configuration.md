@@ -257,6 +257,7 @@ See [when honeyamp checks for lyrics again](playback.md#lyrics-from-lrclib).
 |---|---|---|---|
 | `font_family` | text, not empty | `"Inter"` | The font of the interface. |
 | `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
+| `quit_on_close` | boolean | `false` | Quit when you close the main window. On macOS this applies to the red close button. Command+W always leaves honeyamp running. |
 | `reduce_motion` | boolean | `false` | Skip movement between positions. Short fades remain. Long text stops scrolling and is clipped to fit. |
 | `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
 | `trackpad_sidebar_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Open and close the side panels with two fingers on the trackpad. |

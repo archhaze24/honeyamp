@@ -823,7 +823,7 @@ pub enum Command {
         /// Whether it goes to the queue instead.
         queue: bool,
     },
-    /// Close the main window; the player goes on.
+    /// Close the active player window.
     CloseWindow,
     /// Minimize the main window.
     Minimize,

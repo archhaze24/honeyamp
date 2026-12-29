@@ -97,7 +97,7 @@ command-copy-file = 곡 파일이나 앨범 또는 아티스트의 ZIP 파일을
 command-download = 곡, 앨범 또는 플레이리스트를 보관함에 다운로드
 command-open-in-window = 검색 단축키로 기본 창에서 결과 또는 관련 화면 열기
 command-pick-result = 검색 단축키로 번호가 매겨진 결과 재생, 열기 또는 대기열에 추가
-command-close-window = 음악을 계속 재생하며 기본 창 닫기
+command-close-window = 활성 창 닫기
 command-minimize = 기본 창 최소화
 command-hide = macOS에서 honeyamp 숨기기
 command-toggle-fullscreen = 전체 화면 시작 또는 종료
@@ -797,6 +797,8 @@ settings-catalog-empty = 새 플러그인이나 업데이트가 없습니다.
 
 settings-language = 언어
 settings-language-info = 시스템 언어를 따르거나 다른 언어를 선택합니다.
+settings-quit-on-close = 기본 창을 닫을 때 종료
+settings-quit-on-close-info = 재생을 멈추고 honeyamp를 종료합니다. Mac에서 ⌘W를 누르면 항상 백그라운드에서 계속 실행됩니다.
 settings-musicbrainz-warnings = 태그 경고
 settings-musicbrainz-warnings-info = MusicBrainz ID가 없으면 경고를 표시합니다.
 settings-filter-order = 검색 순서

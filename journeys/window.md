@@ -288,9 +288,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user closes the window with the mouse or keyboard.
 
-**Response** The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.
+**Response** By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.
 
-**Check** Switch songs on a connected device. Run `honeyamp cmd lyrics-fetch` to retry the new song. Reopen honeyamp from the icon menu or command line.
+**Check** Reopen from the icon or command line. Try the close button and Ctrl+W with the option on. Closing a search popup keeps the player running.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [close-window](commands.md#close-window) · [show-window](commands.md#show-window)
 
@@ -424,7 +424,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Check the UTC time and version. Reports omit error text and library paths. On Sway, if the first window crashes, press and release Shift, then try again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117) · [crash-logs](commands.md#crash-logs)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144) · [crash-logs](commands.md#crash-logs)
 
 ### W25
 

@@ -9,6 +9,7 @@ All notable changes to honeyamp are documented here. The format follows
 ### Added
 
 - Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep the same folder.
+- Turn on **Settings → General → Quit when closing the main window** to stop playback and exit when you close the window. Command+W on macOS always keeps the player running.
 
 ## [0.5.0] - 2026-12-29
 

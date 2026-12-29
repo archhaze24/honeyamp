@@ -97,7 +97,7 @@ command-copy-file = Salin berkas lagu, ZIP album, atau ZIP artis ke papan klip
 command-download = Unduh lagu, album, atau daftar putar ke koleksi
 command-open-in-window = Gunakan pintasan pencarian untuk membuka hasil atau tampilan terkait di jendela utama
 command-pick-result = Gunakan pintasan pencarian untuk memutar, membuka, atau mengantrekan hasil bernomor
-command-close-window = Tutup jendela utama dan terus putar musik
+command-close-window = Tutup jendela aktif
 command-minimize = Minimalkan jendela utama
 command-hide = Sembunyikan honeyamp di macOS
 command-toggle-fullscreen = Masuk atau keluar dari layar penuh
@@ -797,6 +797,8 @@ settings-catalog-empty = Tidak ada plugin baru atau pembaruan.
 
 settings-language = Bahasa
 settings-language-info = Ikuti bahasa sistem atau pilih bahasa lain.
+settings-quit-on-close = Keluar saat jendela utama ditutup
+settings-quit-on-close-info = Hentikan pemutaran dan keluar dari honeyamp. Di Mac, ⌘W tetap menjalankan pemutar di latar belakang.
 settings-musicbrainz-warnings = Peringatan tag
 settings-musicbrainz-warnings-info = Tandai ID MusicBrainz yang belum ada.
 settings-filter-order = Urutan pencarian

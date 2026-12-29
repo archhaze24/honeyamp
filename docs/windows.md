@@ -35,8 +35,10 @@ them, and the maximise button shows the snap layouts.
 
 ## The tray icon
 
-honeyamp keeps running when you close its window, with an icon in the notification area of the taskbar: the
-bee-note in white, or in black if the taskbar is light (Settings, Personalization, Colors). Windows may
+By default, closing the main window leaves honeyamp running. To quit instead, turn on
+**Settings → General → Quit when closing the main window**. This also applies to Alt+F4 and Ctrl+W.
+
+Look for the bee-note in the notification area of the taskbar. It's white or, on a light taskbar, black. Windows may
 put new icons in the overflow menu (the arrow beside the icons) at first; drag the icon onto the taskbar to keep it
 in sight.
 

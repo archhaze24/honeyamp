@@ -185,7 +185,7 @@ If this switches sources, Esc takes you back. Use `gP` to open the track directl
 | `<leader>D` | `debug` | The [debug overlay](commands.md#the-debug-overlay) of frame times, CPU and memory |
 | `<D-=>`, `<D-+>`, `<D-->`, `<D-0>` | `zoom in`, `out`, `reset` | Resize album covers or reset them to 100%. For the whole interface, use `:ui-scale 125`. |
 | `<D-q>` | `quit` | Quit |
-| `<D-w>` | `close-window` | Close the window; the music goes on |
+| `<D-w>` | `close-window` | Close the active window. By default, music keeps playing. On macOS Command+W always keeps it playing. |
 | `<D-m>` | `minimize` | Minimize (macOS) |
 | `<D-h>` | `hide` | Hide honeyamp (macOS) |
 | `<C-D-f>` (macOS), `<F11>` (Windows and Linux) | `toggle-fullscreen` | Full screen |

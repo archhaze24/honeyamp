@@ -41,6 +41,7 @@ macro_rules! preferences {
 
 preferences! {
     Language: general, appearance.language;
+    QuitOnClose: general, appearance.quit_on_close;
     MusicBrainzWarnings: library, library.musicbrainz_warnings;
     FilterOrder: library, appearance.filter_order;
     CoverTint: appearance, appearance.cover_tint;
@@ -103,6 +104,7 @@ impl Preference {
         let playback = &config.playback;
         match self {
             Self::Language => Text(appearance.language.code().into()),
+            Self::QuitOnClose => Bool(appearance.quit_on_close),
             Self::MusicBrainzWarnings => Bool(config.library.musicbrainz_warnings),
             Self::FilterOrder => Text(appearance.filter_order.name().into()),
             Self::CoverTint => Bool(appearance.cover_tint),

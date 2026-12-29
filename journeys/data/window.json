@@ -351,8 +351,8 @@
       "title": "Close the window",
       "trigger": "The user closes the window with the mouse or keyboard.",
       "state": "Main window.",
-      "response": "The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.",
-      "check": "Switch songs on a connected device. Run `honeyamp cmd lyrics-fetch` to retry the new song. Reopen honeyamp from the icon menu or command line.",
+      "response": "By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.",
+      "check": "Reopen from the icon or command line. Try the close button and Ctrl+W with the option on. Closing a search popup keeps the player running.",
       "keys": "⌘/Ctrl+W",
       "commands": [
         "close-window",
@@ -503,7 +503,7 @@
         "crash-logs"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144"
     },
     {
       "id": "window-motion",
@@ -797,6 +797,14 @@
       "toSide": "bottom",
       "label": ":about",
       "color": "4"
+    },
+    {
+      "id": "e-W16-W22",
+      "fromNode": "W16",
+      "toNode": "W22",
+      "fromSide": "right",
+      "toSide": "right",
+      "label": "Quit on close"
     },
     {
       "id": "e-W16-W23",

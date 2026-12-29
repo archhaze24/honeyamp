@@ -261,6 +261,8 @@ pub struct AppearanceConfig {
     pub cover_tint: bool,
     /// Replace animations with instant changes.
     pub reduce_motion: bool,
+    /// Quit instead of running in the background when the main window closes.
+    pub quit_on_close: bool,
     /// Full-screen mode for honeyamp's window controls on macOS.
     pub fullscreen: FullscreenMode,
     /// Two-finger swipes at the window edges show and hide the side panels.
@@ -293,6 +295,7 @@ impl Default for AppearanceConfig {
             font_family: "Inter".to_string(),
             cover_tint: true,
             reduce_motion: false,
+            quit_on_close: false,
             fullscreen: FullscreenMode::default(),
             trackpad_sidebar_swipes: cfg!(any(target_os = "macos", windows)),
             trackpad_view_swipes: cfg!(any(target_os = "macos", windows)),

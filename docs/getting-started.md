@@ -317,7 +317,9 @@ For Flatpak, run `flatpak run io.github.archhaze24.honeyamp --demo`. Playback is
 | `:` | The command palette |
 | `?` | All keys |
 
-Music keeps playing when you close the window. To quit, press Command+Q on macOS or Control+Q on
+By default, music keeps playing when you close the window. To change this, turn on
+**Settings → General → Quit when closing the main window**. On macOS, Command+W always keeps the music playing.
+To quit directly, press Command+Q on macOS or Control+Q on
 Linux and Windows. You can also quit from the menu bar or system tray, or run `honeyamp quit`.
 See [Keyboard](keyboard.md) for all shortcuts.
 

@@ -212,7 +212,7 @@ sync listening history or merge a database.
 | `download` | | [Save a streaming track, album or playlist](library.md#yandex-music) to the local library |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Use a [search shortcut](keyboard.md#the-search-popup) to open the result or its artist, year, genre or album. Outside search, the form without arguments brings the main window to the front |
 | `pick-result <ROW> [queue]` | | The [search shortcut](keyboard.md#the-search-popup) acts like Enter on that row, or Shift+Enter with `queue`. Count from 1 at the first fully visible result, skipping section headings |
-| `close-window` | | Close the main window and keep the music playing |
+| `close-window` | | Close the active window. See [window shortcuts](keyboard.md#the-window) |
 | `minimize` | | Minimize the main window |
 | `hide` | | Hide the application (macOS) |
 | `toggle-fullscreen` | `fullscreen` | Switch the main window to full screen and back |

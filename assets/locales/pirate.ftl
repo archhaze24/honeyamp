@@ -97,7 +97,7 @@ command-copy-file = Copy shanty or ZIP of keg or crew
 command-download = Stow a shanty, keg or playlist in yer hold
 command-open-in-window = Use a spyglass shortcut to show the catch or its crew on the mainsail
 command-pick-result = Use a spyglass shortcut to play, open or stow a numbered catch
-command-close-window = Furl mainsail, band plays on
+command-close-window = Furl the active sail
 command-minimize = Reef mainsail
 command-hide = Hide honeyamp from customs (macOS)
 command-toggle-fullscreen = Seize or yield full sail
@@ -800,6 +800,8 @@ settings-catalog-empty = No new plugins or updates, matey.
 
 settings-language = Tongue
 settings-language-info = Use the ship’s tongue or pick yer own.
+settings-quit-on-close = Drop anchor when ye close the main window
+settings-quit-on-close-info = Stops the band and sends honeyamp ashore. On Mac, ⌘W always keeps the crew aboard.
 settings-musicbrainz-warnings = Tag warnings
 settings-musicbrainz-warnings-info = Flag missing MusicBrainz IDs.
 settings-filter-order = Hunt order

@@ -1004,7 +1004,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
+      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L58) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "r07-b-T57",

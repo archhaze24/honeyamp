@@ -97,7 +97,7 @@ command-copy-file = 曲のファイル、アルバムまたはアーティスト
 command-download = 曲、アルバム、プレイリストをライブラリにダウンロード
 command-open-in-window = 検索のショートカットで結果や関連ページをメインウインドウに開く
 command-pick-result = 検索のショートカットで番号の付いた結果を再生、開く、またはキューに追加
-command-close-window = 音楽の再生を続けたままメインウインドウを閉じる
+command-close-window = アクティブなウインドウを閉じる
 command-minimize = メインウインドウを最小化
 command-hide = macOS で honeyamp を非表示
 command-toggle-fullscreen = フルスクリーンを開始または終了
@@ -797,6 +797,8 @@ settings-catalog-empty = 新しいプラグインや更新はありません。
 
 settings-language = 言語
 settings-language-info = システムの言語を使うか、別の言語を選びます。
+settings-quit-on-close = メインウインドウを閉じたら終了
+settings-quit-on-close-info = 再生を停止してhoneyampを終了します。Macでは⌘Wで閉じてもバックグラウンドで動作します。
 settings-musicbrainz-warnings = タグの警告
 settings-musicbrainz-warnings-info = MusicBrainz ID がない場合に警告します。
 settings-filter-order = 検索結果の順序

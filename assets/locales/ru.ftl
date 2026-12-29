@@ -102,7 +102,7 @@ command-copy-file = Скопировать файл трека или ZIP-арх
 command-download = Скачать трек, альбом или плейлист в медиатеку
 command-open-in-window = По сочетанию клавиш открыть результат поиска или связанный раздел в главном окне
 command-pick-result = Включить, открыть или добавить в очередь результат поиска по номеру с помощью сочетания клавиш
-command-close-window = Закрыть главное окно без остановки музыки
+command-close-window = Закрыть активное окно
 command-minimize = Свернуть главное окно
 command-hide = Скрыть honeyamp в macOS
 command-toggle-fullscreen = Войти в полноэкранный режим или выйти из него
@@ -811,6 +811,8 @@ settings-catalog-empty = Нет новых плагинов или обновл�
 
 settings-language = Язык
 settings-language-info = Использовать язык системы или выбрать другой.
+settings-quit-on-close = Выход при закрытии главного окна
+settings-quit-on-close-info = Остановить музыку и выйти из honeyamp. На Mac ⌘W всегда оставляет плеер в фоне.
 settings-musicbrainz-warnings = Предупреждения о тегах
 settings-musicbrainz-warnings-info = Отмечать отсутствующие ID MusicBrainz.
 settings-filter-order = Порядок результатов поиска

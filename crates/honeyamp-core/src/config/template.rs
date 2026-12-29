@@ -96,6 +96,8 @@ font_family = {font}
 cover_tint = {tint}
 # Skip movement and stop scrolling long titles. Short fades remain.
 reduce_motion = {motion}
+# Quit when closing the main window. On macOS, Command+W always keeps playing.
+quit_on_close = {quit_on_close}
 # On macOS, "auto" uses borderless full screen on a display with a notch and native full
 # screen elsewhere. "borderless" fills the display without switching desktops. "native"
 # opens the player on its own full-screen desktop. Enter with the green window button,
@@ -170,6 +172,7 @@ inactive_fps = {inactive_fps}
         font = quoted(&appearance.font_family),
         tint = appearance.cover_tint,
         motion = appearance.reduce_motion,
+        quit_on_close = appearance.quit_on_close,
         fullscreen = quoted(appearance.fullscreen.name()),
         trackpad_sidebar_swipes = appearance.trackpad_sidebar_swipes,
         trackpad_view_swipes = appearance.trackpad_view_swipes,

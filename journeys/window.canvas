@@ -231,7 +231,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Close the window\n\n`⌘/Ctrl+W`\n\nThe user closes the window with the mouse or keyboard.\n\n**Response** The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.\n\n[[window#W16|W16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
+      "text": "### Close the window\n\n`⌘/Ctrl+W`\n\nThe user closes the window with the mouse or keyboard.\n\n**Response** By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.\n\n[[window#W16|W16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
     },
     {
       "id": "W17",
@@ -320,7 +320,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117)"
+      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144)"
     },
     {
       "id": "window-motion",
@@ -630,6 +630,14 @@
       "toSide": "bottom",
       "label": ":about",
       "color": "4"
+    },
+    {
+      "id": "e-W16-W22",
+      "fromNode": "W16",
+      "toNode": "W22",
+      "fromSide": "right",
+      "toSide": "right",
+      "label": "Quit on close"
     },
     {
       "id": "e-W16-W23",

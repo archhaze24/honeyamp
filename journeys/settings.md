@@ -414,7 +414,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Other warnings remain visible. Toggling the switch again restores identifier warnings.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L44) · [musicbrainz-warnings](commands.md#musicbrainz-warnings)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L45) · [musicbrainz-warnings](commands.md#musicbrainz-warnings)
 
 - GIF · [A change marker appears when warnings switch and clears on reset](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-switch.gif)
 
@@ -432,7 +432,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Esc cancels. Pressing `r` restores `relevance`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
 
 - GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
 
@@ -450,7 +450,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Toggling the switch again removes the tint.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L46)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L47)
 
 ### S26
 
@@ -482,7 +482,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** The player rejects an empty name. Pressing `r` restores Inter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L162)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L164)
 
 ### S28
 
@@ -498,7 +498,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Toggling the switch again restores the previous setting. The system's reduced motion preference also affects transitions.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L49)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L50)
 
 - GIF · [The selection moves between rows with reduced motion on and off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reduced.gif)
 - GIF · [Reduced motion changes word color without movement](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-reduce.gif)
@@ -533,7 +533,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Toggling the waveform again restores the previous view.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L51) · [toggle-waveform](commands.md#toggle-waveform)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52) · [toggle-waveform](commands.md#toggle-waveform)
 
 ### S31
 
@@ -549,7 +549,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** At 1120×720 even `full` hides the spectrum. At 1360×780 `full` shows it and `saver` hides it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52) · [toggle-spectrum](commands.md#toggle-spectrum) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L53) · [toggle-spectrum](commands.md#toggle-spectrum) · [Playback and audio](playback.md)
 
 ### S32
 
@@ -681,7 +681,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Pressing `r` restores the stop action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [Queue](queue.md)
 
 ### S40
 
@@ -1091,7 +1091,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Choosing `full` restores the configured rates without power saving. Pressing `r` restores `auto`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [power-mode](commands.md#power-mode)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [power-mode](commands.md#power-mode)
 
 ### S65
 
@@ -1242,7 +1242,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Restart and return to Settings → Playback. The switch should still be on. Press Enter to turn it off or `r` to reset it to off. Untimed lyrics return, even while paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57) · [Lyrics and Now Playing](lyrics.md) · [Search and commands](search.md) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L58) · [Lyrics and Now Playing](lyrics.md) · [Search and commands](search.md) · [Route 07](routes.md#route-07)
 
 - GIF · [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif)
 

@@ -718,9 +718,7 @@ static COMMANDS: &[CommandSpec] = &[
         let queue = a.optional(|text| text.eq_ignore_ascii_case("queue").then_some(()))?.is_some();
         Ok(Command::PickResult { row, queue })
     }),
-    spec("close-window", &[], App, NO_ARGS, "Close the main window and keep the music playing", |_| {
-        Ok(Command::CloseWindow)
-    }),
+    spec("close-window", &[], App, NO_ARGS, "Close the active window", |_| Ok(Command::CloseWindow)),
     spec("minimize", &[], App, NO_ARGS, "Minimize the main window", |_| Ok(Command::Minimize)),
     spec("hide", &[], App, NO_ARGS, "Hide honeyamp on macOS", |_| Ok(Command::Hide)),
     spec("toggle-fullscreen", &["fullscreen"], App, NO_ARGS, "Enter or leave full screen", |_| {

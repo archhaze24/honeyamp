@@ -4,8 +4,9 @@ How honeyamp fits into macOS. Installing is in [Getting started](getting-started
 
 ## The menu bar icon
 
-honeyamp keeps running when you close its window. While the window is closed it leaves the Dock and the app switcher
-and lives in the menu bar; it comes back to the Dock when the window opens again.
+By default, closing the window leaves honeyamp in the menu bar. Open the window again to bring it back to the Dock.
+To quit with the red close button, turn on **Settings → General → Quit when closing the main window**.
+Command+W always keeps honeyamp running.
 
 - **Click** the icon for a small panel: the cover, the track, play/pause, previous and next with a small spectrum
   beside them, the waveform seek bar (click or drag to seek) and the track that comes next. Esc, a click elsewhere or

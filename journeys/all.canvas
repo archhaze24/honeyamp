@@ -3989,7 +3989,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Close the window\n\n`⌘/Ctrl+W`\n\nThe user closes the window with the mouse or keyboard.\n\n**Response** The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.\n\n[[window#W16|W16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
+      "text": "### Close the window\n\n`⌘/Ctrl+W`\n\nThe user closes the window with the mouse or keyboard.\n\n**Response** By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.\n\n[[window#W16|W16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
     },
     {
       "id": "W17",
@@ -4078,7 +4078,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L117)"
+      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144)"
     },
     {
       "id": "window-clip-bar-compact",
@@ -4423,7 +4423,7 @@
       "y": 14564,
       "width": 452,
       "height": 358,
-      "text": "### MusicBrainz warnings\n\n`Enter`\n\nThe user turns off MusicBrainz warnings.\n\n**Response** The switch moves over 180 ms. Identifier warnings disappear.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-switch.gif) · [[settings#S23|S23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L44)"
+      "text": "### MusicBrainz warnings\n\n`Enter`\n\nThe user turns off MusicBrainz warnings.\n\n**Response** The switch moves over 180 ms. Identifier warnings disappear.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-switch.gif) · [[settings#S23|S23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L45)"
     },
     {
       "id": "S24",
@@ -4433,7 +4433,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [[search.canvas|Search and commands]]"
+      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [[search.canvas|Search and commands]]"
     },
     {
       "id": "settings-lib",
@@ -4452,7 +4452,7 @@
       "y": 14564,
       "width": 452,
       "height": 358,
-      "text": "### Window tint\n\n`Enter`\n\nThe user enables window tinting.\n\n**Response** The switch moves over 180 ms. The window takes its colors from the current cover.\n\n[[settings#S25|S25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L46)"
+      "text": "### Window tint\n\n`Enter`\n\nThe user enables window tinting.\n\n**Response** The switch moves over 180 ms. The window takes its colors from the current cover.\n\n[[settings#S25|S25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L47)"
     },
     {
       "id": "S26",
@@ -4470,7 +4470,7 @@
       "y": 13484,
       "width": 452,
       "height": 358,
-      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L162)"
+      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L164)"
     },
     {
       "id": "S28",
@@ -4479,7 +4479,7 @@
       "y": 13484,
       "width": 452,
       "height": 358,
-      "text": "### Reduce motion\n\n`Enter`\n\nThe user enables reduced motion.\n\n**Response** The focus ring moves instantly between rows. Long labels appear truncated.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reduced.gif) · [[settings#S28|S28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L49)"
+      "text": "### Reduce motion\n\n`Enter`\n\nThe user enables reduced motion.\n\n**Response** The focus ring moves instantly between rows. Long labels appear truncated.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reduced.gif) · [[settings#S28|S28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L50)"
     },
     {
       "id": "S29",
@@ -4498,7 +4498,7 @@
       "y": 14564,
       "width": 452,
       "height": 358,
-      "text": "### Track waveform\n\n`Enter`\n\nThe user toggles the waveform.\n\n**Response** The switch moves over 180 ms. The seek bar changes appearance.\n\n[[settings#S30|S30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L51)"
+      "text": "### Track waveform\n\n`Enter`\n\nThe user toggles the waveform.\n\n**Response** The switch moves over 180 ms. The seek bar changes appearance.\n\n[[settings#S30|S30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52)"
     },
     {
       "id": "S31",
@@ -4508,7 +4508,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Spectrum\n\n`Enter`\n\nThe user enables the spectrum.\n\n**Response** The spectrum stays hidden up to a panel width of 1150 logical pixels and fades in by 1180. In `saver` it stays hidden at any width.\n\n[[settings#S31|S31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52) · [[playback.canvas|Playback and audio]]"
+      "text": "### Spectrum\n\n`Enter`\n\nThe user enables the spectrum.\n\n**Response** The spectrum stays hidden up to a panel width of 1150 logical pixels and fades in by 1180. In `saver` it stays hidden at any width.\n\n[[settings#S31|S31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L53) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "S32",
@@ -4565,7 +4565,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L57) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
+      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L58) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "S36",
@@ -4603,7 +4603,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79) · [[queue.canvas|Queue]]"
+      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [[queue.canvas|Queue]]"
     },
     {
       "id": "S40",
@@ -4862,7 +4862,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L79)"
+      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80)"
     },
     {
       "id": "S65",
@@ -11285,6 +11285,14 @@
       "toSide": "bottom",
       "label": ":about",
       "color": "4"
+    },
+    {
+      "id": "e-W16-W22",
+      "fromNode": "W16",
+      "toNode": "W22",
+      "fromSide": "right",
+      "toSide": "right",
+      "label": "Quit on close"
     },
     {
       "id": "e-W16-W23",

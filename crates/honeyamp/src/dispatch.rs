@@ -984,7 +984,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         }
         // The popup speaks for itself in the window; the message is for the terminal.
         Command::ToggleSearchPopup => return app::toggle_popup(origin.in_main_window(), activation_token, cx),
-        Command::CloseWindow => window_actions::close_window(cx),
+        Command::CloseWindow => window_actions::close_window(origin == Origin::Window, cx),
         Command::Minimize => window_actions::minimize_window(cx),
         Command::Hide => window_actions::hide_app(cx),
         Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),

@@ -97,7 +97,7 @@ command-copy-file = Parça dosyasını, albüm veya sanatçı ZIP arşivini pano
 command-download = Parçayı, albümü veya çalma listesini kitaplığa indir
 command-open-in-window = Arama kısayoluyla sonucu veya ilgili görünümü ana pencerede aç
 command-pick-result = Arama kısayoluyla numaralı sonucu çal, aç veya sıraya ekle
-command-close-window = Ana pencereyi kapat ve müziği çalmaya devam et
+command-close-window = Etkin pencereyi kapat
 command-minimize = Ana pencereyi simge durumuna küçült
 command-hide = macOS’te honeyamp’i gizle
 command-toggle-fullscreen = Tam ekrana geç veya tam ekrandan çık
@@ -800,6 +800,8 @@ settings-catalog-empty = Yeni eklenti veya güncelleme yok.
 
 settings-language = Dil
 settings-language-info = Sistem dilini kullanın veya başka bir dil seçin.
+settings-quit-on-close = Ana pencereyi kapatınca çık
+settings-quit-on-close-info = Çalmayı durdurur ve honeyamp uygulamasını kapatır. Mac’te ⌘W her zaman oynatıcıyı arka planda çalışır durumda bırakır.
 settings-musicbrainz-warnings = Etiket uyarıları
 settings-musicbrainz-warnings-info = Eksik MusicBrainz kimliklerini işaretle.
 settings-filter-order = Arama sırası

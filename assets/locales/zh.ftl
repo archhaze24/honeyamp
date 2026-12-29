@@ -97,7 +97,7 @@ command-copy-file = 将曲目文件、专辑或艺人的 ZIP 压缩包复制到�
 command-download = 将歌曲、专辑或播放列表下载到音乐库
 command-open-in-window = 用搜索快捷键在主窗口打开搜索结果或相关页面
 command-pick-result = 使用搜索快捷键按编号播放、打开结果或将其加入队列
-command-close-window = 关闭主窗口并继续播放音乐
+command-close-window = 关闭当前窗口
 command-minimize = 最小化主窗口
 command-hide = 在 macOS 上隐藏 honeyamp
 command-toggle-fullscreen = 进入或退出全屏
@@ -797,6 +797,8 @@ settings-catalog-empty = 没有新插件或更新。
 
 settings-language = 语言
 settings-language-info = 跟随系统语言或自行选择。
+settings-quit-on-close = 关闭主窗口时退出
+settings-quit-on-close-info = 停止播放并退出 honeyamp。在 Mac 上按 ⌘W 始终会让播放器在后台运行。
 settings-musicbrainz-warnings = 标签警告
 settings-musicbrainz-warnings-info = 提示缺失的 MusicBrainz ID。
 settings-filter-order = 搜索顺序

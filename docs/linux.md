@@ -11,8 +11,10 @@ shortcuts portal to recognise honeyamp.
 
 ## The tray icon
 
-honeyamp keeps running when you close its window, with an icon in the system tray. KDE Plasma
-shows it; GNOME needs an extension for tray icons, such as AppIndicator support. The icon is the bee-note in white,
+By default, closing the main window leaves honeyamp running. To quit instead, turn on
+**Settings → General → Quit when closing the main window**. This also applies to Ctrl+W.
+
+KDE Plasma shows the tray icon. GNOME needs an extension such as AppIndicator support. The icon is the bee-note in white,
 or in black on KDE Plasma with a light colour scheme.
 
 - **Click** the icon for a small panel: the cover, the track, play/pause, previous and next with a small spectrum

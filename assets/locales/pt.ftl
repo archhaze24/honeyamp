@@ -97,7 +97,7 @@ command-copy-file = Copiar para a área de transferência o arquivo da faixa ou 
 command-download = Baixar uma faixa, um álbum ou uma playlist para a biblioteca
 command-open-in-window = Use um atalho de busca para abrir o resultado ou uma página relacionada na janela principal
 command-pick-result = Use um atalho de busca para tocar, abrir ou adicionar um resultado numerado à fila
-command-close-window = Fechar a janela principal e continuar tocando música
+command-close-window = Fechar a janela ativa
 command-minimize = Minimizar a janela principal
 command-hide = Ocultar o honeyamp no macOS
 command-toggle-fullscreen = Entrar ou sair da tela cheia
@@ -803,6 +803,8 @@ settings-catalog-empty = Não há novos plugins nem atualizações.
 
 settings-language = Idioma
 settings-language-info = Use o idioma do sistema ou escolha outro.
+settings-quit-on-close = Sair ao fechar a janela principal
+settings-quit-on-close-info = Interrompe a reprodução e fecha o honeyamp. No Mac, ⌘W mantém o reprodutor em segundo plano.
 settings-musicbrainz-warnings = Avisos de tags
 settings-musicbrainz-warnings-info = Avisar quando faltarem IDs do MusicBrainz.
 settings-filter-order = Ordem dos resultados
