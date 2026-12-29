@@ -1,0 +1,91 @@
+#!/bin/sh
+# Update the current branch, then build, replace and open the Mac app.
+set -eu
+
+if [ "$(uname -s)" != Darwin ]; then
+  echo "This script is for macOS." >&2
+  exit 1
+fi
+case "$#:$*" in
+  0:|1:--temporary) ;;
+  *) echo "Usage: honeyamp-dev-build [--temporary]" >&2; exit 2 ;;
+esac
+
+# Also work through a symlink on PATH.
+script=$0
+while [ -L "$script" ]; do
+  link=$(readlink "$script")
+  case $link in
+    /*) script=$link ;;
+    *) script=$(dirname "$script")/$link ;;
+  esac
+done
+cd "$(dirname "$script")/../.."
+git pull --ff-only
+sh packaging/macos/bundle.sh
+
+apps=${HONEYAMP_APPLICATIONS_DIR:-/Applications}
+app=$apps/honeyamp.app
+bundle=${CARGO_TARGET_DIR:-target}/release/honeyamp.app
+if [ ! -x "$bundle/Contents/MacOS/honeyamp" ]; then
+  echo "Missing executable in $bundle" >&2
+  exit 1
+fi
+if [ "${1:-}" = --temporary ]; then
+  export HONEYAMP_APPLICATIONS_DIR="${bundle%/*}"
+  exec sh packaging/macos/profile.sh temporary
+fi
+if { [ -e "$app" ] || [ -L "$app" ]; } && [ ! -x "$app/Contents/MacOS/honeyamp" ]; then
+  echo "Cannot replace $app. Check that it is a honeyamp installation." >&2
+  exit 1
+fi
+
+# Copy first so a build, permissions or disk space error leaves playback alone.
+stage=$(mktemp -d "$apps/.honeyamp.XXXXXXXX")
+cleanup() {
+  if [ -e "$stage/previous.app" ] || [ -L "$stage/previous.app" ]; then
+    if [ -e "$app" ] || [ -L "$app" ] || ! mv "$stage/previous.app" "$app"; then
+      echo "Previous app saved in $stage/previous.app" >&2
+      return
+    fi
+  fi
+  rm -rf "$stage"
+}
+trap cleanup EXIT
+cp -R "$bundle" "$stage/honeyamp.app"
+
+running() {
+  pgrep -u "$(id -u)" -x honeyamp >/dev/null || {
+    [ "$?" -eq 1 ] || exit 1
+    return 1
+  }
+}
+
+# The quit command returns before the old process has stopped.
+if running; then
+  if [ ! -x "$app/Contents/MacOS/honeyamp" ]; then
+    echo "Quit the other copy of honeyamp with Command+Q first." >&2
+    exit 1
+  fi
+  "$app/Contents/MacOS/honeyamp" quit
+  i=0
+  while running; do
+    if [ "$i" -ge 50 ]; then
+      echo "honeyamp is still running. Quit it with Command+Q and try again." >&2
+      exit 1
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+fi
+
+if [ -e "$app" ]; then
+  mv "$app" "$stage/previous.app"
+fi
+mv "$stage/honeyamp.app" "$app"
+if ! open "$app"; then
+  mv "$app" "$stage/honeyamp.app"
+  exit 1
+fi
+trap - EXIT
+rm -rf "$stage"

@@ -52,7 +52,11 @@ sh packaging/macos/bundle.sh
 cp -R target/release/honeyamp.app /Applications/
 ```
 
-To update, run `git pull` in the repository and repeat the build and copy steps. For terminal access, see the [optional link above](#macos). [packaging/README.md](../packaging/README.md) has the details.
+To update the copy in `/Applications`, run `./packaging/macos/honeyamp-dev-build` from the repository root.
+It pulls your current branch, builds the app, replaces the installed copy and reopens it.
+See [Updating and testing on a Mac](../packaging/README.md#updating-and-testing-on-a-mac) for `~/Applications`,
+testing before you install, or resetting your profile.
+For terminal access, see the [optional link above](#macos).
 
 ### Linux
 

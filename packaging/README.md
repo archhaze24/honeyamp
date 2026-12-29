@@ -7,7 +7,7 @@ The app id is `io.github.archhaze24.honeyamp` everywhere: the macOS bundle ident
 ## macOS
 
 ```sh
-cargo install --locked cargo-about
+cargo install --locked cargo-about --version 0.9.3
 sh packaging/macos/bundle.sh
 ```
 
@@ -31,6 +31,29 @@ allow it with Open Anyway in System Settings, Privacy & Security.
 | `macos/bundle.sh` | Builds and assembles the bundle (POSIX `sh`). |
 | `macos/honeyamp.icns` | The app icon (generated). |
 | `macos/honeyamp.rb` | The Homebrew cask, with placeholders for the version and the checksums. |
+
+### Updating and testing on a Mac
+
+Run these commands from the repository root. They use `/Applications` by default.
+For `~/Applications`, run `export HONEYAMP_APPLICATIONS_DIR="$HOME/Applications"` first.
+The build script updates your current branch. Use `main` for stable releases or `git switch dev` for newer changes.
+
+- To try a new build before installing, quit honeyamp with Command+Q and run
+  `./packaging/macos/honeyamp-dev-build --temporary`. It pulls, builds and runs
+  the new app with an empty profile. Command+Q removes that profile. Your installed app stays in place.
+- `./packaging/macos/honeyamp-dev-build` pulls the current branch with `git pull --ff-only`,
+  builds the app, quits honeyamp, replaces the installed copy and opens the new build with your usual profile.
+- To try first launch, quit with Command+Q and run `sh packaging/macos/profile.sh temporary`.
+  This opens the installed app with empty settings, data and cache. Command+Q removes
+  the temporary profile. Your next normal launch uses your usual profile.
+- To start over, quit with Command+Q and run `sh packaging/macos/profile.sh reset`.
+  Type `reset` to move your settings, history, playlists, plugins, cache, login item
+  and window state to a backup in your home folder. The script prints its location.
+  Open honeyamp again to start setup.
+
+Both profiles share access to your music and Keychain. Signing out of a service can affect
+your usual profile. Reset leaves music and Keychain entries intact.
+To forget saved sign-ins too, remove the honeyamp entries in Keychain Access.
 
 ## Linux
 

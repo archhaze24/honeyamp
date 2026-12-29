@@ -32,9 +32,11 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@nextest
-      - name: Check the Mac bundle's license cache
+      - name: Check macOS packaging and profile scripts
         if: runner.os == 'macOS'
-        run: sh packaging/macos/test-notices.sh
+        run: |
+          sh packaging/macos/test-notices.sh
+          sh packaging/macos/test-helpers.sh
       - name: Install Linux build dependencies and the reference encoders
         if: runner.os == 'Linux'
         run: |
