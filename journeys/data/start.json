@@ -56,12 +56,12 @@
       "id": "A10",
       "box": [640, 1080, 452, 358],
       "title": "Install on Windows",
-      "trigger": "Run the setup file and choose Install, use Scoop or extract the zip.",
+      "trigger": "Choose a folder in setup and click Install, use Scoop or extract the zip.",
       "state": "Windows on x64.",
-      "response": "Setup adds a Start menu shortcut for this account. Open honeyamp there, or run honeyamp.exe from the extracted zip.",
-      "check": "Cancelling leaves the old copy intact. If setup finds the player in use, quit from the tray and retry.",
+      "response": "Setup adds a Start menu shortcut. The desktop shortcut is off by default. Updates keep the folder and any desktop shortcut.",
+      "check": "Cancelling leaves the old copy intact. If the player is in use, quit from the tray and retry.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L118"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L60"
     },
     {
       "id": "A01",
@@ -273,10 +273,10 @@
       "title": "Uninstall on Windows",
       "trigger": "Quit from the tray, then uninstall honeyamp under Apps in Windows Settings.",
       "state": "Installed with the setup file.",
-      "response": "Windows removes the app, its Start menu shortcut and the login item for that copy.",
-      "check": "Cancelling leaves the app installed. After a reinstall, your folders, settings and queue are still there.",
+      "response": "Setup removes this copy, its shortcuts and its login item. Cancel leaves it installed.",
+      "check": "Reinstall in another folder. Music, settings and the queue remain. Other files stay in the old folder.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L170"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L306"
     },
     {
       "id": "start-check",

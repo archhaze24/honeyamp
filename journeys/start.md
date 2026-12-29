@@ -165,13 +165,13 @@ Installation, setup, permissions and the first track.
 
 **Start** Windows on x64.
 
-**Event** Run the setup file and choose Install, use Scoop or extract the zip.
+**Event** Choose a folder in setup and click Install, use Scoop or extract the zip.
 
-**Response** Setup adds a Start menu shortcut for this account. Open honeyamp there, or run honeyamp.exe from the extracted zip.
+**Response** Setup adds a Start menu shortcut. The desktop shortcut is off by default. Updates keep the folder and any desktop shortcut.
 
-**Check** Cancelling leaves the old copy intact. If setup finds the player in use, quit from the tray and retry.
+**Check** Cancelling leaves the old copy intact. If the player is in use, quit from the tray and retry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L118)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L60)
 
 ### A11
 
@@ -245,8 +245,8 @@ Installation, setup, permissions and the first track.
 
 **Event** Quit from the tray, then uninstall honeyamp under Apps in Windows Settings.
 
-**Response** Windows removes the app, its Start menu shortcut and the login item for that copy.
+**Response** Setup removes this copy, its shortcuts and its login item. Cancel leaves it installed.
 
-**Check** Cancelling leaves the app installed. After a reinstall, your folders, settings and queue are still there.
+**Check** Reinstall in another folder. Music, settings and the queue remain. Other files stay in the old folder.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L170)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L306)

@@ -7,17 +7,20 @@ in the [command palette](commands.md) (`:`).
 
 ## Installation
 
-The [installer](getting-started.md#windows) puts honeyamp in `%LOCALAPPDATA%\Programs\honeyamp` for your account.
-It appears under **Apps** in Windows Settings. Scoop puts its shortcut in **Scoop Apps**.
+The [installer](getting-started.md#windows) suggests `%LOCALAPPDATA%\Programs\honeyamp` for your account.
+On first install you can choose a different folder and add a desktop shortcut. You always get a Start menu shortcut.
+If you installed honeyamp with the Scoop package manager, look under **Scoop Apps**.
 Only move files or rename a shortcut if setup asks you to. It shows the path in use.
 
 Before updating or uninstalling, right-click the [tray icon](#the-tray-icon) and choose **Quit**.
-Closing the window keeps the player running.
-If you're upgrading from 0.4.0, [back up your data and settings](../CHANGELOG.md#upgrading-from-040) first.
+By default, closing the window keeps the player running.
+If you're upgrading from 0.4.0, [back up](../CHANGELOG.md#upgrading-from-040) your
+[data folder and config file](#files) first.
 Version 0.4.0 cannot open the updated database.
 
-- **Installer.** Run the new installer to update. To remove the app, its shortcut and its login entry,
-  find honeyamp in Windows Settings under **Apps** and choose **Uninstall**.
+- **Installer.** Run the new installer and choose **Update**. It keeps the same folder and leaves the
+  desktop shortcut as you set it. A shortcut you deleted stays gone. To move honeyamp, go to **Apps** in Windows Settings,
+  uninstall honeyamp and install it again in the new folder.
 - **Scoop.** Run `scoop update` and `scoop update honeyamp`, or `scoop uninstall honeyamp` to remove it.
 - **Zip.** Extract the new zip into a fresh folder or switch to the installer. Either way, remove
   the old program files yourself. Keep any music you stored in the old folder.
@@ -78,8 +81,9 @@ Settings, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen.
 
 ## The command line
 
-If you used the installer, run `& "$env:LOCALAPPDATA\Programs\honeyamp\honeyamp.exe" --version`
-in PowerShell. Add `%LOCALAPPDATA%\Programs\honeyamp` to your user `PATH` to run `honeyamp` by name.
+With the default folder, run `& "$env:LOCALAPPDATA\Programs\honeyamp\honeyamp.exe" --version`
+in PowerShell. If you chose another folder, use its path instead. Add the folder to your user `PATH`
+to run `honeyamp` by name.
 
 `honeyamp.exe` controls the running player from a terminal like on the other systems (see
 [Command line](cli.md)): `honeyamp play-pause`, `honeyamp cmd seek +30`. It is a Windows program rather than a

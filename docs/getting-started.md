@@ -168,8 +168,9 @@ Use Windows 10 (version 1703 or later) or Windows 11 on an x64 PC.
 [Windows support](windows.md) is experimental. Choose one installation method.
 
 - **Installer**. Run `honeyamp-<version>-windows-x86_64-setup.exe`
-  from the [release](https://github.com/archhaze24/honeyamp/releases/latest), choose **Install**
-  and open honeyamp from the Start menu. You don't need administrator rights.
+  from the [release](https://github.com/archhaze24/honeyamp/releases/latest). Choose the folder and
+  whether to add a desktop shortcut. Select **Install**, then open honeyamp from the Start menu.
+  You don't need administrator rights. [Updates](windows.md#installation) keep your folder.
 - **Zip**. Extract `honeyamp-<version>-windows-x86_64.zip` from the
   same release into its own folder and open `honeyamp.exe`. To run `honeyamp` in a terminal,
   add the folder to your `PATH`.

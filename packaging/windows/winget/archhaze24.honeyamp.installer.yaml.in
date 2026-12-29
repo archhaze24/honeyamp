@@ -8,9 +8,8 @@ Scope: user
 InstallerSwitches:
   Silent: /S
   SilentWithProgress: /S
+  InstallLocation: /D=<INSTALLPATH>
 UpgradeBehavior: install
-UnsupportedArguments:
-- location
 ExpectedReturnCodes:
 - InstallerReturnCode: 32
   ReturnResponse: packageInUse

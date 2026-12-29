@@ -5,16 +5,23 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
+!include "Win\COM.nsh"
+!include "Win\WinNT.nsh"
 !include "WinVer.nsh"
 !include "x64.nsh"
 
-!define Path "$LOCALAPPDATA\Programs\honeyamp"
 !define Shortcut "$SMPROGRAMS\honeyamp.lnk"
+!define DesktopShortcut "$DESKTOP\honeyamp.lnk"
 !define Uninstall "Software\Microsoft\Windows\CurrentVersion\Uninstall\archhaze24.honeyamp"
 !define Startup "Software\Microsoft\Windows\CurrentVersion"
 !define Home "https://github.com/archhaze24/honeyamp"
 
+Var ExistingDir
+Var CreateDesktop
+Var ShortcutTarget
+
 Name "honeyamp"
+InstallDir "$LOCALAPPDATA\Programs\honeyamp"
 OutFile "${OUTPUT}"
 BrandingText "honeyamp ${VERSION}"
 !searchparse /noerrors "${VERSION}" "" Numbers "-"
@@ -28,15 +35,34 @@ VIAddVersionKey "LegalCopyright" "honeyamp contributors"
 
 !define MUI_ICON "honeyamp.ico"
 !define MUI_UNICON "honeyamp.ico"
-Page custom ConfirmInstall
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Choose a folder you can write to. To move honeyamp later, uninstall it and run setup again. Your music and settings will stay in place."
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryOnUpdate
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
+!insertmacro MUI_PAGE_DIRECTORY
+Page custom ConfirmInstall CheckShortcuts
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "Remove honeyamp and its Start menu shortcut? Your music, settings and library will stay on this computer."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Remove honeyamp, its shortcuts and its login item? Your music, settings and library will stay on this computer."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Function SkipDirectoryOnUpdate
+    ${If} $ExistingDir != ""
+        Abort
+    ${EndIf}
+FunctionEnd
+
+Function ToggleDesktop
+    Pop $0
+    ${NSD_GetState} $0 $CreateDesktop
+FunctionEnd
+
 Function ConfirmInstall
-    !insertmacro MUI_HEADER_TEXT "Install honeyamp ${VERSION}" "Only for this Windows account"
+    ${If} $ExistingDir == ""
+        !insertmacro MUI_HEADER_TEXT "Install honeyamp ${VERSION}" "Only for this Windows account"
+    ${Else}
+        !insertmacro MUI_HEADER_TEXT "Update honeyamp to ${VERSION}" "Only for this Windows account"
+    ${EndIf}
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
@@ -44,10 +70,24 @@ Function ConfirmInstall
     ${EndIf}
     ${NSD_CreateLabel} 0 6u 100% 16u "If honeyamp is running, right-click its tray icon and choose Quit."
     Pop $0
-    ${NSD_CreateLabel} 0 30u 100% 46u "Open honeyamp from the Start menu after installation.$\r$\n$\r$\n$INSTDIR"
+    ${NSD_CreateLabel} 0 26u 100% 14u "Open honeyamp from the Start menu after installation."
     Pop $0
+    ${NSD_CreateText} 0 44u 100% 14u "$INSTDIR"
+    Pop $0
+    ${NSD_Edit_SetReadOnly} $0 1
+    ${If} $ExistingDir == ""
+        ${NSD_CreateCheckbox} 0 68u 100% 16u "Create a &desktop shortcut"
+        Pop $0
+        ${NSD_SetState} $0 $CreateDesktop
+        ${NSD_OnClick} $0 ToggleDesktop
+    ${Else}
+        EnableWindow $mui.Button.Back 0
+        ${NSD_SetText} $mui.Button.Next "&Update"
+        ${NSD_CreateLabel} 0 68u 100% 24u "To move honeyamp, uninstall it first and run setup again."
+        Pop $0
+    ${EndIf}
     ${If} ${FileExists} "$SMPROGRAMS\Scoop Apps\honeyamp.lnk"
-        ${NSD_CreateLabel} 0 84u 100% 34u "Already installed with Scoop? Cancel and run scoop update honeyamp to update that copy."
+        ${NSD_CreateLabel} 0 98u 100% 32u "Already installed with Scoop? Cancel and run scoop update honeyamp to update that copy."
         Pop $0
     ${EndIf}
     nsDialogs::Show
@@ -65,8 +105,42 @@ FunctionEnd
     ${EndIf}
 !macroend
 
-; A fixed per-user folder keeps upgrades and the login item on the same path.
-; Never take over a portable copy or uninstall from a caller-supplied folder.
+; Use a full path even for a directory that doesn't exist yet. Leave room for
+; the complete command in the Windows Run key.
+!macro CheckPath
+    StrCpy $3 $INSTDIR
+    System::Call 'kernel32::GetFullPathNameW(w r3, i ${NSIS_MAX_STRLEN}, w .r0, p 0) i .r4'
+    StrCpy $1 $INSTDIR 2 1
+    StrLen $2 '"$INSTDIR\honeyamp.exe" --background'
+    ${If} $4 <= 3
+    ${OrIf} $INSTDIR != $0
+    ${OrIf} $1 != ":\"
+    ${OrIf} $2 >= 260
+        MessageBox MB_OK|MB_ICONSTOP "Choose a folder on a drive, such as C:\Apps\honeyamp. Try a shorter path if the name is too long." /SD IDOK
+        SetErrorLevel 183
+        Abort
+    ${EndIf}
+!macroend
+
+; A registration must identify this uninstaller in this folder. Never trust a
+; caller's directory override or an outdated InstallLocation on its own.
+!macro CheckRegistration
+    !insertmacro CheckPath
+    ReadRegStr $0 HKCU "${Uninstall}" "UninstallString"
+    ReadRegStr $3 HKCU "${Uninstall}" "DisplayIcon"
+    StrCpy $1 "$INSTDIR\Uninstall.exe"
+    System::Call 'kernel32::GetFileAttributesW(w r1) i .r2'
+    ${If} $ExistingDir != $INSTDIR
+    ${OrIf} $0 != '"$1"'
+    ${OrIf} $3 != "$INSTDIR\honeyamp.exe"
+    ${OrIf} $2 == -1
+    ${OrIf} $2 & ${FILE_ATTRIBUTE_DIRECTORY}
+        MessageBox MB_OK|MB_ICONSTOP "Setup could not verify your installation. If you moved honeyamp, restore it to this folder and try again:$\r$\n$ExistingDir$\r$\nOtherwise, report the problem at github.com/archhaze24/honeyamp/issues." /SD IDOK
+        SetErrorLevel 183
+        Abort
+    ${EndIf}
+!macroend
+
 Function .onInit
     ${IfNot} ${RunningX64}
     ${OrIfNot} ${AtLeastBuild} 15063
@@ -76,14 +150,19 @@ Function .onInit
     ${EndIf}
     !insertmacro SetupLock
     SetRegView 64
-    StrCpy $INSTDIR "${Path}"
-    ReadRegStr $0 HKCU "${Uninstall}" "InstallLocation"
-    ${If} $0 == ""
-        ${If} ${FileExists} "${Shortcut}"
-            MessageBox MB_OK|MB_ICONSTOP "Rename this existing shortcut, then try again:$\r$\n${Shortcut}" /SD IDOK
-            SetErrorLevel 183
-            Abort
-        ${EndIf}
+    StrCpy $CreateDesktop ${BST_UNCHECKED}
+    ReadRegStr $ExistingDir HKCU "${Uninstall}" "InstallLocation"
+    ${If} $ExistingDir != ""
+        ; Keep the login item and any desktop shortcut pointing at the same file.
+        StrCpy $INSTDIR $ExistingDir
+        !insertmacro CheckRegistration
+    ${EndIf}
+FunctionEnd
+
+; Run on leaving the directory page and again just before writing, including /S.
+Function CheckDirectory
+    ${If} $ExistingDir == ""
+        !insertmacro CheckPath
         IfFileExists "$INSTDIR\honeyamp.exe" conflict
         IfFileExists "$INSTDIR\Uninstall.exe" conflict
         IfFileExists "$INSTDIR\LICENSE" conflict
@@ -91,21 +170,66 @@ Function .onInit
         IfFileExists "$INSTDIR\THIRD-PARTY.txt" conflict
         Return
         conflict:
-        MessageBox MB_OK|MB_ICONSTOP "Move the existing files out of this folder, then try again:$\r$\n$INSTDIR" /SD IDOK
-        SetErrorLevel 183
-        Abort
-    ${ElseIf} $0 != $INSTDIR
-        MessageBox MB_OK|MB_ICONSTOP "Another copy is installed in $0. Uninstall it from Windows Settings first." /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "Setup would replace existing files in $INSTDIR. Choose a different folder." /SD IDOK
         SetErrorLevel 183
         Abort
     ${EndIf}
+FunctionEnd
+
+; A link with the same name can belong to a different copy of the player.
+!macro ReadShortcutTarget path
+    StrCpy $ShortcutTarget ""
+    !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ".r2"
+    ${If} $2 == 0
+        ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1).r2'
+        ${If} $2 == 0
+            StrCpy $3 "${path}"
+            ${IPersistFile::Load} $1 '(r3,${STGM_READ}).r2'
+            ${IUnknown::Release} $1 ""
+        ${EndIf}
+        ; The ID list keeps Unicode names even if the link's legacy path
+        ; uses a code page that cannot represent them.
+        ${If} $2 == 0
+            ${IShellLink::GetIDList} $0 '(.r4).r2'
+        ${EndIf}
+        ${IUnknown::Release} $0 ""
+    ${EndIf}
+    ${If} $2 == 0
+        System::Call 'shell32::SHGetPathFromIDListW(p r4, w .r3) i .r2'
+        System::Call 'ole32::CoTaskMemFree(p r4)'
+        ${If} $2 != 0
+            StrCpy $ShortcutTarget $3
+        ${EndIf}
+    ${EndIf}
+!macroend
+
+Function CheckShortcuts
+    ${If} ${FileExists} "${Shortcut}"
+        !insertmacro ReadShortcutTarget "${Shortcut}"
+        ${If} $ExistingDir == ""
+        ${OrIf} $ShortcutTarget != "$INSTDIR\honeyamp.exe"
+            StrCpy $0 "${Shortcut}"
+            Goto conflict
+        ${EndIf}
+    ${EndIf}
+    ${If} $CreateDesktop == ${BST_CHECKED}
+    ${AndIf} ${FileExists} "${DesktopShortcut}"
+        StrCpy $0 "${DesktopShortcut}"
+        Goto conflict
+    ${EndIf}
+    Return
+    conflict:
+    MessageBox MB_OK|MB_ICONSTOP "Rename this existing shortcut, then try again:$\r$\n$0" /SD IDOK
+    SetErrorLevel 183
+    Abort
 FunctionEnd
 
 ; Windows holds the executable open while the player is running, even in the tray.
 !macro CheckPlayer
     IfFileExists "$INSTDIR\honeyamp.exe" 0 ready
     retry:
-    System::Call 'kernel32::CreateFileW(w "$INSTDIR\honeyamp.exe", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p .r0'
+    StrCpy $2 "$INSTDIR\honeyamp.exe"
+    System::Call 'kernel32::CreateFileW(w r2, i 0x40000000, i 0, p 0, i 3, i 0, p 0) p .r0'
     ${If} $0 == -1
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "honeyamp.exe is in use. Right-click the tray icon, choose Quit and try again." /SD IDCANCEL IDRETRY retry
         SetErrorLevel 32
@@ -116,15 +240,19 @@ FunctionEnd
 !macroend
 
 Section
+    Call CheckDirectory
+    Call CheckShortcuts
     !insertmacro CheckPlayer
+    ClearErrors
     SetOutPath "$INSTDIR"
+    IfErrors failed
 
     ; Extract beside the old executable. A cancelled write must leave it runnable.
-    ClearErrors
     GetTempFileName $1 "$INSTDIR"
     IfErrors failed
     File /oname=$1 "${PAYLOAD}\honeyamp.exe"
-    System::Call 'kernel32::MoveFileExW(w r1, w "$INSTDIR\honeyamp.exe", i 1) i .r0'
+    StrCpy $2 "$INSTDIR\honeyamp.exe"
+    System::Call 'kernel32::MoveFileExW(w r1, w r2, i 1) i .r0'
     ${If} $0 == 0
         Delete "$1"
         Goto failed
@@ -135,6 +263,9 @@ Section
     File "${PAYLOAD}\THIRD-PARTY.txt"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "${Shortcut}" "$INSTDIR\honeyamp.exe"
+    ${If} $CreateDesktop == ${BST_CHECKED}
+        CreateShortcut "${DesktopShortcut}" "$INSTDIR\honeyamp.exe"
+    ${EndIf}
     WriteRegStr HKCU "${Uninstall}" "DisplayName" "honeyamp"
     WriteRegStr HKCU "${Uninstall}" "Publisher" "archhaze24"
     WriteRegStr HKCU "${Uninstall}" "DisplayVersion" "${VERSION}"
@@ -153,28 +284,34 @@ Section
     SetErrorLevel 1
     Abort
     installed:
+    SetErrorLevel 0
 SectionEnd
 
 Function un.onInit
     !insertmacro SetupLock
     SetRegView 64
-    ReadRegStr $0 HKCU "${Uninstall}" "InstallLocation"
-    ${If} $INSTDIR != "${Path}"
-    ${OrIf} $0 != $INSTDIR
-        MessageBox MB_OK|MB_ICONSTOP "Remove the installed copy from Windows Settings under Apps." /SD IDOK
-        SetErrorLevel 1
-        Abort
-    ${EndIf}
+    ReadRegStr $ExistingDir HKCU "${Uninstall}" "InstallLocation"
+    !insertmacro CheckRegistration
 FunctionEnd
+
+!macro RemoveShortcut path
+    ${If} ${FileExists} "${path}"
+        !insertmacro ReadShortcutTarget "${path}"
+        ${If} $ShortcutTarget == "$INSTDIR\honeyamp.exe"
+            Delete "${path}"
+        ${EndIf}
+    ${EndIf}
+!macroend
 
 Section "Uninstall"
     !insertmacro CheckPlayer
     ClearErrors
+    !insertmacro RemoveShortcut "${Shortcut}"
+    !insertmacro RemoveShortcut "${DesktopShortcut}"
     Delete "$INSTDIR\honeyamp.exe"
     Delete "$INSTDIR\LICENSE"
     Delete "$INSTDIR\README.md"
     Delete "$INSTDIR\THIRD-PARTY.txt"
-    Delete "${Shortcut}"
     ${If} ${Errors}
         SetErrorLevel 1
         Abort "Could not remove honeyamp. Close any open files and try again."

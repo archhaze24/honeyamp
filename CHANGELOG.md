@@ -6,6 +6,10 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep the same folder.
+
 ## [0.5.0] - 2026-12-29
 
 ### Highlights

@@ -149,7 +149,7 @@ Windows 10 version 1703 and later. The release zip holds `honeyamp.exe`, `LICENS
 | `windows/honeyamp.rc` | The resources of the executable: the icon and the version information. |
 | `windows/honeyamp.ico` | The app icon, 16 to 256 px (generated). |
 | `windows/honeyamp.json` | The Scoop manifest, with placeholders for the version and the checksum. |
-| `windows/honeyamp.nsi` | User installation, Start menu shortcut and uninstaller. |
+| `windows/honeyamp.nsi` | Per-user setup, Start menu and optional desktop shortcuts, and uninstaller. |
 | `windows/winget/` | WinGet manifest templates. |
 
 To build only the installer, use the matching release tag, install [NSIS](https://nsis.sourceforge.io/) 3.13 and extract the
@@ -162,9 +162,11 @@ $setup = "$PWD\honeyamp-$version-windows-x86_64-setup.exe"
 & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /WX "/DVERSION=$version" "/DPAYLOAD=$PWD\zip" "/DOUTPUT=$setup" packaging/windows/honeyamp.nsi
 ```
 
-[Install or update](../docs/windows.md#installation) for the current Windows account. The setup
-program and `Uninstall.exe` accept `/S` for silent operation. Exit code 32 means you need to
-quit honeyamp first.
+[Install or update](../docs/windows.md#installation) for the current Windows account. Setup and
+`Uninstall.exe` accept `/S` for silent operation. For a silent first install in a custom folder,
+use `Start-Process $setup -Wait -ArgumentList '/S /D=C:\My apps\honeyamp'`. Put `/D=` last and leave
+the path itself unquoted. Setup adds a Start menu shortcut. Updates keep the existing folder and
+leave the desktop shortcut as you set it. Exit code 32 means you need to quit honeyamp first.
 
 ## Nix
 

@@ -10,23 +10,28 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$IsWindows) {
 }
 
 $root = "$env:LOCALAPPDATA\Programs\honeyamp"
+$custom = Join-Path $env:RUNNER_TEMP 'Мои приложения\Музыкальный плеер'
 $exe = "$root\honeyamp.exe"
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'honeyamp.lnk'
+$desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'honeyamp.lnk'
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\archhaze24.honeyamp'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-if ((Test-Path $entry) -or (Test-Path $root) -or (Test-Path $link) -or
+if ((Test-Path $entry) -or (Test-Path $root) -or (Test-Path $custom) -or
+    (Test-Path $link) -or (Test-Path $desktop) -or
     (Get-ItemProperty $run -Name honeyamp -ErrorAction SilentlyContinue)) {
     throw 'Found an existing copy of honeyamp.'
 }
 
-function Invoke-Setup([string]$File, [int]$Expected = 0) {
-    $result = Start-Process -FilePath $File -ArgumentList '/S' -Wait -PassThru
+function Invoke-Setup([string]$File, [int]$Expected = 0, [string]$Destination) {
+    # NSIS reads the entire unquoted tail after /D=, including spaces.
+    $options = if ($Destination) { "/S /D=$Destination" } else { '/S' }
+    $result = Start-Process -FilePath $File -ArgumentList $options -Wait -PassThru
     if ($result.ExitCode -ne $Expected) {
         throw "$File returned $($result.ExitCode), expected $Expected"
     }
 }
 
-function Test-Installation {
+function Test-Installation([switch]$DesktopShortcut) {
     foreach ($name in 'honeyamp.exe', 'README.md', 'LICENSE', 'THIRD-PARTY.txt') {
         if ((Get-FileHash "$root\$name").Hash -ne (Get-FileHash "$Payload\$name").Hash) {
             throw "Installed $name differs from the zip."
@@ -41,6 +46,10 @@ function Test-Installation {
     $shell = New-Object -ComObject WScript.Shell
     if (!(Test-Path $link) -or $shell.CreateShortcut($link).TargetPath -ne $exe) {
         throw 'Start menu shortcut does not point to the installed player.'
+    }
+    if ((Test-Path $desktop) -ne $DesktopShortcut.IsPresent -or
+        ($DesktopShortcut -and $shell.CreateShortcut($desktop).TargetPath -ne $exe)) {
+        throw 'Unexpected desktop shortcut.'
     }
     $reported = & $exe --version | Out-String
     if ($LASTEXITCODE -ne 0 -or !$reported.Contains($Version)) {
@@ -62,8 +71,9 @@ try { Invoke-Setup $Installer 32 } finally { $lock.Dispose() }
 Test-Installation
 Set-Content "$root\README.md" 'old copy'
 Set-ItemProperty $entry -Name DisplayVersion -Value '0.0.0'
-Invoke-Setup $Installer
+Invoke-Setup $Installer -Destination $custom
 Test-Installation
+if (Test-Path $custom) { throw 'Upgrade moved the app.' }
 if ((Get-ItemPropertyValue $run honeyamp) -ne $login) { throw 'Upgrade changed the login item.' }
 
 Invoke-Setup "$root\Uninstall.exe"
@@ -72,4 +82,33 @@ if ((Test-Path $entry) -or (Test-Path $link) -or (Get-ItemProperty $run -Name ho
 }
 if ((Get-ChildItem $root -Force).Name -ne 'keep.txt' -or (Get-Content $profileMarker) -ne 'keep') {
     throw 'Uninstall removed the wrong files.'
+}
+
+# Reinstall in a different folder. A collision must not overwrite a portable copy.
+$root = $custom
+$exe = "$root\honeyamp.exe"
+New-Item $root -ItemType Directory -Force | Out-Null
+Set-Content "$root\README.md" 'unrelated'
+Invoke-Setup $Installer -Destination $root -Expected 183
+if ((Get-Content "$root\README.md") -ne 'unrelated' -or (Test-Path $exe) -or (Test-Path $entry)) {
+    throw 'Setup replaced existing files.'
+}
+Rename-Item "$root\README.md" 'notes.md'
+Invoke-Setup $Installer -Destination $root
+Test-Installation
+
+# Simulate a user adding a desktop shortcut after setup.
+Copy-Item $link $desktop
+$login = '"' + $exe + '" --background'
+Set-ItemProperty $run -Name honeyamp -Value $login
+Invoke-Setup $Installer
+Test-Installation -DesktopShortcut
+if ((Get-ItemPropertyValue $run honeyamp) -ne $login) { throw 'Upgrade changed the custom login item.' }
+Invoke-Setup "$root\Uninstall.exe"
+if ((Test-Path $entry) -or (Test-Path $link) -or (Test-Path $desktop) -or
+    (Get-ItemProperty $run -Name honeyamp -ErrorAction SilentlyContinue)) {
+    throw 'Uninstall left a shortcut or registration behind.'
+}
+if ((Get-Content "$root\notes.md") -ne 'unrelated' -or (Get-Content $profileMarker) -ne 'keep') {
+    throw 'Moving the app removed unrelated files or settings.'
 }
