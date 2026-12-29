@@ -182,7 +182,13 @@ impl Output for DeviceOutput {
                 config.channels, config.sample_rate
             )));
         }
-        let device_id = device.id().ok().map(|id| id.to_string());
+        // ALSA's "default" follows the system route. An EQ assigned to that
+        // alias would follow headphones onto the speakers as well.
+        let device_id = device
+            .id()
+            .ok()
+            .filter(|id| !id.id().trim().is_empty() && !id.id().eq_ignore_ascii_case("default"))
+            .map(|id| id.to_string());
         let info = OutputInfo { name, device_id, sample_rate: config.sample_rate, channels: config.channels };
         self.prepared = Some((config, format));
         Ok(info)
