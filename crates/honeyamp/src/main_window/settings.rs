@@ -582,6 +582,23 @@ impl Settings {
             return;
         }
         field.value = SettingValue::Bool(on);
+        self.refresh_modified();
+    }
+
+    pub(super) fn set_network(&mut self, on: bool) {
+        if self.original.network.enabled == on {
+            return;
+        }
+        self.original.network.enabled = on;
+        if !on {
+            self.prepared = None;
+        }
+        self.rows.set_network(on);
+        self.refresh_modified();
+        self.refresh_steps();
+    }
+
+    fn refresh_modified(&mut self) {
         if self.section == "modified" {
             let cursor = self.rows.cursor(&self.visible, self.index);
             if self.reselect_item(cursor).is_none() && self.focus == Focus::Row {

@@ -388,9 +388,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.
 
-**Check** Reconnect and rescan to resume. If over half the tracks are missing, the saved queue waits across restarts. Add the folder back or press ,c to discard it. Restart clears undo history.
+**Check** Quit with three tracks. Move two outside the library, then restart twice. The saved queue waits even with a cached index. Restore the files and rescan, or press ,c to discard it. Restart clears undo history.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L161) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
 
 ### W23
 
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3106) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3119) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 

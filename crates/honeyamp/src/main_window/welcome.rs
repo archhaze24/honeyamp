@@ -25,6 +25,7 @@ pub(super) enum Action {
     SaveFolders,
     PickFolders,
     Language(Language),
+    Close,
     Skip,
     Finish(Option<Catalog>),
 }
@@ -224,6 +225,7 @@ pub(super) struct Welcome {
     pub(super) language: Language,
     pub(super) folders: Vec<PathBuf>,
     pub(super) network: bool,
+    network_edited: bool,
     pub(super) grants: [bool; 2],
     pub(super) error: Option<String>,
     shortcuts: Shortcuts,
@@ -274,6 +276,7 @@ impl Welcome {
             language,
             folders,
             network,
+            network_edited: false,
             grants,
             permissions_only,
             shortcuts,
@@ -298,6 +301,27 @@ impl Welcome {
 
     pub(super) fn update_shortcuts(&mut self, config: &Config) {
         self.shortcuts = Shortcuts::new(config);
+    }
+
+    pub(super) fn sync_network(&mut self, enabled: bool) {
+        if self.closing.is_some() {
+            return;
+        }
+        self.network = enabled;
+        self.network_edited = false;
+        if !enabled
+            && self.page == Page::Network
+            && (matches!(self.cursor, Control::Plugin(_) | Control::CustomCatalog)
+                || self.services && self.cursor == Control::Primary)
+        {
+            self.cursor = Control::Network;
+            self.focus.follow();
+        }
+    }
+
+    /// An unchanged online draft must not overwrite a later refusal in the file.
+    pub(super) fn requested_network(&self) -> bool {
+        self.network && self.network_edited
     }
 
     pub(super) fn sync_folders(&mut self, folders: Vec<PathBuf>) {
@@ -473,13 +497,17 @@ impl Welcome {
                 self.cursor = if self.folders.is_empty() { Control::Add } else { Control::Primary };
                 return Some(Action::SaveFolders);
             }
-            Control::Network => self.network = !self.network,
+            Control::Network => {
+                self.network = !self.network;
+                self.network_edited = true;
+            }
             Control::Plugin(index) if self.network => self.grants[index] ^= true,
             Control::Plugin(_) => {}
             Control::CustomCatalog if self.services && self.page == Page::Network && self.network => {
                 return Some(Action::Finish(Some(Catalog::Custom)));
             }
             Control::CustomCatalog => {}
+            Control::Skip if matches!(self.entrance, Entrance::Reopen(_)) => return Some(Action::Close),
             Control::Skip => return Some(Action::Skip),
             Control::Back => {
                 if let Some(page) = self.back() {
@@ -853,6 +881,39 @@ mod tests {
         assert_eq!(state.activate(Control::Skip), Some(Action::Skip));
         // Keep the labels still during the exit animation.
         assert!(state.services);
+    }
+
+    #[test]
+    fn going_offline_in_another_window_disables_the_current_setup_action() {
+        for control in [Control::Plugin(0), Control::Plugin(1), Control::CustomCatalog, Control::Primary] {
+            let mut state = setup();
+            state.reopen(Time(0.0));
+            state.activate(Control::Services);
+            state.activate(Control::Network);
+            assert!(state.requested_network());
+            state.cursor = control;
+            state.sync_network(false);
+            assert!(!state.network);
+            assert!(!state.can_continue());
+            assert_eq!(state.cursor, Control::Network);
+            assert_eq!(state.activate(Control::Primary), None);
+            state.sync_network(true);
+            assert!(state.network && !state.requested_network());
+            assert!(state.can_continue());
+        }
+    }
+
+    #[test]
+    fn closing_reopened_setup_never_submits_the_draft_as_a_first_run_skip() {
+        let mut state = setup();
+        state.reopen(Time(0.0));
+        assert_eq!(state.activate(Control::Skip), Some(Action::Close));
+        state.activate(Control::Services);
+        state.activate(Control::Network);
+        state.activate(Control::Plugin(0));
+        press(&mut state, Key::End);
+        press(&mut state, Key::Left);
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::Close));
     }
 
     #[test]

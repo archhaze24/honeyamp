@@ -68,6 +68,8 @@ pub struct QueueList {
     pub section: Option<String>,
     /// Cover for a built-in collection, if applicable.
     pub collection: Option<CollectionArt>,
+    /// Original playable IDs for checking duplicate occurrences after a playlist edit.
+    pub tracks: Option<Arc<[String]>>,
 }
 
 /// A provider item pinned to the package whose grants the user approved.
@@ -414,6 +416,8 @@ struct Live {
     metadata: Option<StreamMetadata>,
     peaks: peaks::Peaks,
     pending: Option<Analysis>,
+    // Restart also needs the buffer status when waveform analysis is off or already done.
+    buffer: std::sync::Weak<Buffer>,
     cancel: Arc<AtomicBool>,
     complete: bool,
 }
@@ -474,6 +478,14 @@ pub(crate) fn preload_delay() -> Duration {
 impl Source {
     pub(crate) fn session_revoked(&self) -> bool {
         self.revoked.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn buffer_limit_reached(&self) -> bool {
+        self.live
+            .lock()
+            .ok()
+            .and_then(|live| live.buffer.upgrade())
+            .is_some_and(|buffer| matches!(buffer.check_seek(0), Err(honeyamp_audio::DecodeError::BufferLimit)))
     }
 
     /// Only call on a dedicated source. The engine owns its own analysis cursor.
@@ -594,12 +606,17 @@ impl StreamSource for Source {
         let (url, allowed, targets) = self.resolve(&cancelled)?;
         let open = Buffer::open;
         #[cfg(test)]
-        let open = if url == tests::TONE { Buffer::tone } else { open };
+        let open = match url.as_str() {
+            tests::TONE => Buffer::tone,
+            tests::LONG_TONE => Buffer::long_tone,
+            _ => open,
+        };
         let buffer = open(&url, allowed, cancelled, &targets)?;
         if let Ok(mut live) = self.live.lock() {
             live.reset_analysis();
+            live.buffer = Arc::downgrade(&buffer);
             if buffer.can_analyse() {
-                live.pending = Some(Analysis::Buffered(Arc::downgrade(&buffer)));
+                live.pending = Some(Analysis::Buffered(live.buffer.clone()));
             }
         }
         Ok(Some(buffer))
@@ -906,6 +923,7 @@ mod tests {
     use honeyamp_plugins::{Manifest, Package};
 
     pub(super) const TONE: &str = "https://audio.example.org/new.wav";
+    pub(super) const LONG_TONE: &str = "https://audio.example.org/long.wav";
 
     #[test]
     fn lookup_errors_keep_the_stage_but_never_plugin_text() {
@@ -934,13 +952,14 @@ mod tests {
     }
 
     fn install(path: &std::path::Path, with_account: bool) -> (Registry, [u8; 32]) {
-        install_stream(path, with_account, false)
+        install_stream(path, with_account, false, TONE)
     }
 
-    fn install_stream(path: &std::path::Path, with_account: bool, buffered: bool) -> (Registry, [u8; 32]) {
+    fn install_stream(path: &std::path::Path, with_account: bool, buffered: bool, url: &str) -> (Registry, [u8; 32]) {
         let mut registry = Registry::open(path).unwrap();
+        let duration_ms = if url == LONG_TONE { 700_000 } else { 10_000 };
         let reply = json!({"result":{"stream":{
-            "url":TONE,"buffered":buffered,"bitrate_kbps":192,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+            "url":url,"buffered":buffered,"bitrate_kbps":192,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":duration_ms
         }}})
         .to_string();
         let module = wat::parse_str(format!(
@@ -1186,15 +1205,20 @@ mod tests {
 
     #[test]
     fn installed_source_plays_seeks_and_restores_without_music_folders() {
-        play_and_restore(false);
+        exercise_stream(false, TONE);
     }
 
     #[test]
     fn buffered_source_plays_analyses_seeks_and_restores_from_cache() {
-        play_and_restore(true);
+        exercise_stream(true, TONE);
     }
 
-    fn play_and_restore(buffered: bool) {
+    #[test]
+    fn previous_restarts_a_buffered_stream_over_the_limit() {
+        exercise_stream(true, LONG_TONE);
+    }
+
+    fn exercise_stream(buffered: bool, url: &str) {
         use crate::command::{Change, Command};
         use crate::config::Config;
         use crate::player::{OutputChoice, Playback as State, Player, PlayerEvent, PlayerOptions, Request, Update};
@@ -1301,7 +1325,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
         let store = tmp.path().join("user.sqlite");
-        let (mut registry, digest) = install_stream(&path, true, buffered);
+        let (mut registry, digest) = install_stream(&path, true, buffered, url);
         registry.select(source::SOURCE, Some("music")).unwrap();
         let request = source::Request::Resolve { id: "track".into() };
         let mut host = Resolver {
@@ -1338,6 +1362,25 @@ mod tests {
         player.send(Request::Stream(item.clone(), None));
         player.send(Request::Stream(item.clone(), Some(Placement::End)));
         output.advance(&player);
+        if url == LONG_TONE {
+            // Previous must restart this response even though ordinary seeks are disabled.
+            for _ in 1..32 {
+                output.advance(&player);
+            }
+            wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == STEP * 32));
+            let first_listen = player.progress().unwrap().listen.unwrap().0;
+            player.command(Command::Previous).unwrap();
+            output.advance(&player);
+            wait(&updates, |u| {
+                assert!(!matches!(u, Update::Event(PlayerEvent::SeekLimited(_))), "{u:?}");
+                matches!(u, Update::Position { position, .. } if *position == STEP)
+            });
+            let (new_listen, heard) = player.progress().unwrap().listen.expect("the first position needs a listen");
+            assert_ne!(new_listen, first_listen);
+            assert_eq!(heard, STEP);
+            player.shutdown();
+            return;
+        }
         let mut samples = [0.0; 512];
         player.spectrum_tap().read(&mut samples);
         assert!(samples.iter().any(|s| s.abs() > 0.01), "the spectrum tap received no tone");
@@ -1467,6 +1510,8 @@ mod tests {
             matches!(u, Update::Position { position, .. } if *position == resumed)
         });
         assert_eq!(explained, buffered);
+        // A failed initial seek starts the listen at zero too.
+        assert_eq!(player.progress().unwrap().listen.unwrap().1, STEP);
         // This time publish the changed grants without consuming another
         // buffer. Both orders must leave the same queue paused.
         registry.replace_session("music", digest, &key, || ()).unwrap();
@@ -1541,7 +1586,7 @@ mod tests {
     fn upgrading_the_player_keeps_sequential_queues_playable_without_enabling_read_ahead() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
-        let (registry, digest) = install_stream(&path, true, true);
+        let (registry, digest) = install_stream(&path, true, true, TONE);
         let gate = Gate::unspaced(Arc::new(Fixtures::default()), NetworkSwitch::new(true)).with_registry(Some(path));
         let metadata = serde_json::from_value(json!({
             "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000,"sequential":true

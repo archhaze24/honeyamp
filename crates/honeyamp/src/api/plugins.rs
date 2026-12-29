@@ -358,7 +358,7 @@ fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost
         .remove(source::SOURCE)
         .ok_or_else(|| invalid("No music source selected.".to_owned()))?;
     let item = registry.get(&id).map_err(|e| invalid(e.to_string()))?;
-    let session = item.session.ok_or_else(|| invalid("Music source changed.".to_owned()))?;
+    let session = item.session.ok_or_else(|| invalid(SOURCE_CHANGED.to_owned()))?;
     let token = source_token(item.digest, session);
     let req = if method == "describe" {
         super::no_params(input)?;
@@ -372,7 +372,7 @@ fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost
         }
         let input: Input = params(input)?;
         if input.source != token {
-            return Err(invalid("Music source changed.".to_owned()));
+            return Err(invalid(SOURCE_CHANGED.to_owned()));
         }
         let interface = if method == "resolve" { source::PLAYBACK } else { source::SOURCE };
         source::Request::parse(interface, method, input.params).map_err(ApiError::invalid)?
@@ -938,6 +938,8 @@ pub(crate) fn external_selection(
     }
 }
 
+pub(crate) const SOURCE_CHANGED: &str = "Music source changed.";
+
 pub(crate) fn source_job(
     (id, digest): SourceId,
     req: source::Request,
@@ -958,10 +960,10 @@ pub(crate) fn source_job(
         .map(|_| directory.external_service.clone());
     let warm = live::warmer(cx);
     move || {
-        let session = session.ok_or("Music source changed.")?;
+        let session = session.ok_or(SOURCE_CHANGED)?;
         let registry = open_registry()?;
         if registry.session_epoch(&id, digest).ok() != Some(session) {
-            return Err("Music source changed.".into());
+            return Err(SOURCE_CHANGED.into());
         }
         let online = host.0.online.clone();
         let scope = host.0.scope.clone();
@@ -983,7 +985,7 @@ pub(crate) fn source_job(
         let current =
             || active() && !pages.retired.load(std::sync::atomic::Ordering::Acquire) && live.current(&registry);
         if !current() {
-            return Err("Music source changed.".into());
+            return Err(SOURCE_CHANGED.into());
         }
         let reply = pages.cache.load((live.clone(), req.clone()), || {
             let cache = media
@@ -1006,7 +1008,7 @@ pub(crate) fn source_job(
             Ok(reply)
         })?;
         if !current() {
-            return Err("Music source changed.".into());
+            return Err(SOURCE_CHANGED.into());
         }
         if let source::Reply::Page(page) = &reply {
             warm(live, page);
@@ -1190,7 +1192,7 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
         return Err("Too many plugin actions in progress.".into());
     }
     let selected = match selected {
-        Some((digest, item)) => Some((digest, directory.session(id, digest).ok_or("Music source changed.")?, item)),
+        Some((digest, item)) => Some((digest, directory.session(id, digest).ok_or(SOURCE_CHANGED)?, item)),
         None => None,
     };
     let session = selected.as_ref().map(|(_, session, _)| *session);

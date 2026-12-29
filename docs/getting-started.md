@@ -3,8 +3,9 @@
 ## Install
 
 Upgrading from 0.4.0? Before you install a new build, quit honeyamp and
-[back up your config file and data folder](#where-honeyamp-keeps-its-files). Read the [upgrade notes](../CHANGELOG.md#unreleased) before opening the new version.
-Version 0.4.0 cannot open `.hamp` plugins. For plugin support, build the current source for
+[back up your config file and data folder](#where-honeyamp-keeps-its-files). Read the [upgrade notes](../CHANGELOG.md#upgrading-from-040) before opening the new version.
+
+Plugins require honeyamp 0.5.0 or later. To try them before the release, build from source for
 [macOS](#building-on-macos), [Linux](#building-on-linux) or [Windows](#building-on-windows),
 or use [Nix](#nix).
 

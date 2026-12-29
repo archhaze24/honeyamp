@@ -31,6 +31,7 @@ impl FocusTarget {
 #[derive(Default)]
 pub(super) struct View {
     pub playlist_changed: bool,
+    pub playlist_tracks_changed: bool,
     pub navigation: Option<usize>,
     pub track_rows: bool,
     pub track_columns: usize,
@@ -344,7 +345,10 @@ impl Location {
         } else {
             None
         };
-        Some(QueueList { session: session?, id: id.clone(), tab, section, collection })
+        if !tab && section.is_none() && collection.is_none() && self.page.next_cursor.is_none() {
+            return Some(super::collection::playlist_list(id, session?, &self.page.items));
+        }
+        Some(QueueList { session: session?, id: id.clone(), tab, section, collection, tracks: None })
     }
 
     fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<(Item, usize)>, usize) {
@@ -720,7 +724,7 @@ impl MainWindow {
                 && (!page.items.is_empty()
                     || (item.kind == Kind::Playlist
                         && action.is_none()
-                        && s.position.as_ref().is_some_and(|p| p.track.is_some())
+                        && s.position.as_ref().is_some_and(|p| p.restoring_panel)
                         && page.form.is_none()
                         && page.next_cursor.is_none()))
             {
@@ -1134,7 +1138,12 @@ impl MainWindow {
         };
         let list = self.source.current.as_ref().and_then(|loc| {
             let item = loc.page.items.get(key.0 as usize)?;
-            Some(super::collection::detail_list(&item.id, self.source.listened.session?))
+            let session = self.source.listened.session?;
+            Some(if page.next_cursor.is_none() {
+                super::collection::playlist_list(&item.id, session, &page.items)
+            } else {
+                super::collection::detail_list(&item.id, session)
+            })
         });
         if cmd == Command::Activate
             && !playback.external
@@ -1268,13 +1277,13 @@ impl MainWindow {
                 if this.source.generation != generation {
                     return;
                 }
-                this.source.picker = None;
-                this.source.resolving = false;
+                let choice = this.source.finish_resolution();
                 if api::active_library(cx).as_ref() != Some(&id) {
                     return;
                 }
+                this.reload_changed_tab(cx);
                 this.center.update(cx, |_, cx| cx.notify());
-                if this.source.playback_superseded() {
+                if choice.as_ref().is_some_and(api::PlaybackChoice::superseded) {
                     return;
                 }
                 let Some((mut tracks, grants)) = resolved else {
@@ -1302,7 +1311,7 @@ impl MainWindow {
                     this.add_source_to_playlist(tracks, cx);
                     return;
                 }
-                let Some(choice) = this.source.playback.take() else { return };
+                let Some(choice) = choice else { return };
                 choice.accepted();
                 let request = match (context, list, remaining) {
                     (Some(context), Some(list), Some(ids)) if !ids.is_empty() => {

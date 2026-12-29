@@ -961,7 +961,8 @@ impl Registry {
         let reply = request.reply(result)?;
         if m.provides[source::SOURCE].minor < 3
             && let source::Reply::Page(page) = &reply
-            && page.items.iter().chain(page.subject.as_deref()).any(|i| i.playlist_edit.is_some())
+            && (page.playlist_add_for_queue_ids
+                || page.items.iter().chain(page.subject.as_deref()).any(|i| i.playlist_edit.is_some()))
         {
             return Err("unavailable playlist provider".into());
         }

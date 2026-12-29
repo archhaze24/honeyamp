@@ -1,6 +1,6 @@
 //! Restore a saved queue without starting a decoder against a stale file path.
 
-use super::{Arc, Command, Core, Duration, HashMap, Input, Instant, Path, PathBuf, Queue, remap};
+use super::{Arc, Catalog, Command, Core, Duration, HashMap, Input, Instant, PathBuf, Queue, TrackKey, remap};
 
 /// A startup restore ends when the queue is installed or the listener takes over.
 #[derive(Default)]
@@ -9,6 +9,7 @@ pub(super) struct Restore {
     play: bool,
     // A profile may become readable before the writer applies a tag correction.
     renamed: HashMap<String, String>,
+    pub(super) split_files: HashMap<PathBuf, (TrackKey, TrackKey)>,
 }
 
 impl Restore {
@@ -52,28 +53,57 @@ enum RestorePhase {
         at: Instant,
         scanning: bool,
     },
-    Checking(Box<StartupQueue>),
+    Checking(StartupQueue),
 }
 
 /// Keep each occurrence and the cursor until the scan can resolve a moved file.
 struct StartupQueue {
     library: String,
-    queue: Queue,
+    queue: Arc<Queue>,
     position: Duration,
 }
 
+/// Never drop an entry on the strength of an older snapshot. Check every
+/// key, but only stat the current file and enough others to keep the session.
+fn ready_before_scan(catalog: &Catalog, queue: &Arc<Queue>) -> bool {
+    let mut verified = HashMap::new();
+    let mut needed = queue.len().div_ceil(2);
+    for (index, track) in queue.tracks().enumerate() {
+        if Arc::strong_count(queue) == 1 || queue.len() - index < needed {
+            return false;
+        }
+        if track.remote.is_some() {
+            needed = needed.saturating_sub(1);
+            continue;
+        }
+        let Some((id, file)) = catalog.queued(track) else { return false };
+        let current = queue.current_index() == Some(index);
+        if needed == 0 && !current {
+            continue;
+        }
+        let present = *verified.entry(id).or_insert_with(|| {
+            let Some(path) = catalog.library().track_path(id) else { return false };
+            !catalog.is_reachable(&path)
+                || std::fs::metadata(path).is_ok_and(|metadata| {
+                    metadata.is_file() && honeyamp_library::FileStamp::from_metadata(&metadata) == file.stamp
+                })
+        });
+        if present {
+            needed = needed.saturating_sub(1);
+        } else if current {
+            return false;
+        }
+    }
+    needed == 0
+}
+
 impl Core {
-    pub(super) fn startup_file_ready(&mut self, path: &Path) {
+    pub(super) fn startup_queue_ready(&mut self, queue: std::sync::Weak<Queue>) {
         if let Some(Restore { phase: RestorePhase::Checking(saved), .. }) = &self.restore
-            && self.startup_file(&saved.queue).is_some_and(|(file, _)| file == path)
+            && queue.ptr_eq(&Arc::downgrade(&saved.queue))
         {
             self.restore_session(false);
         }
-    }
-
-    fn startup_file(&self, queue: &Queue) -> Option<(PathBuf, honeyamp_library::FileStamp)> {
-        let (id, track) = self.catalog.queued(queue.current()?)?;
-        Some((self.catalog.library().track_path(id)?, track.stamp))
     }
 
     /// Keep the persisted session until we can restore it or the user starts a new one.
@@ -83,7 +113,7 @@ impl Core {
             return;
         }
         if let RestorePhase::Checking(saved) = std::mem::take(&mut restore.phase) {
-            return self.install_startup(*saved, restore);
+            return self.install_startup(saved, restore);
         }
         restore.phase = RestorePhase::Retry { at: Instant::now() + Duration::from_secs(1), scanning };
         let (library, session) = match self.data.load_session(None) {
@@ -109,25 +139,19 @@ impl Core {
                 return;
             }
         };
-        let saved = StartupQueue { library, queue, position: session.position };
-        if scanning && saved.queue.current().is_some_and(|t| t.remote.is_none()) {
-            // A warm catalog can still name a moved file. A matching stamp lets
-            // us resume early without blocking playback on a slow filesystem.
-            // Otherwise the scan supplies the new path and any changed keys.
-            if let Some((path, stamp)) = self.startup_file(&saved.queue) {
-                if !self.catalog.is_reachable(&path) {
-                    return self.install_startup(saved, restore);
+        let saved = StartupQueue { library, queue: Arc::new(queue), position: session.position };
+        if scanning && saved.queue.tracks().any(|t| t.remote.is_none()) {
+            let input = self.input.clone();
+            let catalog = self.catalog.clone();
+            let queue = saved.queue.clone();
+            let _ = std::thread::Builder::new().name("ha-resume".into()).spawn(move || {
+                if ready_before_scan(&catalog, &queue) {
+                    let checked = Arc::downgrade(&queue);
+                    drop(queue);
+                    let _ = input.send(Input::StartupQueueReady(checked));
                 }
-                let input = self.input.clone();
-                let _ = std::thread::Builder::new().name("ha-resume".into()).spawn(move || {
-                    if std::fs::metadata(&path).is_ok_and(|metadata| {
-                        metadata.is_file() && honeyamp_library::FileStamp::from_metadata(&metadata) == stamp
-                    }) {
-                        let _ = input.send(Input::StartupFileReady(path));
-                    }
-                });
-            }
-            restore.phase = RestorePhase::Checking(Box::new(saved));
+            });
+            restore.phase = RestorePhase::Checking(saved);
             self.restore = Some(restore);
             return;
         }
@@ -135,13 +159,15 @@ impl Core {
     }
 
     fn install_startup(&mut self, saved: StartupQueue, restore: Restore) {
-        let StartupQueue { library, mut queue, position } = saved;
+        let StartupQueue { library, queue, position } = saved;
+        let mut queue = Arc::unwrap_or_clone(queue);
         let before = queue.len();
         let current_removed = queue.retain_tracks(|track| {
-            if track.remote.is_none()
-                && let Some(new) = restore.renamed.get(&track.key)
-            {
-                track.key.clone_from(new);
+            if track.remote.is_none() {
+                super::follow_split(track, &restore.split_files);
+                if let Some(new) = restore.renamed.get(&track.key) {
+                    track.key.clone_from(new);
+                }
             }
             remap(&self.catalog, track)
         });
@@ -149,7 +175,7 @@ impl Core {
         if dropped > 0 && (queue.is_empty() || dropped * 2 > before) {
             // Kept as it is stored until a scan finds its tracks (or the user plays
             // something else).
-            self.restore = Some(Restore { renamed: restore.renamed, ..Restore::default() });
+            self.restore = Some(Restore { play: false, phase: RestorePhase::AfterScan, ..restore });
             self.notice(format!(
                 "{dropped} of the {before} tracks of the last session are not in the library right now; the \
                  session is kept until they are back"
@@ -167,7 +193,9 @@ impl Core {
         self.queue_view = Arc::default();
         self.queue_changed();
         if !current_removed && self.queue.current_index().is_some() {
-            let playing = restore.play && self.external_session.is_none();
+            let playing = restore.play
+                && self.external_session.is_none()
+                && self.queue.current().is_some_and(|t| t.remote.is_some() || self.catalog.is_reachable(&t.path));
             self.preload_requested = playing;
             self.start_playback(position, !playing);
         }

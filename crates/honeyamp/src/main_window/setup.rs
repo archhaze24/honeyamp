@@ -80,6 +80,16 @@ pub(super) fn loading(cx: &App) -> bool {
     cx.try_global::<Setup>().is_some_and(|s| s.status.is_none())
 }
 
+/// Skip can dismiss setup even when saving the offline choice failed.
+pub(super) fn pending(cx: &App) -> bool {
+    cx.try_global::<Setup>().is_some_and(|s| !matches!(s.status, Some(SetupStatus::Complete { .. })))
+}
+
+pub(super) fn finish_setup_hint() -> String {
+    use honeyamp_i18n::tr;
+    format!("{} {} → {}", tr("welcome-command-blocked"), tr("settings-section-general"), tr("settings-reopen"))
+}
+
 // The search popup can open its own command palette, including in another
 // window. Neither palette should write over choices still shown in setup.
 pub(crate) fn active(window: &Window, cx: &App) -> bool {
@@ -169,8 +179,7 @@ impl MainWindow {
         let config = &app::state(cx).config;
         let grants = grants(cx)?;
         // Adding a folder creates config.toml. Its existence says nothing about network consent.
-        let network =
-            config.network.enabled && matches!(cx.global::<Setup>().status, Some(SetupStatus::Complete { .. }));
+        let network = config.network.enabled && !pending(cx);
         Some(Welcome::new(
             config.appearance.language,
             config.library.resolved_roots(),
@@ -245,6 +254,10 @@ impl MainWindow {
                     cx.refresh_windows();
                 }
             }
+            Action::Close => {
+                cancel_preview(cx);
+                state.closing = Some(honeyamp_ui::motion::now(cx));
+            }
             Action::Skip | Action::Finish(_) => {
                 let skip = action == Action::Skip;
                 match finish(state, skip, cx) {
@@ -307,16 +320,22 @@ pub(super) fn grants(cx: &App) -> Option<[bool; 2]> {
 pub(super) fn set_grant(index: usize, allow: bool, cx: &mut App) -> Result<(), String> {
     let setup = cx.try_global::<Setup>().ok_or("No local profile")?;
     let store = UserStore::open_with_patience(&setup.path, Duration::from_millis(100)).map_err(|e| e.to_string())?;
+    let status = save_grant(&store, index, allow)?;
+    cx.global_mut::<Setup>().status = Some(status);
+    crate::player::with(cx, |player, _| player.permissions_changed());
+    Ok(())
+}
+
+fn save_grant(store: &UserStore, index: usize, allow: bool) -> Result<SetupStatus, String> {
+    // A provider grant must never count as a decision about global network access.
     let mut permissions = match store.setup_status().map_err(|e| e.to_string())? {
         SetupStatus::Complete { lyrics, pictures } => [lyrics, pictures],
-        _ => [false; 2],
+        SetupStatus::New | SetupStatus::Upgrade => return Err(finish_setup_hint()),
     };
     permissions[index] = allow;
     let [lyrics, pictures] = permissions;
     store.finish_setup(lyrics, pictures).map_err(|e| e.to_string())?;
-    cx.global_mut::<Setup>().status = Some(SetupStatus::Complete { lyrics, pictures });
-    crate::player::with(cx, |player, _| player.permissions_changed());
-    Ok(())
+    Ok(SetupStatus::Complete { lyrics, pictures })
 }
 
 pub(crate) fn cancel_preview(cx: &mut App) {
@@ -326,7 +345,7 @@ pub(crate) fn cancel_preview(cx: &mut App) {
     }
 }
 
-/// Return false when the listener cancelled a repeat visit to setup.
+/// A stale first-run Skip must leave a completed profile alone.
 fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<bool, String> {
     let setup = cx.global::<Setup>();
     let store = UserStore::open_with_patience(&setup.path, Duration::from_millis(100)).map_err(|e| e.to_string())?;
@@ -334,17 +353,8 @@ fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<bool, String> {
     if skip && matches!(previous, SetupStatus::Complete { .. }) {
         return Ok(false);
     }
-    let network = !skip && state.network;
     let path = app::config_path(cx).ok_or("No config path")?;
-    let config = &app::state(cx).config;
-    let mut edits = Vec::new();
-    if state.language != config.appearance.language {
-        edits.push(Preference::Language.edit(SettingValue::Text(state.language.code().into()))?);
-    }
-    if network != config.network.enabled || !matches!(previous, SetupStatus::Complete { .. }) {
-        edits.push(Preference::Network.edit(SettingValue::Bool(network))?);
-    }
-    edit_settings(&path, &edits).map_err(|e| e.to_string())?;
+    let network = save_setup_config(&path, state, skip, app::state(cx).config.appearance.language)?;
     let [lyrics, pictures] = approved_grants(previous, network, state.grants);
     store.finish_setup(lyrics, pictures).map_err(|e| e.to_string())?;
     cx.global_mut::<Setup>().status = Some(SetupStatus::Complete { lyrics, pictures });
@@ -354,6 +364,26 @@ fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<bool, String> {
     // Reload config and grants together. ReloadPermissions alone could start a
     // worker while the player still has the old global network setting.
     Ok(true)
+}
+
+fn save_setup_config(
+    path: &std::path::Path,
+    state: &Welcome,
+    skip: bool,
+    language: honeyamp_i18n::Language,
+) -> Result<bool, String> {
+    let mut edits = Vec::new();
+    if state.language != language {
+        edits.push(Preference::Language.edit(SettingValue::Text(state.language.code().into()))?);
+    }
+    let network = !skip && state.network;
+    // Persist an offline choice even if the previous save failed. Only an explicit
+    // request can override a refusal that arrived while setup was open.
+    if !network || state.requested_network() {
+        edits.push(Preference::Network.edit(SettingValue::Bool(network))?);
+    }
+    let saved = edit_settings(path, &edits).map_err(|e| e.to_string())?;
+    Ok(saved.config.network.enabled)
 }
 
 fn approved_grants(previous: SetupStatus, network: bool, selected: [bool; 2]) -> [bool; 2] {
@@ -371,6 +401,41 @@ fn approved_grants(previous: SetupStatus, network: bool, selected: [bool; 2]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_preserves_a_late_refusal_and_saves_offline_after_a_repair() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let language = honeyamp_i18n::Language::default();
+        let mut state = Welcome::new(language, vec![], true, [false; 2], false, Shortcuts::default());
+        let offline = Preference::Network.edit(SettingValue::Bool(false)).unwrap();
+        edit_settings(&path, &[offline]).unwrap();
+        assert!(!save_setup_config(&path, &state, false, language).unwrap());
+        state.sync_network(false);
+        edit_settings(&path, &[Preference::Network.reset()]).unwrap();
+        assert!(!save_setup_config(&path, &state, false, language).unwrap());
+        assert!(!honeyamp_core::config::Config::load(&path).unwrap().config.network.enabled);
+    }
+
+    #[test]
+    fn provider_grants_cannot_complete_unfinished_setup() {
+        let store = UserStore::open(":memory:").unwrap();
+        for expected in [SetupStatus::New, SetupStatus::Upgrade] {
+            if expected == SetupStatus::Upgrade {
+                store.set_setting("setup.v1", "unknown").unwrap();
+            }
+            for index in 0..2 {
+                assert_eq!(save_grant(&store, index, true), Err(finish_setup_hint()));
+                assert_eq!(store.setup_status().unwrap(), expected);
+            }
+        }
+        store.finish_setup(false, true).unwrap();
+        let both = SetupStatus::Complete { lyrics: true, pictures: true };
+        assert_eq!(save_grant(&store, 0, true), Ok(both));
+        assert_eq!(store.setup_status().unwrap(), both);
+        save_grant(&store, 1, false).unwrap();
+        assert_eq!(store.setup_status().unwrap(), SetupStatus::Complete { lyrics: true, pictures: false });
+    }
 
     #[test]
     fn offline_setup_only_keeps_existing_permissions() {

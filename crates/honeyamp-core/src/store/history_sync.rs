@@ -174,7 +174,13 @@ mod tests {
         remote.record_synced_play(&old, "root").unwrap();
         let incoming = remote.pending_plays("root", 2).unwrap();
         assert!(local.import_play(&incoming[0]).unwrap());
-        local.move_keys(&KeyMoves { tracks: vec![(old_track, track)], albums: vec![(old_album, album)] }).unwrap();
+        local
+            .move_keys(&KeyMoves {
+                tracks: vec![(old_track, track)],
+                albums: vec![(old_album, album)],
+                ..Default::default()
+            })
+            .unwrap();
         assert!(local.import_play(&incoming[1]).unwrap());
         assert!(!local.import_play(&incoming[1]).unwrap());
         assert_eq!(local.pending_plays("root", 10).unwrap(), pending);

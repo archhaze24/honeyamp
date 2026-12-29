@@ -388,7 +388,13 @@ mod tests {
         .unwrap();
         raw.execute("INSERT INTO lyric_offsets VALUES (?1, 200)", [old_track.to_string()]).unwrap();
         let mut local = UserStore::open(":memory:").unwrap();
-        local.move_keys(&KeyMoves { tracks: vec![(old_track, track)], albums: vec![(old_album, album)] }).unwrap();
+        local
+            .move_keys(&KeyMoves {
+                tracks: vec![(old_track, track)],
+                albums: vec![(old_album, album)],
+                ..Default::default()
+            })
+            .unwrap();
         let report = local.merge_from(&path).unwrap();
         assert_eq!((report.plays, report.lyric_offsets), (1, 1));
         assert_eq!(local.track_play_count(&track.to_string()).unwrap(), 1);

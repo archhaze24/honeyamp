@@ -21,16 +21,18 @@
 
 ## Install
 
-[Version 0.4.0](https://github.com/archhaze24/honeyamp/releases/latest) plays local music. To use [plugins](https://github.com/archhaze24/honeyamp-plugins#choose-a-plugin), [build the development version](docs/README.md).
+**Upgrading from 0.4.0?** Quit honeyamp and [back up your data and settings](CHANGELOG.md#upgrading-from-040) first. Opening the new version updates the database.
+
+Download the [latest release](https://github.com/archhaze24/honeyamp/releases/latest). [Plugins](https://github.com/archhaze24/honeyamp-plugins#choose-a-plugin) require 0.5.0 or later. If the latest release is still 0.4.0, [build from source](docs/getting-started.md#install) to use plugins.
 
 - **[macOS](docs/getting-started.md#macos)** · `brew install --cask archhaze24/tap/honeyamp` or download the `.dmg`.
-- **[Windows](docs/getting-started.md#windows)** · Install with Scoop or unzip the Windows archive and run `honeyamp.exe`.
+- **[Windows](docs/getting-started.md#windows)** · Use the installer (from 0.5.0), install with Scoop or unzip the archive and run `honeyamp.exe`.
 - **[Linux](docs/getting-started.md#linux)** · Choose Flatpak, `.deb` (Debian, Ubuntu), `.rpm` (Fedora), `.tar.gz` or [Nix](docs/getting-started.md#nix).
 
 ## First steps
 
 Choose **Add music folder…** during setup. Select an album with `hjkl` or arrow keys and press Shift+Enter to play it. Press `f` for [full-screen lyrics](docs/playback.md#lyrics) or `?` for shortcuts.
-In the development version, choose [Music services](docs/getting-started.md#connect-a-music-service) to stream without adding a folder.
+To stream without adding a folder, choose [Music services](docs/getting-started.md#connect-a-music-service).
 
 ![Full-screen lyrics in honeyamp with the album cover on the left and upcoming tracks on the right](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50f2a841288d53ef138e4ea5d405576ba0c87cc5/screenshots/lyrics-macos.png)
 

@@ -1928,11 +1928,24 @@ impl MainWindow {
 
     /// Takes the state the toasts speak of, as the player published it: the toast of
     /// a key it answers shows.
-    pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
+    pub(crate) fn set_watched(&mut self, mut watched: Watched, cx: &mut Context<Self>) {
         use honeyamp_core::queue::{Repeat, Shuffle};
         use honeyamp_ui::player_bar::{RepeatMode, ShuffleMode};
         if self.feedback.watched().is_some_and(|previous| previous.device != watched.device) {
             self.dismiss_device_error(cx);
+        }
+        // A terminal command or a config reload can change access with either dialog open.
+        // Only a change in the live switch can supersede an unsubmitted setup draft.
+        watched.ui.network &= !setup::pending(cx);
+        if self.feedback.watched().is_some_and(|previous| previous.ui.network != watched.ui.network) {
+            if let Some(settings) = &mut self.settings {
+                settings.set_network(watched.ui.network);
+                cx.notify();
+            }
+            if let Some(welcome) = &mut self.welcome {
+                welcome.sync_network(watched.ui.network);
+                cx.notify();
+            }
         }
         let shuffle = match watched.shuffle {
             Shuffle::Off => ShuffleMode::Off,

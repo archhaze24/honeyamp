@@ -105,7 +105,7 @@
       "trigger": "Check the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press comma and Shift+R.",
       "state": "Use one FLAC, no copies, with a track number tag, checksum and no MusicBrainz ID. Add it twice to a playlist and queue. Press Play.",
       "response": "Playback continues. Both lists show the new title twice. Check :lyrics-offset again.",
-      "check": "After the scan, quit. Clear the cache and edit the title again. Reopen and press Space once. The same song resumes.",
+      "check": "Quit, clear the cache and edit the title again. Press Space after restarting. The same song resumes. Remove it, quit and add a different recording with the original tags. It must not inherit the timing correction.",
       "keys": ",R",
       "commands": [
         "rescan-library"

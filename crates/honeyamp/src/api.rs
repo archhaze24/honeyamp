@@ -19,7 +19,7 @@ pub(crate) use plugins::{
 pub(crate) use plugins::{cached_list, collection_resolver, playlist_export_source};
 pub(crate) use plugins::{device, external};
 mod queries;
-pub(crate) use plugins::stream_available;
+pub(crate) use plugins::{SOURCE_CHANGED, stream_available};
 pub(crate) use plugins::{active_session, approved_source, batch_metadata, current_stream, playlist_resolver};
 pub(crate) use queries::record;
 
@@ -428,13 +428,9 @@ pub(crate) fn play_service_hit(
         let (mut rows, mut context, list) = match detail {
             Some(detail) => {
                 let origin = quick_play_detail(&item, placement);
-                let (mut page, list) = cx
-                    .background_spawn(async move {
-                        let list = origin.map(|id| Arc::new(collection::detail_list(&id, session)));
-                        let Reply::Page(page) = detail().ok()? else { return None };
-                        Some((page, list))
-                    })
-                    .await?;
+                let Reply::Page(mut page) = cx.background_spawn(async move { detail() }).await.ok()? else {
+                    return None;
+                };
                 if item.kind != Kind::Artist {
                     let mut seen = std::collections::HashSet::new();
                     while let Some(token) = page.next_cursor.take() {
@@ -454,6 +450,7 @@ pub(crate) fn play_service_hit(
                         page.items.extend(more.items);
                     }
                 }
+                let list = origin.map(|id| Arc::new(collection::playlist_list(&id, session, &page.items)));
                 let context = (placement.is_none() && item.kind != Kind::Album).then(|| {
                     Arc::new(QueueContext {
                         name: item.title,

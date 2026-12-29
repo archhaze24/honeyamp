@@ -147,6 +147,7 @@ pub(crate) fn apply_row(remote: &mut Remote, row: Item) {
 enum PageFailure {
     #[default]
     Retry,
+    SourceChanged,
     SignIn,
     TooLarge,
 }
@@ -154,6 +155,7 @@ enum PageFailure {
 impl PageFailure {
     fn classify(message: &str, can_sign_in: impl FnOnce() -> bool) -> Self {
         match message {
+            api::SOURCE_CHANGED => Self::SourceChanged,
             honeyamp_core::net::account::SIGN_IN if can_sign_in() => Self::SignIn,
             honeyamp_plugins::broker::RESPONSE_TOO_LARGE => Self::TooLarge,
             _ => Self::Retry,
@@ -302,6 +304,12 @@ impl Browser {
         self.resolving && !self.playback_superseded()
     }
 
+    fn finish_resolution(&mut self) -> Option<api::PlaybackChoice> {
+        self.picker = None;
+        self.resolving = false;
+        self.playback.take()
+    }
+
     pub(super) fn cached_art(
         &self,
         source: &api::SourceId,
@@ -363,9 +371,59 @@ impl Browser {
         }
         self.recent.retain(|tab| !affected(&tab.current) && !tab.history.iter().any(affected));
         for loc in self.current.iter_mut().chain(&mut self.history) {
-            loc.native.playlist_changed |= affected(loc);
+            if affected(loc) {
+                loc.native.playlist_changed = true;
+                loc.native.playlist_tracks_changed |= matches!(&loc.request, Request::Detail { id: target, .. } if target == id)
+                    || matches!(loc.more_tracks(), Some(Request::Detail { id: target, .. }) if target == id);
+            }
         }
         self.playlist_changed_at = self.in_flight;
+    }
+
+    fn page_read(req: &Request) -> bool {
+        matches!(req, Request::Browse { .. } | Request::Detail { .. } | Request::Search { .. })
+    }
+
+    fn stale_playlist_read(&mut self, generation: u64, req: &Request, result: &Result<Reply, String>) -> bool {
+        // The account cache can retire the read before it returns a page.
+        // Never repeat a form submission or a resolve on behalf of an edit.
+        self.playlist_changed_at.take() == Some(generation)
+            && Self::page_read(req)
+            && (matches!(result, Ok(Reply::Page(_))) || matches!(result, Err(e) if e == api::SOURCE_CHANGED))
+    }
+
+    fn retired_read(&mut self) -> Option<(Request, Option<Command>)> {
+        // The account revision can change before the edit callback runs.
+        if self.active
+            && self.failure == PageFailure::SourceChanged
+            && self.retry.as_ref().is_some_and(|(req, _)| Self::page_read(req))
+        {
+            return self.retry.take();
+        }
+        None
+    }
+
+    fn can_refresh(&self) -> bool {
+        self.active
+            && self.in_flight.is_none()
+            && self.retry.is_none()
+            && self.position.is_none()
+            && self.playback.is_none()
+            && !self.resolving
+    }
+
+    fn playlist_needs_refresh(&self) -> bool {
+        let base = if self.matches().is_some() { self.history.last() } else { self.current.as_ref() };
+        base.is_some_and(|loc| loc.native.playlist_changed)
+    }
+
+    fn edited_cursor(&self, req: &Request) -> bool {
+        self.position.is_none()
+            && self.current.as_ref().is_some_and(|loc| {
+                loc.native.playlist_changed
+                    && (loc.native.after_load.is_none() || loc.native.playlist_tracks_changed)
+                    && (loc.next().as_ref() == Some(req) || loc.more_tracks().as_ref() == Some(req))
+            })
     }
 
     fn invalidate_tabs(&mut self, source: &api::SourceId, tabs: &[&str]) {
@@ -522,7 +580,7 @@ impl Browser {
     }
 
     fn resume_first_page(&self) -> bool {
-        if self.failure != PageFailure::Retry || !self.needs_first_page() {
+        if !matches!(self.failure, PageFailure::Retry | PageFailure::SourceChanged) || !self.needs_first_page() {
             return false;
         }
         let Some((request, None)) = self.retry.as_ref() else { return false };
@@ -1062,8 +1120,8 @@ impl MainWindow {
             return;
         }
         // A filtered cursor indexes matches, not the list that will be reloaded.
-        let refilter = s.matches().is_some();
-        if refilter {
+        let refilter = s.saved_filter(cx);
+        if refilter.is_some() {
             s.current = s.history.pop();
         }
         s.history.clear();
@@ -1217,7 +1275,19 @@ impl MainWindow {
 
     fn fetch_source_request(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
         if self.source.discard_superseded_playback() {
+            self.reload_changed_tab(cx);
             self.center.update(cx, |_, cx| cx.notify());
+            return;
+        }
+        // Never join tracks from two revisions. A partial list cannot prove
+        // which copy the listener selected after an earlier row was removed.
+        if self.source.edited_cursor(&req) {
+            let interrupted = self.source.playback.is_some() || self.source.picking();
+            self.source.cancel_requests();
+            self.reload_changed_tab(cx);
+            if interrupted {
+                self.notify_error(tr("playlist-stale").to_owned(), cx);
+            }
             return;
         }
         // Playback can wait on the page already in flight. Keep its generation
@@ -1354,6 +1424,7 @@ impl MainWindow {
                     let action = if this.source.discard_superseded_playback() {
                         // Keep a useful prefetched page, but discard its playback action.
                         if !matches!(result, Ok(Reply::Page(_))) || forward.is_none() {
+                            this.reload_changed_tab(cx);
                             this.center.update(cx, |_, cx| cx.notify());
                             return;
                         }
@@ -1361,19 +1432,8 @@ impl MainWindow {
                     } else {
                         action
                     };
-                    // An action changed this collection after the read started.
-                    // Keep the loading state until the new first page arrives.
-                    if this.source.playlist_changed_at.take() == Some(generation)
-                        && action.is_none()
-                        && matches!(result, Ok(Reply::Page(_)))
-                        && matches!(
-                            req,
-                            Request::Browse { cursor: None, .. }
-                                | Request::Detail { cursor: None, .. }
-                                | Request::Search { cursor: None, .. }
-                        )
-                    {
-                        this.fetch_source(req, cx);
+                    if this.source.stale_playlist_read(generation, &req, &result) {
+                        this.fetch_source_request(req, action, cx);
                         return;
                     }
                     if action.is_none() && matches!(req, Request::Browse { cursor: None, .. }) {
@@ -1455,7 +1515,7 @@ impl MainWindow {
                                     this.resolve_source_list(0..loc.page.items.len(), index, choice, cx);
                                 }
                             }
-                            let refilter = this.source.position.as_ref().is_some_and(|p| p.refilter);
+                            let refilter = this.source.position.as_ref().and_then(|p| p.refilter.clone());
                             if let Some(next) = this.source.restore_position(cx) {
                                 this.fetch_source(next, cx);
                             } else {
@@ -1464,13 +1524,17 @@ impl MainWindow {
                                 {
                                     loc.refresh_open_playlist(old, cx);
                                 }
-                                if refilter || (opening && this.filter.read(cx).focus_handle(cx).is_focused(window)) {
+                                if let Some(saved) = refilter {
+                                    this.restore_filter(saved, window, cx);
+                                } else if opening && this.filter.read(cx).focus_handle(cx).is_focused(window) {
                                     this.filter_source_list(window, cx);
                                 }
                             }
                             this.schedule_save(cx);
                         }
                         Ok(Reply::Playback(playback)) => {
+                            let choice = this.source.finish_resolution();
+                            this.reload_changed_tab(cx);
                             let placement = match action {
                                 Some(Command::QueueAdd) => Some(Placement::End),
                                 Some(Command::PlayNext) => Some(Placement::Next),
@@ -1525,7 +1589,7 @@ impl MainWindow {
                                     PlayerRequest::Stream(item, placement)
                                 }
                             };
-                            let Some(choice) = this.source.playback.take() else { return };
+                            let Some(choice) = choice else { return };
                             choice.accepted();
                             player::with(cx, |p, _| p.source_request(request));
                             if let Some(place) = placement {
@@ -1553,7 +1617,7 @@ impl MainWindow {
                             } else {
                                 this.source.retry = Some((req, action));
                                 this.source.failure = failure;
-                                if failure == PageFailure::Retry
+                                if matches!(failure, PageFailure::Retry | PageFailure::SourceChanged)
                                     || this.source.current.is_some()
                                     || this.source.preview.is_some()
                                 {
@@ -2080,6 +2144,13 @@ impl MainWindow {
     pub(super) fn service_playlist_changed(&mut self, source: &api::SourceId, playlist: &str, cx: &mut Context<Self>) {
         self.source.invalidate_playlist(source, playlist);
         if self.source.selected.as_ref() == Some(source) {
+            if self.source.active && !self.source.playlist_needs_refresh() {
+                self.refresh_filter_scan(cx);
+            }
+            if let Some((req, action)) = self.source.retired_read() {
+                self.fetch_source_request(req, action, cx);
+                return;
+            }
             self.reload_changed_tab(cx);
         }
     }
@@ -2088,15 +2159,14 @@ impl MainWindow {
     // visible collection, reuse the normal refresh path to retain the selected row.
     fn reload_changed_tab(&mut self, cx: &mut Context<Self>) {
         let s = &mut self.source;
-        if !s.active || s.in_flight.is_some() || s.retry.is_some() || s.position.is_some() || s.playback.is_some() {
+        if !s.can_refresh() {
             return;
         }
         // Reload the containing page, then restore its expanded playlist and
         // physical row. The same song can occur more than once.
-        let refilter = s.matches().is_some();
-        let base = if refilter { s.history.last() } else { s.current.as_ref() };
-        if base.is_some_and(|loc| loc.native.playlist_changed) {
-            if refilter {
+        if s.playlist_needs_refresh() {
+            let refilter = s.saved_filter(cx);
+            if refilter.is_some() {
                 s.current = s.history.pop();
             }
             let Some(loc) = &mut s.current else { return };
@@ -3344,6 +3414,7 @@ mod tests {
                 liked_collection: false,
                 track_columns: false,
                 queue_ids: Vec::new(),
+                playlist_add_for_queue_ids: false,
                 prefetch_albums: false,
                 recent_title: None,
                 categories: Vec::new(),
@@ -3689,6 +3760,119 @@ mod tests {
         assert!(b.history[0].native.playlist_changed);
         assert!(!b.current.as_ref().unwrap().native.playlist_changed);
         assert_eq!(b.current.as_ref().unwrap().cursor, 7);
+    }
+
+    #[test]
+    fn a_playlist_edit_restarts_a_retired_page_read_once_in_either_reply_order() {
+        let mut b = browser();
+        let source = b.selected.clone().unwrap();
+        let next = Request::Detail { id: "mix".into(), cursor: Some("next".into()) };
+        let retired = Err(crate::api::SOURCE_CHANGED.to_owned());
+        b.in_flight = Some(3);
+        b.invalidate_playlist(&source, "mix");
+        b.in_flight = None;
+        assert!(b.stale_playlist_read(3, &next, &retired));
+        assert!(!b.stale_playlist_read(3, &next, &retired));
+
+        b.retry = Some((next.clone(), Some(Command::Activate)));
+        b.failure = super::PageFailure::classify(crate::api::SOURCE_CHANGED, || panic!());
+        b.invalidate_playlist(&source, "mix");
+        assert_eq!(b.retired_read(), Some((next, Some(Command::Activate))));
+        assert!(b.retired_read().is_none());
+    }
+
+    #[test]
+    fn a_partial_playlist_cannot_use_an_old_cursor_after_an_edit() {
+        let mut b = browser();
+        let source = b.selected.clone().unwrap();
+        let mut detail = location(1);
+        detail.request = Request::Detail { id: "mix".into(), cursor: None };
+        detail.page.next_cursor = Some("2".into());
+        detail.native.after_load = Some((1, Command::Activate));
+        let next = detail.next().unwrap();
+        let first = detail.request.clone();
+        b.current = Some(detail);
+        b.invalidate_playlist(&source, "other");
+        assert!(!b.edited_cursor(&next));
+        b.invalidate_playlist(&source, "mix");
+        assert!(b.edited_cursor(&next));
+        assert!(!b.edited_cursor(&first));
+
+        let mut grid = location(0);
+        let panel = b.current.take().unwrap().page;
+        grid.native.panel = Some((super::AlbumKey(0), panel));
+        grid.page.items = serde_json::from_value(serde_json::json!([
+            {"kind":"playlist", "id":"mix", "title":"Morning", "open":true},
+            {"kind":"playlist", "id":"other", "title":"Evening", "open":true}
+        ]))
+        .unwrap();
+        grid.native.after_load = Some((1, Command::Activate));
+        assert_eq!(grid.more_tracks(), Some(next.clone()));
+        b.current = Some(grid);
+        b.invalidate_playlist(&source, "other");
+        assert!(!b.edited_cursor(&next));
+        b.invalidate_playlist(&source, "mix");
+        assert!(b.edited_cursor(&next));
+        b.cancel_requests();
+        assert!(b.edited_cursor(&next));
+        assert!(!b.edited_cursor(&first));
+    }
+
+    #[test]
+    fn playlist_refresh_leaves_other_failures_and_cancelled_requests_alone() {
+        let mut b = browser();
+        let source = b.selected.clone().unwrap();
+        let page = Ok(super::Reply::Page(Box::new(location(0).page)));
+        let browse = Request::Browse { tab: "mix".into(), cursor: None };
+        let retired = Err(crate::api::SOURCE_CHANGED.to_owned());
+        b.in_flight = Some(3);
+        b.invalidate_playlist(&source, "mix");
+        assert!(!b.stale_playlist_read(4, &browse, &page));
+        b.invalidate_playlist(&source, "mix");
+        assert!(b.stale_playlist_read(3, &browse, &page));
+        b.invalidate_playlist(&source, "mix");
+        assert!(!b.stale_playlist_read(3, &browse, &Err("network".into())));
+        b.retry = Some((browse, None));
+        assert!(b.retired_read().is_none());
+        for request in [
+            Request::Submit { id: "form".into(), fields: Default::default(), cursor: None },
+            Request::Resolve { id: "track".into() },
+        ] {
+            b.invalidate_playlist(&source, "mix");
+            assert!(!b.stale_playlist_read(3, &request, &retired));
+            b.failure = super::PageFailure::SourceChanged;
+            b.retry = Some((request, None));
+            assert!(b.retired_read().is_none());
+        }
+        b.cancel_requests();
+        assert!(b.retired_read().is_none());
+    }
+
+    #[test]
+    fn a_playlist_refresh_waits_for_the_running_play_or_picker_and_keeps_its_choice() {
+        let mut b = browser();
+        let source = b.selected.clone().unwrap();
+        let mut detail = location(1);
+        detail.request = Request::Detail { id: "mix".into(), cursor: None };
+        b.current = Some(detail);
+        let mut order = crate::api::PlaylistOrder::default();
+        b.playback = Some(order.begin(None));
+        b.resolving = true;
+        b.invalidate_playlist(&source, "mix");
+        assert!(b.playlist_needs_refresh());
+        assert!(!b.can_refresh());
+        let choice = b.finish_resolution().unwrap();
+        assert!(b.can_refresh() && b.playlist_needs_refresh());
+        assert!(!choice.superseded());
+        order.interrupt(false);
+        assert!(choice.superseded());
+
+        b.picker = Some(Default::default());
+        b.resolving = true;
+        assert!(!b.can_refresh());
+        assert!(b.finish_resolution().is_none());
+        assert!(!b.picking());
+        assert!(b.can_refresh() && b.playlist_needs_refresh());
     }
 
     #[test]

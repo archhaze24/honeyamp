@@ -222,6 +222,8 @@ pub enum Request {
     Counted(Command, u16),
     /// Replace the queue with the target and play it.
     Play(Target),
+    /// Play the album from the selected file, even when two rows share a track key.
+    PlayAlbumFile(TrackKey, PathBuf),
     /// Play a playlist in entry order, including repeated tracks. An empty
     /// playlist, a missing track or disabled playlists leave the queue intact
     /// and report [`PlayerEvent::Error`].
@@ -664,8 +666,8 @@ pub(crate) enum Input {
     },
     SyncPlayback(Sender<()>),
     PlaybackSynced(Sender<()>),
-    /// The saved local file still matches the cached catalog.
-    StartupFileReady(PathBuf),
+    /// The current track and enough of this exact queue still match the cached catalog.
+    StartupQueueReady(std::sync::Weak<crate::queue::Queue>),
     Library(library::LibraryMessage),
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),

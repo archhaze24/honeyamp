@@ -861,6 +861,16 @@ impl UserStore {
         let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         remember_key_moves(&transaction, "track", &moves.tracks)?;
         remember_key_moves(&transaction, "album", &moves.albums)?;
+        // A 0.4.0 session can name two different masters under one key.
+        // Only the queue records which file was used for each occurrence.
+        for (path, (old, new)) in &moves.split_files {
+            if let Some(path) = path.to_str() {
+                transaction.execute(
+                    "UPDATE session_entries SET track_key = ?3 WHERE path = ?1 AND track_key = ?2 AND remote_json IS NULL",
+                    params![path, old.to_string(), new.to_string()],
+                )?;
+            }
+        }
         for (old, new) in &moves.tracks {
             let (old, new) = (old.to_string(), new.to_string());
             playlists::move_track(&transaction, &old, &new)?;
@@ -1461,7 +1471,7 @@ mod tests {
         store.set_dig_hidden(later, true, at(expiry)).unwrap();
         assert!(store.setting(&format!("dig_hidden:{album}")).unwrap().is_none());
         store.set_dig_hidden(album, true, at(expiry)).unwrap();
-        store.move_keys(&KeyMoves { tracks: vec![], albums: vec![(album, moved)] }).unwrap();
+        store.move_keys(&KeyMoves { albums: vec![(album, moved)], ..Default::default() }).unwrap();
         assert_eq!(store.hidden_dig_albums(at(expiry)).unwrap(), HashSet::from([moved, later]));
         store.set_dig_hidden(album, false, at(expiry)).unwrap();
         assert_eq!(store.hidden_dig_albums(at(expiry)).unwrap(), HashSet::from([later]));
@@ -1494,7 +1504,11 @@ mod tests {
         store.save_search_pick(&pick(format!("track:{ot}"))).expect("pick");
         store.save_search_pick(&pick(format!("album:{oa}"))).expect("pick");
 
-        let moves = KeyMoves { tracks: vec![(old_track, new_track)], albums: vec![(old_album, new_album)] };
+        let moves = KeyMoves {
+            tracks: vec![(old_track, new_track)],
+            albums: vec![(old_album, new_album)],
+            ..Default::default()
+        };
         store.move_keys(&moves).expect("moved");
         assert_eq!(store.track_play_count(&nt).expect("count"), 2);
         assert_eq!(store.track_play_count(&ot).expect("count"), 0);
@@ -1531,7 +1545,7 @@ mod tests {
                 .expect("lookup")
         };
         for (old, new) in [(a, b), (b, c), (c, a), (a, c)] {
-            store.move_keys(&KeyMoves { tracks: vec![(old, new)], albums: vec![] }).expect("move");
+            store.move_keys(&KeyMoves { tracks: vec![(old, new)], ..Default::default() }).expect("move");
             assert_eq!(target(&store, new), None);
             assert_eq!(target(&store, old), Some(new.to_string()));
             if old != a {

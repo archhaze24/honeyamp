@@ -44,6 +44,12 @@ fn current(cx: &App) -> Result<Config, String> {
     Config::load(&path).map(|file| file.config).map_err(|error| error.to_string())
 }
 
+// A repaired file can default to online before reload or before setup is complete.
+fn displayed(mut config: Config, setup_pending: bool, live: Option<&Config>) -> Config {
+    config.network.enabled = !setup_pending && live.unwrap_or(&config).network.enabled;
+    config
+}
+
 impl MainWindow {
     /// External commands and portal responses can arrive while a different
     /// field is being edited. Refresh only the login row and its check mark.
@@ -101,6 +107,7 @@ impl MainWindow {
             Ok(config) => (config, None),
             Err(error) => (app::state(cx).config.clone(), Some(error)),
         };
+        let config = displayed(config, setup::pending(cx), Some(&app::state(cx).config));
         let mut settings = Settings::new(&config, setup::grants(cx), extras(&config, cx), window, cx);
         settings.previous_exit = self.settings_exit.take();
         if let Some(choice) = catalog {
@@ -189,6 +196,7 @@ impl MainWindow {
                     let result = save(edit, &view.original, cx);
                     match result {
                         Ok(config) => {
+                            let config = displayed(config, setup::pending(cx), None);
                             view.refresh(&config, setup::grants(cx), extras(&config, cx));
                             if !reload {
                                 cx.notify();
@@ -212,7 +220,12 @@ impl MainWindow {
 fn save(action: Action, original: &Config, cx: &mut App) -> Result<Config, String> {
     let path = app::config_path(cx).ok_or("No config path")?;
     let loaded = match action {
-        Action::Edit(edit) => config::edit_settings(&path, &[edit]),
+        Action::Edit(edit) => {
+            if setup::pending(cx) && edit == Preference::Network.edit(SettingValue::Bool(true))? {
+                return Err(setup::finish_setup_hint());
+            }
+            config::edit_settings(&path, &[edit])
+        }
         Action::Folders(folders) => config::replace_library_roots(&path, &original.library.resolved_roots(), &folders),
         Action::Permission(index, allow) => {
             setup::set_grant(index, allow, cx)?;
@@ -227,4 +240,21 @@ fn save(action: Action, original: &Config, cx: &mut App) -> Result<Config, Strin
         _ => unreachable!("only edits are saved"),
     };
     loaded.map(|file| file.config).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_stays_off_in_settings_until_setup_is_saved() {
+        let mut config = Config::default();
+        assert!(config.network.enabled);
+        assert!(!displayed(config.clone(), true, Some(&config)).network.enabled);
+        assert!(!displayed(config.clone(), true, None).network.enabled);
+        assert!(displayed(config.clone(), false, None).network.enabled);
+        config.network.enabled = false;
+        assert!(!displayed(Config::default(), false, Some(&config)).network.enabled);
+        assert!(!displayed(config, false, None).network.enabled);
+    }
 }

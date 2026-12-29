@@ -11,7 +11,6 @@ use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{GroupBy, View};
 use honeyamp_core::library::{
     Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, ArtistId, Library, Rgb as LibraryRgb, TagNote, Track,
-    TrackKey,
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_core::queue::{EntryId, Shuffle};
@@ -395,7 +394,7 @@ pub(crate) fn album_parts(album: &Album, track: usize, views: &[GroupBy]) -> (Ve
 pub(crate) fn album_details(
     library: &Library,
     id: AlbumId,
-    playing: Option<TrackKey>,
+    playing: Option<usize>,
     matched: Option<&AlbumMatch>,
     views: &[GroupBy],
     note_filter: NoteFilter,
@@ -454,7 +453,7 @@ pub(crate) fn album_details(
                 mark: mark(album.first_track as usize + index),
             })
             .collect(),
-        playing: playing.and_then(|key| tracks.iter().position(|track| track.key == key)),
+        playing,
         reasons,
         notes: tag_notes(library.album_notes(id), note_filter),
     };
@@ -1274,7 +1273,7 @@ mod tests {
 
     #[test]
     fn result_ids_follow_the_target() {
-        let key: TrackKey = "h:0102030405060708090a0b0c0d0e0f10".parse().expect("key");
+        let key: honeyamp_core::library::TrackKey = "h:0102030405060708090a0b0c0d0e0f10".parse().expect("key");
         let track = Target::Track(key);
         assert_eq!(playlist_id(result_id(SectionKind::Tracks, &track, "a")), None);
         let lyric = |target: &Target, text: &str| result_id(SectionKind::Lyrics, target, text);

@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{AlbumKey, ArtistKey, Mbid, TrackKey};
 use crate::notes::{AlbumNotes, TagNote};
+use crate::versions::SavedRecording;
 
 macro_rules! index_type {
     ($(#[$meta:meta])* $name:ident) => {
@@ -655,6 +656,8 @@ pub struct Library {
     generation: LibraryGeneration,
     #[serde(skip)]
     key_index: OnceLock<KeyIndex>,
+    #[serde(skip)]
+    pub(crate) missing_recordings: HashMap<TrackKey, SavedRecording>,
 }
 
 impl Default for Library {
@@ -677,6 +680,7 @@ impl Clone for Library {
             tag_notes: self.tag_notes.clone(),
             generation: self.generation,
             key_index: OnceLock::new(),
+            missing_recordings: self.missing_recordings.clone(),
         }
     }
 }
@@ -755,12 +759,19 @@ impl Library {
             tag_notes,
             generation: LibraryGeneration::next(),
             key_index: OnceLock::new(),
+            missing_recordings: HashMap::new(),
         }
     }
 
     /// The generation of this library value.
     pub fn generation(&self) -> LibraryGeneration {
         self.generation
+    }
+
+    /// FLACs missing since an earlier scan in this run. The profile can save
+    /// the ones still in use when closing, even if the library is now empty.
+    pub fn missing_recordings(&self) -> &HashMap<TrackKey, SavedRecording> {
+        &self.missing_recordings
     }
 
     /// The tag notes of an album; empty when its tags look fine or the ID does not

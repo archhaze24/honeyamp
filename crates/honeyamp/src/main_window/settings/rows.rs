@@ -705,6 +705,12 @@ impl Rows {
         self.fields.iter().find(|field| field.item == item)
     }
 
+    pub(super) fn set_network(&mut self, on: bool) {
+        if let Some(field) = self.fields.iter_mut().find(|f| f.item == Item::Scalar(Preference::Network)) {
+            field.value = SettingValue::Bool(on);
+        }
+    }
+
     pub(super) fn update_target(&self, id: &str, catalog: &str) -> (PluginTab, Item) {
         let Some((n, source)) = self.sources.iter().enumerate().find(|(_, s)| s.id == catalog) else {
             return if catalog == honeyamp_plugins::registry::OFFICIAL_ID {
@@ -863,6 +869,24 @@ mod tests {
         let network = rows.get(item).unwrap();
         assert!(!network.checked());
         assert!(!network.resettable());
+    }
+
+    #[test]
+    fn live_network_changes_update_modified_and_the_open_plugin_page() {
+        use super::super::page::{Step, web_music};
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let service = web_music();
+        let section = format!("plugin:{}", service.manifest.id);
+        rows.set_plugins(vec![service]);
+        let network = Item::Scalar(Preference::Network);
+        for enabled in [false, true] {
+            rows.set_network(enabled);
+            assert_eq!(rows.get(network).unwrap().checked(), enabled);
+            assert_eq!(rows.visible("modified", "").contains(&network), !enabled);
+            let steps = rows.visible(&section, "");
+            assert!(steps.contains(&Item::Step(Step::Open)));
+            assert_eq!(steps.contains(&Item::Step(Step::Network)), !enabled);
+        }
     }
 
     #[test]

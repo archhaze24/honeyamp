@@ -22,6 +22,12 @@ pub(crate) struct Samples {
     duration_ms: u32,
 }
 
+impl Samples {
+    pub(crate) fn master_key(self, name: TrackKey) -> TrackKey {
+        name.for_master(self.signature, self.rate, self.bits, self.channels, self.duration_ms)
+    }
+}
+
 pub(crate) fn samples(track: &Track) -> Option<Samples> {
     Some(Samples {
         signature: track.flac_signature.filter(|signature| *signature != [0; 16])?,
@@ -90,8 +96,8 @@ impl SavedRecording {
     }
 }
 
-/// The first master to own each disputed name. Keep only conflicts so a
-/// library with no alternate masters needs no reservations for missing files.
+/// The first master to own each disputed name. Only conflicts need a
+/// permanent reservation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrackVersions(Vec<(TrackKey, Samples)>);
 
@@ -117,17 +123,23 @@ impl TrackVersions {
         current: &mut Library,
         saved: &[(TrackKey, SavedRecording)],
     ) -> bool {
-        let mut first: HashMap<_, _> = self.0.iter().copied().collect();
+        // Keep the previous track alongside its samples until we see the
+        // same master again. Only missing tracks need a copy of the evidence.
+        let mut first: HashMap<_, _> = self.0.iter().map(|&(key, audio)| (key, (audio, None))).collect();
         let mut known: HashSet<_> = first.keys().copied().collect();
         let before = self.0.len();
         for &(key, recording) in saved {
-            first.entry(key).or_insert(recording.audio);
+            first.entry(key).or_insert((recording.audio, None));
+        }
+        current.missing_recordings.clone_from(&previous.missing_recordings);
+        for (&key, recording) in &previous.missing_recordings {
+            first.entry(key).or_insert((recording.audio, None));
         }
         for track in &previous.tracks {
             if let Some(audio) = samples(track)
                 && !keyed_by_ids(&previous.albums, track)
             {
-                first.entry(track.key).or_insert(audio);
+                first.entry(track.key).or_insert((audio, None)).1 = Some(track);
             }
         }
         for track in &mut current.tracks {
@@ -135,13 +147,25 @@ impl TrackVersions {
             if keyed_by_ids(&current.albums, track) {
                 continue;
             }
-            let original = *first.entry(track.key).or_insert(audio);
-            if audio != original {
+            let (original, missing) = first.entry(track.key).or_insert((audio, None));
+            if audio == *original {
+                *missing = None;
+            } else {
                 if known.insert(track.key) {
-                    self.0.push((track.key, original));
+                    self.0.push((track.key, *original));
                 }
-                track.key =
-                    track.key.for_master(audio.signature, audio.rate, audio.bits, audio.channels, audio.duration_ms);
+                track.key = audio.master_key(track.key);
+                if let Some((_, missing)) = first.get_mut(&track.key) {
+                    *missing = None;
+                }
+            }
+            current.missing_recordings.remove(&track.key);
+        }
+        for (key, (_, track)) in first {
+            if let Some(track) = track
+                && let Some(recording) = SavedRecording::from_track(previous, track)
+            {
+                current.missing_recordings.insert(key, recording);
             }
         }
         before != self.0.len()
@@ -178,6 +202,62 @@ mod tests {
             tags.audio.codec = Codec::Flac;
             tags.flac_signature = Some([signature; 16]);
         })])
+    }
+
+    #[test]
+    fn a_different_master_cannot_take_a_missing_tracks_key_between_scans() {
+        let mut versions = TrackVersions::default();
+        let old = numbered("One", 1);
+        let key = old.tracks[0].key;
+        let mut gap = numbered("Other", 3);
+        assert!(!versions.assign(&old, &mut gap, &[]));
+        let mut later = Library::default();
+        assert!(!versions.assign(&gap, &mut later, &[]));
+        assert_eq!(versions, TrackVersions::default());
+
+        let mut replacement = numbered("One", 2);
+        assert!(versions.assign(&later, &mut replacement, &[]));
+        assert_ne!(replacement.tracks[0].key, key);
+        let mut returned = numbered("One", 1);
+        assert!(!versions.assign(&replacement, &mut returned, &[]));
+        assert_eq!(returned.tracks[0].key, key);
+        assert!(!returned.missing_recordings().contains_key(&key));
+    }
+
+    #[test]
+    fn a_missing_flac_can_be_saved_with_the_profile_even_if_an_opus_copy_remains() {
+        let mut versions = TrackVersions::default();
+        let old = numbered("One", 1);
+        let key = old.tracks[0].key;
+        let mut opus = numbered("One", 0);
+        opus.tracks[0].flac_signature = None;
+        opus.tracks[0].audio.codec = Codec::Opus;
+        assert!(!versions.assign(&old, &mut opus, &[]));
+        assert_eq!(opus.tracks[0].key, key);
+        let saved = [(key, opus.missing_recordings()[&key])];
+        assert_eq!(Some(saved[0].1), SavedRecording::from_track(&old, &old.tracks[0]));
+
+        let bytes = postcard::to_stdvec(&opus).unwrap();
+        let reopened: Library = postcard::from_bytes(&bytes).unwrap();
+        assert!(reopened.missing_recordings().is_empty());
+        let mut replacement = numbered("One", 2);
+        assert!(TrackVersions::default().assign(&reopened, &mut replacement, &saved));
+        assert_ne!(replacement.tracks[0].key, key);
+    }
+
+    #[test]
+    fn repeated_removals_only_keep_evidence_for_absent_masters() {
+        let mut versions = TrackVersions::default();
+        let mut both = copies(&[("A", 1), ("B", 2)]);
+        assert!(versions.assign(&Library::default(), &mut both, &[]));
+        for _ in 0..3 {
+            let mut gap = Library::default();
+            assert!(!versions.assign(&both, &mut gap, &[]));
+            assert_eq!(gap.missing_recordings().len(), 2);
+            both = copies(&[("A", 1), ("B", 2)]);
+            assert!(!versions.assign(&gap, &mut both, &[]));
+            assert!(both.missing_recordings().is_empty());
+        }
     }
 
     #[test]

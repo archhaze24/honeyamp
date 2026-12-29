@@ -65,6 +65,7 @@ fn restore(tab: &str, data: &[u8], ids: &[String]) -> Option<Page> {
         let Reply::Page(mut page) = request.reply(batch).ok()? else { return None };
         for item in page.items.drain(..) {
             if !indexable(&item)
+                || item.playlist_edit.is_some()
                 || item.artwork.is_some()
                 || item.queue_metadata.as_ref().is_some_and(|m| m.artwork.is_some())
                 || tracks.insert(item.id.clone(), item).is_some()
@@ -107,7 +108,7 @@ mod tests {
         let request = Request::Browse { tab: "likes".into(), cursor: None };
         let Reply::Page(mut page) = request
             .reply(json!({"liked_collection":true,"items":[{
-                "id":"a","kind":"track","title":"Björk","liked":true,"play":true,
+                "id":"a","kind":"track","title":"Björk","liked":true,"play":true,"playlist_edit":{"add":true},
                 "artwork":"https://example.org/cover",
                 "queue_metadata":{"title":"Song","artist":"Björk","album":"Sea","extension":"mp3","duration_ms":1000,
                     "artwork":"https://example.org/album"}
@@ -127,6 +128,10 @@ mod tests {
             "Sea (https://example.org/edition)".into();
         let bytes = encode(&page).unwrap();
         assert!(!String::from_utf8_lossy(&bytes).contains("example.org"));
+        assert!(!String::from_utf8_lossy(&bytes).contains("playlist_edit"));
+        let mut injected: Vec<Value> = serde_json::from_slice(&bytes).unwrap();
+        injected[0]["playlist_edit"] = json!({"add":true});
+        assert!(restore("likes", &serde_json::to_vec(&injected).unwrap(), &page.queue_ids).is_none());
         let mut ids = page.queue_ids.clone();
         ids.reverse();
         ids.remove(4);

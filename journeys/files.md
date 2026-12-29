@@ -390,6 +390,6 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** Playback continues. Both lists show the new title twice. Check :lyrics-offset again.
 
-**Check** After the scan, quit. Clear the cache and edit the title again. Reopen and press Space once. The same song resumes.
+**Check** Quit, clear the cache and edit the title again. Press Space after restarting. The same song resumes. Remove it, quit and add a different recording with the original tags. It must not inherit the timing correction.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track) · [rescan-library](commands.md#rescan-library)

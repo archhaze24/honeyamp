@@ -252,7 +252,7 @@
 
 ### [keyboard / the window](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)
 
-[W14 · Full screen](window.md#w14) · [W16 · Close the window](window.md#w16) · [W22 · Quit and restore playback](window.md#w22) · [W23 · Return from the background](window.md#w23)
+[W14 · Full screen](window.md#w14) · [W16 · Close the window](window.md#w16) · [W23 · Return from the background](window.md#w23)
 
 ### [library / correct a title or move a track](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)
 
@@ -340,7 +340,7 @@
 
 ### [playback / resume after quitting](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting)
 
-[Q19 · Restore the queue](queue.md#q19)
+[Q19 · Restore the queue](queue.md#q19) · [W22 · Quit and restore playback](window.md#w22)
 
 ### [playback / sync listening history](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)
 

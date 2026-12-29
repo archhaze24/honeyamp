@@ -149,6 +149,18 @@ impl Catalog {
             .find(|&id| self.library.track_path(id).is_some_and(|source| source == path))
     }
 
+    /// Locate the playing file in the displayed album. A different edition
+    /// of that album can still show the matching track by key.
+    pub fn playing_row(&self, album: AlbumId, key: TrackKey, path: &Path) -> Option<usize> {
+        if self.other_copies.contains_key(&key)
+            && let Some(id) = self.track_at_file(key, path)
+            && self.library.track(id)?.album == album
+        {
+            return id.index().checked_sub(self.library.album(album)?.first_track as usize);
+        }
+        self.library.album_tracks(album).iter().position(|track| track.key == key)
+    }
+
     /// The chosen copy of every album, in library order.
     pub fn albums(&self) -> &[AlbumId] {
         &self.albums
@@ -170,6 +182,7 @@ impl Catalog {
             .into_iter()
             .chain(self.other_copies.get(&key).into_iter().flatten().copied())
             .find_map(|id| honeyamp_library::SavedRecording::from_track(&self.library, self.library.track(id)?))
+            .or_else(|| self.library.missing_recordings().get(&key).copied())
     }
 
     /// A playlist names a track independently of the album grid. If the
@@ -446,6 +459,8 @@ mod tests {
         let catalog = Catalog::new(Arc::new(library));
         let other = catalog.queue_track(TrackId(1)).unwrap();
         assert_eq!(catalog.queued(&other).unwrap().0, TrackId(1));
+        let second = catalog.library().track(TrackId(1)).unwrap();
+        assert_eq!(catalog.playing_row(second.album, second.key, &other.path), Some(1));
     }
 
     #[test]

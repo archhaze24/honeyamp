@@ -1,9 +1,9 @@
 # honeyamp documentation
 
-This guide describes the development version. [Documentation for 0.4.0](https://github.com/archhaze24/honeyamp/tree/v0.4.0/docs) is also available.
+This guide covers honeyamp 0.5.0. If you use 0.4.0, see the [0.4.0 documentation](https://github.com/archhaze24/honeyamp/tree/v0.4.0/docs)
+or [read the upgrade notes](../CHANGELOG.md#upgrading-from-040).
 
-Music services use plugins, which 0.4.0 doesn't support. To connect a service,
-[review the upgrade steps](../CHANGELOG.md#unreleased) and build the development version for
+Music services need 0.5.0 or later. Until 0.5.0 ships, build from source for
 [macOS](getting-started.md#building-on-macos), [Linux](getting-started.md#building-on-linux) or [Windows](getting-started.md#building-on-windows).
 On Linux you can also [use Nix](getting-started.md#nix).
 

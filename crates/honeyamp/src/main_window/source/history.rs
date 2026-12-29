@@ -215,6 +215,7 @@ impl History {
             home.and_then(|page| page.recent_title.clone()).unwrap_or_else(|| honeyamp_i18n::tr("app-played").into());
         Some(Reply::Page(Box::new(Page {
             queue_ids: Vec::new(),
+            playlist_add_for_queue_ids: false,
             items: self.items.clone(),
             heading: Some(Heading { title, subtitle: None, artwork: None }),
             recent_title: None,

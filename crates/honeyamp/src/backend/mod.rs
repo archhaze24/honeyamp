@@ -594,12 +594,14 @@ impl Shared {
         Some(self.queue_block(block)?.tracks.get(track)?.entry)
     }
 
-    fn playing_block_entry(&self, pick: Pick) -> Option<EntryId> {
-        let Pick::AlbumTrack { album, track } = pick else { return None };
-        let (library, id) = self.album(album)?;
-        let track = library.album(id)?.track_ids().nth(track)?;
-        let key = library.track(track)?.key.to_string();
-        convert::current_block_entry(&self.state.as_ref()?.queue, &key, &library.track_path(track)?)
+    fn target_at_file(&self, pick: Pick) -> Option<(Target, Option<PathBuf>)> {
+        let file = if let Pick::AlbumTrack { album, track } = pick {
+            let (library, id) = self.album(album)?;
+            Some(library.track_path(library.album(id)?.track_ids().nth(track)?)?)
+        } else {
+            None
+        };
+        Some((self.target(pick)?, file))
     }
 
     /// The queue entries of the tracks of a queue block.
@@ -705,7 +707,7 @@ impl Shared {
             let library = view.catalog.library();
             if let Some(id) = view.catalog.album(now.album) {
                 let tracks = library.album_tracks(id);
-                track = tracks.iter().position(|candidate| candidate.key == now.track).unwrap_or(0);
+                track = view.catalog.playing_row(id, now.track, &now.path).unwrap_or(0);
                 let mut links = Vec::new();
                 if let Some(record) = tracks.get(track) {
                     let (parts, made) = convert::artist_parts(library, record, views);
@@ -1802,13 +1804,21 @@ impl Player for LivePlayer {
                 shared.entry(entry, 0).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?,
             ),
             pick => {
-                let target =
-                    shared.target(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
+                let (target, file) = shared
+                    .target_at_file(pick)
+                    .ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
                 shared.note_pick(pick, &target);
-                shared.playing_block_entry(pick).map_or(Request::Play(target), Request::JumpTo)
+                match (target, file) {
+                    (Target::Track(key), Some(file)) => shared
+                        .state
+                        .as_ref()
+                        .and_then(|state| convert::current_block_entry(&state.queue, &key.to_string(), &file))
+                        .map_or(Request::PlayAlbumFile(key, file), Request::JumpTo),
+                    (target, _) => Request::Play(target),
+                }
             }
         };
-        crate::api::interrupt_playlists(matches!(request, Request::Play(_)), cx);
+        crate::api::interrupt_playlists(matches!(request, Request::Play(_) | Request::PlayAlbumFile(..)), cx);
         shared.send(request);
         Ok(())
     }
@@ -1864,9 +1874,13 @@ impl Player for LivePlayer {
             return self.play_playlist(id, Some(placement), cx);
         }
         let shared = self.shared.borrow();
-        let target = shared.target(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
+        let (target, file) =
+            shared.target_at_file(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
         shared.note_pick(pick, &target);
-        shared.send(Request::Enqueue(target, placement));
+        shared.send(match file {
+            Some(path) => Request::SelectionAtFiles(vec![(target, Some(path))], Some(placement)),
+            None => Request::Enqueue(target, placement),
+        });
         Ok(())
     }
 
@@ -1875,15 +1889,7 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let targets = picks
             .iter()
-            .map(|&pick| {
-                let path = if let Pick::AlbumTrack { album, track } = pick {
-                    let (library, id) = shared.album(album)?;
-                    Some(library.track_path(library.album(id)?.track_ids().nth(track)?)?)
-                } else {
-                    None
-                };
-                Some((shared.target(pick)?, path))
-            })
+            .map(|&pick| shared.target_at_file(pick))
             .collect::<Option<Vec<_>>>()
             .ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-selection") })?;
         // A range does not express a preference for any one filter result.
@@ -1976,7 +1982,7 @@ impl Player for LivePlayer {
             .as_ref()
             .and_then(|state| state.now_playing.as_ref())
             .filter(|now| library.album(id).is_some_and(|album| album.key == now.album))
-            .map(|now| now.track);
+            .and_then(|now| shared.view.as_ref()?.catalog.playing_row(id, now.track, &now.path));
         let matched = library.album(id).and_then(|record| {
             let filter = shared.current_filter()?;
             filter
@@ -2227,7 +2233,7 @@ impl Player for LivePlayer {
             Facet::Year => convert::Link::Group { by: GroupBy::Year, key: GroupKey::Year(album.year?) },
             Facet::Genre => convert::Link::Group { by: GroupBy::Genre, key: first(GroupBy::Genre)? },
             Facet::Album => {
-                let track = library.album_tracks(id).iter().position(|track| track.key == now.track).unwrap_or(0);
+                let track = view.catalog.playing_row(id, now.track, &now.path).unwrap_or(0);
                 convert::Link::Album { album: album.key, track }
             }
         };

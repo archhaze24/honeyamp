@@ -369,8 +369,8 @@ fn catalog_and_radio_offer_buffering_only_when_resolve_can_use_it() {
                     "browse",
                     json!({"tab":"tracks","item_actions":true,"external_service":true,"track_columns":true,
                     "rank":true,"explicit":true,"cache_reads":true,"queue_metadata":true,"queue_ids":true,
-                    "release_metadata":true,"download_metadata":true,"action_labels":true,"playlist_edits":true,
-                    "liked_collection":true,"liked_sections":true,"links":true}),
+                    "playlist_add_for_queue_ids":true,"release_metadata":true,"download_metadata":true,
+                    "action_labels":true,"playlist_edits":true,"liked_collection":true,"liked_sections":true,"links":true}),
                 )
             };
             if offered {

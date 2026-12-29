@@ -149,7 +149,7 @@ impl Fixture {
         fixture
     }
 
-    fn flac(&self, wav: &Path, path: &Path, tags: &[(String, String)], extra: &[(&str, &str)]) {
+    pub fn flac(&self, wav: &Path, path: &Path, tags: &[(String, String)], extra: &[(&str, &str)]) {
         fs::create_dir_all(path.parent().expect("parent")).expect("folder");
         let mut command = Command::new("flac");
         command.args(["--silent", "--force", "-o"]).arg(path);

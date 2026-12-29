@@ -97,7 +97,14 @@ fn collection_refill_belongs_to_one_insertion_and_one_grant_even_for_local_track
     h.wait_ready();
     let collection = Arc::new(QueueCollection {
         source: ("music".into(), [1; 32]),
-        list: Arc::new(QueueList { session: 4, id: "likes".into(), tab: true, section: None, collection: None }),
+        list: Arc::new(QueueList {
+            session: 4,
+            id: "likes".into(),
+            tab: true,
+            section: None,
+            collection: None,
+            tracks: None,
+        }),
         context: Arc::new(QueueContext { name: "Likes".into(), subtitle: None, portrait: None }),
     });
     let grant = |digest, session| Request::StreamGrants(vec![("music".into(), StreamGrant::new(digest, session))]);
@@ -328,6 +335,40 @@ fn library_sessions_resume_independently_across_switches_and_restart() {
     h.sync_playback();
     assert_eq!(h.now(), Some("Alpha 2"));
     assert_eq!(h.state.position, Duration::from_millis(550));
+}
+
+#[test]
+fn starting_a_service_keeps_the_local_queue_waiting_for_missing_files() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let titles = ["Alpha 1", "Bravo 1", "Bravo 2"];
+    h.player.send(Request::PlayTracks(titles.map(|name| h.track(name)).to_vec()));
+    audio.advance(&mut h, 450);
+    h.player.shutdown();
+
+    let album = fixture.flac_root.join("Tin Foxes/2004 - Blue Harbor");
+    let away = fixture.path().join("away");
+    fs::rename(&album, &away).unwrap();
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("missing album", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 0);
+    let provider = "example.music";
+    h.player.send(Request::StreamGrants(vec![(provider.into(), StreamGrant::new([1; 32], 4))]));
+    h.player.send(Request::LibrarySelection(provider.into(), vec![Target::Track(h.track("Alpha 2"))], None));
+    audio.advance(&mut h, 250);
+    assert_eq!(h.state.playing_library.as_deref(), Some(provider));
+    h.player.shutdown();
+
+    fs::rename(&away, &album).unwrap();
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::ResumeLibrary(None));
+    h.sync_playback();
+    assert_eq!(h.queue_titles(), titles);
+    assert_eq!(h.state.position, Duration::from_millis(450));
 }
 
 #[test]
@@ -890,6 +931,30 @@ fn moving_upcoming_entries_updates_buffered_audio_and_the_saved_session() {
 }
 
 #[test]
+fn playing_an_album_row_with_a_repeated_track_id_starts_at_the_selected_file() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let file = fixture.flac_root.join("Tin Foxes/1999 - Amber Fields/1-01. Alpha 1.flac");
+    let second = file.with_file_name("1-01. Second copy.flac");
+    fs::copy(&file, &second).unwrap();
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let key = h.track("Alpha 1");
+    h.player.send(Request::PlayAlbumFile(key, second.clone()));
+    audio.advance(&mut h, 100);
+    assert_eq!(h.state.now_playing.as_ref().unwrap().path, second);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Alpha 1", "Alpha 2", "Alpha 3"]);
+    h.player.send(Request::SelectionAtFiles(vec![(Target::Track(key), Some(second.clone()))], Some(Placement::End)));
+    h.sync_playback();
+    let last = h.state.queue.albums.last().unwrap().tracks.last().unwrap();
+    assert_eq!(last.file.as_ref(), Some(&second));
+    h.player.send(Request::PlayAlbumFile(key, file.with_extension("gone")));
+    h.sync_playback();
+    assert_eq!(h.state.now_playing.as_ref().unwrap().path, second);
+    assert_eq!(h.state.queue.track_count, 5);
+}
+
+#[test]
 fn selected_files_with_identical_tags_keep_their_own_paths() {
     require_encoders!();
     let fixture = Fixture::new(1_200);
@@ -1047,6 +1112,172 @@ fn delayed_startup(
     h.sync_playback();
     assert_eq!(failures(&h), 0);
     (h, audio, saved)
+}
+
+#[test]
+fn a_missing_flac_keeps_its_lyric_offset_across_shutdown_and_a_new_master() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let wav = fixture.path().join("tone.wav");
+    let original = fixture.flac_root.join("original/1.flac");
+    let tags = [("TITLE", "Lullaby"), ("ALBUM", "Live"), ("ARTIST", "Tin Foxes"), ("TRACKNUMBER", "1")];
+    fixture.flac(&wav, &original, &[], &tags);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("original", |h| h.view.as_ref().is_some_and(|view| view.albums().count() == 4));
+    let key = h.track("Lullaby");
+    UserStore::open(&fixture.user_store).unwrap().set_lyric_offset(&key.to_string(), 320).unwrap();
+    fs::remove_file(original).unwrap();
+    h.events.clear();
+    h.player.send(Request::Rescan);
+    h.wait_ready();
+    h.player.shutdown();
+
+    // Neither index contains the first master now. The second copy must
+    // start with its own offset, even though its tags and duration match.
+    let mut bytes = fs::read(&wav).unwrap();
+    bytes[48] ^= 0x20;
+    fs::write(&wav, bytes).unwrap();
+    fixture.flac(&wav, &fixture.flac_root.join("different/1.flac"), &[], &tags);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("replacement", |h| h.view.as_ref().is_some_and(|view| view.albums().count() == 4));
+    let other = h.track("Lullaby");
+    h.player.shutdown();
+    assert_ne!(other, key);
+    let store = UserStore::open(&fixture.user_store).unwrap();
+    assert_eq!(store.lyric_offset(&key.to_string()).unwrap(), 320);
+    assert_eq!(store.lyric_offset(&other.to_string()).unwrap(), 0);
+}
+
+#[test]
+fn upgrading_a_shared_flac_key_keeps_each_queued_file_and_the_saved_position() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let wav = fixture.path().join("tone.wav");
+    let tags = [("TITLE", "Lullaby"), ("ALBUM", "Live"), ("ARTIST", "Tin Foxes"), ("TRACKNUMBER", "1")];
+    for folder in ["a", "b"] {
+        fixture.flac(&wav, &fixture.flac_root.join(folder).join("1.flac"), &[], &tags);
+        let mut bytes = fs::read(&wav).unwrap();
+        bytes[48] ^= 0x20;
+        fs::write(&wav, bytes).unwrap();
+    }
+
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("both masters", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    let library = h.view.as_ref().unwrap().catalog.library();
+    let keys: Vec<_> = library.tracks.iter().filter(|t| t.title == "Lullaby").map(|t| t.key).collect();
+    assert_eq!(keys.len(), 2);
+    assert_ne!(keys[0], keys[1]);
+    h.player.send(Request::PlayTracks(vec![keys[1], keys[0], keys[1]]));
+    audio.advance(&mut h, 450);
+    h.player.shutdown();
+    let expected = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
+
+    // Reproduce a 0.4.0 index and saved queue: the paths differ, the keys don't.
+    fs::remove_file(fixture.cache.join("library/library.snapshot")).unwrap();
+    let index = rusqlite::Connection::open(fixture.cache.join("library/library.sqlite")).unwrap();
+    index.execute_batch("ALTER TABLE files DROP COLUMN flac_signature; UPDATE files SET unsettled = 0;").unwrap();
+    index.pragma_update(None, "user_version", (3 << 16) | 5).unwrap();
+    drop(index);
+    let profile = rusqlite::Connection::open(&fixture.user_store).unwrap();
+    profile.execute("UPDATE session_entries SET track_key = ?1", [keys[0].to_string()]).unwrap();
+    profile.execute("DELETE FROM settings WHERE key GLOB 'flac:*' OR key = 'library.flac_versions.v1'", []).unwrap();
+    drop(profile);
+
+    for _ in 0..2 {
+        let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+        h.wait("upgraded index", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+        h.sync_playback();
+        assert_eq!(h.state.now_playing.as_ref().unwrap().path, expected.queue.entries[0].track.path);
+        assert_eq!(h.player.position().unwrap().1, expected.position);
+        h.player.shutdown();
+        let saved = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
+        assert_eq!(saved.queue.entries, expected.queue.entries);
+    }
+}
+
+#[test]
+fn a_queue_newer_than_the_startup_index_keeps_its_last_track() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.shutdown();
+    let snapshot = fixture.cache.join("library/library.snapshot");
+    let earlier = fs::read(&snapshot).unwrap();
+    fixture.flac(
+        &fixture.path().join("tone.wav"),
+        &fixture.flac_root.join("late/1.flac"),
+        &[],
+        &[("TITLE", "Late"), ("ALBUM", "Live"), ("ARTIST", "Tin Foxes")],
+    );
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("fourth album", |h| h.view.as_ref().is_some_and(|view| view.albums().count() == 4));
+    let titles = ["Alpha 1", "Bravo 1", "Late"];
+    h.player.send(Request::PlayTracks(titles.iter().map(|title| h.track(title)).collect()));
+    audio.advance(&mut h, 450);
+    h.player.shutdown();
+
+    // The profile was saved but the last snapshot write did not finish.
+    fs::write(&snapshot, earlier).unwrap();
+    let blocker = rusqlite::Connection::open(fixture.cache.join("library/library.sqlite")).unwrap();
+    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("older snapshot", |h| h.view.as_ref().is_some_and(|view| view.albums().count() == 3));
+    h.settle(Duration::from_millis(100));
+    assert!(!h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    drop(blocker);
+    h.wait("full scan", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    h.sync_playback();
+    assert_eq!(h.queue_titles(), titles);
+    assert_eq!(failures(&h), 0);
+}
+
+#[test]
+fn startup_keeps_a_warm_session_when_only_the_current_file_is_left() {
+    require_encoders!();
+    for played in [true, false] {
+        let fixture = Fixture::new(3_000);
+        let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+        h.wait_ready();
+        let titles = ["Alpha 1", "Bravo 1", "Bravo 1"];
+        if played {
+            h.player.send(Request::PlayTracks(titles.map(|name| h.track(name)).to_vec()));
+            audio.advance(&mut h, 750);
+        } else {
+            for name in titles {
+                h.player.send(Request::Enqueue(Target::Track(h.track(name)), Placement::End));
+            }
+            h.wait("stopped queue", |h| h.state.queue.track_count == 3);
+        }
+        let position = h.player.position().map(|(_, p)| p);
+        h.player.shutdown();
+
+        let album = fixture.flac_root.join("Tin Foxes/2004 - Blue Harbor");
+        let away = fixture.flac_root.with_file_name("away");
+        fs::rename(&album, &away).unwrap();
+        let blocker = rusqlite::Connection::open(fixture.cache.join("library/library.sqlite")).unwrap();
+        blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+        h.wait("cached album", |h| h.view.as_ref().is_some_and(|v| v.albums().count() == 3));
+        h.settle(Duration::from_millis(100));
+        assert!(!h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+        drop(blocker);
+        h.wait("scan after removal", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+        h.sync_playback();
+        assert_eq!(h.state.queue.track_count, 0, "partial queue after rescan, played={played}");
+        assert!(notices(&h, "kept until they are back").next().is_some());
+        h.player.shutdown();
+
+        let session = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
+        assert_eq!(session.queue.entries.len(), 3);
+        assert_eq!(session.position, position.unwrap_or_default());
+        fs::rename(&away, &album).unwrap();
+        let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+        h.wait_ready();
+        h.sync_playback();
+        assert_eq!(h.queue_titles(), titles);
+        assert_eq!(h.player.position().map(|(_, p)| p), position);
+    }
 }
 
 #[test]
@@ -1255,6 +1486,7 @@ fn cached_session_keeps_its_position_while_the_drive_is_away() {
         fs::rename(root, away(root)).unwrap();
     }
     let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.player.command(Command::Play).unwrap();
     h.wait("offline scan", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
     h.player.command(Command::Play).unwrap();
     h.sync_playback();

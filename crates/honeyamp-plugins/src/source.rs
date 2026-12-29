@@ -140,6 +140,9 @@ pub struct Page {
     /// Ordered collection IDs. Metadata can be fetched in batches after playback starts.
     #[serde(default, skip_serializing)]
     pub queue_ids: Vec<String>,
+    /// The provider allows adding any playable track in this live list to a service playlist.
+    #[serde(default, skip_serializing)]
+    pub playlist_add_for_queue_ids: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<Category>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -652,6 +655,7 @@ impl Request {
             params["queue_metadata"] = json!(true);
             if matches!(self, Self::Browse { cursor: None, .. }) {
                 params["queue_ids"] = json!(true);
+                params["playlist_add_for_queue_ids"] = json!(true);
             }
             params["release_metadata"] = json!(true);
             params["download_metadata"] = json!(true);
@@ -771,6 +775,7 @@ impl Request {
                         .as_ref()
                         .is_some_and(|s| !matches!(self, Self::Browse { cursor: None, .. }) || !valid_text(s, 128))
                     || (page.liked_collection && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
+                    || (page.playlist_add_for_queue_ids && page.queue_ids.is_empty())
                     || (!page.queue_ids.is_empty()
                         && (!page.liked_collection
                             || !matches!(self, Self::Browse { cursor: None, .. })
@@ -1034,13 +1039,21 @@ mod tests {
     fn collection_index_is_private_and_only_valid_on_the_first_liked_page() {
         let req = Request::Browse { tab: "liked".into(), cursor: None };
         let mut page = json!({"items":[], "liked_collection":true, "queue_ids":["one","two"]});
-        let reply = req.reply(page.clone()).unwrap();
-        assert!(reply.into_value().get("queue_ids").is_none());
+        assert!(req.localized_params(2, None).unwrap().get("playlist_add_for_queue_ids").is_none());
+        assert_eq!(req.localized_params(3, None).unwrap()["playlist_add_for_queue_ids"], true);
+        assert!(req.reply(page.clone()).is_ok());
+        page["playlist_add_for_queue_ids"] = json!(true);
+        let public = req.reply(page.clone()).unwrap().into_value();
+        assert!(public.get("queue_ids").is_none());
+        assert!(public.get("playlist_add_for_queue_ids").is_none());
         let next = Request::Browse { tab: "liked".into(), cursor: Some("two".into()) };
+        assert!(next.localized_params(3, None).unwrap().get("playlist_add_for_queue_ids").is_none());
         assert!(next.reply(page.clone()).is_err());
         page["liked_collection"] = json!(false);
         assert!(req.reply(page.clone()).is_err());
         page["liked_collection"] = json!(true);
+        page["queue_ids"] = json!([]);
+        assert!(req.reply(page.clone()).is_err());
         page["queue_ids"] = json!([""]);
         assert!(req.reply(page).is_err());
     }

@@ -25,7 +25,8 @@ const CHANGES: &str = "
 impl UserStore {
     /// Called by the writer after the final session save, never on a playback tick.
     pub(crate) fn remember_recordings(&mut self, catalog: &Catalog) -> Result<(), StoreError> {
-        if !catalog.library().tracks.iter().any(|t| t.flac_signature.is_some())
+        if catalog.library().missing_recordings().is_empty()
+            && !catalog.library().tracks.iter().any(|t| t.flac_signature.is_some())
             && !self.conn.query_row("SELECT EXISTS(SELECT 1 FROM settings WHERE key GLOB 'flac:*')", [], |row| {
                 row.get::<_, bool>(0)
             })?

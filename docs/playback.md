@@ -60,10 +60,15 @@ Tracks still listed on an unplugged drive count as present. Reconnect it to play
 If more than half the tracks are missing from the library, the queue stays empty. honeyamp keeps the
 saved queue across restarts. To restore it, add the [removed folder](library.md#scanning) back or
 reconnect the drive and run `:rescan-library`.
-To discard the saved queue, press `,c` or start another queue.
+To discard the saved local queue, press `,c` while it's active or start a new local queue.
 
-If half or fewer are missing, honeyamp removes just those tracks. If that includes the current track,
-playback stays stopped. Press Space to play the next available track or start over if the queue has ended.
+Playing a music service leaves the saved local queue in place. To return to it, choose **Local library**
+with `:source`. If files were missing, reconnect your drives, run `:rescan-library` and wait for the scan
+to finish before you [resume with `:resume-library`](browsing.md#playlists).
+
+If half or fewer are missing after the scan, honeyamp removes just those tracks. When they return,
+select them and press `a` to add them back. If the current track was missing, playback stays stopped.
+Press Space to play the next available track or start over if the queue has ended.
 
 ### Playback controls
 

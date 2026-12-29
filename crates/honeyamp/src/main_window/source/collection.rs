@@ -30,8 +30,17 @@ pub(super) struct PendingTrack {
     occurrence: usize,
 }
 
-pub(crate) fn detail_list(id: &str, session: u64) -> QueueList {
-    QueueList { session, id: id.into(), tab: false, section: None, collection: None }
+pub(super) fn detail_list(id: &str, session: u64) -> QueueList {
+    QueueList { session, id: id.into(), tab: false, section: None, collection: None, tracks: None }
+}
+
+pub(crate) fn playlist_list(id: &str, session: u64, rows: &[Item]) -> QueueList {
+    let mut list = detail_list(id, session);
+    if rows.iter().any(|row| row.playlist_edit.as_ref().is_some_and(|edit| edit.remove.is_some())) {
+        list.tracks =
+            Some(rows.iter().filter(|row| row.play && row.kind == Kind::Track).map(|row| row.id.clone()).collect());
+    }
+    list
 }
 
 // Number rows in source order before shuffling, rotating or batching them.
@@ -91,15 +100,28 @@ fn entry<'a>(
 ) -> Option<EntryId> {
     let id = &rows.get(index).filter(|row| row.play && row.kind == Kind::Track)?.id;
     let occurrence = rows[..index].iter().filter(|row| row.play && row.kind == Kind::Track && row.id == *id).count();
-    tracks.find_map(|(entry, track)| {
+    let (entry, origin) = tracks.find_map(|(entry, track)| {
         let (origin, n) = track.queue_origin.as_ref()?;
         (track.provider == source.0
             && track.digest == source.1
             && track.id == *id
             && *n == occurrence
-            && **origin == *list)
-            .then_some(entry)
-    })
+            && origin.session == list.session
+            && origin.tab == list.tab
+            && origin.id == list.id
+            && origin.section == list.section
+            && origin.collection == list.collection)
+            .then_some((entry, origin))
+    })?;
+    // Removing the first A in A B A C makes the surviving A occurrence zero.
+    // Compare the original source order once, regardless of edits to the queue.
+    let repeated = |tracks: &Option<Arc<[String]>>| {
+        tracks.as_ref().is_some_and(|ids| ids.iter().filter(|track| *track == id).nth(1).is_some())
+    };
+    if origin.tracks != list.tracks && (repeated(&origin.tracks) || repeated(&list.tracks)) {
+        return None;
+    }
+    Some(entry)
 }
 
 pub(super) fn schedule(collection: Arc<QueueCollection>, ids: Vec<PendingTrack>, cx: &mut App) {
@@ -325,8 +347,7 @@ mod tests {
 
     #[test]
     fn jump_matches_the_liked_queue_and_the_selected_occurrence() {
-        let list =
-            Arc::new(super::QueueList { session: 7, id: "album".into(), tab: false, section: None, collection: None });
+        let list = Arc::new(super::detail_list("album", 7));
         let source = ("test".to_owned(), [1; 32]);
         let mut track = Remote::from_metadata(
             source.0.clone(),
@@ -352,6 +373,36 @@ mod tests {
         assert_eq!(find(&super::QueueList { section: Some("Other".into()), ..(*list).clone() }, 0), None);
         assert_eq!(super::entry(&source, &list, &rows, 0, tracks[..1].iter().copied()), None);
         assert_eq!(super::entry(&("test".into(), [2; 32]), &list, &rows, 0, tracks.into_iter()), None);
+    }
+
+    #[test]
+    fn removing_an_earlier_copy_does_not_jump_to_it_in_the_old_queue() {
+        let rows: Vec<super::Item> = ["A", "B", "A", "C"]
+            .into_iter()
+            .map(|id| {
+                serde_json::from_value(json!({
+                    "id":id, "kind":"track", "title":id, "play":true,
+                    "playlist_edit":{"remove":{"playlist":"list","title":"List","entry":id}}
+                }))
+                .unwrap()
+            })
+            .collect();
+        let source = ("test".to_owned(), [1; 32]);
+        let list = Arc::new(super::playlist_list("list", 7, &rows));
+        let mut first = track("A");
+        Arc::make_mut(&mut first).queue_origin = Some((list.clone(), 0));
+        let mut second = track("A");
+        Arc::make_mut(&mut second).queue_origin = Some((list.clone(), 1));
+        let mut b = track("B");
+        Arc::make_mut(&mut b).queue_origin = Some((list.clone(), 0));
+        let queue = [(EntryId(3), &*second), (EntryId(2), &*b), (EntryId(1), &*first)];
+        let jump = |list, rows, index| super::entry(&source, list, rows, index, queue.into_iter());
+        assert_eq!(jump(&list, &rows, 2), Some(EntryId(3)));
+        let incomplete = super::detail_list("list", 7);
+        assert_eq!(jump(&incomplete, &rows[..1], 0), None);
+        let edited = super::playlist_list("list", 7, &rows[1..]);
+        assert_eq!(jump(&edited, &rows[1..], 1), None);
+        assert_eq!(jump(&edited, &rows[1..], 0), Some(EntryId(2)));
     }
 
     fn remote(track: &PlaylistTrack) -> &Remote {

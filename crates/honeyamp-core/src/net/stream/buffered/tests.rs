@@ -17,6 +17,25 @@ impl Buffer {
             Ok(reply(tone(10), "private, max-age=60"))
         })
     }
+
+    pub(in crate::net) fn long_tone(
+        url: &str,
+        allowed: Allowed,
+        cancelled: Arc<AtomicBool>,
+        targets: &Targets,
+    ) -> io::Result<Arc<Self>> {
+        Self::open_with(url, Access { allowed, cancelled }, targets.cache.as_ref(), |_| {
+            // Pad the first ten seconds of mono PCM lazily to keep the fixture small.
+            let size = 96_000_u32 * 700;
+            let mut wav = tone(10);
+            wav[4..8].copy_from_slice(&(size + 36).to_le_bytes());
+            wav[40..44].copy_from_slice(&size.to_le_bytes());
+            let length = u64::from(size) + 44;
+            let tail = io::repeat(0).take(length - wav.len() as u64);
+            let body = Body::builder().reader(io::Cursor::new(wav).chain(tail));
+            Ok(Response::builder().header("content-length", length).body(body).unwrap())
+        })
+    }
 }
 
 fn access() -> Access {
@@ -155,16 +174,77 @@ fn no_store_or_no_space_keeps_only_the_live_playback() {
     }
 }
 
+fn interrupted_tone() -> Response<Body> {
+    let mut wav = tone(3);
+    let length = wav.len();
+    wav.truncate(length / 3);
+    Response::builder()
+        .header("content-length", length)
+        .header("cache-control", "max-age=300")
+        .body(Body::builder().data(wav))
+        .unwrap()
+}
+
+#[test]
+fn a_truncated_single_get_never_finishes_the_track() {
+    use honeyamp_audio::{Engine, EngineConfig, Event, StreamSource, Track, output::NullSink};
+
+    #[derive(Debug)]
+    struct Song {
+        buffered: bool,
+    }
+
+    impl StreamSource for Song {
+        fn extension(&self) -> &str {
+            "wav"
+        }
+
+        fn open(&self) -> io::Result<Box<dyn MediaSource>> {
+            assert!(!self.buffered);
+            Ok(Box::new(sequential::Reader::from_response(interrupted_tone(), access())?))
+        }
+
+        fn open_buffer(&self, cancelled: Arc<AtomicBool>) -> io::Result<Option<Arc<dyn StreamBuffer>>> {
+            if !self.buffered {
+                return Ok(None);
+            }
+            let buffer = Buffer::open_with(URL, Access { cancelled, ..access() }, None, |_| Ok(interrupted_tone()))?;
+            Ok(Some(buffer))
+        }
+    }
+
+    for buffered in [false, true] {
+        let sink = NullSink::new(48000);
+        let frames = sink.frames();
+        let (engine, events) = Engine::with_channel(EngineConfig::default(), sink).unwrap();
+        engine.play_from(vec![Track::new(1, "").with_stream(Arc::new(Song { buffered }))], Duration::ZERO, false);
+        let mut failed = false;
+        loop {
+            match events.recv_timeout(TIMEOUT).unwrap() {
+                Event::TrackError { error, .. } => {
+                    assert!(matches!(error, DecodeError::Io { kind: ErrorKind::ConnectionAborted, .. }), "{error}");
+                    failed = true;
+                }
+                Event::TrackFinished { .. } => panic!("truncated audio reported as complete, buffered={buffered}"),
+                Event::QueueEnded => break,
+                _ => {}
+            }
+        }
+        drop(engine);
+        assert!(failed && frames.load(Ordering::Relaxed) > 0);
+    }
+}
+
 #[test]
 fn a_short_response_or_a_non_audio_body_cannot_be_replayed() {
     let root = tempfile::tempdir().unwrap();
     let media = MediaCache::new(root.path(), 1);
     let scope = (media.audio.clone(), [1; 32]);
-    let short = Response::builder().header("content-length", 7).body(Body::builder().data(b"abc")).unwrap();
-    let buffer = open(short, &scope);
-    buffer.decoded_to(1);
+    let buffer = open(interrupted_tone(), &scope);
+    assert!(buffer.clone().analyse("wav", EntryId(1), Arc::default()).is_none());
+    assert!(buffer.decoded.load(Ordering::Acquire) > 0);
     let err = buffer.clone().reader().unwrap().read_to_end(&mut vec![]).unwrap_err();
-    assert_eq!(err.kind(), ErrorKind::UnexpectedEof);
+    assert_eq!(err.kind(), ErrorKind::ConnectionAborted);
     assert!(!buffer.is_complete());
     assert!(!buffer.state.lock().unwrap().saved);
     let buffer = open(reply(b"<html>Error</html>".to_vec(), "max-age=60"), &scope);
@@ -213,6 +293,9 @@ fn large_responses_continue_on_the_same_reader_without_retaining_bytes() {
     assert_eq!(buffer.state.lock().unwrap().len(), 0);
     buffer.decoded_to(10);
     assert_eq!(buffer.check_seek(1), Err(DecodeError::BufferLimit));
+    assert_eq!(player.read(&mut bytes).unwrap_err().kind(), ErrorKind::ConnectionAborted);
+    assert!(!buffer.is_complete());
+    assert!(!buffer.state.lock().unwrap().saved);
 }
 
 #[test]

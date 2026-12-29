@@ -6,10 +6,10 @@
 //! keys of both entries are equal, which lets a caller connect them.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::ids::{AlbumKey, TrackKey, fold_name};
-use crate::model::{Album, AlbumId, Library, Track, TrackId, index_u32};
+use crate::model::{Album, AlbumId, Codec, Library, Track, TrackId, index_u32};
 use crate::versions::{keyed_by_ids, samples};
 
 /// The difference between the library before and after a rescan.
@@ -30,6 +30,30 @@ pub struct Changes {
 }
 
 impl Changes {
+    /// An older index could give several FLAC masters the same key. When
+    /// reading their checksums for the first time, keep each queued file
+    /// under its new key. The shared key still owns the listening history.
+    fn first_flac_splits(&self, old: &Library, new: &Library) -> HashMap<PathBuf, (TrackKey, TrackKey)> {
+        let mut splits = HashMap::new();
+        // The diff already matched the full path. The file stamp must also
+        // agree, and only the checksum may account for the new key.
+        for &(from, to) in &self.tracks_changed {
+            if let (Some(before), Some(after)) = (old.track(from), new.track(to))
+                && before.key != after.key
+                && before.unsettled
+                && before.audio.codec == Codec::Flac
+                && before.flac_signature.is_none()
+                && before.stamp == after.stamp
+                && let Some(audio) = samples(after)
+                && audio.master_key(before.key) == after.key
+                && let Some(path) = new.track_path(to)
+            {
+                splits.insert(path, (before.key, after.key));
+            }
+        }
+        splits
+    }
+
     /// Whether nothing changed.
     pub fn is_empty(&self) -> bool {
         self.albums_added.is_empty()
@@ -49,12 +73,14 @@ pub struct KeyMoves {
     pub tracks: Vec<(TrackKey, TrackKey)>,
     /// `(old key, new key)` of albums.
     pub albums: Vec<(AlbumKey, AlbumKey)>,
+    /// Only a queued entry with this path and old key belongs to the new master.
+    pub split_files: HashMap<PathBuf, (TrackKey, TrackKey)>,
 }
 
 impl KeyMoves {
     /// Whether no key moved.
     pub fn is_empty(&self) -> bool {
-        self.tracks.is_empty() && self.albums.is_empty()
+        self.tracks.is_empty() && self.albums.is_empty() && self.split_files.is_empty()
     }
 }
 
@@ -101,7 +127,7 @@ impl Changes {
     /// Without audio evidence, only adopt MusicBrainz IDs at the same track
     /// position and with matching names. A path alone can be reused.
     pub fn key_moves(&self, old: &Library, new: &Library) -> KeyMoves {
-        let mut moves = KeyMoves::default();
+        let mut moves = KeyMoves { split_files: self.first_flac_splits(old, new), ..Default::default() };
         let mut pair = |before: &Track, after: &Track| {
             let (Some(a), Some(b)) = (old.album(before.album), new.album(after.album)) else { return };
             if before.key == after.key && a.key == b.key {
@@ -311,7 +337,7 @@ mod tests {
     use super::*;
     use crate::assemble::tests::{build, record};
     use crate::ids::Mbid;
-    use crate::model::{Codec, EmbeddedLyrics};
+    use crate::model::EmbeddedLyrics;
 
     fn flac(dir: &str, name: &str, title: &str, signature: u8) -> crate::assemble::FileRecord {
         record(dir, name, |tags| {
@@ -327,6 +353,33 @@ mod tests {
 
     fn moves(old: &Library, new: &Library) -> KeyMoves {
         diff(old, new).key_moves(old, new)
+    }
+
+    #[test]
+    fn a_first_checksum_can_split_one_queued_file_without_moving_shared_history() {
+        let pair = |a, b| build(vec![flac("A", "1.flac", "Lullaby", a), flac("B", "1.flac", "Lullaby", b)]);
+        let mut old = pair(0, 0);
+        for track in &mut old.tracks {
+            track.unsettled = true;
+        }
+        let mut new = pair(1, 2);
+        assert!(crate::TrackVersions::default().assign(&old, &mut new, &[]));
+        let changes = diff(&old, &new);
+        let moves = changes.key_moves(&old, &new);
+        assert!(moves.tracks.is_empty() && moves.albums.is_empty());
+        let path = new.track_path(TrackId(1)).unwrap();
+        let keys = (old.tracks[1].key, new.tracks[1].key);
+        assert_ne!(keys.0, keys.1);
+        assert_eq!(moves.split_files, HashMap::from([(path, keys)]));
+
+        let mut changed = new.clone();
+        changed.tracks[1].stamp.changed_ns += 1;
+        assert!(diff(&old, &changed).first_flac_splits(&old, &changed).is_empty());
+        old.tracks[1].unsettled = false;
+        assert!(changes.first_flac_splits(&old, &new).is_empty());
+        old.tracks[1].unsettled = true;
+        old.tracks[1].flac_signature = Some([1; 16]);
+        assert!(changes.first_flac_splits(&old, &new).is_empty());
     }
 
     #[test]

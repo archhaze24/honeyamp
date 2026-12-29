@@ -12,6 +12,19 @@ pub fn offer_add(params: &Value, track: &mut Value) {
     }
 }
 
+/// Call on the first liked tracks page after setting the complete `queue_ids`.
+/// Only opt in if every playable ID can be added, including rows the player
+/// fills from cached titles. Use [`offer_add`] for the rows you send.
+pub fn offer_add_for_queue_ids(params: &Value, page: &mut Value) {
+    if params["playlist_edits"] == true
+        && params["playlist_add_for_queue_ids"] == true
+        && page["liked_collection"] == true
+        && page["queue_ids"].as_array().is_some_and(|ids| !ids.is_empty())
+    {
+        page["playlist_add_for_queue_ids"] = json!(true);
+    }
+}
+
 /// Call only for a track on a writable playlist's detail page. Use a
 /// non-secret occurrence ID or a revision and absolute position for `entry`.
 pub fn offer_remove(params: &Value, track: &mut Value, title: &str, entry: &str) {
@@ -99,6 +112,22 @@ pub fn edited(result: Result<(), Failure>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_likes_need_both_capabilities_and_a_live_list() {
+        let support = json!({"playlist_edits":true, "playlist_add_for_queue_ids":true});
+        let mut page = json!({"liked_collection":true, "queue_ids":["one","two"]});
+        for params in [json!({}), json!({"playlist_edits":true}), json!({"playlist_add_for_queue_ids":true})] {
+            offer_add_for_queue_ids(&params, &mut page);
+            assert!(page.get("playlist_add_for_queue_ids").is_none());
+        }
+        for mut invalid in [json!({"liked_collection":true,"queue_ids":[]}), json!({"queue_ids":["one"]})] {
+            offer_add_for_queue_ids(&support, &mut invalid);
+            assert!(invalid.get("playlist_add_for_queue_ids").is_none());
+        }
+        offer_add_for_queue_ids(&support, &mut page);
+        assert_eq!(page["playlist_add_for_queue_ids"], true);
+    }
 
     #[test]
     fn only_a_negotiated_detail_row_carries_its_own_occurrence() {

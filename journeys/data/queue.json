@@ -42,13 +42,13 @@
       "trigger": "The user presses a on the selected item.",
       "state": "Grid, album or marked selection.",
       "response": "A new block appears at the end of the queue. The current song keeps playing.",
-      "check": "Track shuffle may change the order of additions. The u key undoes the addition.",
+      "check": "For duplicate IDs, check the appended file with Shift+I. Track shuffle may change the order of additions. Press u to undo.",
       "keys": "a",
       "commands": [
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3573",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3591",
       "clips": [
         "queue-append.gif"
       ]
@@ -61,7 +61,7 @@
       "trigger": "The user presses i on a cover, row or marked selection.",
       "state": "Cover, track or marks.",
       "response": "The selection follows the current song.",
-      "check": "The player preserves selection order. The u key undoes the insertion.",
+      "check": "Check the order. For two versions of a song, verify the selected file with Shift+I. Press u to undo.",
       "keys": "i",
       "commands": [
         "play-next"
@@ -86,7 +86,7 @@
         "queue-random-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2256",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2261",
       "clips": [
         "queue-random.gif"
       ]
@@ -320,7 +320,7 @@
         "queue-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3609",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3627",
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
@@ -361,7 +361,7 @@
         "queue-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2670",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2678",
       "clips": [
         "queue-clear.gif"
       ]
@@ -380,7 +380,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2574",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2582",
       "clips": [
         "replay-queue-range-after.gif",
         "queue-clear.gif",
@@ -399,7 +399,7 @@
       "response": "Playback returns paused after finding the file. The position survives except after Stop or on streams that cannot seek. Queue edits can no longer be undone.",
       "check": "Space resumes, even during a scan. Press again to pause. Missing drive? Reconnect it and run :rescan-library. For a service queue, enable its plugin, select it with :source and run :resume-library.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L80",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L110",
       "see": [
         "start"
       ]

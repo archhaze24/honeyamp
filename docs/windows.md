@@ -13,6 +13,8 @@ Only move files or rename a shortcut if setup asks you to. It shows the path in 
 
 Before updating or uninstalling, right-click the [tray icon](#the-tray-icon) and choose **Quit**.
 Closing the window keeps the player running.
+If you're upgrading from 0.4.0, [back up your data and settings](../CHANGELOG.md#upgrading-from-040) first.
+Version 0.4.0 cannot open the updated database.
 
 - **Installer.** Run the new installer to update. To remove the app, its shortcut and its login entry,
   find honeyamp in Windows Settings under **Apps** and choose **Uninstall**.
@@ -47,8 +49,11 @@ in sight.
 Launch at Login in the tray menu, or `:launch-at-login on`, makes honeyamp start when you log in, in the tray only,
 without opening its window. honeyamp adds the value `honeyamp` under
 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, which runs this `honeyamp.exe` with
-`--background`; `:launch-at-login off` removes it. If the program moves, honeyamp points the value at the new place
-the next time it starts.
+`--background`. Use `:launch-at-login off` to remove it.
+
+If you move honeyamp and the old executable is gone, starting the new copy updates the login entry.
+If you keep both copies, open the one you want at login and run `:launch-at-login on` there,
+even if the tray menu already shows a check mark.
 
 Task Manager (Startup apps) and Settings (Apps, Startup) can switch the entry off without removing it. honeyamp then
 shows launch at login as blocked; turning it on again in honeyamp switches the entry back on.

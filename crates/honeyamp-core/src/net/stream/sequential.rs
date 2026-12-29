@@ -73,12 +73,18 @@ impl Read for Reader {
             return Ok(0);
         }
         let limit = self.remaining.unwrap_or(u64::MAX).min(buf.len() as u64).min(64 * 1024) as usize;
-        let n = self.body.get_mut().map_err(|_| invalid())?.read(&mut buf[..limit])?;
+        let result = self.body.get_mut().map_err(|_| invalid())?.read(&mut buf[..limit]);
         self.access.check()?;
+        // The decoder treats UnexpectedEof as the end of the last audio packet.
+        // A broken HTTP transfer must report a failed track instead.
+        let truncated =
+            || io::Error::new(ErrorKind::ConnectionAborted, honeyamp_i18n::tr("plugins-stream-network").to_string());
+        let n = match result {
+            Ok(0) if self.remaining.is_some() => return Err(truncated()),
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => return Err(truncated()),
+            result => result?,
+        };
         if let Some(left) = &mut self.remaining {
-            if n == 0 {
-                return Err(ErrorKind::UnexpectedEof.into());
-            }
             *left -= n as u64;
         }
         Ok(n)
@@ -124,6 +130,43 @@ mod tests {
     }
 
     #[test]
+    fn a_complete_body_ends_at_its_declared_length() {
+        let response = Response::builder().header("content-length", 3).body(Body::builder().data(b"abc")).unwrap();
+        let mut reader = Reader::from_response(response, access()).unwrap();
+        assert_eq!(reader.read(&mut []).unwrap(), 0);
+        assert_eq!(reader.remaining(), Some(3));
+        let mut bytes = vec![];
+        reader.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"abc");
+        assert_eq!(reader.remaining(), Some(0));
+        assert_eq!(reader.read(&mut [0]).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_body_read_error_never_looks_like_the_end_of_the_track() {
+        struct Broken(ErrorKind);
+
+        impl Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(self.0.into())
+            }
+        }
+
+        for (error, expected) in
+            [(ErrorKind::UnexpectedEof, ErrorKind::ConnectionAborted), (ErrorKind::TimedOut, ErrorKind::TimedOut)]
+        {
+            for builder in [
+                Response::builder().header("content-length", 9),
+                Response::builder().header("transfer-encoding", "chunked"),
+            ] {
+                let response = builder.body(Body::builder().reader(Broken(error))).unwrap();
+                let mut reader = Reader::from_response(response, access()).unwrap();
+                assert_eq!(reader.read(&mut [0]).unwrap_err().kind(), expected);
+            }
+        }
+    }
+
+    #[test]
     fn cancellation_and_revocation_stop_buffered_reads() {
         for cancel in [false, true] {
             let grant = Arc::new(AtomicBool::new(true));
@@ -154,6 +197,6 @@ mod tests {
         }
         let response = Response::builder().header("content-length", "9").body(Body::builder().data(b"abc")).unwrap();
         let mut reader = Reader::from_response(response, access()).unwrap();
-        assert_eq!(reader.read_to_end(&mut vec![]).unwrap_err().kind(), ErrorKind::UnexpectedEof);
+        assert_eq!(reader.read_to_end(&mut vec![]).unwrap_err().kind(), ErrorKind::ConnectionAborted);
     }
 }

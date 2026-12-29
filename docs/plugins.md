@@ -1,6 +1,6 @@
 # Using and writing plugins
 
-Plugins need a [build from the current source tree](getting-started.md#install). Version 0.4.0 cannot open `.hamp` files.
+Plugins require [honeyamp 0.5.0 or later](getting-started.md#install). Version 0.4.0 cannot open `.hamp` files.
 
 [Install a plugin](#connect-a-plugin-catalog) or [open one you have](#open-a-plugin).
 To write your own, start with the [Echo example](#build-the-echo-example).
@@ -715,6 +715,13 @@ If IDs are unique only within an account, include a non-secret account ID in eve
 For example, reject edits to `42:p9` unless the active account is still `42`.
 Keep credentials and URLs out of `playlist` and `entry`. Each can hold up to 256 characters.
 The player keeps `playlist_edit` on the page and omits it from the queue, local playlists and `action.run`.
+
+The player can fill in the rest of a liked tracks list from cached titles. To offer **Add** on those rows,
+check for both `params.playlist_edits` and `params.playlist_add_for_queue_ids` on the first `browse` request.
+Return `"playlist_add_for_queue_ids":true` alongside `"liked_collection":true` and the complete `queue_ids`
+only if every playable ID can be added. Keep setting `playlist_edit` on the tracks you return.
+In Rust, call `source::playlist::offer_add_for_queue_ids(params, &mut page)` after setting `queue_ids`.
+The player never saves permission to edit a playlist in the disk cache. Removal always needs a specific entry.
 
 Handle two `interface.call` methods. Both receive the selected track in `params.selection` without
 `playlist_edit`. They can also receive `params.locale`.

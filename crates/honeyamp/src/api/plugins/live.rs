@@ -170,6 +170,15 @@ impl Pages {
 // request here: the caller owns pacing and failure recovery.
 type SaveIndex = Box<dyn FnOnce(Page) + Send>;
 
+// A disk index supplies descriptions only. The first page in the current
+// account must explicitly cover every playable ID before we can offer Add.
+fn liked_actions(page: &mut Page, add: bool) {
+    for row in &mut page.items {
+        row.playlist_edit = (add && row.play && row.kind == Kind::Track)
+            .then(|| Box::new(source::playlist::Edits { add: true, remove: None }));
+    }
+}
+
 pub(crate) fn cached_list(
     source: SourceId,
     request: Request,
@@ -178,6 +187,7 @@ pub(crate) fn cached_list(
 ) -> impl FnOnce() -> (Vec<(Request, Box<Page>)>, Option<SaveIndex>) + use<> {
     let pages = cx.try_global::<Directory>().and_then(|d| Some((d.pages.clone(), d.session(&source.0, source.1)?)));
     let host = PlayerHost::new(cx);
+    let add = original.playlist_add_for_queue_ids;
     let index = (original.liked_collection
         && original.sections.is_empty()
         && original.queue_ids.len() > original.items.len()
@@ -218,11 +228,12 @@ pub(crate) fn cached_list(
             suffix = tail;
         }
         if next.is_some()
-            && let Some(page) = cache.liked_suffix(&tab, suffix)
+            && let Some(mut page) = cache.liked_suffix(&tab, suffix)
         {
             if !current() {
                 return Default::default();
             }
+            liked_actions(&mut page, add);
             rows.push((Request::Browse { tab, cursor: next }, Box::new(page)));
             return (rows, None);
         }
@@ -244,6 +255,26 @@ pub(crate) fn cached_list(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn indexed_likes_only_offer_add_for_playable_rows_with_live_permission() {
+        let req = Request::Browse { tab: "likes".into(), cursor: None };
+        let Reply::Page(mut page) = req
+            .reply(json!({"items":[
+                {"id":"a","kind":"track","title":"Rain","liked":true,"play":true},
+                {"id":"b","kind":"track","title":"Unavailable","liked":true}
+            ]}))
+            .unwrap()
+        else {
+            panic!()
+        };
+        liked_actions(&mut page, true);
+        let edits = page.items[0].playlist_edit.as_ref().unwrap();
+        assert!(edits.add && edits.remove.is_none());
+        assert!(page.items[1].playlist_edit.is_none());
+        liked_actions(&mut page, false);
+        assert!(page.items.iter().all(|row| row.playlist_edit.is_none()));
+    }
 
     #[test]
     fn cached_collection_search_keeps_queries_and_scopes_separate() {

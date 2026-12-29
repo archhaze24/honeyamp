@@ -3,11 +3,13 @@ use super::*;
 use honeyamp_core::{paths, store::UserStore};
 use serde::{Deserialize, Serialize};
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Position {
     // Only a live refresh can reuse the query still in the title bar.
     #[serde(skip)]
-    pub refilter: bool,
+    pub refilter: Option<filter::SavedFilter>,
+    #[serde(skip)]
+    pub restoring_panel: bool,
     pub session: u64,
     pub detail: Option<String>,
     pub focus: Option<String>,
@@ -24,6 +26,12 @@ pub(super) struct Position {
 }
 
 impl Position {
+    // Load through the selected match before reapplying a live filter.
+    fn through(&self, panel: bool) -> Option<usize> {
+        let row = if panel { self.track } else { Some(self.cursor) };
+        row.max(self.refilter.as_ref().filter(|f| f.panel == panel).map(|f| f.row))
+    }
+
     fn index(&self, items: &[Item]) -> usize {
         self.focus
             .as_ref()
@@ -154,8 +162,7 @@ impl Browser {
             return Some(Request::Detail { id, cursor: None });
         }
         let scroll = pos.scroll;
-        if pos.cursor >= loc.page.items.len()
-            && pos.cursor < 10000
+        if pos.through(false).is_some_and(|row| row >= loc.page.items.len() && row < 10000)
             && let Some(next) = loc.next()
         {
             self.position = Some(pos);
@@ -171,10 +178,11 @@ impl Browser {
                 && loc.page.items.get(loc.cursor).is_some_and(|item| item.open && item.id == id)
             {
                 grid.update(cx, |g, cx| g.select_key(AlbumKey(loc.cursor as u64), cx));
+                pos.restoring_panel = true;
                 self.position = Some(pos);
                 return Some(Request::Detail { id, cursor: None });
             }
-            if let Some(row) = pos.track
+            if let Some(row) = pos.through(true)
                 && row < 10000
                 && loc.native.panel.as_ref().is_some_and(|(_, page)| row >= page.items.len())
                 && let Some(next) = loc.more_tracks()
@@ -213,7 +221,7 @@ mod tests {
     #[test]
     fn restart_follows_the_nearest_occurrence_after_the_collection_changes() {
         let pos = Position {
-            refilter: true,
+            restoring_panel: true,
             session: 31,
             detail: Some("artist:11".into()),
             focus: Some("album:42".into()),
@@ -225,7 +233,8 @@ mod tests {
         };
         let saved = serde_json::to_string(&pos).unwrap();
         let restored: Position = serde_json::from_str(&saved).unwrap();
-        assert!(!restored.refilter);
+        assert!(restored.refilter.is_none());
+        assert!(!restored.restoring_panel);
         let album: Item =
             serde_json::from_value(serde_json::json!({"id":"album:42","title":"Night","kind":"album"})).unwrap();
         let other = Item { id: "album:12".into(), ..album.clone() };

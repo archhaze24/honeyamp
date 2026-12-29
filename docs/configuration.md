@@ -47,15 +47,16 @@ Settings you saved in the player replace matching values in `config.toml` once d
 |---|---|
 | `[appearance]` | `language`, `ui_scale`, `waveform`, `spectrum`, `filter_order`, `power`, `artist_pictures` |
 | `[library]` | `musicbrainz_warnings` |
-| `[network]` | If you turned network access off in either place, `enabled` stays `false`. |
-
-To keep a manual edit, copy just that value from your backup into the new file after the upgrade.
-Type `:reload-config` in the main window and press Enter. Later edits take precedence.
+| `[network]` | If you turned network access off in the player or in `config.toml`, `enabled` stays `false`. |
 
 **If the file is broken**, honeyamp waits to copy your settings. Choose **Skip setup** if the permissions
 screen can't save your choice. Fix the file, set `enabled = false` under `[network]` to stay offline and restart.
-Running `:reload-config` after the repair also copies your settings. Until you finish setup, honeyamp
-keeps streaming and online lookups off even if you omit `enabled`. Restart to confirm your choice on the permissions screen.
+The first successful restart or `:reload-config` after the repair copies the settings above.
+If you used `:reload-config`, restart to finish setup. Streaming and online lookups stay off until then.
+
+**To restore a manual edit**, wait until honeyamp has opened the file without errors and you've finished setup.
+Copy just that value from your backup into `config.toml`. Type `:reload-config` in the main window and press Enter.
+Later edits take precedence.
 
 **To go back to 0.4.0**, quit honeyamp and restore the data folder and config file together.
 If you had no config file before upgrading, move the new one out of the config folder before starting 0.4.0.

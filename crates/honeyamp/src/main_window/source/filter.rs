@@ -4,6 +4,22 @@ use super::*;
 
 pub(super) type Prefetch = (Request, async_channel::Receiver<Result<Reply, String>>);
 
+// A query can filter tracks in a panel or playlist titles in the grid.
+// The two positions have different row numbers, especially after paging.
+#[derive(Clone)]
+pub(super) struct SavedFilter {
+    pub panel: bool,
+    pub row: usize,
+    query: String,
+    selection: Box<position::Position>,
+}
+
+impl SavedFilter {
+    fn can_restore(&self, original: &Location) -> bool {
+        self.panel == original.native.panel.is_some()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Matches {
     pub query: String,
@@ -11,7 +27,8 @@ pub(super) struct Matches {
     panel: bool,
     scanned: usize,
     folded: Vec<String>,
-    failed: bool,
+    failed: Option<PageFailure>,
+    playlist_changed: bool,
     scanning: std::sync::Weak<()>,
 }
 
@@ -22,6 +39,7 @@ impl Matches {
         Self {
             query,
             failed: previous.failed,
+            playlist_changed: previous.playlist_changed,
             scanning: previous.scanning.clone(),
             folded: std::mem::take(&mut previous.folded),
             ..Default::default()
@@ -29,12 +47,30 @@ impl Matches {
     }
 
     fn can_scan(&self) -> bool {
-        !self.failed && self.scanning.upgrade().is_none()
+        self.failed.is_none() && self.scanning.upgrade().is_none()
+    }
+
+    fn playlist_changed(&mut self) -> bool {
+        // A write to another playlist can also retire this account's scan.
+        // Keep one reader and let its current page finish before retrying.
+        self.playlist_changed = self.scanning.upgrade().is_some();
+        self.failed == Some(PageFailure::SourceChanged)
+    }
+
+    fn retry_retired_page(&mut self, result: &Result<Reply, String>) -> bool {
+        let changed = std::mem::take(&mut self.playlist_changed);
+        if matches!(result, Err(e) if e == api::SOURCE_CHANGED) {
+            if changed {
+                return true;
+            }
+            self.failed = Some(PageFailure::SourceChanged);
+        }
+        false
     }
 
     // Keep Enter available for any matches that arrived before the failure.
     pub(super) fn retry_on_activate(&self) -> bool {
-        self.failed && self.rows.is_empty()
+        self.failed.is_some() && self.rows.is_empty()
     }
 
     fn page<'a>(&self, original: &'a Location) -> Option<&'a Page> {
@@ -94,6 +130,21 @@ impl Browser {
         self.current.as_ref()?.native.filter.as_deref()
     }
 
+    pub(super) fn saved_filter(&self, cx: &App) -> Option<SavedFilter> {
+        let loc = self.current.as_ref()?;
+        let hit = self.matches()?;
+        let mut selection = position::Position::capture(loc, cx);
+        if let Request::Browse { tab, .. } = &loc.request {
+            selection.tab.clone_from(tab);
+        }
+        Some(SavedFilter {
+            panel: hit.panel,
+            row: hit.rows.get(loc.cursor).copied().unwrap_or_default(),
+            query: hit.query.clone(),
+            selection: Box::new(selection),
+        })
+    }
+
     // A scan can still be fetching later pages. Only a result already on screen
     // and backed by the same occurrence in the original list can play.
     pub(in crate::main_window) fn filter_match(&self, input: &str) -> Option<&Item> {
@@ -133,18 +184,19 @@ impl Browser {
     }
 
     pub(super) fn scan_failed(&self) -> bool {
-        self.matches().is_some_and(|hit| hit.failed)
+        self.matches().is_some_and(|hit| hit.failed.is_some())
     }
 
     pub(super) fn scanning(&self) -> bool {
-        self.matches().is_some_and(|hit| !hit.failed && self.history.last().and_then(|loc| hit.next(loc)).is_some())
+        self.matches()
+            .is_some_and(|hit| hit.failed.is_none() && self.history.last().and_then(|loc| hit.next(loc)).is_some())
     }
 
     pub(super) fn scan_status(&self) -> Option<String> {
         let hit = self.matches()?;
         let original = self.history.last()?;
         let matches = honeyamp_i18n::format("app-matches", &[("count", hit.rows.len().into())]);
-        if hit.failed || hit.next(original).is_none() {
+        if hit.failed.is_some() || hit.next(original).is_none() {
             return Some(matches);
         }
         let total = hit.page(original)?.queue_ids.len();
@@ -154,6 +206,22 @@ impl Browser {
 }
 
 impl MainWindow {
+    pub(super) fn restore_filter(&mut self, saved: SavedFilter, window: &mut Window, cx: &mut Context<Self>) {
+        let same_query = self.filter.read(cx).text().trim() == saved.query;
+        if same_query && self.source.current.as_ref().is_none_or(|loc| !saved.can_restore(loc)) {
+            // Removing the last track closed the panel. Keep its cover selected
+            // instead of applying the track title to the playlist grid.
+            self.filter.update(cx, |input, cx| input.set_text("", window, cx));
+            return;
+        }
+        if self.filter_source_list(window, cx) && same_query && self.source.matches().is_some() {
+            self.source.position = Some(*saved.selection);
+            if let Some(next) = self.source.restore_position(cx) {
+                self.fetch_source(next, cx);
+            }
+        }
+    }
+
     pub(in crate::main_window) fn step_source_match(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Some(loc) = self.source.current.as_mut().filter(|l| l.native.filter.is_some()) else { return };
         let count = loc.page.items.len();
@@ -233,6 +301,7 @@ impl MainWindow {
             track_columns: page.track_columns,
             prefetch_albums: false,
             queue_ids: Vec::new(),
+            playlist_add_for_queue_ids: false,
             form: None,
         };
         hit.extend(page, &mut results.items);
@@ -250,10 +319,17 @@ impl MainWindow {
         true
     }
 
+    pub(super) fn refresh_filter_scan(&mut self, cx: &mut Context<Self>) {
+        let Some(loc) = self.source.current.as_mut() else { return };
+        if Browser::page_read(&loc.request) && loc.native.filter.as_deref_mut().is_some_and(Matches::playlist_changed) {
+            self.retry_filter(cx);
+        }
+    }
+
     pub(super) fn retry_filter(&mut self, cx: &mut Context<Self>) {
         let Some(hit) = self.source.current.as_mut().and_then(|loc| loc.native.filter.as_mut()) else { return };
-        if hit.failed {
-            hit.failed = false;
+        if hit.failed.take().is_some() {
+            hit.playlist_changed = false;
             self.continue_filter(cx);
             self.center.update(cx, |_, cx| cx.notify());
         }
@@ -309,7 +385,7 @@ impl MainWindow {
                             cx.background_spawn(async move { write(page) }).detach();
                         }
                         if start == 128 && more {
-                            hit.failed = true;
+                            hit.failed = Some(PageFailure::Retry);
                         }
                         if start > 0 {
                             original.sync_grids(&main.grid, window, cx);
@@ -362,15 +438,18 @@ impl MainWindow {
                     if !Arc::ptr_eq(&hit.scanning.upgrade()?, &token) || hit.next(original).as_ref() != Some(&req) {
                         return None;
                     }
+                    if hit.retry_retired_page(&result) && turn < 127 {
+                        return Some(true);
+                    }
                     let Ok(Reply::Page(page)) = result else {
-                        hit.failed = true;
+                        hit.failed.get_or_insert(PageFailure::Retry);
                         main.center.update(cx, |_, cx| cx.notify());
                         return None;
                     };
                     if hit.panel {
                         let Request::Detail { id, cursor: Some(cursor) } = req else { return None };
                         if !original.append_panel(&id, &cursor, *page, cx) {
-                            hit.failed = true;
+                            hit.failed = Some(PageFailure::Retry);
                             main.center.update(cx, |_, cx| cx.notify());
                             return None;
                         }
@@ -387,7 +466,7 @@ impl MainWindow {
                         cx.background_spawn(async move { write(page) }).detach();
                     }
                     if turn == 127 && more {
-                        hit.failed = true;
+                        hit.failed = Some(PageFailure::Retry);
                     }
                     loc.native.track_rows = original.native.track_rows && !hit.panel;
                     loc.fade_appended_rows(first, Clock::global(cx));
@@ -681,6 +760,31 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_track_query_cannot_hide_the_cover_when_the_last_track_is_removed() {
+        let mut grid = super::Location {
+            request: super::Request::Browse { tab: "lists".into(), cursor: None },
+            page: serde_json::from_value(json!({"items":[
+                {"id":"mix","kind":"playlist","title":"Morning","open":true}
+            ]}))
+            .unwrap(),
+            cursor: 0,
+            native: Default::default(),
+        };
+        let tracks = super::SavedFilter { query: "Rain".into(), panel: true, row: 0, selection: Box::default() };
+        let titles = super::SavedFilter { query: "Morning".into(), panel: false, ..tracks.clone() };
+        let page: Page = serde_json::from_value(json!({"items":[
+            {"id":"a","kind":"track","title":"Rain"}
+        ]}))
+        .unwrap();
+        grid.native.panel = Some((super::AlbumKey(0), page));
+        assert!(tracks.can_restore(&grid));
+        assert!(!titles.can_restore(&grid));
+        grid.native.panel = None;
+        assert!(!tracks.can_restore(&grid));
+        assert!(titles.can_restore(&grid));
+    }
+
+    #[test]
     fn scope_hints_only_spend_space_left_by_the_labels_retry_and_count() {
         for width in [420., 480., 560., 648., 900.] {
             for (action, count) in [(55., 93.), (109., 105.)] {
@@ -765,13 +869,30 @@ mod tests {
     fn enter_retries_only_an_empty_failed_scan() {
         let mut hit = Matches::default();
         assert!(!hit.retry_on_activate());
-        hit.failed = true;
+        hit.failed = Some(super::PageFailure::Retry);
         assert!(hit.retry_on_activate());
         hit.rows.push(4);
         assert!(!hit.retry_on_activate());
         hit.rows.clear();
-        hit.failed = false;
+        hit.failed = None;
         assert!(!hit.retry_on_activate());
+    }
+
+    #[test]
+    fn a_playlist_edit_retries_only_the_retired_scan_page_in_either_reply_order() {
+        let token = std::sync::Arc::new(());
+        let mut hit = Matches { scanning: std::sync::Arc::downgrade(&token), ..Default::default() };
+        let retired = Err(crate::api::SOURCE_CHANGED.to_owned());
+        assert!(!hit.playlist_changed());
+        assert!(!hit.can_scan());
+        let mut hit = Matches::edited("morning".into(), Some(&mut hit));
+        assert!(hit.retry_retired_page(&retired));
+        assert!(!hit.retry_retired_page(&retired));
+        drop(token);
+        assert!(hit.playlist_changed());
+        hit.failed = Some(super::PageFailure::Retry);
+        assert!(!hit.playlist_changed());
+        assert!(!hit.can_scan());
     }
 
     #[test]
@@ -782,7 +903,7 @@ mod tests {
         assert!(!hit.can_scan());
         drop(token);
         assert!(hit.can_scan());
-        hit.failed = true;
+        hit.failed = Some(super::PageFailure::Retry);
         let page: Page = serde_json::from_value(json!({"items":[
             {"id":"a","kind":"track","title":"Sky"}
         ]}))

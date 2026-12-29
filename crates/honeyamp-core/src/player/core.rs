@@ -704,7 +704,7 @@ impl Core {
                         let _ = self.input.send(Input::PlaybackSynced(done));
                     }
                     Input::PlaybackSynced(done) => synced.push(done),
-                    Input::StartupFileReady(path) => self.startup_file_ready(&path),
+                    Input::StartupQueueReady(queue) => self.startup_queue_ready(queue),
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
                     Input::Preloaded(cancel, wave) => {
@@ -1509,9 +1509,9 @@ impl Core {
         let Some(position) = self.engine.position() else { return };
         let entry = entry_of(&position.id);
         let time = position.time();
-        if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) {
-            listening.listen.reached(time);
-        }
+        // The renderer can advance before TrackStarted reaches us. Publish that position with its listen.
+        let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) else { return };
+        listening.listen.reached(time);
         self.report_stream(StreamPhase::Started);
         self.count_play();
         if self.shown_entry() == Some(entry) && self.last_position != Some((entry, time)) {
@@ -1923,6 +1923,11 @@ impl Core {
                 }
             }
             Event::SeekFailed { id, error } => {
+                // A failed initial seek leaves the decoder at zero. TrackStarted
+                // follows this event, so the new listen must also start at zero.
+                if self.awaiting_start == Some(entry_of(&id)) {
+                    self.start_position = Some((entry_of(&id), Duration::ZERO));
+                }
                 match error {
                     honeyamp_audio::DecodeError::NotBuffered if self.awaiting_start == Some(entry_of(&id)) => {
                         self.notice(tr("plugins-stream-resume-unavailable").into());
@@ -2266,6 +2271,7 @@ impl Core {
         let edits_queue = matches!(
             &request,
             Request::Play(_)
+                | Request::PlayAlbumFile(..)
                 | Request::PlayTracks(_)
                 | Request::Playlist(..)
                 | Request::SavedPlaylist(..)
@@ -2349,6 +2355,7 @@ impl Core {
             Request::Command(_)
                 | Request::Counted(..)
                 | Request::Play(_)
+                | Request::PlayAlbumFile(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
         ) && !matches!(request, Request::Command(Command::Volume(_)) | Request::Counted(Command::Volume(_), _))
@@ -2380,7 +2387,8 @@ impl Core {
             }
             Request::Command(command) => self.command(command, 1),
             Request::Counted(command, count) => self.command(command, count.clamp(1, 9999)),
-            Request::Play(target) => self.play_target(target, false),
+            Request::Play(target) => self.play_target(target, false, None),
+            Request::PlayAlbumFile(key, file) => self.play_target(Target::Track(key), false, Some(&file)),
             Request::PlayTracks(tracks) => self.play_tracks(
                 None,
                 None,
@@ -2499,7 +2507,7 @@ impl Core {
                     self.refresh_streams(revoked || upgraded);
                 }
             }
-            Request::PlayFromLine(target) => self.play_target(target, true),
+            Request::PlayFromLine(target) => self.play_target(target, true, None),
             Request::SaveWindowFrame(_)
             | Request::SaveSourcePlace(_)
             | Request::SaveTrackView { .. }
@@ -3053,7 +3061,7 @@ impl Core {
 
     fn go_back(&mut self, back: Back, paused: bool, engine_on_current: bool) {
         match back {
-            Back::Restart if self.engine_active && engine_on_current && !self.sequential() => {
+            Back::Restart if self.engine_active && engine_on_current && self.can_restart_by_seeking() => {
                 self.restart_listen();
                 self.seek(Change::To(0));
             }
@@ -3089,6 +3097,13 @@ impl Core {
 
     fn sequential(&self) -> bool {
         self.queue.current().and_then(|track| track.remote.as_ref()).is_some_and(|item| item.sequential)
+    }
+
+    fn can_restart_by_seeking(&self) -> bool {
+        !self.sequential()
+            && !self.shown_entry().is_some_and(|entry| {
+                self.streams.borrow().get(&entry).is_some_and(|source| source.buffer_limit_reached())
+            })
     }
 
     fn seek(&mut self, change: Change) {
@@ -3359,12 +3374,12 @@ impl Core {
 
     /// Plays `target`; a lyric line from its line when `from_line` is set, else from the
     /// start of its track.
-    fn play_target(&mut self, target: Target, from_line: bool) {
+    fn play_target(&mut self, target: Target, from_line: bool, file: Option<&Path>) {
         let library = self.catalog.library().clone();
         let (albums, start, position) = match &target {
             Target::Album(key) => (self.catalog.album(*key).into_iter().collect(), None, Duration::ZERO),
             Target::Track(key) | Target::LyricLine { track: key, .. } => {
-                let Some((album, start)) = self.track_in_album(*key) else {
+                let Some((album, start)) = self.track_in_album(*key, file) else {
                     self.notice(format!("{key} is not in the library"));
                     return;
                 };
@@ -3404,7 +3419,7 @@ impl Core {
         match target {
             Target::Album(key) => self.catalog.album(*key).into_iter().collect(),
             Target::Track(key) | Target::LyricLine { track: key, .. } => {
-                self.track_in_album(*key).map(|(album, _)| album).into_iter().collect()
+                self.track_in_album(*key, None).map(|(album, _)| album).into_iter().collect()
             }
             Target::Artist(key) => self.catalog.artist_albums(*key),
             Target::Year(year) => self.catalog.year_albums(*year),
@@ -3413,9 +3428,12 @@ impl Core {
     }
 
     /// The album of a track and the track's index in it.
-    fn track_in_album(&self, key: TrackKey) -> Option<(AlbumId, usize)> {
+    fn track_in_album(&self, key: TrackKey, file: Option<&Path>) -> Option<(AlbumId, usize)> {
         let library = self.catalog.library();
-        let id = self.catalog.track(key)?;
+        let id = match file {
+            Some(file) => self.catalog.track_at_file(key, file)?,
+            None => self.catalog.track(key)?,
+        };
         let album_id = library.track(id)?.album;
         let album = library.album(album_id)?;
         Some((album_id, id.index().checked_sub(album.first_track as usize)?))
@@ -3816,6 +3834,7 @@ impl Core {
             listening.listen.move_keys(&tracks, &albums);
         }
         let rename = |track: &mut crate::queue::Track| {
+            follow_split(track, &moves.split_files);
             if let Some(new) = tracks.get(&track.key) {
                 track.key = new.clone();
             }
@@ -3836,6 +3855,7 @@ impl Core {
         }
         if let Some(pending) = &mut self.restore {
             pending.remember(tracks);
+            pending.split_files.extend(moves.split_files.clone());
         }
         for (old, new) in &moves.albums {
             if let Some(time) = self.last_played.remove(old) {
@@ -4213,6 +4233,16 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         network,
         musicbrainz_warnings,
         artist_pictures,
+    }
+}
+
+/// A pre-upgrade key can identify several masters. Only move the named file.
+fn follow_split(track: &mut Track, files: &HashMap<PathBuf, (TrackKey, TrackKey)>) {
+    if track.remote.is_none()
+        && let Some((old, new)) = files.get(&track.path)
+        && track.key == old.to_string()
+    {
+        track.key = new.to_string();
     }
 }
 

@@ -453,13 +453,13 @@
       "trigger": "The user chooses Quit or runs `honeyamp quit`.",
       "state": "Window, app icon or terminal.",
       "response": "Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.",
-      "check": "Reconnect and rescan to resume. If over half the tracks are missing, the saved queue waits across restarts. Add the folder back or press ,c to discard it. Restart clears undo history.",
+      "check": "Quit with three tracks. Move two outside the library, then restart twice. The saved queue waits even with a cached index. Restore the files and rescan, or press ,c to discard it. Restart clears undo history.",
       "keys": "⌘/Ctrl+Q",
       "commands": [
         "quit"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L137"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L161"
     },
     {
       "id": "window-show",
@@ -481,7 +481,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3106",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3119",
       "see": [
         "yandex"
       ],

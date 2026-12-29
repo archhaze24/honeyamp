@@ -6,12 +6,17 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
-Before upgrading from 0.4.0, quit honeyamp. [Back up your data folder](docs/getting-started.md#where-honeyamp-keeps-its-files) and, if it exists, your config file.
-The first launch updates the database. To try the interface on sample albums without changing your library, [run the new version with `--demo`](docs/cli.md) instead.
+### Upgrading from 0.4.0
 
-On upgrade, [preferences you saved in the player](docs/configuration.md#upgrading-honeyamp) replace matching values in `config.toml`.
-To keep a manual edit, copy that value back after the upgrade and run `:reload-config`.
-On the permissions screen, network access starts off if you disabled it in either place.
+Quit honeyamp. [Back up your data folder](docs/getting-started.md#where-honeyamp-keeps-its-files) and, if it exists, your config file.
+The data folder includes your queue and playback position. The first launch updates the database and restores playback paused.
+If songs are missing, see [how to recover the queue](docs/playback.md#resume-after-quitting).
+To try the interface on sample albums without changing your library, [run the new version with `--demo`](docs/cli.md) instead.
+
+On upgrade, [settings saved in the player](docs/configuration.md#upgrading-honeyamp) replace matching values in `config.toml`.
+If the file has errors, choose **Skip setup**, fix the file and restart before restoring manual edits.
+After setup, copy any values you want to keep from your backup into `config.toml` and run `:reload-config`.
+Network access starts off if you disabled it in the player or in `config.toml`.
 Honeyamp waits for your choice before streaming or looking up lyrics and pictures.
 **Skip setup** [turns network access off](docs/configuration.md#go-offline) for honeyamp and its sandboxed plugins, even after a restart.
 
@@ -53,7 +58,8 @@ Changes since the backup, including new playlists, won't appear in 0.4.0.
 
 ### Fixed
 
-- A [scan](docs/library.md#correct-a-title-or-move-a-track) can recover a moved song in the queue. FLAC recordings with identical tags but different audio checksums keep separate play counts. Albums with MusicBrainz IDs that start alike stay separate.
+- If a song in the saved queue is missing at startup, honeyamp waits for the [scan](docs/library.md#correct-a-title-or-move-a-track) to find new or moved files before removing it.
+- The queue keeps the FLAC file you selected. When two files have the same tags but different audio checksums, each gets its own play count unless MusicBrainz identifies them as the same track. Albums with MusicBrainz IDs that start alike stay separate.
 - A scan waits briefly for a busy database. Removed music folders stay out of the library after a restart. Artist filters find guest appearances and keep names with spaces and quotes intact.
 - Seeking near the end of one track no longer skips the start of the next. Stop resets the track to the beginning even after a restart. Switching output devices while idle lets the new device sleep.
 - Dragging a song in the queue keeps it selected for Delete. Holding the second `d` of `dd` no longer removes another song. Undoing a reorder after the queue ends leaves playback stopped.

@@ -97,7 +97,7 @@
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L521",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L549",
       "clips": [
         "settings-intro-language.gif",
         "settings-intro-preview.gif"
@@ -113,7 +113,7 @@
       "response": "Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.",
       "check": "Cancel keeps the list. Removing a folder leaves files on disk. After adding a folder, open ? and press Esc. Continue still has focus.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L332",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L356",
       "see": [
         "files"
       ],
@@ -132,9 +132,9 @@
       "trigger": "Choose whether to allow network access.",
       "state": "Second step. Network access starts off.",
       "response": "The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.",
-      "check": "Try :network on. It leaves the switch alone. Going back keeps choices on screen. Finishing offline grants no new access. Both catalog options save your choices.",
+      "check": "Try :network on. It leaves the switch alone. Going back keeps choices on screen. If you turn off network access elsewhere, finishing setup keeps it off and grants no new access. Both catalog options save your choices.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L458",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L482",
       "see": [
         "settings",
         "plugins"
@@ -172,12 +172,12 @@
       "trigger": "Choose Skip setup.",
       "state": "Either step on first launch.",
       "response": "The library opens with the selected language and folders. The network stays off.",
-      "check": "Even if you tried a switch, no plugin gets access. Use Settings to reopen setup.",
+      "check": "Trying a switch before skipping grants no access. If the file needs repair, fix it and restart. Turning on a lyrics plugin cannot finish setup for you.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "clips": [
         "settings-intro-skip.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L330"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L349"
     },
     {
       "id": "A07",
@@ -222,9 +222,9 @@
       "trigger": "Start honeyamp with an existing library.",
       "state": "Upgrade from 0.4.0.",
       "response": "Setup asks about permissions once. Network access starts off. Folders, queue and volume stay in place.",
-      "check": "Restart and check the queue, volume and your network choice. If setup can't save to a broken file, skip setup, fix the file and restart.",
+      "check": "Check queue, volume and network after restart. If setup cannot save, skip it, fix config.toml and run :reload-config. Online lookups wait until you restart and finish setup.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L152",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162",
       "see": [
         "queue"
       ]
@@ -259,7 +259,7 @@
       "check": "Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. Find plugins opens without installing anything.",
       "keys": "↓ · Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L87",
       "see": [
         "plugins"
       ],
