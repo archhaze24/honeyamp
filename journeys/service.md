@@ -695,7 +695,7 @@ Motion without a recording · Tab moves
 
 **Check** Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L585)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L546)
 
 - Demo · [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif)
 
@@ -713,7 +713,7 @@ Motion without a recording · Tab moves
 
 **Check** Does paging wrap at either end? On Mac the keys are Fn+Down and Fn+Up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1068) · [page](commands.md#page)
 
 - Demo · [Paging through results updates the number key hints](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif)
 - Demo · [The selection moves between groups and Ctrl+1 picks a result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-groups.gif)
@@ -730,27 +730,27 @@ Motion without a recording · Tab moves
 
 **Response** The number runs the primary action on that result. Count from the first fully visible row and skip headings.
 
-**Check** A number plays the playlist or opens it on a service that only supports browsing. Hold Shift to append it if supported.
+**Check** Click and use the number on the same row. Both follow that service's Enter action. Hold Shift to append it if supported.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [pick-result](commands.md#pick-result)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [pick-result](commands.md#pick-result)
 
 - Demo · [The selection moves between groups and Ctrl+1 picks a result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-groups.gif)
 
 ### U42
 
-**Play or open a search result**
+**Use the primary action**
 
 `Enter · Esc`
 
 **Start** Music service selected.
 
-**Event** Select a result with the arrows and press Enter.
+**Event** Select a service result and press Enter or click it.
 
-**Response** Enter plays the playlist. Global search returns you to the previous app. A service that only supports browsing opens the page instead.
+**Response** By default the playlist plays, or opens if playback is unavailable. A service can choose a different action for each result type.
 
-**Check** Enter on an artist plays popular tracks or opens the profile on an external player. During a playlist edit, Command+O or Alt+O keeps the result in global search.
+**Check** Try an artist whose Enter action opens the profile. The queue stays intact. A stale result cannot run after an account switch.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L862) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L914) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - Demo · [Enter starts Dawn Glow in the search popup and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif)
 - Demo · [Enter plays Morning Set in playlist order and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fdc40c308aad9856682205bde5bd11aa26fdb53f/clips/svc-popup-playlist.gif)
@@ -765,11 +765,11 @@ Motion without a recording · Tab moves
 
 **Event** Press Command+Enter on Mac or Alt+Enter on Windows and Linux. If you chose Super, use Super+Enter.
 
-**Response** A track opens its page or album. An artist or album opens its page. On a playable playlist the shortcut still plays it.
+**Response** By default a track opens its page or album. The service can offer a different action on that shortcut.
 
-**Check** The footer shows Play playlist once, next to Enter. To open a playlist without playing it, use Command+O on Mac or Alt+O on Windows and Linux.
+**Check** Try a track with a custom action, then one without permission. The second gets its default. Check the footer and right-click menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L199) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/actions.rs#L97) · [play-from-line](commands.md#play-from-line)
 
 - Demo · [Alt+Enter opens the third search result and Esc returns to the track list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-popup-alt.gif)
 
@@ -787,7 +787,7 @@ Motion without a recording · Tab moves
 
 **Check** Try a playlist. With Super selected, use Super for all three. With Ctrl selected, use Ctrl+O and Alt+1 or Alt+2. Ctrl+1 in search uses the first result.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L765) · [open-in-window](commands.md#open-in-window)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L815) · [open-in-window](commands.md#open-in-window)
 
 - Demo · [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif)
 
@@ -801,11 +801,11 @@ Motion without a recording · Tab moves
 
 **Event** The user presses Shift+Enter or Ctrl+Enter on a result.
 
-**Response** Shift appends the item. Ctrl inserts it immediately after the current track.
+**Response** Shift appends the item. Ctrl plays it next. A custom Enter action changes neither shortcut.
 
 **Check** A playlist adds all playable tracks in order. An external player only accepts individual tracks at the end. On a browsing source, neither action appears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L151) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/actions.rs#L102) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 - Demo · [Shift+Enter appends the track to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif)
 - Demo · [Ctrl+Enter queues the selected track next](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-next.gif)
@@ -824,7 +824,7 @@ Motion without a recording · Tab moves
 
 **Check** Data Saver skips preloading upcoming songs. The current track can still download in full. Run `:data-saver off` and search again for the rest of your collection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L585) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L546) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
 
 - Demo · [The command palette turns on data saver](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif)
 
@@ -1255,3 +1255,21 @@ Motion without a recording · Tab moves
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L214) · [context-menu](commands.md#context-menu)
 
 - Demo · [Remove the second copy of a track from a service playlist](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif)
+
+### U71
+
+**Run an action on a result**
+
+`Shift+F10 · Enter · Esc`
+
+**Start** Search popup or separate window.
+
+**Event** Right-click a result or press Shift+F10. Choose the service action.
+
+**Response** The action receives the chosen result. The service can limit actions on each row.
+
+**Check** Select a different row, press Command+Shift+P on Mac or Alt+Shift+P elsewhere and run the same action. It receives the new row.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L782) · [plugin](commands.md#plugin) · [command-palette](commands.md#command-palette) · [Plugins](plugins.md)
+
+Motion without a recording · Open the menu on a different result, close it and switch to commands.

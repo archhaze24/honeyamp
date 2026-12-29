@@ -362,7 +362,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1008) · [[routes#Route 03|↗03]]"
+      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1010) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "r03-a-4-F12",

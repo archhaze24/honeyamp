@@ -984,7 +984,7 @@
       "trigger": "Right-click an item or press Shift+F10. Choose a plugin action.",
       "state": "Service item.",
       "response": "The menu or like can change, or a link can open. In Shelf, bookmark a track, then an album. Reopen Bookmark to see the album.",
-      "check": "An artist action targets the header, never the first track. Undeclared links stay blocked. A late reply preserves the filter.",
+      "check": "Check the item under the pointer in search and the artist in the header. A late reply preserves the filter. Undeclared links stay blocked.",
       "keys": "Shift+F10 · Right click · Enter",
       "commands": [
         "plugin"

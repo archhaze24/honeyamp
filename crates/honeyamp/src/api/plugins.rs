@@ -659,7 +659,7 @@ pub(crate) fn batch_metadata(source: &SourceId, cx: &App) -> bool {
 }
 
 /// A device owns playback and its queue. A source may also resolve tracks for saved playlists.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ServicePlayback {
     pub resolver: bool,
     pub external: bool,

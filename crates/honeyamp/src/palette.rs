@@ -257,9 +257,19 @@ impl Palette {
             .collect();
     }
 
+    /// Item actions have arguments and cannot be enumerated by the command registry.
+    pub(crate) fn hide_actions(&mut self, actions: impl IntoIterator<Item = Command>) {
+        self.hidden_actions.extend(actions);
+    }
+
     pub(crate) fn service_keys(&mut self, keys: impl Into<key_sheet::ServiceKeys>, cx: &mut App) {
         self.service_keys = Some(keys.into());
         self.refresh("", cx);
+    }
+
+    pub(crate) fn refresh_search_keys(&mut self, keys: key_sheet::ServiceKeys, text: &str, cx: &mut App) {
+        self.service_keys = Some(keys);
+        self.refresh_selection(text, cx);
     }
 
     /// A receiver may stop reporting a control while the guide is open.
@@ -268,6 +278,10 @@ impl Palette {
         if self.device == external::snapshot(cx).map(external::Snapshot::commands) {
             return;
         }
+        self.refresh_selection(text, cx);
+    }
+
+    fn refresh_selection(&mut self, text: &str, cx: &mut App) {
         let selected = self.selected.and_then(|i| self.suggestions.get(i)).map(|r| r.line.clone());
         let action = self.selected.and_then(|i| self.rows.get(i)).map(|r| (r.context, r.action.clone()));
         self.refresh(text, cx);
@@ -737,7 +751,14 @@ impl Palette {
             .map(|suggestion| {
                 let keys = suggestion_shortcuts(keymap, self.context, suggestion, controller);
                 let mut item = item(suggestion, keys);
-                if let Some(description) = self.action_descriptions.get(&suggestion.line) {
+                if self.context == Context::Search
+                    && let Some(keys) = &self.service_keys
+                    && matches!(suggestion.line.as_str(), "activate" | "play-from-line")
+                    && let Ok(command) = command::parse(&suggestion.line)
+                    && let Some(label) = keys.search_label(&command)
+                {
+                    item.description = label.clone();
+                } else if let Some(description) = self.action_descriptions.get(&suggestion.line) {
                     item.description = description.clone().into();
                 } else if argument_list && !suggestion.line.starts_with("language ") {
                     item.description = SharedString::default();
@@ -1664,6 +1685,31 @@ mod tests {
         };
         palette.list_commands(text, &[], Vec::new(), usage, SystemTime::now());
         palette
+    }
+
+    #[test]
+    fn service_palette_filters_item_actions_and_their_aliases_by_owner() {
+        let mut palette = palette_for("");
+        palette.context = Context::Search;
+        let blocked = "plugin music radio";
+        let other = "plugin other radio";
+        palette.hide_actions([command::parse(blocked).unwrap()]);
+        palette.aliases.insert(blocked.into(), "track-wave".into());
+        let mut usage = CommandUsage::default();
+        let now = SystemTime::now();
+        usage.record(blocked, now);
+        for typed in ["", "track-wave", "plugin music", "plugin "] {
+            let actions = vec![
+                (blocked.into(), "Track radio".into(), String::new()),
+                (other.into(), "Radio".into(), String::new()),
+            ];
+            palette.list_commands(typed, &[], actions, &usage, now);
+            palette.filter_source_commands(typed, SourceActions { service: true, ..Default::default() });
+            assert!(!palette.suggestions.iter().any(|row| row.line == blocked));
+            if typed == "plugin " {
+                assert!(palette.suggestions.iter().any(|row| row.line == other));
+            }
+        }
     }
 
     #[test]

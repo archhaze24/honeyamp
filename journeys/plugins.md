@@ -1031,7 +1031,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The menu or like can change, or a link can open. In Shelf, bookmark a track, then an album. Reopen Bookmark to see the album.
 
-**Check** An artist action targets the header, never the first track. Undeclared links stay blocked. A late reply preserves the filter.
+**Check** Check the item under the pointer in search and the artist in the header. A late reply preserves the filter. Undeclared links stay blocked.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1164) · [plugin](commands.md#plugin) · [Music services](service.md)
 

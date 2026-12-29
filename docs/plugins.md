@@ -688,6 +688,40 @@ When `context.selection.actions` is present, a successful `action.run` can retur
 For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
 If a lookup fails, omit `liked`. When the page opens, honeyamp can reuse a known value for a subject and rows with the same kind and ID. An explicit `false` means the item has no like.
 
+### Choose actions in search
+
+Declare `"honeyamp.music-source":"1.3.0"` under `provides` in the manifest.
+If the player sends `params.search_actions: true` in `describe`, add these fields to your reply.
+
+```json
+{
+  "search": true,
+  "search_actions": [
+    {"kind":"artist","primary":"open","secondary":"play"},
+    {"kind":"track","secondary":{"item":"bookmark"}}
+  ]
+}
+```
+
+Return the artist with `"open":true`. Enter opens their profile.
+If your plugin provides `honeyamp.playback` and honeyamp handles playback, the alternate
+shortcut plays every track with `play: true` on the first `detail` page, in order.
+Include those tracks in `items`. An external player cannot play an artist, so only Open appears.
+On a track the alternate shortcut runs the [bookmark action](#handle-an-action-on-a-track-or-album).
+Both search popups use the listener's [bindings](keyboard.md#the-search-popup).
+A click or a numbered shortcut runs the primary action.
+
+Use one rule per kind. Set either action or give both distinct values.
+Choose `"open"`, `"play"` or an item action declared by this plugin.
+An omitted or unavailable action keeps the [default for that result](search.md#music-service-results).
+If both shortcuts resolve to Open, both open the page and the footer shows Open once.
+A rule never changes the separate queue or open shortcuts.
+The SDK's `search_actions::Overrides::apply` checks the flag and adds the rules.
+To test the fallback when `params.item_actions` is true, return one track with
+`"actions":["bookmark"]` and another with `"actions":[]`. Set `open` and `play` to true on both.
+[Build and install](#build-the-shelf-example) your updated package. Compare the tracks' [search menus](search.md#music-service-results).
+The second offers Open track instead of Bookmark when honeyamp handles playback.
+
 ### Edit playlists in a music service
 
 Honeyamp 0.5.0 adds a [playlist picker and removal dialog](browsing.md#edit-a-playlist-in-a-music-service)

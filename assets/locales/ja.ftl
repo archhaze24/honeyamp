@@ -150,6 +150,7 @@ ui-search = 検索
 ui-search-window = honeyamp 検索
 ui-searching = 検索中…
 ui-play-keys = 各行のキーで再生
+ui-pick-keys = 各行に表示されたキーを使用
 ui-enqueue-keys = 各行のキーでキューに追加
 ui-reveal = 選択した結果までスクロール
 ui-from-line = この行から

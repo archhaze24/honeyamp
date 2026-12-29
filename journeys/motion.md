@@ -443,8 +443,8 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [U44 · Follow a result link](service.md#u44)
 - [Ctrl+Enter queues the selected track next](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-next.gif) · [U45 · Queue a search result](service.md#u45)
 - [Paging through results updates the number key hints](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [U40 · Page through results](service.md#u40)
-- [Enter starts Dawn Glow in the search popup and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif) · [U42 · Play or open a search result](service.md#u42)
-- [Enter plays Morning Set in playlist order and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fdc40c308aad9856682205bde5bd11aa26fdb53f/clips/svc-popup-playlist.gif) · [U42 · Play or open a search result](service.md#u42)
+- [Enter starts Dawn Glow in the search popup and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif) · [U42 · Use the primary action](service.md#u42)
+- [Enter plays Morning Set in playlist order and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fdc40c308aad9856682205bde5bd11aa26fdb53f/clips/svc-popup-playlist.gif) · [U42 · Use the primary action](service.md#u42)
 - [Shift+Enter appends the track to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif) · [U45 · Queue a search result](service.md#u45)
 - [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif) · [U37 · Search in the player](service.md#u37) · [U39 · Group search results](service.md#u39)
 - [The gcr shortcut opens the selected track's artist and Esc returns to the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-related.gif) · [U24 · Open a related page](service.md#u24)
@@ -473,6 +473,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The list returns and the third track reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [U17 · Open a track page](service.md#u17) · [U25 · Return to an item](service.md#u25) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
 - [Enter brings the selected track back into view after scrolling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-wheel.gif) · [U14 · Scroll a list](service.md#u14)
 - No clip · Tab moves · [U04 · Swipe between tabs](service.md#u04)
+- No clip · Open the menu on a different result, close it and switch to commands. · [U71 · Run an action on a result](service.md#u71)
 
 ## Yandex Music
 

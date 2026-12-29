@@ -150,6 +150,7 @@ ui-search = 搜索
 ui-search-window = honeyamp 搜索
 ui-searching = 正在搜索…
 ui-play-keys = 按各行所示的键播放
+ui-pick-keys = 使用每行显示的按键
 ui-enqueue-keys = 按各行所示的键加入队列
 ui-reveal = 滚动到所选结果
 ui-from-line = 从此行播放

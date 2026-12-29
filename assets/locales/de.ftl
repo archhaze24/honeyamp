@@ -150,6 +150,7 @@ ui-search = Suchen
 ui-search-window = honeyamp-Suche
 ui-searching = Suche läuft…
 ui-play-keys = Mit den Tasten der jeweiligen Zeile spielen
+ui-pick-keys = Die Tasten stehen in jeder Zeile
 ui-enqueue-keys = Mit den Tasten der jeweiligen Zeile einreihen
 ui-reveal = Zum gewählten Treffer scrollen
 ui-from-line = Ab Zeile

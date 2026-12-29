@@ -150,6 +150,7 @@ ui-search = Search
 ui-search-window = honeyamp search
 ui-searching = Searching…
 ui-play-keys = Play with the keys shown on each row
+ui-pick-keys = Use the keys shown on each row
 ui-enqueue-keys = Queue with the keys shown on each row
 ui-reveal = Scroll to selected result
 ui-from-line = From the line

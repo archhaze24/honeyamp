@@ -150,6 +150,7 @@ ui-search = Ara
 ui-search-window = honeyamp araması
 ui-searching = Aranıyor…
 ui-play-keys = Her satırda gösterilen tuşlarla çal
+ui-pick-keys = Her satırda gösterilen tuşları kullan
 ui-enqueue-keys = Her satırda gösterilen tuşlarla sıraya al
 ui-reveal = Seçili sonuca kaydır
 ui-from-line = Satırdan itibaren

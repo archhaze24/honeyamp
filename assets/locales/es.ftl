@@ -150,6 +150,7 @@ ui-search = Buscar
 ui-search-window = Búsqueda de honeyamp
 ui-searching = Buscando…
 ui-play-keys = Reproduce con las teclas de cada fila
+ui-pick-keys = Usa las teclas de cada fila
 ui-enqueue-keys = Añade a la cola con las teclas de cada fila
 ui-reveal = Ir al resultado seleccionado
 ui-from-line = Desde el verso

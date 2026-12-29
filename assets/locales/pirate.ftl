@@ -150,6 +150,7 @@ ui-search = Hunt
 ui-search-window = honeyamp · Spyglass
 ui-searching = Scouting…
 ui-play-keys = Row keys play
+ui-pick-keys = Use the keys on each row
 ui-enqueue-keys = Row keys deck
 ui-reveal = Spy yer catch
 ui-from-line = From here

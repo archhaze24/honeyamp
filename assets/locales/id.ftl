@@ -150,6 +150,7 @@ ui-search = Cari
 ui-search-window = Pencarian honeyamp
 ui-searching = Mencari…
 ui-play-keys = Putar dengan tombol di tiap baris
+ui-pick-keys = Gunakan tombol di tiap baris
 ui-enqueue-keys = Antrekan dengan tombol di tiap baris
 ui-reveal = Gulir ke hasil terpilih
 ui-from-line = Dari baris

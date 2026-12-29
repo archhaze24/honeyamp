@@ -206,13 +206,13 @@ pub enum SearchPopupEvent {
 /// What a chosen result is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchChoice {
-    /// Play it now (Return, a click).
+    /// Run the primary action by pressing Return or clicking the result.
     Play,
     /// Play it after the current track.
     PlayNext,
     /// Add it to the end of the queue (Shift-Return by default).
     Enqueue,
-    /// Play a lyric line from that line. Other results play from the track's start.
+    /// Play a lyric hit from that line or run a service result's secondary action.
     PlayFromLine,
     /// Show it in the main window.
     ShowInWindow,
@@ -284,7 +284,7 @@ impl FieldShortcuts {
 pub struct SearchShortcutHints {
     /// Selection and dismissal.
     pub field: FieldShortcuts,
-    /// Play the selected result.
+    /// Run the selected result's primary action.
     pub play: Option<SearchShortcutHint>,
     /// Add the selected result to the end of the queue.
     pub enqueue: Option<SearchShortcutHint>,
@@ -293,10 +293,12 @@ pub struct SearchShortcutHints {
     /// Open the selected result in the main window.
     pub show_in_window: Option<SearchShortcutHint>,
     /// Service action bound to the same shortcut as playing a lyric hit.
-    pub alternate: Option<&'static str>,
+    pub alternate: Option<SharedString>,
     /// Play a lyric hit from its line.
     pub play_from_line: Option<SearchShortcutHint>,
-    /// Play by zero-based position among fully visible results.
+    /// Service shortcuts can open a page or run an item action.
+    pub service: bool,
+    /// Run the primary action by zero-based position among fully visible results.
     pub row_play: [Option<SearchShortcutHint>; QUICK_PICKS],
     /// Enqueue by zero-based position among fully visible results.
     pub row_enqueue: [Option<SearchShortcutHint>; QUICK_PICKS],
@@ -1390,8 +1392,9 @@ impl SearchPopup {
                                 let label = self
                                     .shortcuts
                                     .alternate
+                                    .as_ref()
                                     .filter(|_| selected && alternate.is_some() && row_play.is_none())
-                                    .map(SharedString::from)
+                                    .cloned()
                                     .unwrap_or_else(|| data.action.clone());
                                 badge(hint, "activate", label)
                             }))
@@ -1715,12 +1718,16 @@ fn row_shortcut(
     shortcuts.get(row)?.as_ref().filter(|hint| hint.modifiers == held)
 }
 
+fn row_action_label(shortcuts: &SearchShortcutHints) -> &'static str {
+    tr(if shortcuts.service { "ui-pick-keys" } else { "ui-play-keys" })
+}
+
 /// Keep direct row shortcuts available, but don't promise playback or
 /// navigation when the next press only brings the selection back.
 fn hidden_hints(shortcuts: &SearchShortcutHints, held: Modifiers, rows: usize) -> FooterHints {
     let mut hints = Vec::new();
     for (bindings, label) in
-        [(&shortcuts.row_play, tr("ui-play-keys")), (&shortcuts.row_enqueue, tr("ui-enqueue-keys"))]
+        [(&shortcuts.row_play, row_action_label(shortcuts)), (&shortcuts.row_enqueue, tr("ui-enqueue-keys"))]
     {
         if (0..rows.min(QUICK_PICKS)).any(|row| row_shortcut(bindings, row, held).is_some()) {
             hints.push(FooterHint::new(0, Vec::new(), label));
@@ -1735,7 +1742,7 @@ fn hidden_hints(shortcuts: &SearchShortcutHints, held: Modifiers, rows: usize) -
 }
 
 fn held_alternate(shortcuts: &SearchShortcutHints, held: Modifiers) -> Option<&SearchShortcutHint> {
-    shortcuts.alternate?;
+    shortcuts.alternate.as_ref()?;
     shortcuts.play_from_line.as_ref().filter(|hint| hint.modifiers == held)
 }
 
@@ -1756,7 +1763,7 @@ fn search_hints(
         held.modified() && (show_related || row_play || row_enqueue || held_alternate(shortcuts, held).is_some());
     let mut hints = Vec::new();
     if row_play {
-        hints.push(FooterHint::new(0, Vec::new(), tr("ui-play-keys")));
+        hints.push(FooterHint::new(0, Vec::new(), row_action_label(shortcuts)));
     }
     if row_enqueue {
         hints.push(FooterHint::new(0, Vec::new(), tr("ui-enqueue-keys")));
@@ -1769,8 +1776,8 @@ fn search_hints(
     };
     if let Some(action) = action {
         hints.extend(active_hint(&shortcuts.play, 0, action));
-        if let Some(label) = shortcuts.alternate {
-            hints.extend(active_hint(&shortcuts.play_from_line, if contextual { 0 } else { 1 }, label.into()));
+        if let Some(label) = &shortcuts.alternate {
+            hints.extend(active_hint(&shortcuts.play_from_line, if contextual { 0 } else { 1 }, label.clone()));
         } else if from_line {
             hints.extend(active_hint(
                 &shortcuts.play_from_line,
@@ -2554,11 +2561,27 @@ mod tests {
     #[test]
     fn command_prioritizes_the_selected_service_action() {
         let mut shortcuts = selected_shortcuts();
-        shortcuts.alternate = Some("Play album");
+        shortcuts.alternate = Some("Play album".into());
         let held = Modifiers { platform: true, ..Default::default() };
         let hints = search_hints(&shortcuts, &[], held, 1, Some("Open album".into()), false);
         assert_eq!(hints.hints[0].label.as_ref(), "Play album");
         assert!(!hints.hints.iter().any(|hint| hint.label.as_ref() == "Open album"));
+    }
+
+    #[test]
+    fn service_shortcuts_follow_item_labels_and_never_promise_playback_by_number() {
+        let mut shortcuts = selected_shortcuts();
+        shortcuts.service = true;
+        shortcuts.alternate = Some(String::from("Start radio").into());
+        let held = Modifiers { platform: true, ..Default::default() };
+        let hints = search_hints(&shortcuts, &[], held, 1, Some("Open".into()), false);
+        assert_eq!(hints.hints[0].label.as_ref(), "Start radio");
+        let ctrl = Modifiers { control: true, ..Modifiers::default() };
+        shortcuts.row_play[0] = shortcut(&["ctrl", "1"], ctrl);
+        let direct = search_hints(&shortcuts, &[], ctrl, 1, Some("Open".into()), false);
+        for hints in [direct, hidden_hints(&shortcuts, ctrl, 1)] {
+            assert_eq!(hints.hints[0].label.as_ref(), tr("ui-pick-keys"));
+        }
     }
 
     #[test]

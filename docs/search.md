@@ -58,23 +58,27 @@ See [local library results](#local-library-results) for shortcuts when searching
 Type `:source` in the empty popup. A check mark shows which source you're searching.
 To switch, close any dialog or plugin panel in the main window first.
 Select a service or **Local library**, press Enter and reopen search.
-The shortcuts at the bottom of the popup follow the selected result.
 To see related actions, hold Command on macOS or Alt on Windows and Linux, even if you chose Ctrl.
 If you chose Super, hold Super.
 
-When honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
+A service can choose what Enter and the alternate shortcut do for each result type.
+For example, Enter may open an artist's profile and Alt+Enter may play their songs.
+Check the labels at the bottom or right-click the result. Clicking a result or using
+its number does the same as Enter. Your bindings stay the same in both popups.
+
+By default, when honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,
 press Shift+Enter to append the track or Ctrl+Enter to play it next. Both shortcuts add to the active
 queue, even if you're browsing a different service.
 
-| Result | Enter | Command+Enter or Alt+Enter |
+| Result | Default Enter action | Default Command+Enter or Alt+Enter action |
 |---|---|---|
 | Artist | Play popular tracks, or open the profile when using an external player | Open the profile if Enter plays tracks |
 | Album | Play the album | Open the album on the artist profile when available |
 | Track | Play the track | Open its page or, if unavailable, its album |
-| Playlist | Play the playlist | Play the playlist |
+| Playlist | Play the playlist or open it on a browsing service | Play if supported |
 
-Check the label beside Enter. **Play playlist** replaces the service queue when honeyamp handles playback.
+**Play playlist** replaces the service queue when honeyamp handles playback.
 Global search closes so you can keep working in the previous app.
 To [restore the previous queue](browsing.md#the-queue), press `u` in the main window.
 Shift+Enter appends the playable tracks to the active queue. Ctrl+Enter puts them next, in playlist order.

@@ -150,6 +150,7 @@ ui-search = 검색
 ui-search-window = honeyamp 검색
 ui-searching = 검색 중…
 ui-play-keys = 각 행에 표시된 키로 재생
+ui-pick-keys = 각 행에 표시된 키 사용
 ui-enqueue-keys = 각 행에 표시된 키로 대기열에 추가
 ui-reveal = 선택한 결과로 스크롤
 ui-from-line = 이 줄부터

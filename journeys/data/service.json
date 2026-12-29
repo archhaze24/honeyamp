@@ -1177,7 +1177,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L585",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L546",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1197,7 +1197,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L585",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L546",
       "see": [
         "settings"
       ],
@@ -1220,7 +1220,7 @@
         "page"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1068",
       "clips": [
         "svc-popup-page.gif",
         "svc-popup-groups.gif"
@@ -1234,12 +1234,12 @@
       "trigger": "The user holds Option on Mac or Ctrl on Windows and Linux and presses a digit.",
       "state": "Grouped results.",
       "response": "The number runs the primary action on that result. Count from the first fully visible row and skip headings.",
-      "check": "A number plays the playlist or opens it on a service that only supports browsing. Hold Shift to append it if supported.",
+      "check": "Click and use the number on the same row. Both follow that service's Enter action. Hold Shift to append it if supported.",
       "keys": "⌥/Ctrl + number",
       "commands": [
         "pick-result"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
       "clips": [
         "svc-popup-groups.gif"
       ],
@@ -1249,17 +1249,17 @@
       "id": "U42",
       "box": [3840, 540, 452, 358],
       "color": "4",
-      "title": "Play or open a search result",
-      "trigger": "Select a result with the arrows and press Enter.",
+      "title": "Use the primary action",
+      "trigger": "Select a service result and press Enter or click it.",
       "state": "Music service selected.",
-      "response": "Enter plays the playlist. Global search returns you to the previous app. A service that only supports browsing opens the page instead.",
-      "check": "Enter on an artist plays popular tracks or opens the profile on an external player. During a playlist edit, Command+O or Alt+O keeps the result in global search.",
+      "response": "By default the playlist plays, or opens if playback is unavailable. A service can choose a different action for each result type.",
+      "check": "Try an artist whose Enter action opens the profile. The queue stays intact. A stale result cannot run after an account switch.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L862",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L914",
       "see": [
         "playback"
       ],
@@ -1276,14 +1276,14 @@
       "title": "Use the alternate shortcut",
       "trigger": "Press Command+Enter on Mac or Alt+Enter on Windows and Linux. If you chose Super, use Super+Enter.",
       "state": "Grouped results.",
-      "response": "A track opens its page or album. An artist or album opens its page. On a playable playlist the shortcut still plays it.",
-      "check": "The footer shows Play playlist once, next to Enter. To open a playlist without playing it, use Command+O on Mac or Alt+O on Windows and Linux.",
+      "response": "By default a track opens its page or album. The service can offer a different action on that shortcut.",
+      "check": "Try a track with a custom action, then one without permission. The second gets its default. Check the footer and right-click menu.",
       "keys": "⌘/Alt+Enter",
       "commands": [
         "play-from-line"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L199",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/actions.rs#L97",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1303,7 +1303,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L765",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L815",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1316,15 +1316,15 @@
       "title": "Queue a search result",
       "trigger": "The user presses Shift+Enter or Ctrl+Enter on a result.",
       "state": "Grouped results.",
-      "response": "Shift appends the item. Ctrl inserts it immediately after the current track.",
+      "response": "Shift appends the item. Ctrl plays it next. A custom Enter action changes neither shortcut.",
       "check": "A playlist adds all playable tracks in order. An external player only accepts individual tracks at the end. On a browsing source, neither action appears.",
       "keys": "Shift+Enter · Ctrl+Enter",
       "commands": [
         "play-next",
         "queue-add"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L151",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/actions.rs#L102",
       "see": [
         "queue"
       ],
@@ -1557,6 +1557,27 @@
       "id": "service-clip-svc-playlist-remove",
       "box": [-2560, 4320, 452, 358],
       "clip": "svc-playlist-remove.gif"
+    },
+    {
+      "id": "U71",
+      "box": [3840, 0, 452, 358],
+      "color": "5",
+      "title": "Run an action on a result",
+      "trigger": "Right-click a result or press Shift+F10. Choose the service action.",
+      "state": "Search popup or separate window.",
+      "response": "The action receives the chosen result. The service can limit actions on each row.",
+      "check": "Select a different row, press Command+Shift+P on Mac or Alt+Shift+P elsewhere and run the same action. It receives the new row.",
+      "keys": "Shift+F10 · Enter · Esc",
+      "commands": [
+        "plugin",
+        "command-palette"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L782",
+      "see": [
+        "plugins"
+      ],
+      "motion": "Open the menu on a different result, close it and switch to commands."
     }
   ],
   "edges": [
@@ -2504,6 +2525,15 @@
       "toSide": "right",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-U42-U71",
+      "fromNode": "U42",
+      "toNode": "U71",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Shift+F10"
     }
   ]
 }

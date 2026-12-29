@@ -430,7 +430,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `search-popup · ⌥+Space / Ctrl+Alt+Space`   [U38 · Open a search window](service.md#u38)
 - `Page Down · Page Up`   [U40 · Page through results](service.md#u40)
 - `⌥/Ctrl + number`   [U41 · Select by number](service.md#u41)
-- `Enter · Esc`   [U42 · Play or open a search result](service.md#u42)
+- `Enter · Esc`   [U42 · Use the primary action](service.md#u42)
 - `⌘/Alt+Enter`   [U43 · Use the alternate shortcut](service.md#u43)
 - `⌘/Alt+O · ⌘/Alt+1 · ⌘/Alt+2`   [U44 · Follow a result link](service.md#u44)
 - `Shift+Enter · Ctrl+Enter`   [U45 · Queue a search result](service.md#u45)
@@ -455,6 +455,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+Enter · p`   [U68 · Play an artist from a list](service.md#u68)
 - `Shift+M · Enter · Esc`   [U69 · Add to a service playlist](service.md#u69)
 - `Shift+M · → · Enter · Esc`   [U70 · Remove from a service playlist](service.md#u70)
+- `Shift+F10 · Enter · Esc`   [U71 · Run an action on a result](service.md#u71)
 
 ## Yandex Music
 

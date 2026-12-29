@@ -61,7 +61,7 @@ pub struct PopupWindow {
     was_active: bool,
     keys: KeySequencer,
     related: Vec<(Facet, RelatedHint)>,
-    result_actions: Option<(Option<&'static str>, bool, bool, bool)>,
+    result_actions: Option<(Option<gpui::SharedString>, bool, bool, bool)>,
     /// Ends a pending key sequence; replaced by every key.
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
@@ -132,6 +132,7 @@ impl PopupWindow {
             }),
             // The current values in the palette follow the player.
             cx.observe_global::<palette::LiveState>(|this, cx| {
+                this.refresh_service_playback(cx);
                 if let Some(palette) = this.palette.as_mut() {
                     let text = this.popup.read(cx).input().read(cx).text().to_string();
                     palette.refresh_device(&text, cx);
@@ -246,14 +247,7 @@ impl PopupWindow {
             PaletteMode::Keys => Palette::keys(KeyContext::Search, None, cx),
         };
         if self.service.is_some() {
-            if mode == PaletteMode::Commands {
-                let item = self.service_selection(cx);
-                let playback = self.service_playback(cx);
-                opened.hide_unavailable(|cmd| {
-                    !matches!(cmd, Command::Download | Command::CopyFile) && service::supports(item, cmd, playback)
-                });
-            }
-            opened.service_keys(self.service_keys(cx), cx);
+            self.configure_service_palette(&mut opened, cx);
         } else {
             opened.hide_download();
         }
@@ -380,8 +374,13 @@ impl PopupWindow {
                     self.show_palette(cx);
                     return;
                 }
+                if self.run_service_palette_command(&command, window, cx) {
+                    return;
+                }
                 if blocked && dispatch::needs_window(&command) {
-                    current.set_message(PaletteHint::Error(honeyamp_i18n::tr("app-dialog-open").into()));
+                    if let Some(current) = &mut self.palette {
+                        current.set_message(PaletteHint::Error(honeyamp_i18n::tr("app-dialog-open").into()));
+                    }
                     self.show_palette(cx);
                     return;
                 }
@@ -415,7 +414,7 @@ impl PopupWindow {
                     return;
                 }
                 let stay = stay && dispatch::keeps_palette(&command);
-                if stay {
+                if stay && let Some(current) = &mut self.palette {
                     current.refresh("", cx);
                     self.popup
                         .update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text("", window, cx)));
@@ -647,28 +646,25 @@ impl PopupWindow {
         let keymap = &app::state(cx).config.keymap;
         let controller = crate::controller::active(cx).then_some(&**cx);
         let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted, controller);
-        let selected = self.service_selection(cx);
-        let playback = self.service_playback(cx);
-        let alternate = selected.and_then(|item| service::alternate(item, playback));
-        let queue = self.service.is_none() || service::supports(selected, &Command::QueueAdd, playback);
-        let next = self.service.is_none() || service::supports(selected, &Command::PlayNext, playback);
-        let open = self.service.is_none() || selected.is_some_and(|item| service::open_id(item).is_some());
-        if self.result_actions == Some((alternate, queue, next, open)) {
+        let actions = if self.service.is_some() { self.service_hints(cx) } else { (None, true, true, true) };
+        if self.result_actions.as_ref() == Some(&actions) {
             return;
         }
-        self.result_actions = Some((alternate, queue, next, open));
+        self.result_actions = Some(actions.clone());
+        let (alternate, queue, next, open) = actions;
         let hints = SearchShortcutHints {
             field: field_shortcuts(keymap, KeyContext::Search, controller),
             play: shortcut(Command::Activate),
             enqueue: if queue { shortcut(Command::QueueAdd) } else { None },
             play_next: if next { shortcut(Command::PlayNext) } else { None },
             show_in_window: if open { shortcut(Command::ShowInWindow(None)) } else { None },
-            alternate: alternate.map(honeyamp_i18n::tr),
             play_from_line: if self.service.is_none() || alternate.is_some() {
                 shortcut(Command::PlayFromLine)
             } else {
                 None
             },
+            alternate,
+            service: self.service.is_some(),
             row_play: std::array::from_fn(|index| shortcut(Command::PickResult { row: index as u8 + 1, queue: false })),
             row_enqueue: std::array::from_fn(|index| {
                 shortcut(Command::PickResult { row: index as u8 + 1, queue: true })
@@ -969,7 +965,9 @@ impl PopupWindow {
                 let mut fresh = None;
                 for resolved in resolved {
                     let once = keyseq::single_press_action(&resolved.command)
-                        || matches!(resolved.command, Command::Activate | Command::ShowInWindow(_));
+                        || matches!(resolved.command, Command::Activate | Command::ShowInWindow(_))
+                        || self.service.is_some() && resolved.command == Command::PlayFromLine
+                        || self.is_service_item_command(&resolved.command, cx);
                     if once
                         && !*fresh.get_or_insert_with(|| crate::file_share::claim_file_key(&keystroke.key, window, cx))
                     {
@@ -1012,20 +1010,23 @@ impl PopupWindow {
         let popup = self.popup.clone();
         // Cover remapped bindings as well as Enter. Numbered shortcuts name
         // visible rows directly, while copy first belongs to selected input text.
-        if matches!(
-            command,
-            Command::Activate
-                | Command::Like
-                | Command::ContextMenu
-                | Command::QueueAdd
-                | Command::PlayNext
-                | Command::PlayFromLine
-                | Command::CopyFile
-                | Command::Download
-                | Command::CopyOriginal
-                | Command::OpenFolder
-                | Command::ShowInWindow(_)
-        ) && popup.update(cx, |popup, cx| popup.reveal_selection(cx))
+        let item_action = self.is_service_item_command(&command, cx);
+        if (item_action
+            || matches!(
+                command,
+                Command::Activate
+                    | Command::Like
+                    | Command::ContextMenu
+                    | Command::QueueAdd
+                    | Command::PlayNext
+                    | Command::PlayFromLine
+                    | Command::CopyFile
+                    | Command::Download
+                    | Command::CopyOriginal
+                    | Command::OpenFolder
+                    | Command::ShowInWindow(_)
+            ))
+            && popup.update(cx, |popup, cx| popup.reveal_selection(cx))
         {
             return;
         }
@@ -1037,9 +1038,9 @@ impl PopupWindow {
                 }
             }
             Command::CopySelection => self.copy_selection(cx),
-            Command::Like if self.service.is_some() => {
+            Command::Like | Command::Plugin { .. } if item_action => {
                 if let Some(id) = popup.read(cx).selected_id()
-                    && self.service_like(id, None, cx)
+                    && self.run_service_command(id, &command, None, cx)
                 {
                     self.hide(window, cx);
                 }

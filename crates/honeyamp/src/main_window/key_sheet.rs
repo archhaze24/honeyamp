@@ -26,15 +26,28 @@ use honeyamp_ui::which_key::NextKey;
 pub(crate) struct ServiceKeys {
     pub map: Keymap,
     pub titles: std::collections::HashMap<String, String>,
+    /// Keep the bound commands intact when a search result changes what they do.
+    pub search_labels: Vec<(Command, SharedString)>,
 }
 
 impl From<Keymap> for ServiceKeys {
     fn from(map: Keymap) -> Self {
-        Self { map, titles: Default::default() }
+        Self { map, titles: Default::default(), search_labels: Vec::new() }
+    }
+}
+
+impl ServiceKeys {
+    pub(crate) fn search_label(&self, command: &Command) -> Option<&SharedString> {
+        self.search_labels.iter().find(|(cmd, _)| cmd == command).map(|(_, label)| label)
     }
 }
 
 fn label(context: Context, command: &Command, service: Option<&ServiceKeys>) -> String {
+    if context == Context::Search
+        && let Some(label) = service.and_then(|keys| keys.search_label(command))
+    {
+        return label.to_string();
+    }
     if context == Context::Filter && command == &Command::PlaySelection {
         return honeyamp_i18n::tr("key-play-filter-match").to_owned();
     }
@@ -681,6 +694,15 @@ mod tests {
             assert_eq!(play(Context::Filter).label, capitalized(honeyamp_i18n::tr("key-play-filter-match")));
             assert_eq!(play(Context::Grid).label, capitalized(&Command::PlaySelection.label()));
         }
+    }
+
+    #[test]
+    fn service_result_labels_only_apply_to_search_bindings() {
+        let mut service = ServiceKeys::from(Keymap::default());
+        service.search_labels.push((Command::PlayFromLine, "Start radio".into()));
+        assert_eq!(label(Context::Search, &Command::PlayFromLine, Some(&service)), "Start radio");
+        assert_eq!(label(Context::Album, &Command::PlayFromLine, Some(&service)), Command::PlayFromLine.label());
+        assert_eq!(label(Context::Search, &Command::PlayFromLine, None), Command::PlayFromLine.label());
     }
 
     #[test]

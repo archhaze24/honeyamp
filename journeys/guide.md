@@ -250,6 +250,10 @@
 
 [Q09 · Mark a queue item](queue.md#q09) · [Q10 · Mark a queue range](queue.md#q10) · [Q11 · Play the first marked track](queue.md#q11) · [Q12 · Move with the keyboard](queue.md#q12)
 
+### [keyboard / the search popup](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup)
+
+[U71 · Run an action on a result](service.md#u71)
+
 ### [keyboard / the window](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)
 
 [W14 · Full screen](window.md#w14) · [W16 · Close the window](window.md#w16) · [W23 · Return from the background](window.md#w23)
@@ -442,13 +446,17 @@
 
 [F05 · Search by text](search.md#f05) · [F07 · Select a result](search.md#f07) · [F08 · Page through results](search.md#f08) · [F09 · Play a numbered result](search.md#f09) · [F10 · Play a collection](search.md#f10) · [F11 · Play a song or line](search.md#f11) · [F12 · Queue a result](search.md#f12) · [F13 · Open a related item](search.md#f13) · [F14 · Reveal a file](search.md#f14) · [F15 · Copy a result](search.md#f15) · [F16 · Open a result menu](search.md#f16)
 
+### [search / music service results](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results)
+
+[U41 · Select by number](service.md#u41) · [U42 · Use the primary action](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U45 · Queue a search result](service.md#u45)
+
 ### [search / search](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search)
 
 [F01 · Open search](search.md#f01) · [F02 · Search over the player](search.md#f02) · [F03 · Search from the desktop](search.md#f03) · [F04 · Open an empty search](search.md#f04)
 
 ### [search / the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup)
 
-[U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [U39 · Group search results](service.md#u39) · [U40 · Page through results](service.md#u40) · [U41 · Select by number](service.md#u41) · [U42 · Play or open a search result](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U44 · Follow a result link](service.md#u44) · [U45 · Queue a search result](service.md#u45) · [U46 · Save data](service.md#u46)
+[U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [U39 · Group search results](service.md#u39) · [U40 · Page through results](service.md#u40) · [U44 · Follow a result link](service.md#u44) · [U46 · Save data](service.md#u46)
 
 ### [windows / installation](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation)
 

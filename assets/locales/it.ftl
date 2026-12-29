@@ -150,6 +150,7 @@ ui-search = Cerca
 ui-search-window = Ricerca honeyamp
 ui-searching = Ricerca in corso…
 ui-play-keys = Riproduci con i tasti indicati su ogni riga
+ui-pick-keys = Usa i tasti indicati in ogni riga
 ui-enqueue-keys = Accoda con i tasti indicati su ogni riga
 ui-reveal = Scorri al risultato selezionato
 ui-from-line = Dalla riga

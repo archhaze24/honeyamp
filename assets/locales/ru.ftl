@@ -155,6 +155,7 @@ ui-search = Поиск
 ui-search-window = Поиск в honeyamp
 ui-searching = Идёт поиск…
 ui-play-keys = Клавиши в строках запускают воспроизведение
+ui-pick-keys = Используй клавиши, указанные в строках
 ui-enqueue-keys = Клавиши в строках добавляют в очередь
 ui-reveal = К выбранному результату
 ui-from-line = С этой строки

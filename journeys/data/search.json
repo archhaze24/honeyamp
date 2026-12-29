@@ -92,7 +92,7 @@
       "clips": [
         "search-desktop.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1282"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1283"
     },
     {
       "id": "search-scope",
@@ -163,7 +163,7 @@
         "search-wheel.gif",
         "search-open.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1008"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1010"
     },
     {
       "id": "F08",
@@ -182,7 +182,7 @@
         "search-page.gif",
         "search-reverse.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1066"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1068"
     },
     {
       "id": "F09",
@@ -205,7 +205,7 @@
         "search-page.gif",
         "search-append.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1037"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1039"
     },
     {
       "id": "search-result",
@@ -287,7 +287,7 @@
       "see": [
         "library"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L787"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L783"
     },
     {
       "id": "F14",
@@ -340,7 +340,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L680"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L676"
     },
     {
       "id": "F17",
@@ -375,7 +375,7 @@
       "trigger": "Type part of a name, its initials or a description. Try `network of`.",
       "state": "The command palette is open.",
       "response": "Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.",
-      "check": "Backspace highlights `off` again. Complete inserts the name. On a playback device, `:repeat ` lists only supported modes. Gamepad hints follow the mapping.",
+      "check": "Backspace highlights `off` again. Complete inserts the name. An external player only lists supported repeat modes. Search hides unavailable item actions.",
       "keys": "Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
@@ -395,7 +395,7 @@
       "title": "Run a command",
       "trigger": "Press Enter or Shift+Enter.",
       "state": "The palette shows Run beside Enter.",
-      "response": "Enter runs a command. Shift+Enter keeps the palette open for playback controls. Esc cancels. Some commands require setup. Gamepad hints omit Shift+Enter.",
+      "response": "Enter runs a command. A plugin action uses the result selected before the palette opened. Shift+Enter keeps playback controls open. Esc cancels.",
       "check": "Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the shortcut without changing music or history. During a dialog, `:view 2` shows an error in global search.",
       "keys": "Enter · Shift+Enter",
       "commands": [
@@ -414,7 +414,7 @@
       "trigger": "In empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.",
       "state": "Empty search field.",
       "response": "Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.",
-      "check": "Switch twice during the transition. Before you finish setup, `:network on` cannot turn on network access. After setup, `:goto-queue` focuses the queue.",
+      "check": "Switch twice during the transition. Open commands on a service result and return to search. Before setup, `:network on` cannot enable access.",
       "keys": ": · ? · Backspace",
       "commands": [
         "command-palette",
@@ -426,7 +426,7 @@
         "search-reverse.gif",
         "search-command-queue.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L275"
     },
     {
       "id": "F21",

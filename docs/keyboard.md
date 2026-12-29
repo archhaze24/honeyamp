@@ -459,11 +459,13 @@ Number shortcuts start at the first fully visible result and skip section headin
 you can open a linked album or artist. The year and genre shortcuts apply only to local results.
 
 Use `pick-result` and `open-in-window` as shortcuts while the results are visible.
-Typing `:` first opens the command palette instead.
+Typing `:` first opens the command palette instead. To run a plugin action on a service result,
+select it first, press `<D-S-p>` and choose the action. The service can change the actions
+for `activate` and `play-from-line`. Check the labels below the results.
 
 | Key | Command | What it does |
 |---|---|---|
-| `<Enter>` | `activate` | Play the result, including [service playlists](search.md#music-service-results). Open its page if playback is unavailable |
+| `<Enter>` | `activate` | Run the [primary action](search.md#music-service-results), usually play or open |
 | `<S-Enter>` | `queue-add` | Add it to the end of the queue |
 | `<C-Enter>` | `play-next` | Play it next |
 | Command+Enter or Option+Enter on macOS, Alt+Enter on Windows and Linux (Super+Enter if selected) | `play-from-line` | Play from a local lyric line or use the [alternate service action](search.md#the-popup), such as opening an album |
