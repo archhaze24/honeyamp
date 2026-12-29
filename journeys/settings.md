@@ -406,13 +406,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Library section.
+**Start** MusicBrainz warnings are off by default.
 
-**Event** The user turns off MusicBrainz warnings.
+**Event** Open Settings → Library and turn on Tag warnings.
 
-**Response** The switch moves over 180 ms. Identifier warnings disappear.
+**Response** The switch moves over 180 ms. Missing MusicBrainz IDs and matches by name appear on affected albums.
 
-**Check** Other warnings remain visible. Toggling the switch again restores identifier warnings.
+**Check** Check that the choice survives a restart. Turn it off again. Other tag warnings stay visible.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L45) · [musicbrainz-warnings](commands.md#musicbrainz-warnings)
 

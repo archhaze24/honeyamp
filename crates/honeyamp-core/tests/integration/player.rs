@@ -1868,7 +1868,7 @@ fn interface_settings_survive_a_restart() {
         Command::FilterOrder(None),
         Command::Power(None),
         Command::Network(Switch::Toggle),
-        Command::MusicbrainzWarnings(Switch::Off),
+        Command::MusicbrainzWarnings(Switch::On),
         Command::ArtistPictures(Switch::Off),
     ] {
         h.player.command(command).expect("a player command");
@@ -1887,7 +1887,7 @@ fn interface_settings_survive_a_restart() {
         filter_order: FilterOrder::View,
         power: PowerSetting::Full,
         network: false,
-        musicbrainz_warnings: false,
+        musicbrainz_warnings: true,
         artist_pictures: false,
         ..UiSettings::default()
     };
@@ -1939,11 +1939,11 @@ fn interface_settings_survive_a_restart() {
     // A value set by command wins over the config's starting value.
     let mut config = fixture.config();
     config.network.enabled = true;
-    config.library.musicbrainz_warnings = true;
+    config.library.musicbrainz_warnings = false;
     config.appearance.artist_pictures = true;
     let mut h = Harness::start(fixture.options(config));
     h.wait("the kept switches", |h| {
-        !h.state.ui.network && !h.state.ui.musicbrainz_warnings && !h.state.ui.artist_pictures
+        !h.state.ui.network && h.state.ui.musicbrainz_warnings && !h.state.ui.artist_pictures
     });
 }
 

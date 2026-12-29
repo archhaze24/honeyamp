@@ -37,11 +37,16 @@ To read the defaults without changing your file, run `honeyamp default-config` i
 
 ## Upgrading honeyamp
 
-Before upgrading from 0.4.0, quit honeyamp. [Back up your data folder](getting-started.md#where-honeyamp-keeps-its-files)
-and, if it exists, your config file. The first launch outside [demo mode](cli.md) updates the database.
+**From 0.5.0**, quit honeyamp and [install the new version](getting-started.md#install) the same way.
+The player keeps the MusicBrainz warning setting in `config.toml`. If the setting is missing, warnings
+are off. You can change this in **Settings → Library → Tag warnings**.
+
+**From 0.4.0**, quit honeyamp. [Back up your data folder](getting-started.md#where-honeyamp-keeps-its-files)
+and, if it exists, your config file. [Install the new version](getting-started.md#install). The first launch
+outside [demo mode](cli.md) updates the database.
 On the permissions screen, leave **Allow network access** off to stay offline.
 
-Settings you saved in the player replace matching values in `config.toml` once during the upgrade.
+The first upgrade from 0.4.0 copies saved settings over matching values in `config.toml`.
 
 | Section | Settings copied |
 |---|---|
@@ -116,7 +121,7 @@ To remove the second folder, use `roots = ['~/Music']`. Save and run `:reload-co
 | `playlists` | boolean | `true` | Allow access to playlists on this computer. Turning this off keeps your lists and leaves service playlists available. |
 | `playlist_position` | positive integer | `5` | Position of Playlists among the tabs. Use `1` for the first tab. A number beyond the last tab puts Playlists at the end. |
 | `build_caches_automatically` | boolean | Off until setup | [Prepare caches](commands.md#building-the-caches) on startup and after library changes. The first setup screen checks this option for new users. |
-| `musicbrainz_warnings` | boolean | `true` | Show [tag warnings](library.md#tag-warnings) for albums without a release ID, artists without an ID and artists matched by name. Set it to `false` to hide MusicBrainz warnings only. |
+| `musicbrainz_warnings` | boolean | `false` | Show [tag warnings](library.md#tag-warnings) for missing MusicBrainz IDs and artists matched by name. Other warnings stay visible. |
 
 ## `[network]`
 

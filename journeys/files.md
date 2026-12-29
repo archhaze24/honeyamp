@@ -98,7 +98,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** The card fades out when the last warning clears. A track still on the album stays selected.
 
-**Check** Changing the MusicBrainz warning setting does not reopen the card.
+**Check** Missing MusicBrainz IDs stay hidden by default. Turn their warnings on and off. Other warnings stay visible and the warning card stays closed.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [musicbrainz-warnings](commands.md#musicbrainz-warnings) · [tag-warnings](commands.md#tag-warnings)
 

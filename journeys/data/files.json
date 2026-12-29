@@ -137,7 +137,7 @@
       "trigger": "The user presses `!`, fixes tags in an external editor and types `,R`.",
       "state": "Tag warning present.",
       "response": "The card fades out when the last warning clears. A track still on the album stays selected.",
-      "check": "Changing the MusicBrainz warning setting does not reopen the card.",
+      "check": "Missing MusicBrainz IDs stay hidden by default. Turn their warnings on and off. Other warnings stay visible and the warning card stays closed.",
       "keys": "! · ,R",
       "commands": [
         "musicbrainz-warnings",

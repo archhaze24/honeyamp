@@ -229,7 +229,7 @@ sync listening history or merge a database.
 | `about` | | Show the app version, project links and credits |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp in the background at login. Omit the argument to toggle. In Flatpak, a pending reply means you still need to check **Settings → General** for the result. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
 | `network [on\|off\|toggle]` | | Allow or block network access for honeyamp and its sandboxed plugins. [External plugins](configuration.md#go-offline) can still go online. Omit the argument to toggle. |
-| `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide warnings about missing MusicBrainz IDs. Without an argument, switch. Updates `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |
+| `musicbrainz-warnings [on\|off\|toggle]` | | Toggle warnings about missing MusicBrainz IDs and artist matches by name. Off by default. Updates `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |
 | `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. Updates `appearance.artist_pictures` in the config |
 | `help [COMMAND]` | | Find shortcuts in the window, list commands in a terminal, or see how to run a specific command |
 | `show-window` | | Bring the main window to the front |

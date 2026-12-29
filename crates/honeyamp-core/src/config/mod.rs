@@ -66,7 +66,7 @@ impl Default for LibraryConfig {
             roots: Vec::new(),
             playlists: true,
             playlist_position: std::num::NonZeroUsize::new(5).unwrap(),
-            musicbrainz_warnings: true,
+            musicbrainz_warnings: false,
             build_caches_automatically: None,
         }
     }
@@ -720,6 +720,18 @@ mod tests {
 
     fn load(text: &str) -> LoadedConfig {
         Config::from_toml(text).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn musicbrainz_notes_are_opt_in_and_keep_explicit_settings() {
+        for text in ["", "[library]", &default_config_text()] {
+            assert!(!load(text).config.library.musicbrainz_warnings);
+        }
+        for enabled in [true, false] {
+            let config = load(&format!("[library]\nmusicbrainz_warnings = {enabled}"));
+            assert!(config.warnings.is_empty());
+            assert_eq!(config.config.library.musicbrainz_warnings, enabled);
+        }
     }
 
     #[test]

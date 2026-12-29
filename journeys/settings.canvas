@@ -325,7 +325,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### MusicBrainz warnings\n\n`Enter`\n\nThe user turns off MusicBrainz warnings.\n\n**Response** The switch moves over 180 ms. Identifier warnings disappear.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-switch.gif) · [[settings#S23|S23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L45)"
+      "text": "### MusicBrainz warnings\n\n`Enter`\n\nOpen Settings → Library and turn on Tag warnings.\n\n**Response** The switch moves over 180 ms. Missing MusicBrainz IDs and matches by name appear on affected albums.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-switch.gif) · [[settings#S23|S23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L45)"
     },
     {
       "id": "S24",

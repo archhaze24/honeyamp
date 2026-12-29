@@ -838,7 +838,9 @@ mod tests {
         assert_eq!(says(Topic::Network).as_deref(), Some("Network access on"));
         set.ui.network = false;
         assert_eq!(text(Topic::Network.message(&set)).as_deref(), Some("Network access off"));
-        assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes shown"));
+        assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes hidden"));
+        set.ui.musicbrainz_warnings = true;
+        assert_eq!(text(Topic::MusicbrainzWarnings.message(&set)).as_deref(), Some("MusicBrainz ID notes shown"));
         assert_eq!(says(Topic::ArtistPictures).as_deref(), Some("Artist pictures on"));
         assert_eq!(says(Topic::LyricsOffset).as_deref(), Some("Lyrics offset −1.25 s"));
         assert_eq!(says(Topic::RandomAlbum).as_deref(), Some("Queued Loveless — My Bloody Valentine"));

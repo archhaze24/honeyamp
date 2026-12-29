@@ -37,7 +37,7 @@ playlists = {playlists}
 # Position of the Playlists tab. Use 1 for the first tab.
 playlist_position = {playlist_position}
 # Warn about missing MusicBrainz IDs and artists matched by name.
-# Turn this off if you don't use MusicBrainz tags. Other tag warnings stay on.
+# Set this to true to see these warnings. Other tag warnings stay on.
 musicbrainz_warnings = {musicbrainz_warnings}
 # Prepare missing waveforms, covers and, with permission, lyrics and artist photos.
 {auto_build}

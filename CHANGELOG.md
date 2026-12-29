@@ -18,6 +18,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- [MusicBrainz tag warnings](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
 - Clicking hides the outline around the item selected with the keyboard. An arrow key or Tab brings it back. If the item is off screen, the first press scrolls to it.
 
 ## [0.5.0] - 2026-12-29

@@ -325,6 +325,7 @@ renaming a song or changing its number can break that match. Press `,f` and [sea
 
 A playing track without loudness tags also shows a small mark beside its title in the player bar.
 
-A library that was never tagged with MusicBrainz would show "no MusicBrainz ID" warnings on every album. `:musicbrainz-warnings off`, or `musicbrainz_warnings = false` in [`[library]`](configuration.md#library),
-hides them at once, on the tiles and in an open album: "No MusicBrainz release ID", "Artist(s) … have no
-MusicBrainz ID" and the two about artists matched (or not matched) by name. Every other warning stays.
+MusicBrainz is a music database. Its IDs distinguish artists with the same name and different releases
+of an album. To see missing IDs and check matches based on names alone, turn on **Settings → Library →
+Tag warnings** or [run](commands.md) `:musicbrainz-warnings on`. These warnings are off by default.
+Run `:musicbrainz-warnings off` to hide them together. Other warnings, such as missing covers, stay visible.

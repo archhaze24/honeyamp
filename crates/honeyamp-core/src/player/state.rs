@@ -180,7 +180,7 @@ impl Default for UiSettings {
             filter_order: FilterOrder::default(),
             power: PowerSetting::default(),
             network: true,
-            musicbrainz_warnings: true,
+            musicbrainz_warnings: false,
             artist_pictures: true,
             fps: FrameRates::default(),
         }

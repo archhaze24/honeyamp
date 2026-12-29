@@ -442,10 +442,10 @@
       "id": "S23",
       "box": [-640, 3240, 452, 358],
       "title": "MusicBrainz warnings",
-      "trigger": "The user turns off MusicBrainz warnings.",
-      "state": "Library section.",
-      "response": "The switch moves over 180 ms. Identifier warnings disappear.",
-      "check": "Other warnings remain visible. Toggling the switch again restores identifier warnings.",
+      "trigger": "Open Settings → Library and turn on Tag warnings.",
+      "state": "MusicBrainz warnings are off by default.",
+      "response": "The switch moves over 180 ms. Missing MusicBrainz IDs and matches by name appear on affected albums.",
+      "check": "Check that the choice survives a restart. Turn it off again. Other tag warnings stay visible.",
       "keys": "Enter",
       "commands": [
         "musicbrainz-warnings"

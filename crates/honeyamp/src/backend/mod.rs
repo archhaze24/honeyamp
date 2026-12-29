@@ -824,8 +824,15 @@ impl Shared {
 fn note_filter(shared: &Shared, cx: &App) -> convert::NoteFilter {
     convert::NoteFilter {
         without_loudness: app::state(cx).config.playback.gain == honeyamp_core::gain::GainSetting::Off,
-        without_musicbrainz: shared.state.as_ref().is_some_and(|state| !state.ui.musicbrainz_warnings),
+        without_musicbrainz: !show_musicbrainz_notes(shared, cx),
     }
+}
+
+fn show_musicbrainz_notes(shared: &Shared, cx: &App) -> bool {
+    shared
+        .state
+        .as_ref()
+        .map_or_else(|| app::state(cx).config.library.musicbrainz_warnings, |state| state.ui.musicbrainz_warnings)
 }
 
 /// Runs `f` on the main window, if it is open.
@@ -1153,9 +1160,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     // The tiles show their tag notes anew when the MusicBrainz ID notes are switched.
     let renotes = {
         let shared = shared.borrow();
-        let before = shared.state.as_ref().map(|old| old.ui.musicbrainz_warnings);
-        before
-            .is_some_and(|before| language_changed || before != state.ui.musicbrainz_warnings)
+        (language_changed || show_musicbrainz_notes(&shared, cx) != state.ui.musicbrainz_warnings)
             .then(|| (shared.view.clone(), shared.filter.clone().filter(|filter| filter.active)))
     };
     // The tiles and the popup's results change their pictures when those are switched.
