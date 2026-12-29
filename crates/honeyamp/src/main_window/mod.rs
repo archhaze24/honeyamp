@@ -408,6 +408,7 @@ impl MainWindow {
         })
         .detach();
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<crate::sound::Sound>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
             crate::panels::focus(window.is_window_active(), cx);
@@ -1082,6 +1083,7 @@ impl MainWindow {
         let command = match event {
             PlayerBarEvent::ShowTrack => Command::GotoPlayingIn(Facet::Album),
             PlayerBarEvent::ShowScreen => Command::ToggleLyricsFullscreen,
+            PlayerBarEvent::ShowSound => return crate::sound::open(cx),
             PlayerBarEvent::ToggleMute => Command::ToggleMute,
             PlayerBarEvent::Shuffle => Command::Shuffle(None),
             PlayerBarEvent::Repeat => Command::Repeat(None),
@@ -2752,7 +2754,7 @@ impl MainWindow {
             && !self.screen_shown
             && !self.queue.read(cx).visual_active()
             && self.grid.read(cx).visual_count().is_none()
-            && crate::file_share::dismiss_pending(window, cx)
+            && (crate::file_share::dismiss_pending(window, cx) || crate::sound::dismiss_suggestion(cx))
         {
             cx.stop_propagation();
             return;
@@ -4083,6 +4085,19 @@ impl Render for MainWindow {
                 None
             }
         };
+        let sound = (share.is_none()
+            && toast.is_none()
+            && !card_visible
+            && self.search.is_none()
+            && !self.command_open
+            && !self.about
+            && !confirming
+            && self.keys.panel.is_none()
+            && !self.screen_shown
+            && self.welcome.is_none()
+            && self.context_menu.is_none())
+        .then(|| crate::sound::suggestion(self.notice_bottom(now, cx), window, cx))
+        .flatten();
         let share = share.map(|share| {
             // Only persistent controls have reserved space. A short preparation
             // should not resize the library twice on an automatic copy.
@@ -4156,6 +4171,7 @@ impl Render for MainWindow {
             .child(self.shell.clone())
             .children(playing_details)
             .children(share)
+            .children(sound)
             .children(toast)
             .children(backdrop)
             .children(cache_card)

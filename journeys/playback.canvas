@@ -153,7 +153,7 @@
       "y": 540,
       "width": 452,
       "height": 414,
-      "text": "### Show or hide the waveform\n\n`,w`\n\nPress `,` then `w`.\n\n**Response** Dots replace the bars. Press `,w` again to restore them. Hover to preview a time or drag to seek.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L490)"
+      "text": "### Show or hide the waveform\n\n`,w`\n\nPress `,` then `w`.\n\n**Response** Dots replace the bars. Press `,w` again to restore them. Hover to preview a time or drag to seek.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L492)"
     },
     {
       "id": "R10",
@@ -162,7 +162,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Toggle the spectrum\n\n`,v`\n\nThe user presses ,v in a wide window.\n\n**Response** Frequency bars appear or disappear on the right. Narrow windows may lack room.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif) · [[playback#R10|R10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L495)"
+      "text": "### Toggle the spectrum\n\n`,v`\n\nThe user presses ,v in a wide window.\n\n**Response** Frequency bars appear or disappear on the right. Narrow windows may lack room.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif) · [[playback#R10|R10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L497)"
     },
     {
       "id": "R11",
@@ -181,7 +181,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Open lyrics from the cover\n\n`f`\n\nThe user hovers over the cover and clicks it.\n\n**Response** The pointer reveals a border and a hint. Clicking the cover opens full-screen lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cover.gif) · [[playback#R12|R12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L630) · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Open lyrics from the cover\n\n`f`\n\nThe user hovers over the cover and clicks it.\n\n**Response** The pointer reveals a border and a hint. Clicking the cover opens full-screen lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cover.gif) · [[playback#R12|R12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L632) · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "R13",
@@ -191,7 +191,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow the playing title\n\n`Click the title · gA · gP`\n\nClick the current song title.\n\n**Response** The album opens with the song selected, even during playlist playback. If a music service has no album link, the player opens its track page.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-title.gif) · [[playback#R13|R13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L546) · [[library.canvas|Library]] · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Follow the playing title\n\n`Click the title · gA · gP`\n\nClick the current song title.\n\n**Response** The album opens with the song selected, even during playlist playback. If a music service has no album link, the player opens its track page.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-title.gif) · [[playback#R13|R13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L548) · [[library.canvas|Library]] · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "playback-sound",
@@ -427,6 +427,105 @@
       "height": 358,
       "color": "6",
       "text": "### Seek while a song loads\n\n`e · w · Click or drag`\n\nPress e before the next ten seconds have loaded.\n\n**Response** A hint explains the limit. The position and queue stay put.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif) · [[playback#R28|R28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L274) · [[settings.canvas|Settings]] · [[service.canvas|Music services]] · [[routes#Route 18|↗18]]"
+    },
+    {
+      "id": "playback-area-5",
+      "type": "group",
+      "x": -35,
+      "y": 3212,
+      "width": 3082,
+      "height": 954,
+      "label": "5   Sound"
+    },
+    {
+      "id": "R29",
+      "type": "text",
+      "x": 640,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Open Sound\n\n`1 · [ ] · ? · Esc`\n\nClick the equalizer next to volume or type :eq.\n\n**Response** A separate window opens with the current accent. Repeating the command brings it forward.\n\n◌ Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
+    },
+    {
+      "id": "R30",
+      "type": "text",
+      "x": 0,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic, change Bands and drag a slider.\n\n**Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7)"
+    },
+    {
+      "id": "R31",
+      "type": "text",
+      "x": 0,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and add a band.\n\n**Response** Drag a point for frequency and gain, scroll for Q or type an exact value.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L146)"
+    },
+    {
+      "id": "R32",
+      "type": "text",
+      "x": 640,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "### Set compression\n\n`2 · Tab · Enter`\n\nOpen Dynamics and turn on the compressor.\n\n**Response** The graph shows how loud passages change. The output limiter still protects both channels.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L376)"
+    },
+    {
+      "id": "R33",
+      "type": "text",
+      "x": 1280,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "### Change speed and pitch\n\n`3 · n · r`\n\nUse Nightcore or set speed and pitch independently.\n\n**Response** Nightcore links both controls at 1.25×. Reset restores normal playback.\n\n◌ Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [[playback#R33|R33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [[lyrics.canvas|Lyrics and Now Playing]] · [[automation.canvas|CLI and API]]"
+    },
+    {
+      "id": "R34",
+      "type": "text",
+      "x": 1280,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Load and save presets\n\n`p · s · Enter · Esc`\n\nSearch for Warm bass and select it. Press s.\n\n**Response** Save just the EQ or include speed and compression. The saved name appears in Settings.\n\n[[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156) · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "R35",
+      "type": "text",
+      "x": 1920,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Preview a headphone profile\n\n`Esc · p · Enter`\n\nConnect recognized headphones or choose Find headphones.\n\n**Response** The AutoEq suggestion lasts 30 seconds. Previewing a curve leaves playback unchanged until Apply.\n\n◌ The suggestion rises above the player bar and fades. With Reduce Motion it only fades. · [[playback#R35|R35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/catalogue.rs#L252) · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "R36",
+      "type": "text",
+      "x": 2560,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Remember an output\n\n`d`\n\nChoose Use for this output with headphones connected.\n\n**Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.\n\n[[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L85)"
+    },
+    {
+      "id": "R37",
+      "type": "text",
+      "x": 2560,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "### Check the signal path\n\n`4 · Esc`\n\nClick the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476)"
+    },
+    {
+      "id": "R38",
+      "type": "text",
+      "x": 1920,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "### Exchange a preset\n\n`p · Tab · Enter`\n\nUse Import or Export in Presets.\n\n**Response** Review a JSON or Equalizer APO preset, then apply or cancel. All effects need JSON.\n\n[[playback#R38|R38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49)"
     }
   ],
   "edges": [
@@ -839,6 +938,96 @@
       "toSide": "left",
       "color": "6",
       "label": "Loading"
+    },
+    {
+      "id": "e-R20-R29",
+      "fromNode": "R20",
+      "toNode": "R29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Sound"
+    },
+    {
+      "id": "e-R29-R30",
+      "fromNode": "R29",
+      "toNode": "R30",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Graphic"
+    },
+    {
+      "id": "e-R30-R31",
+      "fromNode": "R30",
+      "toNode": "R31",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Parametric"
+    },
+    {
+      "id": "e-R31-R32",
+      "fromNode": "R31",
+      "toNode": "R32",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Dynamics"
+    },
+    {
+      "id": "e-R32-R33",
+      "fromNode": "R32",
+      "toNode": "R33",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Speed"
+    },
+    {
+      "id": "e-R29-R34",
+      "fromNode": "R29",
+      "toNode": "R34",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Presets"
+    },
+    {
+      "id": "e-R34-R35",
+      "fromNode": "R34",
+      "toNode": "R35",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "AutoEq"
+    },
+    {
+      "id": "e-R35-R36",
+      "fromNode": "R35",
+      "toNode": "R36",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Assign"
+    },
+    {
+      "id": "e-R36-R37",
+      "fromNode": "R36",
+      "toNode": "R37",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Output"
+    },
+    {
+      "id": "e-R34-R38",
+      "fromNode": "R34",
+      "toNode": "R38",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Import"
     }
   ]
 }

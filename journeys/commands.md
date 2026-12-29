@@ -44,6 +44,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [F17 · Open the command palette](search.md#f17) · [F20 · Switch search modes](search.md#f20) · [S55 · Command palette shortcut](settings.md#s55)
 
+### compressor
+
+[R32 · Set compression](playback.md#r32)
+
 ### context-menu
 
 [B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58) · [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
@@ -75,6 +79,14 @@ These links show where each command matters. A click can have the same effect wi
 ### download
 
 [D22 · Download to the library](files.md#d22) · [L46 · Copy a playlist as ZIP](playlists.md#l46)
+
+### dsp
+
+[R29 · Open Sound](playback.md#r29) · [R34 · Load and save presets](playback.md#r34) · [R37 · Check the signal path](playback.md#r37) · [R38 · Exchange a preset](playback.md#r38)
+
+### eq
+
+[R29 · Open Sound](playback.md#r29) · [R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R38 · Exchange a preset](playback.md#r38) · [S75 · Choose a sound preset](settings.md#s75)
 
 ### filter
 
@@ -276,6 +288,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [F09 · Play a numbered result](search.md#f09) · [U41 · Select by number](service.md#u41)
 
+### pitch
+
+[R33 · Change speed and pitch](playback.md#r33)
+
 ### play
 
 [R01 · Play or pause](playback.md#r01)
@@ -348,6 +364,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [A11 · Upgrade the app](start.md#a11) · [R27 · Stop playback on another device](playback.md#r27) · [W22 · Quit and restore playback](window.md#w22) · [X06 · Quit from the terminal](automation.md#x06)
 
+### rate
+
+[R33 · Change speed and pitch](playback.md#r33)
+
 ### reload-config
 
 [D04 · Duplicate releases](files.md#d04) · [S70 · Reload settings](settings.md#s70) · [W20 · macOS menu commands](window.md#w20)
@@ -404,6 +424,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [R16 · Change shuffle mode](playback.md#r16)
 
+### speed
+
+[R33 · Change speed and pitch](playback.md#r33)
+
 ### stop
 
 [R05 · Stop playback](playback.md#r05) · [R18 · Reach the queue end](playback.md#r18) · [R27 · Stop playback on another device](playback.md#r27)
@@ -419,6 +443,10 @@ These links show where each command matters. A click can have the same effect wi
 ### tag-warnings
 
 [B15 · Inspect tag issues](library.md#b15) · [D06 · Tag warnings](files.md#d06)
+
+### tempo
+
+[R33 · Change speed and pitch](playback.md#r33)
 
 ### toggle-format-info
 

@@ -98,6 +98,36 @@ tied albums once a day at midnight UTC.
 | `shuffle [off\|tracks\|albums]` | | Choose track shuffle, album shuffle or no shuffle. Without an argument, cycle through the modes |
 | `repeat [off\|all\|block\|one]` | | Turn repeat off, loop the queue, loop the queued part of the current album or playlist, or repeat one track. Without an argument, cycle through these modes |
 
+## Sound
+
+Use these commands in the player or in the [Sound window](playback.md#sound).
+You can also [bind them to keys](configuration.md#keymap). Values are absolute, even with a sign.
+
+| Command | What it does |
+|---|---|
+| `eq`, `dsp` | Open Sound at the equalizer |
+| `eq on`, `eq off`, `eq reset` | Enable, bypass or flatten the current EQ |
+| `eq graphic 15`, `eq parametric` | Choose 3 to 32 sliders or switch to individual filters |
+| `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable or enable it |
+| `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Frequency and Q need Parametric |
+| `eq add 300`, `eq remove` | Add a filter at 300 Hz or remove the selected filter |
+| `eq filter peak` | Choose a [filter](playback.md#equalizer) with `peak`, `low shelf`, `high shelf`, `low cut`, `high cut` or `notch` |
+| `eq preamp -4`, `eq preamp auto` | Set the preamp in dB or leave room for boosts automatically |
+| `eq undo`, `eq redo` | Undo or redo a sound edit |
+| `eq preset`, `eq preset Warm bass` | Browse presets or apply one by name |
+| `eq save My EQ`, `dsp save Night ride` | Save the equalizer or all effects. Omit the name to enter it in Sound |
+| `eq import`, `eq export`, `dsp export` | Import a preset, export the EQ or export all effects |
+| `eq assign on`, `eq assign off` | Remember the EQ for this output or return to the shared EQ |
+| `compressor`, `compressor on`, `compressor off` | Open Dynamics, enable compression or bypass it |
+| `compressor threshold -18`, `compressor ratio 3` | Set the starting level and ratio. Here, every 3 dB above −18 dB becomes 1 dB |
+| `compressor attack 10`, `compressor release 100`, `compressor makeup 2` | Set attack and release in milliseconds or gain after compression in dB |
+| `speed`, `speed reset` | Open Speed & pitch or restore normal speed and pitch |
+| `rate 1.25` | Change speed and pitch together. Use a multiplier between 0.5 and 2 |
+| `tempo 1.2`, `pitch +3` | Change only speed or only pitch. Pitch ranges from −12 to +12 semitones |
+| `speed link on`, `speed link off` | Match pitch to the speed multiplier or adjust them separately |
+| `speed remember on`, `speed remember off` | Keep speed and pitch after quitting or reset them on the next launch |
+| `dsp info` | Show the signal path and output delay |
+
 ## Queue
 
 With items marked in the library, `play-album` and `play-selection` replace the queue and play them in the order shown by `selection-order`, including any changes you made.

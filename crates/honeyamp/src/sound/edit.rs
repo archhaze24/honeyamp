@@ -1,0 +1,319 @@
+//! All input paths go through Session so a command, a key and a point on the plot agree.
+
+use super::{
+    SoundWindow,
+    dialogs::{Edit, Editor},
+    edit_session, external,
+    pages::{self, Control},
+    presets::{Action, Browser},
+    view::{Modal, Show},
+};
+use gpui::{Context, Window};
+use honeyamp_core::{
+    command::{
+        self, Command,
+        sound::{FILTERS, Parameter, SoundCommand, SoundPage},
+    },
+    sound::{EqMode, PresetScope},
+};
+use honeyamp_i18n::tr;
+use honeyamp_ui::motion::{Clock, Motion};
+use std::sync::Arc;
+
+impl SoundWindow {
+    pub fn present(&mut self, request: Show, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss(window, cx);
+        if external(cx) {
+            return;
+        }
+        match request {
+            Show::Page(page) => self.page(page, cx),
+            Show::Browse => {
+                self.page(SoundPage::Equalizer, cx);
+                self.browser = Some(Browser::new("", window, cx));
+                self.enter(cx);
+            }
+            Show::Name(scope) => self.edit(Edit::Name(scope), window, cx),
+            Show::Import => self.import(cx),
+            Show::Export(scope) => self.export(scope, cx),
+            Show::Model(model) => {
+                self.page(SoundPage::Equalizer, cx);
+                self.download(model, cx);
+            }
+        }
+    }
+
+    pub fn enter(&mut self, cx: &mut Context<Self>) {
+        self.dismissing = false;
+        let clock = Clock::global(cx);
+        self.sheet = clock.tween(if clock.reduce_motion() { 1. } else { 0. }, 1., Motion::POPUP_SHOW);
+        cx.notify();
+    }
+
+    pub fn finish_dismiss(&mut self) {
+        self.modal = None;
+        self.browser = None;
+        self.editor = None;
+        self.index = 0;
+        self.dismissing = false;
+    }
+
+    pub fn close_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.message = None;
+        self.download = None;
+        let clock = Clock::global(cx);
+        if clock.reduce_motion() {
+            self.finish_dismiss();
+        } else {
+            self.dismissing = true;
+            self.sheet = clock.tween(self.sheet.value(clock.now()), 0., Motion::POPUP_HIDE);
+        }
+        window.focus(&self.handle, cx);
+        cx.notify();
+    }
+
+    pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.message = None;
+        self.download = None;
+        self.finish_dismiss();
+        window.focus(&self.handle, cx);
+        cx.notify();
+    }
+
+    pub fn modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss(window, cx);
+        self.index = match &modal {
+            Modal::Kind => {
+                FILTERS.iter().position(|f| f.0 == self.settings.eq().bands[self.selected].kind).unwrap_or_default()
+            }
+            Modal::Delete(_) => 1,
+            _ => 0,
+        };
+        self.modal = Some(modal);
+        self.enter(cx);
+    }
+
+    pub fn commands(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit(Edit::Commands, window, cx);
+    }
+
+    pub fn edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss(window, cx);
+        let text = match edit {
+            Edit::Name(_) | Edit::Commands => String::new(),
+            Edit::Count => self.settings.graphic.bands.len().to_string(),
+            Edit::Exact(p) => p.value(&self.settings, self.selected).to_string(),
+        };
+        self.editor = Some(Editor::new(edit, &text, window, cx));
+        self.enter(cx);
+    }
+
+    pub fn command(&mut self, command: SoundCommand, cx: &mut Context<Self>) {
+        self.message = super::dispatch(command, cx).err().map(|error| error.to_string());
+        self.sync(cx);
+        cx.notify();
+    }
+
+    pub fn activate(&mut self, control: Control, window: &mut Window, cx: &mut Context<Self>) {
+        if external(cx) {
+            return;
+        }
+        self.focus = Some(control.clone());
+        match control {
+            Control::Band(i) => self.command(SoundCommand::Select(i), cx),
+            Control::Command(command) => self.command(command, cx),
+            Control::Field(p) => self.edit(Edit::Exact(p), window, cx),
+            Control::Presets => self.present(Show::Browse, window, cx),
+            Control::Save => self.modal(Modal::Save, window, cx),
+            Control::Count => self.edit(Edit::Count, window, cx),
+            Control::Kind => self.modal(Modal::Kind, window, cx),
+            Control::Nightcore => self.command(Parameter::Rate.set(1.25).unwrap(), cx),
+            Control::ResetDynamics => {
+                self.message = edit_session(cx, |session| {
+                    session.edit(false, |s| {
+                        s.settings.compressor = Default::default();
+                        Ok(())
+                    })
+                })
+                .err()
+                .map(str::to_owned);
+                self.sync(cx);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn plot_edit(&mut self, selected: usize, changes: &[(Parameter, f32)], finished: bool, cx: &mut Context<Self>) {
+        if self.editor.is_some() || self.browser.is_some() || self.modal.is_some() || external(cx) {
+            return;
+        }
+        let result = edit_session(cx, |session| {
+            session.edit(!finished, |s| {
+                if selected >= s.settings.eq().bands.len() {
+                    return Err(tr("sound-range-error"));
+                }
+                s.selected = selected;
+                for &(parameter, value) in changes {
+                    parameter
+                        .set(value)
+                        .ok_or_else(|| tr("sound-range-error"))?
+                        .edit(&mut s.settings, &mut s.selected)?;
+                }
+                Ok(())
+            })
+        });
+        self.message = result.err().map(str::to_owned);
+        self.sync(cx);
+        self.focus = None;
+        cx.notify();
+    }
+
+    pub fn field(&self, parameter: Parameter, value: f32) -> Option<SoundCommand> {
+        if self.settings.linked && parameter == Parameter::Pitch {
+            parameter.set(value)?;
+            Parameter::Rate.set((value / 12.).exp2())
+        } else {
+            parameter.set(value)
+        }
+    }
+
+    fn entered(&self, mode: Edit, value: &str) -> Result<Command, String> {
+        let value = value.trim();
+        let range = || tr("sound-range-error").to_owned();
+        let command = match mode {
+            Edit::Commands => return command::parse(value.trim_start_matches(':').trim()).map_err(|e| e.to_string()),
+            Edit::Name(scope) => {
+                if value.is_empty() || value.chars().count() > 128 || value.chars().any(char::is_control) {
+                    return Err(tr("sound-name").into());
+                }
+                SoundCommand::Save(scope, value.to_owned())
+            }
+            Edit::Count => SoundCommand::parse("eq", &format!("graphic {value}"))
+                .filter(|_| !value.is_empty())
+                .ok_or_else(range)?,
+            Edit::Exact(parameter) => {
+                self.field(parameter, value.replace(',', ".").parse().map_err(|_| range())?).ok_or_else(range)?
+            }
+        };
+        Ok(Command::Sound(command))
+    }
+
+    pub fn submit(&mut self, value: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(value), Some(editor)) = (value, &self.editor) else {
+            self.close_sheet(window, cx);
+            return;
+        };
+        match self.entered(editor.mode, &value) {
+            Ok(Command::Sound(cmd)) => {
+                self.command(cmd, cx);
+                if self.message.is_none() {
+                    self.close_sheet(window, cx);
+                }
+            }
+            Ok(command) => {
+                self.dismiss(window, cx);
+                crate::dispatch::post(
+                    crate::dispatch::Action::Command(command),
+                    crate::dispatch::Origin::CommandLine,
+                    cx,
+                );
+            }
+            Err(error) => {
+                self.message = Some(error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn browser_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        match action {
+            Action::Handled => (),
+            Action::Dismiss => self.close_sheet(window, cx),
+            Action::Fetch => super::catalogue::fetch(cx),
+            Action::Apply(preset) => {
+                self.close_sheet(window, cx);
+                self.message = edit_session(cx, |s| s.apply(&preset)).err().map(str::to_owned);
+            }
+            Action::Download(model) => self.present(Show::Model(model), window, cx),
+            Action::Delete(name) => self.modal(Modal::Delete(name), window, cx),
+            Action::Import => self.present(Show::Import, window, cx),
+            Action::Export => self.modal(Modal::Export, window, cx),
+        }
+        cx.notify();
+    }
+
+    pub fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(modal) = self.modal.clone() else { return };
+        self.close_sheet(window, cx);
+        match modal {
+            Modal::Kind => {
+                if let Some((kind, _)) = FILTERS.get(index) {
+                    self.command(SoundCommand::Filter(*kind), cx);
+                }
+            }
+            Modal::Save | Modal::Export => {
+                let scope = if index == 0 { PresetScope::Eq } else { PresetScope::Chain };
+                if matches!(modal, Modal::Save) {
+                    self.edit(Edit::Name(scope), window, cx);
+                } else {
+                    self.export(scope, cx);
+                }
+            }
+            Modal::Delete(name) => {
+                if index == 0 {
+                    self.message = edit_session(cx, |s| {
+                        Arc::make_mut(&mut s.library).presets.retain(|p| p.name != name);
+                        Ok(true)
+                    })
+                    .err()
+                    .map(str::to_owned);
+                }
+                self.present(Show::Browse, window, cx);
+            }
+            Modal::Preview(preset) if index == 0 => {
+                let result = edit_session(cx, |s| {
+                    let name = Arc::make_mut(&mut s.library).insert(*preset)?;
+                    s.command(&SoundCommand::Preset(name))?;
+                    Ok(true)
+                });
+                self.message = result.err().map(str::to_owned);
+            }
+            Modal::Preview(_) | Modal::Help => {}
+        }
+        cx.notify();
+    }
+
+    pub fn next_focus(&mut self, back: bool) {
+        let list = pages::controls(self);
+        if list.is_empty() {
+            return;
+        }
+        let current = self.focus.as_ref().and_then(|f| list.iter().position(|c| c == f));
+        let next = if back {
+            (current.unwrap_or(0) + list.len() - 1) % list.len()
+        } else {
+            current.map_or(0, |i| (i + 1) % list.len())
+        };
+        self.focus = Some(list[next].clone());
+    }
+
+    pub fn select_band(&mut self, step: isize, cx: &mut Context<Self>) {
+        let index = self.selected.saturating_add_signed(step).min(self.settings.eq().bands.len() - 1);
+        self.focus = Some(Control::Band(index));
+        self.command(SoundCommand::Select(index), cx);
+    }
+
+    pub fn default_field(&self) -> Parameter {
+        match self.page {
+            SoundPage::Dynamics => Parameter::Threshold,
+            SoundPage::Speed if self.settings.linked => Parameter::Rate,
+            SoundPage::Speed => Parameter::Tempo,
+            _ if self.settings.mode == EqMode::Parametric
+                && !self.settings.eq().bands[self.selected].kind.uses_gain() =>
+            {
+                Parameter::Frequency
+            }
+            _ => Parameter::Gain,
+        }
+    }
+}

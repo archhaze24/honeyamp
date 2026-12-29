@@ -125,6 +125,93 @@ the sound is resampled; one resampler runs across consecutive tracks of the same
 trace there either. Mono files play on both channels; files with more channels are mixed down to stereo. FLAC files
 with more than 24 bits and Opus files with more than two channels are not supported.
 
+## Sound
+
+Click the equalizer beside the volume control or type `:eq` and press Enter. Edits take effect while
+you listen. Closing Sound returns you to the player and keeps your changes. For a quick change of preset,
+open **Settings → Audio → Preset**. When [another device plays the music](#playback-on-another-device),
+it controls the sound. To use the equalizer here, disconnect the other device with × in the playback bar
+and resume playback in honeyamp.
+
+### Equalizer
+
+**Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass. Click **Bands**
+to change the count. **Parametric** lets you
+place up to 32 filters anywhere on the graph. Drag a point sideways to set its frequency or up and down
+to adjust gain where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
+To soften a narrow range, try a **Bell** (`eq filter peak`) and lower its gain. Scroll over the point
+to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value.
+To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
+by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
+for hiss or **Notch** to remove a single ringing frequency.
+Switching between Graphic and Parametric preserves both sets of edits.
+
+The preamp sets the level going into the EQ. **Auto** lowers it to leave room for boosts, so music
+can sound quieter. [ReplayGain](#loudness) works separately.
+Use the **EQ** switch to hear the difference without losing your edits. On **Dynamics**, turn
+on the compressor to reduce the difference between loud and quiet passages. A higher ratio makes
+loud passages quieter. At 3 to 1, every 3 dB above the threshold becomes 1 dB.
+A longer attack delays the reduction. A longer release brings the level back more slowly. Use **Makeup**
+to raise the level after compression. The output limiter protects both stereo channels from peaks above
+0 dBFS, the digital maximum.
+
+### Presets and headphones
+
+Press `p` in Sound to search built-in and saved presets. [AutoEq](https://github.com/jaakkopasanen/AutoEq)
+uses headphone measurements to suggest a correction for each model. Allow network access in
+**Settings → Network**. Back in **Sound**, choose **Presets → Find headphones** to load the list.
+Matching happens on your computer. Previously downloaded profiles work offline.
+
+If honeyamp recognizes your headphones, it can offer a match for 30 seconds. Click the suggestion
+or select a model from the list to see the curve. Peaks boost frequencies and dips lower them.
+Playback stays unchanged until you choose **Apply**, which saves the preset and lets you hear it.
+Press Esc to dismiss the suggestion or cancel the preview. Data Saver defers automatic downloads.
+
+Check the output name at the top of Sound before you assign a preset. If your headphones have
+their own output, choose **Use for this output** before applying the preset. The player remembers
+the headphone EQ when you reconnect. If you already applied the preset, assign it before disconnecting
+or quitting. Other outputs keep the EQ you had when you connected the headphones.
+Headphones plugged into your speakers can share the speakers' output. In that case the same EQ
+applies to both. Switch presets manually with `p` if they share an output or the assignment button
+is missing. Speed and dynamics apply across outputs.
+
+Press `s` to save the **Equalizer only** or **All effects**. In the list opened with `p`, presets marked
+**All effects** also change the compressor, speed and pitch. Other presets leave those settings alone.
+If you reuse a name with different settings, honeyamp adds a number to the new
+preset. For example, `:eq preset Warm bass (2)` selects the second version. To remove an old version,
+select it in **My presets** and choose **Delete preset**.
+Use **Import** and **Export** in Presets to exchange JSON files.
+For Equalizer APO, import a stereo text file with `Preamp` and `Filter` lines. To export in that format,
+choose **Equalizer only** and end the filename with `.txt`. Use JSON for all effects.
+
+### Speed and pitch
+
+Try `:rate 1.25` for Nightcore. It plays 25% faster and raises the pitch by about four semitones.
+Either `:tempo 1.20` or `:pitch +3` unlinks the controls and changes just one. Use `:speed reset` to return both
+to normal. On streams that cannot seek back, the new speed starts after the buffered audio plays.
+
+Speed and pitch carry over to the next track. They reset when you quit unless you turn on
+**Remember speed and pitch** in **Speed & pitch**. The waveform and lyrics follow the position
+in the original track.
+
+### Sound shortcuts
+
+| Key in Sound | What it does |
+|---|---|
+| `1`, `2`, `3`, `4` | Equalizer, Dynamics, Speed & pitch, or Signal path |
+| `[`, `]` | Previous or next Sound page |
+| Tab, Shift+Tab | Next or previous control |
+| Arrows, Enter | Adjust a control or enter a value |
+| `h`, `l` | Select the previous or next band |
+| `j`, `k` | Lower or raise the gain. Hold Shift for steps of 1 dB |
+| `a`, Delete | Add or remove a parametric filter |
+| `b` | Bypass or restore the EQ |
+| `p`, `s`, `d` | Find a preset, save one, or toggle the output assignment |
+| Ctrl+Z or Command+Z | Undo. Add Shift to redo |
+| `n`, `r` | On Speed & pitch, apply Nightcore or reset both controls |
+| `:`, `?` | Type a [command](commands.md#sound) or see the shortcuts |
+| Esc | Cancel the current edit, dismiss a panel or close Sound |
+
 ## Loudness
 
 honeyamp evens out loudness with the ReplayGain and Opus R128 tags of your files. It never changes the files and

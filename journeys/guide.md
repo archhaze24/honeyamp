@@ -306,6 +306,10 @@
 
 [S65 · Background frame rate](settings.md#s65)
 
+### [playback / equalizer](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer)
+
+[R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R32 · Set compression](playback.md#r32)
+
 ### [playback / frame rates and battery](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)
 
 [R02 · Follow the music](playback.md#r02) · [R22 · Set animation frequency](playback.md#r22) · [S64 · Power mode](settings.md#s64)
@@ -338,9 +342,21 @@
 
 [R01 · Play or pause](playback.md#r01) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [T23 · Skip a track with Up next visible](lyrics.md#t23)
 
+### [playback / presets and headphones](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones)
+
+[R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R38 · Exchange a preset](playback.md#r38) · [S75 · Choose a sound preset](settings.md#s75)
+
 ### [playback / resume after quitting](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting)
 
 [Q19 · Restore the queue](queue.md#q19) · [W22 · Quit and restore playback](window.md#w22)
+
+### [playback / sound](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound)
+
+[R29 · Open Sound](playback.md#r29) · [R37 · Check the signal path](playback.md#r37)
+
+### [playback / speed and pitch](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch)
+
+[R33 · Change speed and pitch](playback.md#r33)
 
 ### [playback / sync listening history](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)
 

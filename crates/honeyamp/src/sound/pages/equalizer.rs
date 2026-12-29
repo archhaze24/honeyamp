@@ -1,0 +1,184 @@
+use honeyamp_ui::icon::{Icon, icon};
+
+use super::*;
+use SoundCommand::{Add, Band, Eq, Flatten, Graphic, Parametric, Remove};
+
+impl Page<'_, '_> {
+    pub(super) fn equalizer(&mut self) -> Div {
+        let settings = &self.view.settings;
+        let toolbar = self.eq_toolbar();
+        let response = plot::equalizer(settings, self.selected, self.view.rate, self.window, self.cx);
+        let body = self.body(13.).h(px(414.)).child(toolbar).child(response);
+        let body = if settings.mode == EqMode::Graphic {
+            let focus = match self.view.focus {
+                Some(Control::Band(index)) => Some(index),
+                _ => None,
+            };
+            let faders = plot::graphic(settings, self.selected, focus, self.window, self.cx);
+            body.child(self.graphic_toolbar()).child(faders)
+        } else {
+            let fields = self.parametric_fields();
+            body.child(self.chips()).child(column(0.).flex_1().justify_center().child(fields))
+        };
+        body.child(self.preamp())
+    }
+
+    fn eq_toolbar(&mut self) -> Div {
+        let settings = &self.view.settings;
+        let p = self.palette;
+        let name = self.view.preset.clone();
+        let presets = self
+            .button("eq-presets", Control::Presets, false)
+            .min_w_0()
+            .max_w(px(232.))
+            .text_size(px(12.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .px(px(8.))
+            .gap(px(9.))
+            .child(plot::preview(&settings.eq().bands, self.view.rate, p))
+            .child(div().min_w_0().truncate().child(name.clone()))
+            .child(icon(Icon::ChevronDown, 13., p.text_2))
+            .tooltip(move |_, cx| Tooltip::view(name.clone(), cx));
+        let save = self.icon_button("eq-save", Control::Save, Glyph::Save, tr("sound-save"), false);
+        let mut mode = self.segment().flex_none();
+        let graphic = settings.mode == EqMode::Graphic;
+        for (id, command, label, glyph, active) in [
+            ("eq-graphic", Graphic(None), tr("sound-graphic"), Glyph::Sliders, graphic),
+            ("eq-parametric", Parametric, tr("sound-parametric"), Glyph::Curve, !graphic),
+        ] {
+            mode = mode.child(
+                self.button(id, Command(command), active)
+                    .h(px(27.))
+                    .px(px(10.))
+                    .rounded(px(6.))
+                    .child(glyph.draw(if active { p.text } else { p.text_2 }))
+                    .child(label),
+            );
+        }
+        row(9.).h(px(34.)).flex_none().justify_between().child(row(7.).child(presets).child(save)).child(mode)
+    }
+
+    fn band_switch(&mut self) -> Stateful<Div> {
+        let enabled = self.view.settings.eq().bands[self.selected].enabled;
+        let hint = if enabled { tr("sound-disable-band") } else { tr("sound-enable-band") };
+        self.icon_button("band-power", Command(Band(!enabled)), Glyph::Power, hint, enabled)
+    }
+
+    fn graphic_toolbar(&mut self) -> Div {
+        let p = self.palette;
+        let band = self.view.settings.graphic.bands[self.selected];
+        let count = self
+            .button("graphic-count", Control::Count, false)
+            .px(px(9.))
+            .child(tr("sound-bands"))
+            .child(self.view.settings.graphic.bands.len().to_string())
+            .child(icon(Icon::ChevronDown, 13., p.text_2));
+        let gain = self
+            .button("graphic-gain", Field(Parameter::Gain), false)
+            .px(px(10.))
+            .child(self.note(label(Parameter::Gain)))
+            .child(self.number(Parameter::Gain));
+        row(8.)
+            .flex_none()
+            .h(px(31.))
+            .child(count)
+            .child(div().flex_1())
+            .child(div().text_color(p.text_2).child(format!("{} Hz", band.frequency_hz)))
+            .child(gain)
+            .child(self.band_switch())
+    }
+
+    fn chips(&mut self) -> Div {
+        let p = self.palette;
+        let bands = &self.view.settings.parametric.bands;
+        let scroll = plot::band_scroll("eq-chip-scroll", self.selected, bands.len(), self.window, self.cx);
+        let mut chips = row(5.).id("eq-chips").h_full().track_scroll(&scroll).overflow_x_scroll();
+        for (index, band) in bands.iter().enumerate() {
+            let color = plot::band_color(index, p);
+            let dot =
+                div().size(px(6.)).rounded_full().border_1().border_color(color).when(band.enabled, |d| d.bg(color));
+            let hint = format!("{} · {} Hz", kind(band.kind), band.frequency_hz);
+            chips = chips.child(
+                self.button(("eq-chip", index), Control::Band(index), index == self.selected)
+                    .w(px(36.))
+                    .h(px(27.))
+                    .flex_none()
+                    .gap(px(4.))
+                    .child(dot)
+                    .child(div().when(!band.enabled, |d| d.opacity(0.55)).child((index + 1).to_string()))
+                    .tooltip(move |_, cx| Tooltip::view(hint.clone(), cx)),
+            );
+        }
+        let add = self
+            .button("band-add", Command(Add(None)), false)
+            .w(px(31.))
+            .flex_none()
+            .child(icon(Icon::Add, 13., p.text))
+            .tooltip(|_, cx| Tooltip::view(tr("sound-add-band"), cx));
+        let delete = self.icon_button("band-remove", Command(Remove), Glyph::Delete, tr("sound-remove-band"), false);
+        row(6.)
+            .h(px(31.))
+            .flex_none()
+            .child(chips)
+            .child(add)
+            .child(div().flex_1())
+            .child(self.band_switch())
+            .child(div().w(px(1.)).h(px(15.)).bg(p.line))
+            .child(delete)
+    }
+
+    fn parametric_fields(&mut self) -> Div {
+        let band = self.view.settings.parametric.bands[self.selected];
+        let filter = self
+            .button("filter-kind", Control::Kind, false)
+            .flex_1()
+            .flex_col()
+            .min_w_0()
+            .items_start()
+            .h(px(62.))
+            .gap(px(5.))
+            .px(px(11.))
+            .child(self.note(tr("sound-filter")))
+            .child(
+                row(5.)
+                    .w_full()
+                    .text_size(px(14.))
+                    .line_height(px(19.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(div().flex_1().truncate().child(kind(band.kind)))
+                    .child(icon(Icon::ChevronDown, 13., self.palette.text_2)),
+            );
+        row(8.)
+            .child(filter)
+            .child(self.field(Parameter::Frequency))
+            .when(band.kind.uses_gain(), |fields| fields.child(self.field(Parameter::Gain)))
+            .child(self.field(Parameter::Q))
+    }
+
+    fn preamp(&mut self) -> Div {
+        let settings = &self.view.settings;
+        let slider = plot::slider(settings, self.selected, Parameter::Preamp, self.window, self.cx);
+        let value = self
+            .button("eq-preamp", Field(Parameter::Preamp), false)
+            .px(px(4.))
+            .min_w(px(62.))
+            .text_color(self.palette.accent_soft)
+            .child(format!("{} dB", value(Parameter::Preamp, settings.eq().preamp_db)));
+        let auto = self
+            .button("eq-auto", preamp_toggle(settings), settings.eq().auto_preamp)
+            .h(px(25.))
+            .px(px(8.))
+            .child(tr("settings-option-auto"));
+        let reset = self.icon_button("eq-flat", Command(Flatten), Glyph::Reset, tr("platform-reset"), false);
+        row(9.)
+            .h(px(33.))
+            .flex_none()
+            .child(tr("sound-preamp"))
+            .child(slider)
+            .child(value)
+            .child(auto)
+            .child(div().flex_1().max_w(px(164.)))
+            .child(reset)
+            .child(self.power(Command(Eq(!settings.eq_enabled)), settings.eq_enabled, true))
+    }
+}

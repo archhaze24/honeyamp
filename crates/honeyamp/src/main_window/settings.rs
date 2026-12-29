@@ -14,7 +14,7 @@ pub(super) use view::section_icon;
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Window};
-use honeyamp_core::config::{Config, PreferenceKind, SettingEdit, SettingValue};
+use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingEdit, SettingValue};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
@@ -72,7 +72,8 @@ enum Event {
     Back,
     InstallFile,
     Sections,
-    LanguageSearch,
+    MenuSearch,
+    OpenSound(usize),
     Row(usize),
     Activate(usize),
     PickPath(usize),
@@ -160,28 +161,33 @@ struct Menu {
     selected: Option<usize>,
     choices: Vec<String>,
     scroll: Pane,
-    sections: bool,
-    languages: Option<Vec<String>>,
+    item: Option<Item>,
+    unfiltered: Option<Vec<String>>,
     filtering: bool,
     query: String,
 }
 
 impl Menu {
-    fn new(choices: Vec<String>, selected: Option<usize>, sections: bool) -> Self {
+    fn new(choices: Vec<String>, selected: Option<usize>, item: Option<Item>) -> Self {
         let index = selected.unwrap_or(0);
         let scroll = Pane::default();
         scroll.follow(index);
-        Self { index, selected, choices, scroll, sections, languages: None, filtering: false, query: String::new() }
+        let unfiltered =
+            matches!(item, Some(Item::Scalar(Preference::Language) | Item::SoundPreset)).then(|| choices.clone());
+        Self { index, selected, choices, scroll, item, unfiltered, filtering: false, query: String::new() }
     }
 
     fn filter(&mut self, query: &str) {
-        let Some(all) = &self.languages else { return };
+        let Some(all) = &self.unfiltered else { return };
         let current = self.selected.and_then(|i| all.get(i));
         self.query = query.into();
+        let query = query.trim().to_lowercase();
         self.choices = all
             .iter()
-            .filter(|code| {
-                honeyamp_i18n::Language::parse(code).is_some_and(|lang| super::welcome::language_matches(lang, query))
+            .filter(|choice| match self.item {
+                Some(Item::SoundPreset) => choice.to_lowercase().contains(&query),
+                _ => honeyamp_i18n::Language::parse(choice)
+                    .is_some_and(|lang| super::welcome::language_matches(lang, &query)),
             })
             .cloned()
             .collect();
@@ -200,13 +206,12 @@ impl Menu {
     }
 
     fn presentation(&self, state: &Settings) -> Option<(Bounds<Pixels>, Vec<String>)> {
-        if self.sections {
+        let Some(item) = self.item else {
             return Some((
                 state.section_bounds.get(),
                 self.choices.iter().map(|name| state.rows.title(name)).collect(),
             ));
-        }
-        let item = *state.visible.get(state.index)?;
+        };
         let anchor = state.rows.get(item)?.bounds.get();
         let labels = self
             .choices
@@ -220,7 +225,8 @@ impl Menu {
     }
 
     fn selected_choice(&self, option: &str) -> bool {
-        self.selected.and_then(|i| self.languages.as_ref().unwrap_or(&self.choices).get(i)).is_some_and(|v| v == option)
+        let all = self.unfiltered.as_ref().unwrap_or(&self.choices);
+        self.selected.and_then(|i| all.get(i)).is_some_and(|v| v == option)
     }
 }
 
@@ -860,15 +866,17 @@ impl Settings {
                 let field = self.rows.get(item)?;
                 match field.kind {
                     PreferenceKind::Choice(choices) => {
-                        let choices = self.rows.choices(item, choices);
-                        let current = raw(&field.value);
+                        let (choices, current) = if item == Item::SoundPreset {
+                            if crate::sound::external(cx) {
+                                return None;
+                            }
+                            (crate::sound::profiles(cx), crate::sound::selected(cx).unwrap_or_default())
+                        } else {
+                            (self.rows.choices(item, choices), raw(&field.value))
+                        };
                         let selected = choices.iter().position(|s| *s == current);
-                        let mut menu = Menu::new(choices, selected, false);
-                        if matches!(item, Item::Scalar(honeyamp_core::config::Preference::Language)) {
-                            menu.languages = Some(menu.choices.clone());
-                        }
                         self.reveal();
-                        self.menu = Some(menu);
+                        self.menu = Some(Menu::new(choices, selected, Some(item)));
                     }
                     PreferenceKind::Toggle => return self.change(Some((!field.checked()).to_string())),
                     _ if field.key == "link-add" => {
@@ -900,6 +908,22 @@ impl Settings {
             return true;
         }
         false
+    }
+
+    fn select_preset(&self, name: String, cx: &mut Context<MainWindow>) {
+        // Applying a preset can refresh the main window while Settings has it borrowed.
+        let entity = cx.weak_entity();
+        let handle = self.handle.clone();
+        cx.defer(move |cx| {
+            if let Err(error) = crate::sound::select(&name, cx) {
+                let _ = entity.update(cx, |main, cx| {
+                    if let Some(state) = main.settings.as_mut().filter(|s| s.handle == handle) {
+                        state.error = Some(error);
+                        cx.notify();
+                    }
+                });
+            }
+        });
     }
 
     fn change(&mut self, value: Option<String>) -> Option<Action> {
@@ -1102,8 +1126,9 @@ impl Settings {
                 }
             }
             Event::Close => self.closing = Some(Clock::global(cx).now()),
-            Event::LanguageSearch => {
-                let menu = self.menu.as_mut().filter(|m| m.languages.is_some())?;
+            Event::OpenSound(_) => cx.defer(crate::sound::open),
+            Event::MenuSearch => {
+                let menu = self.menu.as_mut().filter(|m| m.unfiltered.is_some())?;
                 menu.filtering = true;
                 let query = menu.query.clone();
                 self.edit_input(&query, window, cx);
@@ -1123,7 +1148,7 @@ impl Settings {
             }
             Event::Sections => {
                 self.focus = Focus::Sidebar;
-                self.menu = Some(Menu::new(self.rows.sections.clone(), Some(self.section_index()), true));
+                self.menu = Some(Menu::new(self.rows.sections.clone(), Some(self.section_index()), None));
             }
             Event::Section(index) => {
                 if self.sidebar_index().abs_diff(index) > 1 {
@@ -1182,10 +1207,17 @@ impl Settings {
             Event::Choose(index) => {
                 let menu = self.menu.as_ref()?;
                 let choice = menu.choices.get(index)?.clone();
-                let sections = menu.sections;
+                let item = menu.item;
                 self.dismiss_menu();
-                if sections {
+                let Some(item) = item else {
                     return self.event(Event::Section(index), window, cx);
+                };
+                if self.visible.get(self.index) != Some(&item) {
+                    return None;
+                }
+                if item == Item::SoundPreset {
+                    self.select_preset(choice, cx);
+                    return None;
                 }
                 return self.change(Some(choice));
             }
@@ -1306,8 +1338,8 @@ impl Settings {
         let event = if key == Key::Escape {
             Event::Cancel
         } else if let Some(menu) = &mut self.menu {
-            if key == Key::Char('/') && menu.languages.is_some() {
-                Event::LanguageSearch
+            if key == Key::Char('/') && menu.unfiltered.is_some() {
+                Event::MenuSearch
             } else if key == Key::Enter {
                 if menu.choices.is_empty() || menu.scroll.reveal_hidden(menu.index) {
                     return handled;
@@ -1441,6 +1473,8 @@ impl Settings {
             Event::Author(self.index)
         } else if key == Key::Char('r') {
             Event::Reset(self.index)
+        } else if key == Key::Char('p') && self.visible.get(self.index) == Some(&Item::SoundPreset) {
+            Event::OpenSound(self.index)
         } else if key == Key::Char('p') && self.has_path_picker() {
             Event::PickPath(self.index)
         } else if key == Key::Char('p') && self.has_permissions() {
@@ -1452,7 +1486,12 @@ impl Settings {
         };
         if matches!(
             event,
-            Event::Activate(_) | Event::Author(_) | Event::Access(_) | Event::PickPath(_) | Event::Reset(_)
+            Event::Activate(_)
+                | Event::Author(_)
+                | Event::Access(_)
+                | Event::PickPath(_)
+                | Event::OpenSound(_)
+                | Event::Reset(_)
         ) && self.visible.get(self.index) != Some(&Item::AddPlugin)
             && self.scroll.reveal_hidden(self.scroll_index())
         {
@@ -1508,7 +1547,7 @@ impl MainWindow {
             }
             state.keyboard_pointer.set(None);
             // A pointer chooses the setting to change without navigating the keyboard cursor.
-            if let Event::Row(index) | Event::Activate(index) | Event::Reset(index) = event {
+            if let Event::Row(index) | Event::Activate(index) | Event::Reset(index) | Event::OpenSound(index) = event {
                 if index >= state.visible.len() {
                     return;
                 }
@@ -1681,8 +1720,7 @@ mod tests {
     fn language_filter_preserves_the_checked_language_across_result_changes() {
         let options: Vec<_> = honeyamp_i18n::Language::choices().map(|lang| lang.code().to_owned()).collect();
         let selected = options.iter().position(|code| code == "ru");
-        let mut menu = Menu::new(options.clone(), selected, false);
-        menu.languages = Some(options);
+        let mut menu = Menu::new(options, selected, Some(Item::Scalar(Preference::Language)));
         menu.filter("рус");
         assert_eq!(menu.choices, ["ru"]);
         assert!(menu.selected_choice("ru"));
@@ -1698,6 +1736,23 @@ mod tests {
         menu.filter("");
         assert_eq!(Some(menu.index), selected);
         assert!(matches!(menu.filter_key(Key::Down), FilterKey::Navigate));
+    }
+
+    #[test]
+    fn preset_filter_keeps_the_selected_name_and_matches_user_text() {
+        let names = vec!["Flat".into(), "true".into(), "Бас".into()];
+        let mut menu = Menu::new(names, Some(2), Some(Item::SoundPreset));
+        menu.filter(" БА ");
+        assert_eq!(menu.choices, ["Бас"]);
+        assert!(menu.selected_choice("Бас"));
+        menu.filter("true");
+        assert_eq!(menu.choices, ["true"]);
+        assert!(!menu.selected_choice("true"));
+        menu.filter("missing");
+        assert!(matches!(menu.filter_key(Key::Enter), FilterKey::Stay));
+        menu.filter("");
+        assert_eq!(menu.index, 2);
+        assert_eq!(Item::SoundPreset.label("true"), "true");
     }
 
     #[test]

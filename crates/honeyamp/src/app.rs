@@ -315,6 +315,7 @@ pub fn start(
         crate::api::load_directory(cx);
         apply_appearance(cx);
         crate::platform::power::install(cx);
+        crate::sound::install(cx);
         menu::install(cx);
         window_state::install(cx);
         cx.on_window_closed(window_closed).detach();
@@ -774,6 +775,7 @@ fn apply_appearance(cx: &mut App) {
 }
 
 fn window_closed(cx: &mut App, id: WindowId) {
+    crate::sound::closed(id, cx);
     let state = cx.global_mut::<AppState>();
     let main_closed = state.main.is_some_and(|main| main.window_id() == id);
     if main_closed {
@@ -802,7 +804,7 @@ fn window_closed(cx: &mut App, id: WindowId) {
         log::info("the main window is closed; honeyamp keeps running until `quit`");
         // Out of the Dock and the app switcher until the window opens again (macOS),
         // once the menu bar has gone to the next application.
-        crate::platform::leave_dock_after_close(cx, |cx| !main_window_open(cx));
+        crate::platform::leave_dock_after_close(cx, |cx| !main_window_open(cx) && crate::sound::handle(cx).is_none());
     }
 }
 

@@ -172,7 +172,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Hold `w` after the comma. The waveform switches once without a backward seek. Change songs while the waveform loads. The new song must never show the previous waveform.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L490) · [toggle-waveform](commands.md#toggle-waveform)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L492) · [toggle-waveform](commands.md#toggle-waveform)
 
 - GIF · [The waveform switches to dots and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif)
 
@@ -190,7 +190,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Widen the window if necessary. Hold `v` after the comma. Only the spectrum changes. Press `,v` again to restore it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L495) · [toggle-spectrum](commands.md#toggle-spectrum)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L497) · [toggle-spectrum](commands.md#toggle-spectrum)
 
 - GIF · [The spectrum hides, returns and stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif)
 
@@ -227,7 +227,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Esc returns. Track details appear if lyrics are missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L630) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L632) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [The cover shows a hint. A click opens full-screen lyrics and Esc closes them](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cover.gif)
 
@@ -245,7 +245,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Press g then b to return, or g then P to find the original playlist row. Click the count beside the artist to see all names.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L546) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L548) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [Clicking the playing title opens the album with the song selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-title.gif)
 
@@ -497,3 +497,171 @@ Transport controls, output devices, frame rates and session recovery.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L274) · [seek](commands.md#seek) · [Settings](settings.md) · [Music services](service.md) · [Route 18](routes.md#route-18)
 
 - GIF · [A simulated service track stays paused after an early seek. Once it loads, jump ten seconds ahead and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif)
+
+### R29
+
+**Open Sound**
+
+`1 · [ ] · ? · Esc`
+
+**Start** Player bar or full-screen lyrics.
+
+**Event** Click the equalizer next to volume or type :eq.
+
+**Response** A separate window opens with the current accent. Repeating the command brings it forward.
+
+**Check** Change albums. Press Esc to return to the player. When another device plays the track, check the explanation.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
+
+Motion without a recording · Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade.
+
+### R30
+
+**Set graphic bands**
+
+`h l · j k · b · Enter`
+
+**Start** Sound, Equalizer.
+
+**Event** Select Graphic, change Bands and drag a slider.
+
+**Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.
+
+**Check** Try 3 and 32 bands. Undo a drag, enter a number, toggle bypass and switch modes twice. Check that edits survive.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7) · [eq](commands.md#eq)
+
+Motion without a recording · Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation.
+
+### R31
+
+**Edit a filter**
+
+`a · Del · Tab · Enter`
+
+**Start** Sound, Equalizer.
+
+**Event** Choose Parametric and add a band.
+
+**Response** Drag a point for frequency and gain, scroll for Q or type an exact value.
+
+**Check** Test a shelf and a notch. Delete the last editable point, cancel an invalid value and undo one gesture.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L146) · [eq](commands.md#eq)
+
+### R32
+
+**Set compression**
+
+`2 · Tab · Enter`
+
+**Start** Sound, Dynamics.
+
+**Event** Open Dynamics and turn on the compressor.
+
+**Response** The graph shows how loud passages change. The output limiter still protects both channels.
+
+**Check** Enter a threshold and a ratio, bypass compression and reset. Check with EQ on and off.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L376) · [compressor](commands.md#compressor)
+
+### R33
+
+**Change speed and pitch**
+
+`3 · n · r`
+
+**Start** Play a track with timed lyrics.
+
+**Event** Use Nightcore or set speed and pitch independently.
+
+**Response** Nightcore links both controls at 1.25×. Reset restores normal playback.
+
+**Check** Seek and skip. Check the lyric position and elapsed time. Restart with Remember speed and pitch off, then on.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [speed](commands.md#speed) · [rate](commands.md#rate) · [tempo](commands.md#tempo) · [pitch](commands.md#pitch) · [Lyrics and Now Playing](lyrics.md) · [CLI and API](automation.md)
+
+Motion without a recording · Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion.
+
+### R34
+
+**Load and save presets**
+
+`p · s · Enter · Esc`
+
+**Start** Sound, Presets.
+
+**Event** Search for Warm bass and select it. Press s.
+
+**Response** Save just the EQ or include speed and compression. The saved name appears in Settings.
+
+**Check** Choose a duplicate name, restart, search for both copies and cancel deletion. An EQ preset leaves the current speed unchanged.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Settings](settings.md)
+
+### R35
+
+**Preview a headphone profile**
+
+`Esc · p · Enter`
+
+**Start** An unassigned output or the preset list.
+
+**Event** Connect recognized headphones or choose Find headphones.
+
+**Response** The AutoEq suggestion lasts 30 seconds. Previewing a curve leaves playback unchanged until Apply.
+
+**Check** Dismiss with Esc and check that a dialog gets Esc first. Try two devices, a late reply, denied access, Data Saver and a cached profile offline.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/catalogue.rs#L252) · [eq](commands.md#eq) · [Settings](settings.md)
+
+Motion without a recording · The suggestion rises above the player bar and fades. With Reduce Motion it only fades.
+
+### R36
+
+**Remember an output**
+
+`d`
+
+**Start** The device supplies a stable identifier.
+
+**Event** Choose Use for this output with headphones connected.
+
+**Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.
+
+**Check** Change EQ on two outputs, reconnect and remove one assignment. Speed and dynamics stay shared. Try a device with no ID.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L85) · [eq](commands.md#eq)
+
+### R37
+
+**Check the signal path**
+
+`4 · Esc`
+
+**Start** A track is playing locally.
+
+**Event** Click the output name.
+
+**Response** Sound shows the track format, effects, output rate, channels and delay.
+
+**Check** Change outputs and the delay setting. Check the new values. Esc goes back to EQ without altering playback.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476) · [dsp](commands.md#dsp)
+
+### R38
+
+**Exchange a preset**
+
+`p · Tab · Enter`
+
+**Start** Sound, Presets.
+
+**Event** Use Import or Export in Presets.
+
+**Response** Review a JSON or Equalizer APO preset, then apply or cancel. All effects need JSON.
+
+**Check** Export EQ as .txt and import it. Try a full JSON preset and an invalid file. Cancel and check the old curve.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49) · [eq](commands.md#eq) · [dsp](commands.md#dsp)

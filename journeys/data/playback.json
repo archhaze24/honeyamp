@@ -223,7 +223,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L490",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L492",
       "clips": [
         "bar-wave.gif"
       ]
@@ -241,7 +241,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L495",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L497",
       "clips": [
         "bar-spectrum.gif"
       ]
@@ -280,7 +280,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L630",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L632",
       "see": [
         "lyrics"
       ],
@@ -303,7 +303,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L546",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L548",
       "see": [
         "library",
         "lyrics"
@@ -642,6 +642,186 @@
       "clips": [
         "bar-buffered-seek.gif"
       ]
+    },
+    {
+      "id": "playback-area-5",
+      "box": [-35, 3212, 3082, 954],
+      "group": "5   Sound"
+    },
+    {
+      "id": "R29",
+      "box": [640, 3240, 452, 358],
+      "title": "Open Sound",
+      "trigger": "Click the equalizer next to volume or type :eq.",
+      "state": "Player bar or full-screen lyrics.",
+      "response": "A separate window opens with the current accent. Repeating the command brings it forward.",
+      "check": "Change albums. Press Esc to return to the player. When another device plays the track, check the explanation.",
+      "keys": "1 · [ ] · ? · Esc",
+      "commands": [
+        "eq",
+        "dsp"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72",
+      "motion": "Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade.",
+      "see": [
+        "window",
+        "settings",
+        "search"
+      ]
+    },
+    {
+      "id": "R30",
+      "box": [0, 3240, 452, 358],
+      "title": "Set graphic bands",
+      "trigger": "Select Graphic, change Bands and drag a slider.",
+      "state": "Sound, Equalizer.",
+      "response": "The curve follows the gain. Auto lowers the preamp to leave room for boosts.",
+      "check": "Try 3 and 32 bands. Undo a drag, enter a number, toggle bypass and switch modes twice. Check that edits survive.",
+      "keys": "h l · j k · b · Enter",
+      "commands": [
+        "eq"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7",
+      "motion": "Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation."
+    },
+    {
+      "id": "R31",
+      "box": [0, 3780, 452, 358],
+      "title": "Edit a filter",
+      "trigger": "Choose Parametric and add a band.",
+      "state": "Sound, Equalizer.",
+      "response": "Drag a point for frequency and gain, scroll for Q or type an exact value.",
+      "check": "Test a shelf and a notch. Delete the last editable point, cancel an invalid value and undo one gesture.",
+      "keys": "a · Del · Tab · Enter",
+      "commands": [
+        "eq"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L146"
+    },
+    {
+      "id": "R32",
+      "box": [640, 3780, 452, 358],
+      "title": "Set compression",
+      "trigger": "Open Dynamics and turn on the compressor.",
+      "state": "Sound, Dynamics.",
+      "response": "The graph shows how loud passages change. The output limiter still protects both channels.",
+      "check": "Enter a threshold and a ratio, bypass compression and reset. Check with EQ on and off.",
+      "keys": "2 · Tab · Enter",
+      "commands": [
+        "compressor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L376"
+    },
+    {
+      "id": "R33",
+      "box": [1280, 3780, 452, 358],
+      "title": "Change speed and pitch",
+      "trigger": "Use Nightcore or set speed and pitch independently.",
+      "state": "Play a track with timed lyrics.",
+      "response": "Nightcore links both controls at 1.25×. Reset restores normal playback.",
+      "check": "Seek and skip. Check the lyric position and elapsed time. Restart with Remember speed and pitch off, then on.",
+      "keys": "3 · n · r",
+      "commands": [
+        "speed",
+        "rate",
+        "tempo",
+        "pitch"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8",
+      "motion": "Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion.",
+      "see": [
+        "lyrics",
+        "automation"
+      ]
+    },
+    {
+      "id": "R34",
+      "box": [1280, 3240, 452, 358],
+      "title": "Load and save presets",
+      "trigger": "Search for Warm bass and select it. Press s.",
+      "state": "Sound, Presets.",
+      "response": "Save just the EQ or include speed and compression. The saved name appears in Settings.",
+      "check": "Choose a duplicate name, restart, search for both copies and cancel deletion. An EQ preset leaves the current speed unchanged.",
+      "keys": "p · s · Enter · Esc",
+      "commands": [
+        "eq",
+        "dsp"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "R35",
+      "box": [1920, 3240, 452, 358],
+      "title": "Preview a headphone profile",
+      "trigger": "Connect recognized headphones or choose Find headphones.",
+      "state": "An unassigned output or the preset list.",
+      "response": "The AutoEq suggestion lasts 30 seconds. Previewing a curve leaves playback unchanged until Apply.",
+      "check": "Dismiss with Esc and check that a dialog gets Esc first. Try two devices, a late reply, denied access, Data Saver and a cached profile offline.",
+      "keys": "Esc · p · Enter",
+      "commands": [
+        "eq"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/catalogue.rs#L252",
+      "motion": "The suggestion rises above the player bar and fades. With Reduce Motion it only fades.",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "R36",
+      "box": [2560, 3240, 452, 358],
+      "title": "Remember an output",
+      "trigger": "Choose Use for this output with headphones connected.",
+      "state": "The device supplies a stable identifier.",
+      "response": "Reconnecting restores the headphone EQ. The speakers keep their own curve.",
+      "check": "Change EQ on two outputs, reconnect and remove one assignment. Speed and dynamics stay shared. Try a device with no ID.",
+      "keys": "d",
+      "commands": [
+        "eq"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L85"
+    },
+    {
+      "id": "R37",
+      "box": [2560, 3780, 452, 358],
+      "title": "Check the signal path",
+      "trigger": "Click the output name.",
+      "state": "A track is playing locally.",
+      "response": "Sound shows the track format, effects, output rate, channels and delay.",
+      "check": "Change outputs and the delay setting. Check the new values. Esc goes back to EQ without altering playback.",
+      "keys": "4 · Esc",
+      "commands": [
+        "dsp"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476"
+    },
+    {
+      "id": "R38",
+      "box": [1920, 3780, 452, 358],
+      "title": "Exchange a preset",
+      "trigger": "Use Import or Export in Presets.",
+      "state": "Sound, Presets.",
+      "response": "Review a JSON or Equalizer APO preset, then apply or cancel. All effects need JSON.",
+      "check": "Export EQ as .txt and import it. Try a full JSON preset and an invalid file. Cancel and check the old curve.",
+      "keys": "p · Tab · Enter",
+      "commands": [
+        "eq",
+        "dsp"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49"
     }
   ],
   "edges": [
@@ -1054,6 +1234,96 @@
       "toSide": "left",
       "color": "6",
       "label": "Loading"
+    },
+    {
+      "id": "e-R20-R29",
+      "fromNode": "R20",
+      "toNode": "R29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Sound"
+    },
+    {
+      "id": "e-R29-R30",
+      "fromNode": "R29",
+      "toNode": "R30",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Graphic"
+    },
+    {
+      "id": "e-R30-R31",
+      "fromNode": "R30",
+      "toNode": "R31",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Parametric"
+    },
+    {
+      "id": "e-R31-R32",
+      "fromNode": "R31",
+      "toNode": "R32",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Dynamics"
+    },
+    {
+      "id": "e-R32-R33",
+      "fromNode": "R32",
+      "toNode": "R33",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Speed"
+    },
+    {
+      "id": "e-R29-R34",
+      "fromNode": "R29",
+      "toNode": "R34",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Presets"
+    },
+    {
+      "id": "e-R34-R35",
+      "fromNode": "R34",
+      "toNode": "R35",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "AutoEq"
+    },
+    {
+      "id": "e-R35-R36",
+      "fromNode": "R35",
+      "toNode": "R36",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Assign"
+    },
+    {
+      "id": "e-R36-R37",
+      "fromNode": "R36",
+      "toNode": "R37",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Output"
+    },
+    {
+      "id": "e-R34-R38",
+      "fromNode": "R34",
+      "toNode": "R38",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Import"
     }
   ]
 }

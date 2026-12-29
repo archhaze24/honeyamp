@@ -32,6 +32,8 @@ pub enum Icon {
     PanelRight,
     /// A loudspeaker.
     Volume,
+    /// Equalizer sliders for the Sound window.
+    Sound,
     /// A muted loudspeaker.
     Muted,
     /// The Return key.
@@ -77,6 +79,7 @@ impl Icon {
             Icon::PanelRight => include_bytes!("../assets/icons/lucide/panel-right.svg"),
             Icon::Muted => include_bytes!("../assets/icons/honeyamp/muted.svg"),
             Icon::Volume => include_bytes!("../assets/icons/lucide/volume-2.svg"),
+            Icon::Sound => include_bytes!("../assets/icons/honeyamp/sound.svg"),
             Icon::Enter => include_bytes!("../assets/icons/lucide/corner-down-left.svg"),
             Icon::Shift => include_bytes!("../assets/icons/lucide/arrow-big-up.svg"),
             Icon::ArrowUp => include_bytes!("../assets/icons/lucide/arrow-up.svg"),

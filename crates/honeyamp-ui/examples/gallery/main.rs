@@ -1049,6 +1049,7 @@ impl Gallery {
         match event {
             PlayerBarEvent::ShowTrack
             | PlayerBarEvent::ShowScreen
+            | PlayerBarEvent::ShowSound
             | PlayerBarEvent::StopExternal
             | PlayerBarEvent::Shuffle
             | PlayerBarEvent::Repeat => {}

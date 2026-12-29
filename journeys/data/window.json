@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L845"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L846"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L896"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L897"
     },
     {
       "id": "W06",
@@ -352,13 +352,16 @@
       "trigger": "The user closes the window with the mouse or keyboard.",
       "state": "Main window.",
       "response": "By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.",
-      "check": "Reopen from the icon or command line. Try the close button and Ctrl+W with the option on. Closing a search popup keeps the player running.",
+      "check": "Reopen from the icon or command line. Try the button and Ctrl+W. Closing Sound or search keeps playback going even with Quit enabled.",
       "keys": "⌘/Ctrl+W",
       "commands": [
         "close-window",
         "show-window"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
+      "see": [
+        "playback"
+      ]
     },
     {
       "id": "W17",
@@ -409,7 +412,7 @@
         "launch-at-login"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L928"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L930"
     },
     {
       "id": "W20",
@@ -481,7 +484,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3156",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3158",
       "see": [
         "yandex"
       ],

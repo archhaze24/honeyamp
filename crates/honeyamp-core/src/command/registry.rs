@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
+use super::sound::{self, SoundCommand};
 use super::{
     Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, Instrumental, LyricsChoice,
     LyricsFetchScope, LyricsSync, PowerSetting, Switch,
@@ -51,6 +52,13 @@ pub struct ArgSpec {
     pub optional: bool,
 }
 
+impl std::fmt::Display for ArgSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (open, close) = if self.optional { ('[', ']') } else { ('<', '>') };
+        write!(f, "{open}{}{close}", self.forms)
+    }
+}
+
 /// A command as the registry knows it: its names, its arguments and how to read them.
 #[derive(Clone, Copy)]
 pub struct CommandSpec {
@@ -84,8 +92,13 @@ impl CommandSpec {
     pub fn usage(&self) -> String {
         let mut usage = self.name.to_string();
         for arg in self.args {
-            let (open, close) = if arg.optional { ('[', ']') } else { ('<', '>') };
-            let _ = write!(usage, " {open}{}{close}", arg.forms);
+            // Listing every EQ action here would widen every row of `honeyamp commands`.
+            let forms = match (self.name, arg.name) {
+                ("eq", "action") => "on|off|graphic|parametric|ACTION",
+                ("compressor", "action") => "on|off|PARAMETER",
+                _ => arg.forms,
+            };
+            let _ = write!(usage, " {}", ArgSpec { forms, ..*arg });
         }
         usage
     }
@@ -99,6 +112,7 @@ impl CommandSpec {
 /// Why the arguments of a command could not be read; [`parse`] adds the command.
 enum ArgProblem {
     Missing(&'static ArgSpec),
+    MissingSetting(String, &'static ArgSpec),
     Invalid(&'static ArgSpec, String),
     Unexpected(String),
 }
@@ -260,6 +274,27 @@ impl std::fmt::Display for ParseError {
 const NO_ARGS: &[ArgSpec] = &[];
 const SEEK_ARG: &[ArgSpec] = &[ArgSpec { name: "position", forms: "+SECS|-SECS|[H:]M:SS", optional: false }];
 const VOLUME_ARG: &[ArgSpec] = &[ArgSpec { name: "volume", forms: "0-100|+N|-N", optional: false }];
+const SOUND_VALUE: ArgSpec = ArgSpec { name: "setting", forms: "VALUE", optional: true };
+const EQ_ARGS: &[ArgSpec] = &[
+    ArgSpec {
+        name: "action",
+        forms: "on|off|graphic|parametric|preamp|band|gain|freq|q|filter|add|remove|reset|undo|redo|preset|save|assign|import|export",
+        optional: true,
+    },
+    SOUND_VALUE,
+];
+const DSP_ARGS: &[ArgSpec] = &[
+    ArgSpec { name: "action", forms: "equalizer|dynamics|speed|info|save|export", optional: true },
+    ArgSpec { name: "setting", forms: "NAME", optional: true },
+];
+const SPEED_ARGS: &[ArgSpec] = &[
+    ArgSpec { name: "action", forms: "link|remember|reset", optional: true },
+    ArgSpec { name: "switch", forms: "on|off", optional: true },
+];
+const RATE_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "0.5-2", optional: false }];
+const PITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "-12..12", optional: false }];
+const COMPRESSOR_ARGS: &[ArgSpec] =
+    &[ArgSpec { name: "action", forms: "on|off|threshold|ratio|attack|release|makeup", optional: true }, SOUND_VALUE];
 const LINE_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "next|previous", optional: false }];
 const SHUFFLE_ARG: &[ArgSpec] = &[ArgSpec { name: "shuffle mode", forms: "off|tracks|albums", optional: true }];
 const REPEAT_ARG: &[ArgSpec] = &[ArgSpec { name: "repeat mode", forms: "off|all|block|one", optional: true }];
@@ -325,6 +360,30 @@ const fn spec(
 
 use Category::{App, Layout, Navigation, Playback, Queue, SearchAndLyrics};
 
+fn sound_command(args: &mut Args<'_>) -> Result<Command, ArgProblem> {
+    let name = args.spec.name;
+    let read = |text: &str| SoundCommand::parse(name, text).map(Command::Sound);
+    if !args.current_spec().optional {
+        return args.required(read);
+    }
+    let text = args.rest.trim();
+    let (spec, action) = args.token();
+    let action = action.unwrap_or_default();
+    let Some(setting) = sound::setting(name, action) else {
+        return read(action).ok_or_else(|| ArgProblem::Invalid(spec, action.to_string()));
+    };
+    let value = std::mem::take(&mut args.rest).trim();
+    if value.is_empty() && !setting.optional {
+        return Err(ArgProblem::MissingSetting(action.to_string(), setting));
+    }
+    if !matches!(action, "filter" | "save" | "preset")
+        && let Some((_, extra)) = value.split_once(char::is_whitespace)
+    {
+        return Err(ArgProblem::Unexpected(extra.trim_start().to_string()));
+    }
+    read(text).ok_or_else(|| ArgProblem::Invalid(setting, value.to_string()))
+}
+
 static COMMANDS: &[CommandSpec] = &[
     spec("play-pause", &["toggle"], Playback, NO_ARGS, "Pause or resume playback", |_| Ok(Command::PlayPause)),
     spec("play", &[], Playback, NO_ARGS, "Start or resume playback", |_| Ok(Command::Play)),
@@ -368,6 +427,13 @@ static COMMANDS: &[CommandSpec] = &[
         a.required(args::volume).map(Command::Volume)
     }),
     spec("mute", &[], Playback, NO_ARGS, "Mute or unmute", |_| Ok(Command::ToggleMute)),
+    spec("eq", &[], Playback, EQ_ARGS, "Open or adjust the equalizer", sound_command),
+    spec("dsp", &[], Playback, DSP_ARGS, "Open Sound or save and export the full sound chain", sound_command),
+    spec("speed", &[], Playback, SPEED_ARGS, "Open speed controls, link tempo and pitch or reset both", sound_command),
+    spec("rate", &[], Playback, RATE_ARG, "Set playback speed and pitch together", sound_command),
+    spec("tempo", &[], Playback, RATE_ARG, "Set playback speed without changing pitch", sound_command),
+    spec("pitch", &[], Playback, PITCH_ARG, "Set the pitch in semitones without changing speed", sound_command),
+    spec("compressor", &[], Playback, COMPRESSOR_ARGS, "Open or adjust the compressor", sound_command),
     spec("shuffle", &[], Playback, SHUFFLE_ARG, "Set or cycle between track shuffle, album shuffle and off", |a| {
         a.optional(Shuffle::from_name).map(Command::Shuffle)
     }),
@@ -845,6 +911,11 @@ pub fn parse(text: &str) -> Result<Command, ParseError> {
         ArgProblem::Missing(arg) => {
             ParseError::MissingArgument { command: spec.name, argument: arg.name, usage: spec.usage() }
         }
+        ArgProblem::MissingSetting(action, arg) => ParseError::MissingArgument {
+            command: spec.name,
+            argument: arg.name,
+            usage: format!("{} {action} {arg}", spec.name),
+        },
         ArgProblem::Invalid(arg, value) => {
             ParseError::InvalidArgument { command: spec.name, argument: arg.name, value, expected: arg.forms }
         }
@@ -1288,7 +1359,11 @@ mod tests {
             for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {
                 assert!(seen.insert(name), "duplicate name {name}");
             }
-            let command = if spec.args.iter().all(|arg| arg.optional) {
+            let command = if spec.name == "dsp" {
+                // Bare `dsp` and `eq` both open the equalizer.
+                assert_eq!(ok("dsp"), ok("eq"));
+                ok("dsp info")
+            } else if spec.args.iter().all(|arg| arg.optional) {
                 ok(spec.name)
             } else {
                 examples

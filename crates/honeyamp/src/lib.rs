@@ -52,6 +52,7 @@ pub mod player;
 pub mod popup;
 mod preferences;
 mod profile;
+mod sound;
 mod tray;
 
 use std::ffi::OsString;

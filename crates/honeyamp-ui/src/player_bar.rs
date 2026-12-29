@@ -23,7 +23,7 @@ use honeyamp_i18n::tr;
 
 use crate::{
     album_grid::MetaPart,
-    controls::Tooltip,
+    controls::{Tooltip, button_surface},
     fades::{self, ChangingLabel, CoverPicture, Layers, Swap, cover_layer},
     format,
     icon::{Icon, icon},
@@ -89,6 +89,8 @@ pub enum PlayerBarEvent {
     StopExternal,
     /// Open the full-screen lyrics.
     ShowScreen,
+    /// Open the Sound window.
+    ShowSound,
     /// Reveal the current track in its album.
     ShowTrack,
     /// Toggle between playing and paused.
@@ -916,16 +918,32 @@ impl PlayerBar {
                 .child(icon(Icon::Close, 16., palette.text_2))
         });
         let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0));
-        // Make room for the buttons before revealing them.
-        let modes_room = span(width, 460.0, 520.0);
         let count = u8::from(controls.shuffle) + u8::from(controls.repeat);
-        if modes_room > 0.0 && count > 0 {
+        let ((sound_room, sound_alpha), (modes_room, modes_alpha)) =
+            button_layout(width - heart_room - reserved, count);
+        if modes_room > 0.0 {
             volume_control = volume_control.child(
                 div()
-                    .w(px(29.0 * f32::from(count) * modes_room))
-                    .opacity(span(width, 520.0, 550.0))
-                    .when(width > 520.0, |row| row.child(self.modes.row(controls, now, &palette, window, cx))),
+                    .w(px(modes_room))
+                    .opacity(modes_alpha)
+                    .when(modes_alpha > 0.0, |row| row.child(self.modes.row(controls, now, &palette, window, cx))),
             );
+        }
+        if sound_room > 0.0 {
+            let slot = div().w(px(sound_room)).opacity(sound_alpha);
+            volume_control = volume_control.child(slot.when(sound_alpha > 0.0, |row| {
+                row.child(
+                    button_surface("sound", palette.white(0.0), palette.accent_wash(0.14), window, cx)
+                        .size(px(28.0))
+                        .rounded(px(radius::ROW))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .tooltip(|_, cx| Tooltip::view(tr("sound-title"), cx))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ShowSound)))
+                        .child(icon(Icon::Sound, 16.0, palette.accent_soft)),
+                )
+            }));
         }
         if controls.volume {
             let volume = self.volume.controls("mute", 59.0 * slider_room, slider_alpha, &frame, window, cx);
@@ -966,6 +984,18 @@ fn resize_time(width: &mut Tween, target: f32, clock: &Clock, now: Time) {
 
 fn span(width: f32, start: f32, end: f32) -> f32 {
     ((width - start) / (end - start)).clamp(0.0, 1.0)
+}
+
+/// Keep Sound beside the speaker when the playback modes no longer fit.
+/// Each group gets its full hit targets before it fades in.
+fn button_layout(width: f32, modes: u8) -> ((f32, f32), (f32, f32)) {
+    let spare = (width - 460.0).max(0.0);
+    let group = |room: f32, count: u8| {
+        let size = 29.0 * f32::from(count);
+        (room.min(size), if count == 0 { 0.0 } else { span(room, size, size + 12.0) })
+    };
+    let sound = group(spare, 1);
+    (sound, group(spare - sound.0, modes))
 }
 
 /// Local tracks put the depth after the sample rate. Streams put it first
@@ -1117,6 +1147,20 @@ mod tests {
         assert_eq!(spectrum_opacity(1180.0, 0.0), None);
         assert_eq!(spectrum_opacity(1180.0, 0.5), Some(0.5));
         assert_eq!(spectrum_opacity(1180.0, 1.0), Some(1.0));
+    }
+
+    #[test]
+    fn sound_fits_before_shuffle_and_repeat_in_a_narrow_bar() {
+        assert_eq!(button_layout(390.0, 2), ((0.0, 0.0), (0.0, 0.0)));
+        assert_eq!(button_layout(560.0 - 48.0, 2), ((29.0, 1.0), (23.0, 0.0)));
+        assert_eq!(button_layout(560.0, 2), ((29.0, 1.0), (58.0, 1.0)));
+        assert_eq!(button_layout(560.0, 0), ((29.0, 1.0), (0.0, 0.0)));
+        for width in 460..570 {
+            let ((sound, sound_alpha), (modes, modes_alpha)) = button_layout(width as f32, 2);
+            assert!(sound + modes <= width as f32 - 460.0);
+            assert!(sound_alpha == 0.0 || sound == 29.0);
+            assert!(modes_alpha == 0.0 || (sound_alpha == 1.0 && modes == 58.0));
+        }
     }
 
     #[test]

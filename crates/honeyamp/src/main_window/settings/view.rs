@@ -152,6 +152,7 @@ enum Author<'a> {
 struct View<'a> {
     controller: bool,
     login_pending: bool,
+    app: &'a gpui::App,
     state: &'a Settings,
     section: &'a str,
     searching: bool,
@@ -355,7 +356,7 @@ impl View<'_> {
             .child(icon(Icon::Link, 12.0, rgb(DIM)));
         if self.narrow {
             let bounds = state.section_bounds.clone();
-            let open = state.menu.as_ref().is_some_and(|menu| menu.sections);
+            let open = state.menu.as_ref().is_some_and(|menu| menu.item.is_none());
             return row()
                 .flex_none()
                 .p(px(9.0))
@@ -472,9 +473,13 @@ impl View<'_> {
             );
         }
         let choice = matches!(field.kind, PreferenceKind::Choice(_));
-        let mut label = field.display(&field.value);
-        if matches!(field.item, Item::Provider(_)) {
-            label = state.rows.provider_name(&label);
+        let label = match field.item {
+            Item::SoundPreset => crate::sound::current(self.app),
+            Item::Provider(_) => state.rows.provider_name(&field.display(&field.value)),
+            _ => field.display(&field.value),
+        };
+        if field.item == Item::SoundPreset && crate::sound::external(self.app) {
+            return small().max_w(px(if self.narrow { 102. } else { 138. })).truncate().child(label);
         }
         let label: gpui::SharedString = label.into();
         let text_width = self.label_width(label.clone());
@@ -699,6 +704,25 @@ impl View<'_> {
             }
             _ => field.name.clone(),
         };
+        let info = if item == Item::SoundPreset {
+            column()
+                .child(
+                    row().child(
+                        self.click("settings-sound", index, Event::OpenSound(index))
+                            .rounded(px(5.0))
+                            .text_color(self.palette.accent_soft)
+                            .text_size(px(12.0))
+                            .child(format!("{} ›", field.info)),
+                    ),
+                )
+                .when(crate::sound::external(self.app), |label| label.child(small().child(tr("sound-external"))))
+        } else {
+            small().child(if self.login_pending && field.key == "launch-at-login" {
+                tr("platform-login-pending").into()
+            } else {
+                field.info.clone()
+            })
+        };
         let mut label = column()
             .flex_1()
             .min_w_0()
@@ -709,11 +733,7 @@ impl View<'_> {
                     line.child(modified_dot(self.palette, modified).ml(px(space - 6.0 * modified)))
                 }))
             })
-            .child(small().child(if self.login_pending && field.key == "launch-at-login" {
-                tr("platform-login-pending").into()
-            } else {
-                field.info.clone()
-            }));
+            .child(info);
         if item == Item::Folders {
             label = label.child(small().truncate().child(field.display(&field.value)));
         }
@@ -954,12 +974,12 @@ impl View<'_> {
         let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or_default();
         let width = (self.viewport.0 - 20.0).clamp(1.0, (longest as f32 * 8. + 58.).clamp(202., 360.));
         let left = (f32::from(anchor.right()) - width).min(self.viewport.0 - width - 8.0).max(8.0);
-        let search_height = if menu.languages.is_some() { 36.0 } else { 0.0 };
+        let search_height = if menu.unfiltered.is_some() { 36.0 } else { 0.0 };
         let count = menu.choices.len().max(1);
         let desired = (count as f32 * 30.0 + 12.0).min(248.0) + search_height;
         let above = f32::from(anchor.top()) - 12.0;
         let below = self.viewport.1 - f32::from(anchor.bottom()) - 12.0;
-        let up = below < if menu.languages.is_some() { 248.0 + search_height } else { desired } && above > below;
+        let up = below < if menu.unfiltered.is_some() { 248.0 + search_height } else { desired } && above > below;
         let available = (if up { above } else { below }).max(64.0);
         let height = self.effects.dimension("choice-height".into(), desired.min(available)).min(available);
         let top = (if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 })
@@ -1019,7 +1039,7 @@ impl View<'_> {
                     .p(px(5.0))
                     .flex()
                     .flex_col()
-                    .when(menu.languages.is_some(), |panel| {
+                    .when(menu.unfiltered.is_some(), |panel| {
                         panel.child(
                             row()
                                 .h(px(32.))
@@ -1033,7 +1053,7 @@ impl View<'_> {
                                 })
                                 .when(!menu.filtering, |field| {
                                     field.child(
-                                        self.click("settings-language-search", 0, Event::LanguageSearch)
+                                        self.click("settings-menu-search", 0, Event::MenuSearch)
                                             .size_full()
                                             .px(px(10.))
                                             .text_color(rgb(DIM))
@@ -1371,6 +1391,10 @@ impl MainWindow {
             None
         };
         let Some(state) = self.settings.as_mut() else { return div() };
+        if state.menu.as_ref().is_some_and(|menu| menu.item == Some(Item::SoundPreset)) && crate::sound::external(cx) {
+            state.dismiss_menu();
+            window.focus(&state.handle, cx);
+        }
         let motion = &state.motion;
         motion.begin(window, cx);
         let layer = if state.dialog.is_some() {
@@ -1471,6 +1495,7 @@ impl MainWindow {
         let view = View {
             controller: crate::controller::active(cx),
             login_pending: crate::app::state(cx).login_pending,
+            app: cx,
             state,
             section: &state.section,
             searching: !state.query.trim().is_empty(),
@@ -1512,6 +1537,7 @@ impl MainWindow {
                 let previous = View {
                     controller: view.controller,
                     login_pending: view.login_pending,
+                    app: cx,
                     state,
                     section: &old.section,
                     searching: !old.query.trim().is_empty(),
@@ -1549,9 +1575,12 @@ impl MainWindow {
             .child(pages);
         let resettable = view.focused(Focus::Row)
             && state.visible.get(state.index).and_then(|item| state.rows.get(*item)).is_some_and(Field::resettable);
+        let preset = view.focused(Focus::Row) && state.visible.get(state.index) == Some(&Item::SoundPreset);
         let mut shortcuts = vec![
             (2, "j k", tr("welcome-move")),
-            if view.focused(Focus::Row) && state.has_path_picker() {
+            if preset {
+                (1, "p", tr("sound-title"))
+            } else if view.focused(Focus::Row) && state.has_path_picker() {
                 (1, "p", tr("ui-select"))
             } else if view.focused(Focus::Row) && state.has_permissions() {
                 (1, "p", tr("settings-permissions"))
@@ -1567,6 +1596,7 @@ impl MainWindow {
                             state.visible.get(state.index),
                             Some(
                                 Item::Step(_)
+                                    | Item::SoundPreset
                                     | Item::Plugin(_)
                                     | Item::Bundled(_)
                                     | Item::Permission(_)
@@ -1587,6 +1617,9 @@ impl MainWindow {
         if resettable {
             shortcuts.insert(3, (6, "r", tr("settings-reset")));
         }
+        if preset && crate::sound::external(cx) {
+            shortcuts.retain(|(_, keys, _)| *keys != "enter");
+        }
         if !state.history.is_empty() && state.before_search.is_none() {
             shortcuts.retain(|(_, keys, _)| *keys != "h l");
             if let Some((_, keys, _)) = shortcuts.last_mut() {
@@ -1600,7 +1633,7 @@ impl MainWindow {
                     "j k" => "down up",
                     "h l" => "left right",
                     "h escape" => "left escape",
-                    // In Settings, p is a path picker, not the playback action.
+                    // The contextual Settings shortcut has no controller equivalent.
                     "p" => return None,
                     _ => keys,
                 };

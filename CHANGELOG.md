@@ -8,6 +8,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Open [Sound](docs/playback.md#sound) beside the volume control or with `:eq`. Switch between graphic and parametric EQ, find headphone profiles with AutoEq and save your own presets.
+- Adjust compression, speed and pitch. Use `:rate 1.25` for Nightcore or `:tempo 1.25` to speed up without changing pitch.
 - [Build caches automatically](docs/commands.md#building-the-caches) after changes to your music folders. Large builds pause on battery. You can turn this on during setup or in **Settings → Library**.
 - Search the lyrics honeyamp saved from [LRCLIB](docs/playback.md#lyrics-from-lrclib) for your local tracks. The search popup and [tab filter](docs/browsing.md#the-live-filter) use the same lyrics as playback, even offline. Press `/` to filter the current tab.
 - Press `f` for full-screen lyrics and adjust volume beside the waveform. In a narrow window, click the speaker to open the slider.

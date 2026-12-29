@@ -46,6 +46,7 @@ pub(super) fn raw(value: &SettingValue) -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Item {
     Scalar(Preference),
+    SoundPreset,
     Extra(usize),
     PluginSetting(usize, usize),
     PluginClient(usize),
@@ -81,7 +82,7 @@ impl Item {
     pub(super) fn label(self, raw: &str) -> String {
         match self {
             Self::PluginClient(_) => return tr("settings-edit").to_owned(),
-            Self::Provider(_) => return raw.to_owned(),
+            Self::Provider(_) | Self::SoundPreset => return raw.to_owned(),
             Self::PluginSetting(..) if !raw.is_empty() && !matches!(raw, "false" | "true") => return raw.to_owned(),
             Self::Scalar(Preference::Language) => {
                 if let Some(language) = Language::parse(raw) {
@@ -147,10 +148,8 @@ impl Field {
         if matches!(self.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)) {
             return;
         }
-        let id = self.key.split(':').next().unwrap_or_default().replace(['.', '_'], "-");
-        self.name = lookup(&format!("settings-{id}")).unwrap_or_default().into();
-        self.info = lookup(&format!("settings-{id}-info")).unwrap_or_default().into();
         let path = match self.item {
+            Item::SoundPreset => format!("sound preset eq equalizer {}", tr("sound-equalizer")),
             Item::Scalar(pref) => format!("{}.{}", pref.section(), pref.key()),
             Item::Folders => "library.roots".into(),
             Item::Permission(i) => format!(
@@ -160,6 +159,14 @@ impl Field {
             ),
             _ => self.key.clone(),
         };
+        if self.item == Item::SoundPreset {
+            self.name = tr("sound-preset").into();
+            self.info = tr("sound-title").into();
+        } else {
+            let id = self.key.split(':').next().unwrap_or_default().replace(['.', '_'], "-");
+            self.name = lookup(&format!("settings-{id}")).unwrap_or_default().into();
+            self.info = lookup(&format!("settings-{id}-info")).unwrap_or_default().into();
+        }
         self.search = format!(
             "{} {} {path} {} {}",
             self.name,
@@ -341,6 +348,15 @@ impl Rows {
                 pref.value(&defaults),
             )
         }));
+        // The current preset belongs to the live sound chain. It has no config default to reset.
+        fields.push(Field::new(
+            Item::SoundPreset,
+            "audio",
+            "sound-preset".into(),
+            PreferenceKind::Choice(&[]),
+            SettingValue::Text(String::new()),
+            SettingValue::Text(String::new()),
+        ));
         for (index, enabled) in grants.into_iter().flatten().enumerate() {
             fields.push(Field::new(
                 Item::Permission(index),
@@ -403,6 +419,7 @@ impl Rows {
                 RowKey::Release { source: source.id.clone(), id: source.releases.get(j)?.id.clone() }
             }
             Item::Scalar(_)
+            | Item::SoundPreset
             | Item::Folders
             | Item::Permission(_)
             | Item::Bundled(_)
@@ -1295,6 +1312,21 @@ mod tests {
         assert!(rows.visible("general", "missing.key").is_empty());
         assert_eq!(rows.visible("general", "").last(), Some(&Item::Setup));
         assert!(rows.visible("modified", "").is_empty());
+    }
+
+    #[test]
+    fn sound_preset_is_a_searchable_audio_choice_outside_config_resets() {
+        let rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let item = Item::SoundPreset;
+        let audio = rows.visible("audio", "");
+        assert!(audio.contains(&item));
+        for query in ["EQ", "sound preset", tr("sound-equalizer")] {
+            assert!(rows.visible("general", query).contains(&item));
+        }
+        let field = rows.get(item).unwrap();
+        assert!(matches!(field.kind, PreferenceKind::Choice(_)));
+        assert!(!field.resettable());
+        assert!(!rows.visible("modified", "").contains(&item));
     }
 
     #[test]

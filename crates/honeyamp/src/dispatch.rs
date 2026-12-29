@@ -115,6 +115,7 @@ pub fn route(command: &Command) -> Route {
         | Command::Help(_)
         | Command::Search(_)
         | Command::ToggleSearchPopup
+        | Command::Sound(_)
         // The windows of the platform: the window with the keyboard, the app.
         | Command::CloseWindow
         | Command::Minimize
@@ -451,6 +452,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Quit
         | Command::Search(_)
         | Command::ToggleSearchPopup
+        | Command::Sound(_)
         | Command::CloseWindow
         | Command::Minimize
         | Command::Hide
@@ -958,6 +960,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
             Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result")))
         }
         Command::ReloadConfig => app::reload_config(origin.in_main_window(), cx),
+        Command::Sound(command) => crate::sound::dispatch(command, cx),
         Command::ResumeLibrary => {
             let source = crate::api::active_library(cx).map(|s| s.0);
             crate::api::interrupt_playlists(true, cx);

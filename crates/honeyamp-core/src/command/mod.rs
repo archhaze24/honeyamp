@@ -9,9 +9,9 @@
 //! screens, [`complete`] and the ranked suggestions of the `:` command palette ([`suggest`])
 //! work from.
 //!
-//! Numbers with a sign are relative and numbers without one are absolute: `seek +10`
-//! skips ten seconds ahead, `seek 10` goes to 0:10. A leading `=` also makes a number
-//! absolute, which is how a negative absolute value is written (`lyrics-offset =-0.5`).
+//! For a [`Change`], a sign marks a relative step. `seek +10` skips ten seconds ahead,
+//! `seek 10` goes to 0:10. A leading `=` sets an absolute value (`lyrics-offset =-0.5`).
+//! [Sound commands](sound) always set absolute values, including `pitch -3` and `eq gain +2`.
 //!
 //! Commands that act on "the selection" (`play-next`, `queue-add`, `open`, `activate`,
 //! `play-from-line`) leave it to the UI to say what is selected in the focused area.
@@ -28,6 +28,7 @@
 
 mod args;
 mod registry;
+pub mod sound;
 mod suggest;
 pub mod usage;
 
@@ -612,6 +613,8 @@ pub enum Command {
     Volume(Change),
     /// Mute or unmute.
     ToggleMute,
+    /// Open Sound or change its settings.
+    Sound(sound::SoundCommand),
     /// Set the shuffle mode, or cycle through the modes when `None`.
     Shuffle(Option<Shuffle>),
     /// Set the repeat mode, or cycle through the modes when `None`.
@@ -889,6 +892,7 @@ impl Command {
             Command::SeekLine(_) => "seek-line",
             Command::Volume(_) => "volume",
             Command::ToggleMute => "mute",
+            Command::Sound(command) => command.name(),
             Command::Shuffle(_) => "shuffle",
             Command::Repeat(_) => "repeat",
             Command::PlayAlbum => "play-album",
@@ -1017,6 +1021,8 @@ impl Command {
     pub fn label(&self) -> String {
         let key = match self {
             Command::Plugin { id, action } => return format!("{id} · {action}"),
+            // Distinguish bindings such as `eq on` and `eq off` in the key sheet.
+            Command::Sound(action) if !matches!(action, sound::SoundCommand::Open(_)) => return self.to_string(),
             Command::View(name) => {
                 return honeyamp_i18n::format("key-view", &[("name", honeyamp_i18n::view_name(name).into())]);
             }
@@ -1127,6 +1133,7 @@ impl fmt::Display for Command {
             Command::Plugin { id, action } => write!(f, " {id} {action}"),
             Command::Seek(change) => write!(f, " {}", args::SeekText(*change)),
             Command::Volume(change) => write!(f, " {}", args::VolumeText(*change)),
+            Command::Sound(command) => command.write_args(f),
             Command::LyricsOffset(change) => write!(f, " {}", args::SecondsText(*change)),
             Command::LyricsSource(choice) => write!(f, " {}", choice.name()),
             Command::OutputDelay(change) => write!(f, " {}", args::DelayText(*change)),

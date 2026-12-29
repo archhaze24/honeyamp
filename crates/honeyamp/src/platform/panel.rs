@@ -627,6 +627,7 @@ impl Render for TrayPanel {
                 PlayerBarEvent::Seek(_)
                 | PlayerBarEvent::Volume(_)
                 | PlayerBarEvent::ShowTrack
+                | PlayerBarEvent::ShowSound
                 | PlayerBarEvent::ShowScreen => {}
             },
             window,

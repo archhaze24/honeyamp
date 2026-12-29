@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use super::registry::{CommandSpec, commands, find};
+use super::sound;
 
 /// What a [`Suggestion`] suggests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,13 +214,17 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
     let mut before = spec.name.to_string();
     let mut typed = typed;
     let mut index = 0;
+    let mut action = None;
     while index + 1 < spec.args.len() {
         let Some((word, rest)) = typed.split_once(char::is_whitespace) else { break };
+        action = Some(word);
         before = format!("{before} {word}");
         typed = rest.trim_start();
         index += 1;
     }
-    let arg = spec.args.get(index);
+    let sound_action = action.filter(|_| matches!(spec.name, "eq" | "dsp" | "speed" | "compressor"));
+    let setting = sound_action.and_then(|action| sound::setting(spec.name, action));
+    let arg = if sound_action.is_some() { setting } else { spec.args.get(index) };
     let values: Vec<String> = match arg {
         Some(arg) if spec.name == "lyrics-bars" => {
             words(arg.forms).chain(["12", "24", "36", "48"]).map(str::to_string).collect()
@@ -236,6 +241,9 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
     // takes a placeholder (`+MS`, `1-240`) when no word fits or nothing is typed yet.
     let alone = || {
         let mut alone = command_suggestion(spec, Vec::new());
+        if let Some(setting) = setting {
+            alone.usage = format!("{before} {setting}");
+        }
         alone.line = format!("{before} {typed}").trim_end().to_string();
         if typed.is_empty() && arg.is_some() {
             alone.line.push(' ');
@@ -251,12 +259,26 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
         .enumerate()
         .filter_map(|(order, value)| {
             let (points, ranges) = if typed.is_empty() { (0, Vec::new()) } else { score(typed, &value)? };
+            let mut line = format!("{before} {value}");
+            let usage = if let Some(setting) = setting {
+                format!("{before} {setting}")
+            } else if action.is_none()
+                && let Some(next) = sound::setting(spec.name, &value)
+            {
+                let usage = format!("{line} {next}");
+                if !next.optional {
+                    line.push(' ');
+                }
+                usage
+            } else {
+                spec.usage()
+            };
             let suggestion = Suggestion {
                 kind: SuggestionKind::Argument,
-                line: format!("{before} {value}"),
+                line,
                 label: value.clone(),
                 ranges,
-                usage: spec.usage(),
+                usage,
                 description: honeyamp_i18n::Language::parse(&value)
                     .filter(|_| spec.name == "language")
                     .map_or_else(|| spec.localized_description(), |lang| lang.name()),
@@ -276,12 +298,16 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
 /// The words of an argument's forms, `left|right` or the `default|vsync` of
 /// `default|vsync|1-240`; nothing for placeholders such as `NAME` or `+SECS`.
 fn words(forms: &'static str) -> impl Iterator<Item = &'static str> {
-    forms.split('|').filter(|form| !form.is_empty() && form.bytes().all(|b| b.is_ascii_lowercase()))
+    forms.split('|').filter(|form| is_choice(form))
+}
+
+fn is_choice(form: &str) -> bool {
+    !form.is_empty() && form.bytes().all(|b| b.is_ascii_lowercase() || b == b' ')
 }
 
 /// Whether an argument's forms take something other than its words: a number, a name.
 fn has_placeholder(forms: &str) -> bool {
-    forms.split('|').any(|form| form.is_empty() || !form.bytes().all(|b| b.is_ascii_lowercase()))
+    forms.split('|').any(|form| !is_choice(form))
 }
 
 const EXACT: u32 = 1000;

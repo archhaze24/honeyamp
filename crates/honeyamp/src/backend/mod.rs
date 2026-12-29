@@ -1119,6 +1119,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     });
     media::player_state(&state, stream_art, cx);
     crate::api::external::confirm(&state, cx);
+    crate::sound::sync(&state, cx);
     // A confirmation is only valid for the folders and online work the listener saw.
     let (folders, online) = shared.borrow().state.as_ref().map_or((false, false), |old| {
         (
