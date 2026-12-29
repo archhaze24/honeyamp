@@ -40,29 +40,34 @@ cargo build --release --locked -p honeyamp
 BIN=$TARGET/release/honeyamp
 NOTICES=$TARGET/release/THIRD-PARTY.txt
 sh "$ROOT/packaging/notices.sh" "$NOTICES"
+sh "$ROOT/packaging/readme.sh" "$TARGET/release/README.md"
 # Keep the symbol table, so that a crash report still names the functions.
 strip --strip-debug "$BIN"
 
-rm -f "$OUT"/honeyamp_"$VERSION"-*.deb "$OUT"/honeyamp-"$VERSION"-*.rpm "$OUT/$NAME.tar.gz"
+# Collect only this build's files. cargo-deb chooses the Debian version in
+# the filename and can turn a prerelease like 0.5.0-rc.1 into 0.5.0~rc.1.
+STAGE=$(mktemp -d "$OUT/.honeyamp.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
 
 # What goes into the .deb and the .rpm, and their dependencies, is set in
 # crates/honeyamp/Cargo.toml.
-cargo deb -p honeyamp --no-build --no-strip --output "$OUT/"
-cargo generate-rpm -p crates/honeyamp --target-dir "$TARGET" --auto-req "$HERE/rpm-requires.sh" --output "$OUT/"
+cargo deb -p honeyamp --no-build --no-strip --output "$STAGE/"
+cargo generate-rpm -p crates/honeyamp --target-dir "$TARGET" --auto-req "$HERE/rpm-requires.sh" --output "$STAGE/"
 
 # The archive is laid out like /usr/local: bin/, share/applications/, share/icons/.
-STAGE=$(mktemp -d)
-trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME/bin" "$STAGE/$NAME/share/applications" "$STAGE/$NAME/share/icons"
 cp "$BIN" "$STAGE/$NAME/bin/honeyamp"
 cp "$HERE/io.github.archhaze24.honeyamp.desktop" "$STAGE/$NAME/share/applications/"
 install -Dm644 "$HERE/io.github.archhaze24.honeyamp.xml" "$STAGE/$NAME/share/mime/packages/io.github.archhaze24.honeyamp.xml"
 cp -R "$HERE/icons/hicolor" "$STAGE/$NAME/share/icons/"
-cp LICENSE README.md "$NOTICES" "$STAGE/$NAME/"
-tar -C "$STAGE" --owner=0 --group=0 --numeric-owner -czf "$OUT/$NAME.tar.gz" "$NAME"
+cp LICENSE "$TARGET/release/README.md" "$NOTICES" "$STAGE/$NAME/"
+tar -C "$STAGE" --owner=0 --group=0 --numeric-owner -czf "$STAGE/$NAME.tar.gz" "$NAME"
 
-cd "$OUT"
-for file in honeyamp_"$VERSION"-*.deb honeyamp-"$VERSION"-*.rpm "$NAME.tar.gz"; do
-  [ -f "$file" ] || { echo "package.sh: $file was not built" >&2; exit 1; }
-  echo "built $OUT/$file"
+set -- "$STAGE"/honeyamp_*.deb "$STAGE"/honeyamp-"$VERSION"-*.rpm "$STAGE/$NAME.tar.gz"
+for file do
+  [ -s "$file" ] || { echo "package.sh: ${file##*/} was not built" >&2; exit 1; }
+done
+for file do
+  mv "$file" "$OUT/"
+  echo "built $OUT/${file##*/}"
 done

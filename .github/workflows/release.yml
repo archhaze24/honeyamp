@@ -2,8 +2,8 @@ name: Release
 
 # Builds the macOS app, the Linux packages and the Windows installer and zip. Runs on a `v*` tag push, which also creates the
 # GitHub release, or manually, which only builds and keeps the files as workflow artifacts.
-# On a tag push the tag must equal the version of the honeyamp crate, and CHANGELOG.md must
-# have a section for it: that section becomes the release notes.
+# The tag must match the honeyamp crate version. Its CHANGELOG.md section becomes the
+# release notes. Prereleases can use Unreleased.
 on:
   push:
     tags:
@@ -82,15 +82,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "honeyamp $version"
 
-      # Dev builds can use Unreleased until the version gets its own section.
       - name: Check the release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && ! grep -Fq "## [$VERSION]" CHANGELOG.md; then
-            VERSION="$VERSION-dev"
-          fi
-          bash .github/scripts/release-notes.sh "v$VERSION" > release-notes.md
+          bash .github/scripts/test-release-notes.sh
+          flags=()
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then flags+=(--dev); fi
+          bash .github/scripts/release-notes.sh "${flags[@]}" "v$VERSION" > release-notes.md
           cat release-notes.md
 
   artwork:
@@ -216,6 +215,7 @@ jobs:
 
       - name: Build the packages
         run: |
+          sh .github/scripts/test-linux-package.sh
           sh packaging/linux/package.sh dist
           sh packaging/linux/flatpak.sh dist
 
@@ -268,6 +268,7 @@ jobs:
           CARCH=x86_64 makepkg --verifysource
           CARCH=aarch64 makepkg --verifysource
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
         with:
           name: honeyamp-bin
           path: |
@@ -310,7 +311,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir -p dist zip
-          cp target/release/honeyamp.exe LICENSE README.md zip/
+          cp target/release/honeyamp.exe LICENSE zip/
+          sh packaging/readme.sh "$PWD/zip/README.md"
           sh packaging/notices.sh "$PWD/zip/THIRD-PARTY.txt"
           (cd zip && 7z a -tzip "../dist/honeyamp-$VERSION-windows-x86_64.zip" honeyamp.exe LICENSE README.md THIRD-PARTY.txt)
           7z l "dist/honeyamp-$VERSION-windows-x86_64.zip"
@@ -361,14 +363,18 @@ jobs:
           mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
           cat SHA256SUMS
 
-      # The cask for archhaze24/homebrew-tap with this version's checksums: in the run summary,
-      # ready to copy, and as the `homebrew-cask` artifact.
-      - name: Render the Homebrew cask
+      # Exercise the renderers on manual runs too. Only tag builds have the
+      # checksums of the downloads at the URLs in these manifests.
+      - name: Render the Homebrew cask and Scoop manifest
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           bash .github/scripts/render-cask.sh "v$VERSION" dist "$RUNNER_TEMP/cask"
-          cat "$RUNNER_TEMP/cask/honeyamp.rb"
+          bash .github/scripts/render-scoop.sh "v$VERSION" dist "$RUNNER_TEMP/scoop"
+
+      - name: Show the Homebrew cask and Scoop manifest
+        if: github.event_name == 'push'
+        run: |
           {
             echo "### Homebrew cask"
             echo
@@ -377,17 +383,7 @@ jobs:
             echo '```ruby'
             cat "$RUNNER_TEMP/cask/honeyamp.rb"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # The manifest for archhaze24/scoop-bucket with this version's checksum: in the run
-      # summary, ready to copy, and as the `scoop-manifest` artifact.
-      - name: Render the Scoop manifest
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          bash .github/scripts/render-scoop.sh "v$VERSION" dist "$RUNNER_TEMP/scoop"
-          cat "$RUNNER_TEMP/scoop/honeyamp.json"
-          {
+            echo
             echo "### Scoop manifest"
             echo
             echo "\`bucket/honeyamp.json\` in archhaze24/scoop-bucket:"
@@ -398,8 +394,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # WinGet submissions need a stable release URL. Keep the manifests out of the release itself.
-      - name: Prepare the WinGet submission
-        if: github.event_name == 'push' && !contains(needs.version.outputs.version, '-')
+      - name: Render the WinGet manifests
+        if: ${{ !contains(needs.version.outputs.version, '-') }}
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: bash .github/scripts/render-winget.sh "v$VERSION" dist "$RUNNER_TEMP/winget"
@@ -413,17 +409,19 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: release
+          name: ${{ github.event_name == 'push' && 'release' || 'development' }}
           path: dist/*
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
         with:
           name: homebrew-cask
           path: ${{ runner.temp }}/cask/honeyamp.rb
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
         with:
           name: scoop-manifest
           path: ${{ runner.temp }}/scoop/honeyamp.json
@@ -431,9 +429,12 @@ jobs:
 
   publish:
     name: GitHub release
-    needs: assets
-    # Only a real tag push creates a release.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [assets, arch]
+    # Prereleases skip the Arch recipe. A failed check must block publication.
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      !cancelled() && needs.assets.result == 'success' &&
+      (needs.arch.result == 'success' || (needs.arch.result == 'skipped' && contains(github.ref_name, '-')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

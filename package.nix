@@ -3,6 +3,7 @@
 {
   lib,
   rustPlatform,
+  cargo-about,
   pkg-config,
   cmake,
   alsa-lib,
@@ -37,9 +38,14 @@ rustPlatform.buildRustPackage {
     fileset = lib.fileset.unions [
       ./Cargo.toml
       ./Cargo.lock
+      ./LICENSE
       ./crates
       ./assets
       ./packaging/linux
+      ./packaging/about.toml
+      ./packaging/extra-attributions.txt
+      ./packaging/notices.sh
+      ./packaging/third-party.hbs
     ];
   };
 
@@ -55,6 +61,7 @@ rustPlatform.buildRustPackage {
 
   nativeBuildInputs = [
     pkg-config
+    cargo-about
     # The Opus decoder (libopus) is compiled from source with CMake.
     cmake
   ];
@@ -77,6 +84,8 @@ rustPlatform.buildRustPackage {
   doCheck = false;
 
   postInstall = ''
+    install -Dm644 LICENSE -t $out/share/licenses/honeyamp
+    sh packaging/notices.sh "$out/share/licenses/honeyamp/THIRD-PARTY.txt"
     install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.desktop \
       -t $out/share/applications
     install -Dm644 packaging/linux/io.github.archhaze24.honeyamp.xml \

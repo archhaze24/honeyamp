@@ -145,10 +145,10 @@ quit honeyamp first.
 
 ## Nix
 
-`package.nix` at the top of the repository builds honeyamp with `rustPlatform.buildRustPackage` and installs the
-desktop entry, the `.hamp` file type and the icons. `default.nix`, `shell.nix` and `flake.nix` use it. The Vulkan loader and the Wayland
-client library are added to the binary's library path, since honeyamp loads them at run time. Installing is in
-[Getting started](../docs/getting-started.md#nix).
+See [Getting started](../docs/getting-started.md#nix) to install honeyamp.
+`package.nix` builds the player with `rustPlatform.buildRustPackage`. It installs the desktop entry, icons
+and `.hamp` file type, and puts `LICENSE` and `THIRD-PARTY.txt` under `share/licenses/honeyamp`.
+The binary's library path includes the Vulkan loader and Wayland client library because honeyamp loads them at runtime.
 
 ## Releases
 
@@ -156,15 +156,18 @@ Pushing a tag `vX.Y.Z` that equals the version in `Cargo.toml` runs `.github/wor
 app for Apple silicon and Intel Macs, the Linux packages for x86_64 and arm64 and the Windows zip and installer for x86_64 (with
 the MSVC toolchain), writes `SHA256SUMS`, and creates
 the GitHub release with the tag's section of `CHANGELOG.md` as its notes. A tag with a suffix, such as
-`v0.2.0-rc.1`, makes a pre-release. Started by hand (Actions, Release, Run workflow), it only builds, and keeps the
-files as artifacts of the run.
+`v0.2.0-rc.1`, makes a pre-release. If it has no notes of its own, it uses **Unreleased**.
+
+For a test build, choose **Actions → Release → Run workflow**. Choose one platform for its packages or
+**all** for a combined `development` artifact with checksums. A manual run checks **Unreleased** first.
+It publishes no release or package manager manifests.
 
 The tag workflow sets `HONEYAMP_RELEASE_BUILD=1`. Local builds from source and manual runs default to
 development builds. The title bar shows `dev` and `honeyamp --version` includes the commit, for example
 `0.1.0-dev+a3b75ad`. Without a git checkout it shows `0.1.0-dev`. Releases before 1.0 show an `early` badge.
 To build a release from a source archive, set `HONEYAMP_RELEASE_BUILD=1`.
 
-The run's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),
+The tag build's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),
 ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homebrew-tap) as `Casks/honeyamp.rb`.
 `.github/scripts/render-cask.sh vX.Y.Z` renders the same file from a published release. Likewise the Scoop manifest
 (the `scoop-manifest` artifact) goes to [archhaze24/scoop-bucket](https://github.com/archhaze24/scoop-bucket) as
