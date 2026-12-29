@@ -39,6 +39,8 @@ playlist_position = {playlist_position}
 # Warn about missing MusicBrainz IDs and artists matched by name.
 # Turn this off if you don't use MusicBrainz tags. Other tag warnings stay on.
 musicbrainz_warnings = {musicbrainz_warnings}
+# Prepare missing waveforms, covers and, with permission, lyrics and artist photos.
+{auto_build}
 
 [network]
 # Allow network access after setup. Run :network off to turn it off.
@@ -153,6 +155,11 @@ inactive_fps = {inactive_fps}
         playlists = library.playlists,
         playlist_position = library.playlist_position,
         musicbrainz_warnings = library.musicbrainz_warnings,
+        auto_build = match library.build_caches_automatically {
+            None => "# build_caches_automatically = false",
+            Some(true) => "build_caches_automatically = true",
+            Some(false) => "build_caches_automatically = false",
+        },
         network_enabled = network.enabled,
         audio_cache_gib = network.audio_cache_gib,
         stream_analysis = network.stream_analysis,

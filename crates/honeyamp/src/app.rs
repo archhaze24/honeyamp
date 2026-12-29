@@ -743,6 +743,7 @@ fn load_and_apply_config(cx: &mut App) -> Outcome {
     player::with(cx, |player, cx| player.config_changed(&config, cx));
     crate::main_window::setup::network_changed(&config.network, cx);
     cx.global_mut::<AppState>().config = config;
+    crate::main_window::setup::update_caches(cx);
     apply_appearance(cx);
     // The menus show the keymap's keys, the views and the library folders.
     menu::rebuild(cx);

@@ -3,6 +3,7 @@
 #[macro_use]
 mod common;
 
+mod automatic_caches;
 mod caches_and_drives;
 mod docs;
 mod history_sync;

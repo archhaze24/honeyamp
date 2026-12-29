@@ -71,9 +71,9 @@
       "trigger": "Start honeyamp with a new profile.",
       "state": "First launch. Tab moves, Enter selects.",
       "response": "Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.",
-      "check": "Check the glow during entry, scrolling and a quick step back.",
+      "check": "Check the glow during entry, scrolling and a quick step back. Tab reaches Build caches automatically, checked by default.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L908",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L935",
       "clips": [
         "settings-intro-open.gif",
         "settings-intro-glow.gif",
@@ -97,7 +97,7 @@
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L549",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L558",
       "clips": [
         "settings-intro-language.gif",
         "settings-intro-preview.gif"
@@ -110,10 +110,10 @@
       "title": "Music folders",
       "trigger": "Choose Add music folder and pick one or more folders.",
       "state": "First step.",
-      "response": "Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.",
+      "response": "Adding a folder starts a scan, reveals the last row and selects Continue. Press ↑ and Enter to toggle automatic builds.",
       "check": "Cancel keeps the list. Removing a folder leaves files on disk. After picking with a mouse, Enter still activates Continue. Try ? and Esc first.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L356",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L361",
       "see": [
         "files"
       ],
@@ -131,10 +131,10 @@
       "title": "Network permissions",
       "trigger": "Choose whether to allow network access.",
       "state": "Second step. Network access starts off.",
-      "response": "The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.",
+      "response": "The switch unlocks separate choices for lyrics and photos. Enabled plugins may look up the whole library during automatic builds. Nothing goes online until confirmation.",
       "check": "Try :network on. It leaves the switch alone. Going back keeps choices on screen. If you turn off network access elsewhere, finishing setup keeps it off and grants no new access. Both catalog options save your choices.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L482",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L487",
       "see": [
         "settings",
         "plugins"
@@ -152,7 +152,7 @@
       "title": "Enter the library",
       "trigger": "Choose Open library.",
       "state": "Network step after Continue.",
-      "response": "Setup closes. Albums appear as the player reads files.",
+      "response": "Setup closes. Albums appear as the player reads files. With automatic builds on, the player prepares missing items after the scan.",
       "check": "Change Network access in Settings. For lyrics or photos, open Plugins, choose Installed and select LRCLIB or Artist Pictures under Built in.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "clips": [
@@ -161,7 +161,8 @@
       ],
       "see": [
         "settings",
-        "plugins"
+        "plugins",
+        "files"
       ]
     },
     {
@@ -171,13 +172,13 @@
       "title": "Skip setup",
       "trigger": "Choose Skip setup.",
       "state": "Either step on first launch.",
-      "response": "The library opens with the selected language and folders. The network stays off.",
+      "response": "The library opens with the selected language and folders. Network access and automatic builds stay off.",
       "check": "Trying a switch before skipping grants no access. If config.toml needs repair, fix it and restart. Turning on a lyrics plugin cannot finish setup for you.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "clips": [
         "settings-intro-skip.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L349"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L412"
     },
     {
       "id": "A07",
@@ -219,14 +220,15 @@
       "box": [640, 2160, 452, 358],
       "color": "5",
       "title": "Upgrade an existing profile",
-      "trigger": "Open 0.5.0 with network access off. Optional recovery test on a spare profile: quit, restore the 0.4.0 backup and start with an empty cache. Repeat with the rebuilt cache.",
-      "state": "In 0.4.0, queue two tracks and note the order and volume. Pause the second track at 0:12. Quit. Back up the data folder and any config.toml. See the Guide for paths.",
-      "response": "Setup asks about permissions once per upgrade. The folders, queue and volume stay in place.",
-      "check": "On each run, check both songs, the paused row, time and volume. Restart. Network access stays off. If setup cannot save, skip it, fix config.toml and run :reload-config. Online lookups wait until you restart and finish setup.",
+      "trigger": "Start with a profile from 0.5.0. Try an older profile separately.",
+      "state": "Back up your profile. Queue two tracks. Pause the second at 0:12 and quit.",
+      "response": "An existing setup asks once about automatic builds. Older profiles without a network decision first ask about permissions.",
+      "check": "Enter accepts automatic builds. Esc declines. Restart and check the saved choice, track, time and volume. The network stays off if you left it off.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L222",
       "see": [
-        "queue"
+        "queue",
+        "files"
       ]
     },
     {

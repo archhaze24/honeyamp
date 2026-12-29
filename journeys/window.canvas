@@ -260,7 +260,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L927)"
+      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L928)"
     },
     {
       "id": "W20",

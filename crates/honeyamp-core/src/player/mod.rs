@@ -354,6 +354,16 @@ pub enum Request {
     /// Ask LRCLIB for the album's tracks without local synced lyrics, including
     /// those it found nothing for before: `lyrics-fetch album`. A notice says how it went.
     FetchAlbumLyrics(AlbumKey),
+    /// Opt into automatic cache builds after setup. Send again when the preference,
+    /// power source or network policy changes. Unknown power counts as plugged in.
+    AutomaticCaches {
+        /// Allow background builds after library scans.
+        enabled: bool,
+        /// The computer is known to be running on battery power.
+        on_battery: bool,
+        /// Defer background network lookups while still preparing local files.
+        data_saver: bool,
+    },
     /// Whether the machine runs at full power: on mains power, and not in a saver mode
     /// (the `power` setting, Low Power Mode). Until told so, the player assumes it does
     /// not. With full power, `cache-build` uses half of the cores (2 to 6) at a priority

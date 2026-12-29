@@ -27,6 +27,7 @@ use crate::catalog::Catalog;
 use crate::task::{Eta, TaskKind, TaskProgress};
 
 use super::Input;
+use super::cache_build::automatic::Scope;
 use super::search::{self, IndexJob, LyricChanges, SearchShared};
 
 /// Work for the library thread.
@@ -59,10 +60,12 @@ pub(crate) enum LibraryMessage {
     Failed(String),
     /// Files that can still be opened for this resume request.
     SessionFiles { request: Arc<str>, files: HashSet<PathBuf> },
+    /// Delay pending builds until this scan has chosen the copies to play.
+    Scanning,
     /// A rescan finished.
     /// `moves` follow tag corrections and new MusicBrainz IDs.
     /// A busy profile defers the moves and the saved queue until the next scan.
-    Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: Option<honeyamp_library::KeyMoves> },
+    Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: Option<honeyamp_library::KeyMoves>, caches: Scope },
     /// The same library with cover colours filled in.
     Coloured(Arc<Catalog>),
     /// The same library with other folders reachable: a drive came or went.
@@ -467,6 +470,7 @@ impl Worker {
     }
 
     fn rescan(&mut self, dirs: Option<Vec<PathBuf>>, send: &dyn Fn(LibraryMessage), roots_changed: bool) {
+        send(LibraryMessage::Scanning);
         let outcome = self.scan(dirs, roots_changed);
         self.report(&outcome, send);
         self.refresh_lyrics(send);
@@ -569,7 +573,12 @@ impl Worker {
             }
             moves
         });
-        send(LibraryMessage::Rescanned { catalog, summary: ScanSummary::of(outcome), moves });
+        send(LibraryMessage::Rescanned {
+            catalog,
+            summary: ScanSummary::of(outcome),
+            moves,
+            caches: Scope::changed(outcome),
+        });
     }
 
     fn start_watching(&mut self, send: &dyn Fn(LibraryMessage)) {

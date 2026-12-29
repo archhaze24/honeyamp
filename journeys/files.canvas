@@ -24,7 +24,7 @@
       "x": -1315,
       "y": 1592,
       "width": 1162,
-      "height": 954,
+      "height": 1494,
       "label": "3   Cache"
     },
     {
@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The files stay on disk. A copy of the same file in another folder can take over. With no matching copy, the row disappears.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L429)"
+      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The files stay on disk. A copy of the same file in another folder can take over. With no matching copy, the row disappears.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L432)"
     },
     {
       "id": "D03",
@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "D04",
@@ -251,7 +251,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Cache photos or lyrics\n\n`:build-caches pictures / lyrics`\n\nRun `:build-caches pictures` or `:build-caches lyrics`.\n\n**Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127)"
+      "text": "### Cache photos or lyrics\n\n`:build-caches pictures / lyrics`\n\nRun `:build-caches pictures` or `:build-caches lyrics`.\n\n**Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155)"
     },
     {
       "id": "D17",
@@ -349,6 +349,24 @@
       "width": 452,
       "height": 358,
       "text": "![The shared folder prompt closes with history sharing still off|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-history.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-history.gif)"
+    },
+    {
+      "id": "D24",
+      "type": "text",
+      "x": -640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Build caches automatically\n\n`Enter`\n\nTurn on Build caches automatically in Settings → Library or during setup.\n\n**Response** The player prepares missing waves and covers. Online lyrics and photos need permission. Data Saver defers online work.\n\n[[files#D24|D24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133) · [[start.canvas|First launch]] · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "D25",
+      "type": "text",
+      "x": -1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Pause large builds on battery\n\nUnplug during a large automatic build.\n\n**Response** The build waits for power. The playing track can still get a waveform and lyrics.\n\n[[files#D25|D25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L231)"
     }
   ],
   "edges": [
@@ -703,6 +721,33 @@
       "toSide": "bottom",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-D16-D24",
+      "fromNode": "D16",
+      "toNode": "D24",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Automate"
+    },
+    {
+      "id": "e-D24-D25",
+      "fromNode": "D24",
+      "toNode": "D25",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Battery"
+    },
+    {
+      "id": "e-D25-D15",
+      "fromNode": "D25",
+      "toNode": "D15",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Stop"
     }
   ]
 }

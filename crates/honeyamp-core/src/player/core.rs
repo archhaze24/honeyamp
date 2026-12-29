@@ -41,7 +41,7 @@ use crate::queue::{
 };
 use crate::store::{BROWSE_STATE_SETTING, BrowseState, WINDOW_FRAME_SETTING, lyrics_source_setting};
 
-use super::cache_build::{self, CacheBuild, CacheSetup};
+use super::cache_build::{self, CacheBuild, CacheSetup, automatic};
 use super::library::{LibraryJob, LibraryMessage, LibraryThread};
 use super::listen::Listen;
 use super::lyrics::{CurrentLyrics, apply_user_offset, needs_synced_lyrics};
@@ -382,6 +382,8 @@ struct Core {
     input: Sender<Input>,
     /// The cache build, while one runs.
     cache_build: Option<CacheBuild>,
+    automatic: automatic::Schedule,
+    fetching_lyrics: Arc<std::sync::atomic::AtomicBool>,
     /// Whether the machine runs at full power, as the interface last said
     /// ([`Request::FullPower`]): the cache build follows it.
     full_power: Arc<std::sync::atomic::AtomicBool>,
@@ -578,6 +580,8 @@ impl Core {
             covers: CoverCache::new(setup.covers),
             input: setup.input,
             cache_build: None,
+            automatic: automatic::Schedule::default(),
+            fetching_lyrics: Arc::default(),
             full_power: Arc::default(),
             jobs: setup.jobs,
             library_thread: Some(setup.library_thread),
@@ -756,9 +760,13 @@ impl Core {
                     }
                     Input::CacheBuilt(report) => {
                         // The build's thread has ended, or is about to: dropping it waits.
-                        self.cache_build = None;
+                        let plan = self.cache_build.take().and_then(|build| build.automatic.clone());
                         self.flush_lyric_changes();
-                        self.notice(report.message());
+                        if let Some(plan) = plan {
+                            self.automatic.finished(&plan, Instant::now());
+                        } else {
+                            self.notice(report.message());
+                        }
                     }
                     #[cfg(test)]
                     Input::Panic(probe) => {
@@ -951,6 +959,7 @@ impl Core {
         self.state_dirty = false;
         self.update_recent();
         let state = self.build_state();
+        self.fetching_lyrics.store(state.lyrics_fetching, std::sync::atomic::Ordering::Release);
         if matches!(state.playback, Playback::Paused | Playback::Playing) {
             self.report_stream(if state.playback == Playback::Paused {
                 StreamPhase::Paused
@@ -1435,6 +1444,7 @@ impl Core {
         let changed = self.network.is_on() != enabled;
         let permissions_changed = previous_setup != self.setup_status;
         self.network.set(enabled);
+        self.refresh_automatic_caches();
         self.queue_dirty |= changed;
         self.state_dirty |= permissions_changed;
         if changed && self.engine_active && self.queue.tracks().any(|t| t.remote.is_some()) {
@@ -1491,6 +1501,11 @@ impl Core {
         if let Some(deadline) = self.lyrics_due {
             at(deadline);
         }
+        if self.cache_build.is_none()
+            && let Some(deadline) = self.automatic.due()
+        {
+            at(deadline);
+        }
         if let Some((retry, _)) = self.restore.as_ref().and_then(Restore::retry) {
             at(retry);
         }
@@ -1535,6 +1550,12 @@ impl Core {
         }
         if self.lyrics_due.is_some_and(|deadline| now >= deadline) {
             self.flush_lyric_changes();
+        }
+        if self.cache_build.is_none()
+            && let Some(plan) = self.automatic.take(now)
+            && !self.catalog.albums().is_empty()
+        {
+            self.start_cache_build(crate::command::CacheBuildAction::Start, Some(plan));
         }
         if let Some((at, scanning)) = self.restore.as_ref().and_then(Restore::retry)
             && now >= at
@@ -2599,6 +2620,10 @@ impl Core {
             Request::EstimateCaches => self.estimate_caches(),
             Request::FetchAlbumLyrics(album) => self.fetch_album_lyrics(album),
             Request::FullPower(full) => self.full_power.store(full, std::sync::atomic::Ordering::Relaxed),
+            Request::AutomaticCaches { enabled, on_battery, data_saver } => {
+                self.automatic.settings = automatic::Settings { enabled, on_battery, data_saver };
+                self.refresh_automatic_caches();
+            }
         }
         if previous_library != self.playing_library {
             self.save_session();
@@ -2656,6 +2681,9 @@ impl Core {
 
     fn cache_setup(&self) -> CacheSetup {
         CacheSetup {
+            automatic: None,
+            decoding_waveform: self.waveforms.decoding.clone(),
+            fetching_lyrics: self.fetching_lyrics.clone(),
             catalog: self.catalog.clone(),
             cache_dir: self.cache_dir.clone(),
             waveform_dir: self.waveform_dir.clone(),
@@ -2666,6 +2694,44 @@ impl Core {
             fast: self.full_power.clone(),
             gate: self.gate.clone(),
             artist_pictures: self.artist_pictures.clone(),
+        }
+    }
+
+    fn caches_after_scan(&mut self, scope: automatic::Scope) {
+        if matches!(scope, automatic::Scope::All)
+            && let Some(build) = self.cache_build.as_ref().filter(|build| build.automatic.is_some())
+        {
+            // The folder list or mount state changed. The previous pass could
+            // still refer to files that no longer belong to the library.
+            build.stop();
+        }
+        self.automatic.scanned(scope, Instant::now());
+    }
+
+    fn refresh_automatic_caches(&mut self) {
+        let ready = !self.config.startup_fallback
+            && preferences::setup_allows_network(self.profile.as_ref(), self.setup_status);
+        self.automatic.refresh(
+            ready,
+            self.gate.as_ref(),
+            self.ui.artist_pictures,
+            self.cache_build.as_ref().and_then(|build| build.automatic.as_deref()),
+            Instant::now(),
+        );
+    }
+
+    fn start_cache_build(&mut self, action: crate::command::CacheBuildAction, automatic: Option<Arc<automatic::Plan>>) {
+        let setup = CacheSetup { automatic, ..self.cache_setup() };
+        match CacheBuild::start(setup, action) {
+            Ok(build) => {
+                if build.automatic.is_none() && action == crate::command::CacheBuildAction::Start {
+                    self.automatic.clear_pending();
+                }
+                self.cache_build = Some(build);
+            }
+            Err(error) => {
+                self.error(honeyamp_i18n::format("player-cache-start-error", &[("error", error.to_string().into())]))
+            }
         }
     }
 
@@ -2689,20 +2755,16 @@ impl Core {
                 } else if self.catalog.albums().is_empty() {
                     self.notice(tr("card-empty").into());
                 } else {
-                    match CacheBuild::start(self.cache_setup(), action) {
-                        Ok(build) => self.cache_build = Some(build),
-                        Err(error) => self.error(honeyamp_i18n::format(
-                            "player-cache-start-error",
-                            &[("error", error.to_string().into())],
-                        )),
-                    }
+                    self.start_cache_build(action, None);
                 }
             }
-            CacheBuildAction::Stop => match &self.cache_build {
-                // It reports when it has stopped.
-                Some(build) => build.stop(),
-                None => self.notice(tr("player-cache-idle").into()),
-            },
+            CacheBuildAction::Stop => {
+                self.automatic.stop();
+                match &self.cache_build {
+                    Some(build) => build.stop(),
+                    None => self.notice(tr("player-cache-idle").into()),
+                }
+            }
         }
     }
 
@@ -2711,8 +2773,9 @@ impl Core {
     fn estimate_caches(&self) {
         let setup = self.cache_setup();
         let publish = self.publish.clone();
+        let waiting_for_power = self.automatic.waiting_for_power;
         let spawned = std::thread::Builder::new().name("ha-cache-est".into()).spawn(move || {
-            publish(cache_build::estimate_update(|| cache_build::estimate(&setup)));
+            publish(cache_build::estimate_update(|| cache_build::estimate(&setup, waiting_for_power)));
         });
         if let Err(error) = spawned {
             self.send(Update::CacheEstimate(Err(honeyamp_i18n::format(
@@ -2904,6 +2967,7 @@ impl Core {
                 self.ui.artist_pictures = switch.apply(self.ui.artist_pictures);
                 self.save_setting(ARTIST_PICTURES_SETTING, self.ui.artist_pictures.to_string());
                 self.artist_pictures.set(self.ui.artist_pictures);
+                self.refresh_automatic_caches();
             }
             Command::Fps(Some((animation, rate))) => {
                 self.ui.fps.set(animation, rate);
@@ -3785,6 +3849,9 @@ impl Core {
                 let profile_ready = self.follow_recordings(moves);
                 let empty = catalog.albums().is_empty();
                 self.set_catalog(catalog);
+                if !scanning && profile_ready {
+                    self.caches_after_scan(automatic::Scope::All);
+                }
                 // An empty cache means the first scan is still to come: restore after it.
                 if !empty && profile_ready {
                     self.restore_session(scanning);
@@ -3812,7 +3879,8 @@ impl Core {
                 }
             }
             LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
-            LibraryMessage::Rescanned { catalog, summary, moves } => {
+            LibraryMessage::Scanning => self.automatic.scanning = true,
+            LibraryMessage::Rescanned { catalog, summary, moves, caches } => {
                 let reread = std::mem::take(&mut self.reread_lyrics_cache);
                 if reread && let Some(online) = &mut self.online_lyrics {
                     online.forget_all();
@@ -3829,15 +3897,16 @@ impl Core {
                     let _ = worker.wake.try_send(());
                 }
                 // A new library, or the same one with other roots reachable.
-                if catalog.library().generation() != self.catalog.library().generation()
-                    || !catalog.same_availability(&self.catalog)
-                {
+                let availability_changed = !catalog.same_availability(&self.catalog);
+                if catalog.library().generation() != self.catalog.library().generation() || availability_changed {
                     self.set_catalog(catalog);
                 } else if reread {
                     self.publish_lyrics();
                     self.request_index();
                 }
                 if profile_ready {
+                    let scope = if availability_changed { automatic::Scope::All } else { caches };
+                    self.caches_after_scan(scope);
                     self.restore_session(false);
                 }
                 self.send(Update::Event(PlayerEvent::LibraryScanned(summary)));
@@ -3855,7 +3924,10 @@ impl Core {
                 }
             }
             // A drive came or went: other copies may be the ones to play now.
-            LibraryMessage::Availability(catalog) => self.set_catalog(catalog),
+            LibraryMessage::Availability(catalog) => {
+                self.set_catalog(catalog);
+                self.caches_after_scan(automatic::Scope::All);
+            }
             LibraryMessage::SessionFiles { request, files } => self.checked_resume(&request, &files),
             LibraryMessage::Task(progress) => self.send(Update::Task(progress)),
             LibraryMessage::Lyrics(lyrics) => {

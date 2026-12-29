@@ -238,7 +238,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### First launch\n\nStart honeyamp with a new profile.\n\n**Response** Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L908) · [[search.canvas|Search and commands]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
+      "text": "### First launch\n\nStart honeyamp with a new profile.\n\n**Response** Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L935) · [[search.canvas|Search and commands]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "A02",
@@ -248,7 +248,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Choose a language\n\n`g → / → ↑ ↓ → Enter`\n\nOpen Language with `g`. Hold `/`, release it and type a name or language code.\n\n**Response** The search starts empty. Enter previews the language. Esc closes the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-language.gif) · [[start#A02|A02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L549) · [[routes#Route 01|↗01]]"
+      "text": "### Choose a language\n\n`g → / → ↑ ↓ → Enter`\n\nOpen Language with `g`. Hold `/`, release it and type a name or language code.\n\n**Response** The search starts empty. Enter previews the language. Esc closes the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-language.gif) · [[start#A02|A02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L558) · [[routes#Route 01|↗01]]"
     },
     {
       "id": "A03",
@@ -258,7 +258,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Music folders\n\nChoose Add music folder and pick one or more folders.\n\n**Response** Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-library.gif) · [[start#A03|A03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L356) · [[files.canvas|Files and history]] · [[routes#Route 01|↗01]]"
+      "text": "### Music folders\n\nChoose Add music folder and pick one or more folders.\n\n**Response** Adding a folder starts a scan, reveals the last row and selects Continue. Press ↑ and Enter to toggle automatic builds.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-library.gif) · [[start#A03|A03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L361) · [[files.canvas|Files and history]] · [[routes#Route 01|↗01]]"
     },
     {
       "id": "A04",
@@ -268,7 +268,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Network permissions\n\nChoose whether to allow network access.\n\n**Response** The switch unlocks separate choices for lyrics and photos. Streaming and online lookups wait until you confirm.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-network.gif) · [[start#A04|A04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L482) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
+      "text": "### Network permissions\n\nChoose whether to allow network access.\n\n**Response** The switch unlocks separate choices for lyrics and photos. Enabled plugins may look up the whole library during automatic builds. Nothing goes online until confirmation.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-network.gif) · [[start#A04|A04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L487) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "A05",
@@ -278,7 +278,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Enter the library\n\nChoose Open library.\n\n**Response** Setup closes. Albums appear as the player reads files.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-ready.gif) · [[start#A05|A05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[routes#Route 01|↗01]]"
+      "text": "### Enter the library\n\nChoose Open library.\n\n**Response** Setup closes. Albums appear as the player reads files. With automatic builds on, the player prepares missing items after the scan.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-ready.gif) · [[start#A05|A05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[files.canvas|Files and history]] · [[routes#Route 01|↗01]]"
     },
     {
       "id": "A06",
@@ -288,7 +288,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Skip setup\n\nChoose Skip setup.\n\n**Response** The library opens with the selected language and folders. The network stays off.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif) · [[start#A06|A06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L349) · [[routes#Route 01|↗01]]"
+      "text": "### Skip setup\n\nChoose Skip setup.\n\n**Response** The library opens with the selected language and folders. Network access and automatic builds stay off.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif) · [[start#A06|A06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L412) · [[routes#Route 01|↗01]]"
     },
     {
       "id": "A07",
@@ -318,7 +318,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Upgrade an existing profile\n\nOpen 0.5.0 with network access off. Optional recovery test on a spare profile: quit, restore the 0.4.0 backup and start with an empty cache. Repeat with the rebuilt cache.\n\n**Response** Setup asks about permissions once per upgrade. The folders, queue and volume stay in place.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162) · [[queue.canvas|Queue]]"
+      "text": "### Upgrade an existing profile\n\nStart with a profile from 0.5.0. Try an older profile separately.\n\n**Response** An existing setup asks once about automatic builds. Older profiles without a network decision first ask about permissions.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L222) · [[queue.canvas|Queue]] · [[files.canvas|Files and history]]"
     },
     {
       "id": "A13",
@@ -488,7 +488,7 @@
       "x": 5210,
       "y": 1592,
       "width": 1162,
-      "height": 954,
+      "height": 1494,
       "label": "3   Cache"
     },
     {
@@ -528,7 +528,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The files stay on disk. A copy of the same file in another folder can take over. With no matching copy, the row disappears.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L429)"
+      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The files stay on disk. A copy of the same file in another folder can take over. With no matching copy, the row disappears.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L432)"
     },
     {
       "id": "D03",
@@ -538,7 +538,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "D04",
@@ -715,7 +715,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Cache photos or lyrics\n\n`:build-caches pictures / lyrics`\n\nRun `:build-caches pictures` or `:build-caches lyrics`.\n\n**Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127)"
+      "text": "### Cache photos or lyrics\n\n`:build-caches pictures / lyrics`\n\nRun `:build-caches pictures` or `:build-caches lyrics`.\n\n**Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155)"
     },
     {
       "id": "D17",
@@ -794,6 +794,24 @@
       "width": 452,
       "height": 358,
       "text": "![The shared folder prompt closes with history sharing still off|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-history.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-history.gif)"
+    },
+    {
+      "id": "D24",
+      "type": "text",
+      "x": 5885,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Build caches automatically\n\n`Enter`\n\nTurn on Build caches automatically in Settings → Library or during setup.\n\n**Response** The player prepares missing waves and covers. Online lyrics and photos need permission. Data Saver defers online work.\n\n[[files#D24|D24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133) · [[start.canvas|First launch]] · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "D25",
+      "type": "text",
+      "x": 5245,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Pause large builds on battery\n\nUnplug during a large automatic build.\n\n**Response** The build waits for power. The playing track can still get a waveform and lyrics.\n\n[[files#D25|D25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L231)"
     },
     {
       "id": "library-area-1",
@@ -2242,7 +2260,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Append to the queue\n\n`a`\n\nThe user presses a on the selected item.\n\n**Response** A new block appears at the end of the queue. The current song keeps playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [[queue#Q01|Q01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3645)"
+      "text": "### Append to the queue\n\n`a`\n\nThe user presses a on the selected item.\n\n**Response** A new block appears at the end of the queue. The current song keeps playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [[queue#Q01|Q01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3709)"
     },
     {
       "id": "Q02",
@@ -2262,7 +2280,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Add a random album\n\n`r`\n\nPress `r` with any track or album highlighted, or right-click empty space and choose the random album action.\n\n**Response** One random local album joins the end of the queue, even if you hold `r`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-random.gif) · [[queue#Q03|Q03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2308)"
+      "text": "### Add a random album\n\n`r`\n\nPress `r` with any track or album highlighted, or right-click empty space and choose the random album action.\n\n**Response** One random local album joins the end of the queue, even if you hold `r`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-random.gif) · [[queue#Q03|Q03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2329)"
     },
     {
       "id": "Q04",
@@ -2380,7 +2398,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nPress `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.\n\n**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3681) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nPress `x` or Delete once, or tap `d` twice. Holding a key never repeats removal.\n\n**Response** This removes all marked entries. If nothing is marked, it removes the outlined track or the group under the outlined header. The outline moves to the next item or back one at the end.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3745) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
     },
     {
       "id": "Q16",
@@ -2400,7 +2418,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear the queue\n\n`,c`\n\nPress comma then `c`, or right-click empty space in the queue and choose Clear.\n\n**Response** Playback stops. The list fades out and the empty message fades in. When another device is active, disconnect with `:stop` first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-clear.gif) · [[queue#Q17|Q17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725) · [[routes#Route 04|↗04]]"
+      "text": "### Clear the queue\n\n`,c`\n\nPress comma then `c`, or right-click empty space in the queue and choose Clear.\n\n**Response** Playback stops. The list fades out and the empty message fades in. When another device is active, disconnect with `:stop` first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-clear.gif) · [[queue#Q17|Q17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2788) · [[routes#Route 04|↗04]]"
     },
     {
       "id": "Q18",
@@ -2410,7 +2428,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Undo a queue change\n\n`u · ⌘/Ctrl+Z`\n\nOutside text fields, press `u` to undo a queue change. On a local playlist cover or track, Command+Z or Ctrl+Z only undoes playlist edits.\n\n**Response** Undoing a clear restores the queue, position and play state. Undoing removal leaves marks cleared. While controlling a device, `u` leaves both queues intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif) · [[queue#Q18|Q18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2629) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+      "text": "### Undo a queue change\n\n`u · ⌘/Ctrl+Z`\n\nOutside text fields, press `u` to undo a queue change. On a local playlist cover or track, Command+Z or Ctrl+Z only undoes playlist edits.\n\n**Response** Undoing a clear restores the queue, position and play state. Undoing removal leaves marks cleared. While controlling a device, `u` leaves both queues intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif) · [[queue#Q18|Q18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2654) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
     },
     {
       "id": "Q19",
@@ -2611,7 +2629,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Play or pause\n\n`Space · :play · :pause`\n\nPress Space or click Pause. Holding Space pauses once.\n\n**Response** The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R01|R01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2788) · [[routes#Route 01|↗01]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 13|↗13]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R02",
@@ -2631,7 +2649,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change tracks\n\n`] · [`\n\nPress ] for Next or [ for Previous, or click the corresponding button.\n\n**Response** In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R03|R03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3020) · [[routes#Route 02|↗02]] · [[routes#Route 08|↗08]]"
+      "text": "### Change tracks\n\n`] · [`\n\nPress ] for Next or [ for Previous, or click the corresponding button.\n\n**Response** In the queue, the highlight slides across disc headings. Near the edge, rows scroll under it. In an open album, it slides between tracks or fades across columns.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R03|R03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3084) · [[routes#Route 02|↗02]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "R04",
@@ -2641,7 +2659,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change albums\n\n`} · {`\n\nThe user selects the previous or next album.\n\n**Response** The player jumps to a queue block boundary based on the current song position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R04|R04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3047) · [[queue.canvas|Queue]]"
+      "text": "### Change albums\n\n`} · {`\n\nThe user selects the previous or next album.\n\n**Response** The player jumps to a queue block boundary based on the current song position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[playback#R04|R04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3111) · [[queue.canvas|Queue]]"
     },
     {
       "id": "R05",
@@ -2651,7 +2669,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Stop playback\n\n`,x · :stop`\n\nThe user invokes Stop.\n\n**Response** Playback stops and the position resets to zero. The queue stays intact.\n\n[[playback#R05|R05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1786)"
+      "text": "### Stop playback\n\n`,x · :stop`\n\nThe user invokes Stop.\n\n**Response** Playback stops and the position resets to zero. The queue stays intact.\n\n[[playback#R05|R05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1807)"
     },
     {
       "id": "R06",
@@ -2661,7 +2679,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user invokes :resume-library after switching sources.\n\n**Response** The active queue resumes immediately. To test a saved queue after P38, play a song from another source, switch back and run :resume-library. The original track resumes at its saved position.\n\n[[playback#R06|R06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4049) · [[service.canvas|Music services]]"
+      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user invokes :resume-library after switching sources.\n\n**Response** The active queue resumes immediately. To test a saved queue after P38, play a song from another source, switch back and run :resume-library. The original track resumes at its saved position.\n\n[[playback#R06|R06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4121) · [[service.canvas|Music services]]"
     },
     {
       "id": "playback-time",
@@ -2691,7 +2709,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Seek by steps\n\n`w · e · Shift+← · Shift+→`\n\nPress w to go back or e to go forward. Shift+Left and Shift+Right do the same.\n\n**Response** Each step moves ten seconds within the available audio. If a device reports no duration, `--:--` replaces the length and `w` explains why seeking is unavailable.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3157) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
+      "text": "### Seek by steps\n\n`w · e · Shift+← · Shift+→`\n\nPress w to go back or e to go forward. Shift+Left and Shift+Right do the same.\n\n**Response** Each step moves ten seconds within the available audio. If a device reports no duration, `--:--` replaces the length and `w` explains why seeking is unavailable.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3221) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R09",
@@ -2758,7 +2776,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust volume\n\n`+ · = · −`\n\nThe user drags the slider or presses a volume key.\n\n**Response** The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif) · [[playback#R14|R14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725)"
+      "text": "### Adjust volume\n\n`+ · = · −`\n\nThe user drags the slider or presses a volume key.\n\n**Response** The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif) · [[playback#R14|R14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2788)"
     },
     {
       "id": "R15",
@@ -2768,7 +2786,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Mute playback\n\n`m`\n\nThe user presses m or clicks the speaker.\n\n**Response** Audio goes silent. Both volume controls show mute. Holding `m` or clicking the slider without dragging leaves it muted.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif) · [[playback#R15|R15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725)"
+      "text": "### Mute playback\n\n`m`\n\nThe user presses m or clicks the speaker.\n\n**Response** Audio goes silent. Both volume controls show mute. Holding `m` or clicking the slider without dragging leaves it muted.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif) · [[playback#R15|R15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2788)"
     },
     {
       "id": "R16",
@@ -2788,7 +2806,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change repeat mode\n\n`R`\n\nThe user presses R or clicks Repeat.\n\n**Response** Cycle through queue, group, one track and off. A device skips groups. With `:repeat ` open, a device that drops this control replaces the choices with an explanation.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif) · [[playback#R17|R17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725)"
+      "text": "### Change repeat mode\n\n`R`\n\nThe user presses R or clicks Repeat.\n\n**Response** Cycle through queue, group, one track and off. A device skips groups. With `:repeat ` open, a device that drops this control replaces the choices with an explanation.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif) · [[playback#R17|R17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2788)"
     },
     {
       "id": "R18",
@@ -2798,7 +2816,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reach the queue end\n\nThe last track finishes with repeat off.\n\n**Response** The player stops or chooses more music according to queue_end.\n\n[[playback#R18|R18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2210) · [[settings.canvas|Settings]]"
+      "text": "### Reach the queue end\n\nThe last track finishes with repeat off.\n\n**Response** The player stops or chooses more music according to queue_end.\n\n[[playback#R18|R18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2231) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R19",
@@ -2808,7 +2826,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Normalize volume\n\nThe user plays an album or individual tracks with gain tags.\n\n**Response** Automatic mode selects album or track gain.\n\n[[playback#R19|R19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1665) · [[settings.canvas|Settings]]"
+      "text": "### Normalize volume\n\nThe user plays an album or individual tracks with gain tags.\n\n**Response** Automatic mode selects album or track gain.\n\n[[playback#R19|R19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1686) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R20",
@@ -2818,7 +2836,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust output delay\n\n`:output-delay +20`\n\nThe user switches system outputs and sets a delay correction.\n\n**Response** Playback position, lyrics and spectrum shift together. Outputs with the same ALSA name share a correction.\n\n[[playback#R20|R20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3249) · [[settings.canvas|Settings]]"
+      "text": "### Adjust output delay\n\n`:output-delay +20`\n\nThe user switches system outputs and sets a delay correction.\n\n**Response** Playback position, lyrics and spectrum shift together. Outputs with the same ALSA name share a correction.\n\n[[playback#R20|R20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3313) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R21",
@@ -2838,7 +2856,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Set animation frequency\n\n`:fps · :fps markers 15 · :fps marquee 30`\n\nThe user sets the animation rate in the palette.\n\n**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Pulse and Strings follow the visual rate, 60 fps by default.\n\n[[playback#R22|R22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725) · [[settings.canvas|Settings]]"
+      "text": "### Set animation frequency\n\n`:fps · :fps markers 15 · :fps marquee 30`\n\nThe user sets the animation rate in the palette.\n\n**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Pulse and Strings follow the visual rate, 60 fps by default.\n\n[[playback#R22|R22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2788) · [[settings.canvas|Settings]]"
     },
     {
       "id": "playback-order",
@@ -2904,7 +2922,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle a missing queue\n\n`:resume-library`\n\nSelect Local with :source, then run :resume-library.\n\n**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.\n\n[[playback#R23|R23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4049)"
+      "text": "### Handle a missing queue\n\n`:resume-library`\n\nSelect Local with :source, then run :resume-library.\n\n**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.\n\n[[playback#R23|R23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4121)"
     },
     {
       "id": "R24",
@@ -2914,7 +2932,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Restore a partial queue\n\n`:resume-library`\n\nStart a service track. Move Three out of the library, select Local and run :resume-library.\n\n**Response** Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.\n\n[[playback#R24|R24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4049)"
+      "text": "### Restore a partial queue\n\n`:resume-library`\n\nStart a service track. Move Three out of the library, select Local and run :resume-library.\n\n**Response** Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.\n\n[[playback#R24|R24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4121)"
     },
     {
       "id": "R25",
@@ -2924,7 +2942,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Retry a failed restore\n\n`:resume-library`\n\nSwitch to Local and run :resume-library just after disconnecting the drive.\n\n**Response** The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.\n\n[[playback#R25|R25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4049)"
+      "text": "### Retry a failed restore\n\n`:resume-library`\n\nSwitch to Local and run :resume-library just after disconnecting the drive.\n\n**Response** The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.\n\n[[playback#R25|R25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4121)"
     },
     {
       "id": "R26",
@@ -2934,7 +2952,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4049) · [[routes#Route 18|↗18]]"
+      "text": "### Handle revoked access\n\n`:network off · :resume-library · :network on`\n\nWhile browsing the service that's playing, run `:network off`, then `:resume-library`.\n\n**Response** Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4121) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R27",
@@ -3104,7 +3122,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1159) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
+      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1168) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T46",
@@ -3114,7 +3132,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nChoose Use local lyrics in the line menu if available, or run :lyrics-source local.\n\n**Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3366) · [[routes#Route 07|↗07]]"
+      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nChoose Use local lyrics in the line menu if available, or run :lyrics-source local.\n\n**Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3430) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T47",
@@ -3124,7 +3142,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3366) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3430) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T48",
@@ -3134,7 +3152,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nAfter a miss or a change to the artist or title, run `:lyrics-fetch`.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1264)"
+      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nAfter a miss or a change to the artist or title, run `:lyrics-fetch`.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1273)"
     },
     {
       "id": "T49",
@@ -3144,7 +3162,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nRun :lyrics-fetch album.\n\n**Response** The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1321)"
+      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nRun :lyrics-fetch album.\n\n**Response** The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1330)"
     },
     {
       "id": "T05",
@@ -3310,7 +3328,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust lyrics timing\n\n`> · <`\n\nThe user presses > to delay lyrics or < to advance them by 0.1 seconds.\n\n**Response** The offset appears at the bottom. The player remembers it for this song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T41|T41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3410)"
+      "text": "### Adjust lyrics timing\n\n`> · <`\n\nThe user presses > to delay lyrics or < to advance them by 0.1 seconds.\n\n**Response** The offset appears at the bottom. The player remembers it for this song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T41|T41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3474)"
     },
     {
       "id": "T42",
@@ -3320,7 +3338,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reset a song offset\n\n`Backspace`\n\nThe user presses Backspace in lyrics.\n\n**Response** The song's custom offset resets to zero. A local lyrics file can still specify its own timing with [offset:].\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T42|T42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3410)"
+      "text": "### Reset a song offset\n\n`Backspace`\n\nThe user presses Backspace in lyrics.\n\n**Response** The song's custom offset resets to zero. A local lyrics file can still specify its own timing with [offset:].\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T42|T42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3474)"
     },
     {
       "id": "T43",
@@ -3330,7 +3348,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Adjust device delay\n\n`:output-delay +20`\n\nThe user enters :output-delay +20.\n\n**Response** A hint shows the delay for lyrics and spectrum in milliseconds.\n\n[[lyrics#T43|T43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3249) · [[settings.canvas|Settings]]"
+      "text": "### Adjust device delay\n\n`:output-delay +20`\n\nThe user enters :output-delay +20.\n\n**Response** A hint shows the delay for lyrics and spectrum in milliseconds.\n\n[[lyrics#T43|T43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3313) · [[settings.canvas|Settings]]"
     },
     {
       "id": "T20",
@@ -3629,7 +3647,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Mark a track as instrumental\n\n`,i · :force-instrumental`\n\nPress ,i or run :force-instrumental.\n\n**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.\n\n◌ The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion. · [[lyrics#T56|T56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3327) · [[routes#Route 07|↗07]]"
+      "text": "### Mark a track as instrumental\n\n`,i · :force-instrumental`\n\nPress ,i or run :force-instrumental.\n\n**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.\n\n◌ The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion. · [[lyrics#T56|T56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3391) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T57",
@@ -3639,7 +3657,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Hide untimed lyrics\n\n`Enter`\n\nTurn on Synced lyrics only in Settings → Playback.\n\n**Response** The panel says No synced lyrics. The player keeps files and cached lyrics. Tracks marked Instrumental keep that label.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[lyrics#T57|T57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1159) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
+      "text": "### Hide untimed lyrics\n\n`Enter`\n\nTurn on Synced lyrics only in Settings → Playback.\n\n**Response** The panel says No synced lyrics. The player keeps files and cached lyrics. Tracks marked Instrumental keep that label.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[lyrics#T57|T57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1168) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "lyrics-clip-title-scroll",
@@ -4018,7 +4036,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L927)"
+      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L928)"
     },
     {
       "id": "W20",
@@ -4433,7 +4451,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [[search.canvas|Search and commands]]"
+      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [[search.canvas|Search and commands]]"
     },
     {
       "id": "settings-lib",
@@ -4443,7 +4461,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Library\n\nThe user selects Library.\n\n**Response**　The page shows folders, MusicBrainz warnings and filter order."
+      "text": "### Library\n\nThe user selects Library.\n\n**Response**　The page shows folders, warning preferences, automatic cache builds and filter order."
     },
     {
       "id": "S25",
@@ -4452,7 +4470,7 @@
       "y": 14564,
       "width": 452,
       "height": 358,
-      "text": "### Window tint\n\n`Enter`\n\nThe user enables window tinting.\n\n**Response** The switch moves over 180 ms. The window takes its colors from the current cover.\n\n[[settings#S25|S25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L47)"
+      "text": "### Window tint\n\n`Enter`\n\nThe user enables window tinting.\n\n**Response** The switch moves over 180 ms. The window takes its colors from the current cover.\n\n[[settings#S25|S25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L48)"
     },
     {
       "id": "S26",
@@ -4470,7 +4488,7 @@
       "y": 13484,
       "width": 452,
       "height": 358,
-      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L164)"
+      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L166)"
     },
     {
       "id": "S28",
@@ -4479,7 +4497,7 @@
       "y": 13484,
       "width": 452,
       "height": 358,
-      "text": "### Reduce motion\n\n`Enter`\n\nThe user enables reduced motion.\n\n**Response** The focus ring moves instantly between rows. Long labels appear truncated.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reduced.gif) · [[settings#S28|S28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L50)"
+      "text": "### Reduce motion\n\n`Enter`\n\nThe user enables reduced motion.\n\n**Response** The focus ring moves instantly between rows. Long labels appear truncated.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reduced.gif) · [[settings#S28|S28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L51)"
     },
     {
       "id": "S29",
@@ -4498,7 +4516,7 @@
       "y": 14564,
       "width": 452,
       "height": 358,
-      "text": "### Track waveform\n\n`Enter`\n\nThe user toggles the waveform.\n\n**Response** The switch moves over 180 ms. The seek bar changes appearance.\n\n[[settings#S30|S30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52)"
+      "text": "### Track waveform\n\n`Enter`\n\nThe user toggles the waveform.\n\n**Response** The switch moves over 180 ms. The seek bar changes appearance.\n\n[[settings#S30|S30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L53)"
     },
     {
       "id": "S31",
@@ -4508,7 +4526,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Spectrum\n\n`Enter`\n\nThe user enables the spectrum.\n\n**Response** The spectrum stays hidden up to a panel width of 1150 logical pixels and fades in by 1180. In `saver` it stays hidden at any width.\n\n[[settings#S31|S31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L53) · [[playback.canvas|Playback and audio]]"
+      "text": "### Spectrum\n\n`Enter`\n\nThe user enables the spectrum.\n\n**Response** The spectrum stays hidden up to a panel width of 1150 logical pixels and fades in by 1180. In `saver` it stays hidden at any width.\n\n[[settings#S31|S31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L54) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "S32",
@@ -4555,7 +4573,7 @@
       "y": 15644,
       "width": 452,
       "height": 358,
-      "text": "### Pause at zero\n\n`Enter · Esc · - · + · Space · m · r`\n\nTurn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.\n\n**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif) · [[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2762) · [[playback.canvas|Playback and audio]]"
+      "text": "### Pause at zero\n\n`Enter · Esc · - · + · Space · m · r`\n\nTurn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.\n\n**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif) · [[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2825) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "S73",
@@ -4565,7 +4583,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L58) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
+      "text": "### Show synced lyrics only\n\n`Enter · r`\n\nSelect Synced lyrics only. Press Enter to turn it on.\n\n**Response** Untimed lyrics disappear. Search and the filter in each local library tab skip those lines. Titles and artists still match.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[settings#S73|S73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L59) · [[lyrics.canvas|Lyrics and Now Playing]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "S36",
@@ -4603,7 +4621,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80) · [[queue.canvas|Queue]]"
+      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [[queue.canvas|Queue]]"
     },
     {
       "id": "S40",
@@ -4862,7 +4880,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80)"
+      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81)"
     },
     {
       "id": "S65",
@@ -4922,7 +4940,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3711) · [[automation.canvas|CLI and API]]"
+      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3775) · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "S74",
@@ -4932,7 +4950,7 @@
       "width": 452,
       "height": 358,
       "color": "1",
-      "text": "### A temporary network change\n\n`:network off`\n\nIn the main window, type `:network off` and press Enter.\n\n**Response** The warning says \"off for this session\" and shows the problem line. The file stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif) · [[settings#S74|S74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2947)"
+      "text": "### A temporary network change\n\n`:network off`\n\nIn the main window, type `:network off` and press Enter.\n\n**Response** The warning says \"off for this session\" and shows the problem line. The file stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif) · [[settings#S74|S74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3011)"
     },
     {
       "id": "S71",
@@ -7940,6 +7958,33 @@
       "toSide": "bottom",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-D16-D24",
+      "fromNode": "D16",
+      "toNode": "D24",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Automate"
+    },
+    {
+      "id": "e-D24-D25",
+      "fromNode": "D24",
+      "toNode": "D25",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Battery"
+    },
+    {
+      "id": "e-D25-D15",
+      "fromNode": "D25",
+      "toNode": "D15",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Stop"
     },
     {
       "id": "library-enter",

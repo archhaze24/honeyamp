@@ -16,6 +16,7 @@
 //! how long it takes: it times the first missing waveform and cover for real (they stay
 //! in the cache) and scales by what is left.
 
+use std::borrow::Cow;
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -26,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use honeyamp_i18n::tr;
 use honeyamp_library::covers::{CoverCache, CoverSource, Variant};
-use honeyamp_library::{CoverKey, Rgb};
+use honeyamp_library::{AlbumId, CoverKey, Rgb};
 
 use crate::catalog::Catalog;
 use crate::command::CacheBuildAction;
@@ -35,6 +36,7 @@ use crate::task::{self, Eta, TaskKind, TaskProgress};
 
 use super::{Input, Publish, Request, Update, waveform};
 
+pub(super) mod automatic;
 mod network;
 
 /// How many threads build: on mains power (`fast`) half of the cores, at least 2 and at
@@ -66,6 +68,8 @@ const SCALING: f64 = 0.85;
 /// What building the caches would take.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CacheEstimate {
+    /// Whether an automatic build is waiting for the battery to start charging.
+    pub waiting_for_power: bool,
     /// Tracks in the library (the copies that play).
     pub tracks: usize,
     /// Tracks whose waveform is not cached.
@@ -149,6 +153,7 @@ impl CacheEstimate {
                 task::rough_duration(self.time)
             )
         };
+        let local = if self.waiting_for_power { format!("{}\n{local}", tr("cache-waiting-for-power")) } else { local };
         match self.network_summary() {
             Some(network) => format!(
                 "{local}\n{network}\nLookups run alongside local work. To skip them, run `honeyamp cmd network off` first.\nThis setting persists until you run `honeyamp cmd network on`."
@@ -228,6 +233,9 @@ impl BuildReport {
 /// Where the caches are and how the build reports.
 #[derive(Clone)]
 pub(crate) struct CacheSetup {
+    pub(crate) automatic: Option<Arc<automatic::Plan>>,
+    pub(crate) decoding_waveform: Arc<AtomicBool>,
+    pub(crate) fetching_lyrics: Arc<AtomicBool>,
     pub(crate) catalog: Arc<Catalog>,
     pub(crate) cache_dir: PathBuf,
     pub(crate) waveform_dir: PathBuf,
@@ -242,6 +250,15 @@ pub(crate) struct CacheSetup {
     /// Whether artist pictures are looked up: the `artist-pictures` setting, followed
     /// while the build runs.
     pub(crate) artist_pictures: NetworkSwitch,
+}
+
+impl CacheSetup {
+    fn albums(&self) -> Cow<'_, [AlbumId]> {
+        match &self.automatic {
+            Some(plan) => Cow::Owned(plan.albums(&self.catalog)),
+            None => Cow::Borrowed(self.catalog.albums()),
+        }
+    }
 }
 
 /// A track whose waveform is missing.
@@ -280,7 +297,7 @@ impl Survey {
         let library = setup.catalog.library();
         let mut survey = Survey::default();
         let mut seen: HashSet<CoverKey> = HashSet::new();
-        for (at, &album_id) in setup.catalog.albums().iter().enumerate() {
+        for (at, &album_id) in setup.albums().iter().enumerate() {
             if at % 64 == 0 && cancel.load(Ordering::Relaxed) {
                 return None;
             }
@@ -345,7 +362,7 @@ pub(super) fn estimate_update(probe: impl FnOnce() -> CacheEstimate) -> Update {
 /// Works out what building the caches would take, timing the first missing waveform and
 /// cover (which then stay built). Runs for a second or so: call it on a thread of its
 /// own.
-pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
+pub(crate) fn estimate(setup: &CacheSetup, waiting_for_power: bool) -> CacheEstimate {
     let fast = setup.fast.load(Ordering::Relaxed);
     honeyamp_library::priority::cache_builder(fast);
     let never = AtomicBool::new(false);
@@ -385,6 +402,7 @@ pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
     let bytes = survey.missing_tracks.len() as u64 * waveform::cache_file_len(setup.buckets)
         + covers_without_images as u64 * cover_room;
     CacheEstimate {
+        waiting_for_power,
         tracks: survey.tracks,
         tracks_missing: survey.missing_tracks.len(),
         covers: survey.covers,
@@ -469,6 +487,7 @@ impl Shared {
 
 /// A build running in the background. Dropping it stops the build and waits for it.
 pub(crate) struct CacheBuild {
+    pub(crate) automatic: Option<Arc<automatic::Plan>>,
     cancel: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -477,17 +496,28 @@ impl CacheBuild {
     /// Starts building; the progress goes out as [`Update::Task`], and the end as
     /// [`Input::CacheBuilt`] to the player.
     pub(crate) fn start(setup: CacheSetup, action: CacheBuildAction) -> std::io::Result<CacheBuild> {
-        let cancel = Arc::new(AtomicBool::new(false));
+        let automatic = setup.automatic.clone();
+        let cancel = automatic.as_ref().map_or_else(Arc::default, |plan| plan.stop.clone());
         let stop = cancel.clone();
-        let gate = setup.gate.as_ref().map(|gate| gate.for_build(stop.clone())).filter(Gate::is_on);
+        let stop_network = automatic.as_ref().map_or_else(|| stop.clone(), |plan| plan.stop_network.clone());
+        let gate = setup
+            .gate
+            .as_ref()
+            .filter(|_| automatic.as_ref().is_none_or(|plan| plan.pictures() || plan.lyrics()))
+            .map(|gate| gate.for_build(stop_network))
+            .filter(Gate::is_on);
         let thread =
             thread::Builder::new().name("ha-cache-build".into()).spawn(move || run(&setup, &stop, gate, action))?;
-        Ok(CacheBuild { cancel, thread: Some(thread) })
+        Ok(CacheBuild { automatic, cancel, thread: Some(thread) })
     }
 
     /// Asks the build to stop; it reports when it has.
     pub(crate) fn stop(&self) {
-        self.cancel.store(true, Ordering::Relaxed);
+        if let Some(plan) = &self.automatic {
+            plan.cancel();
+        } else {
+            self.cancel.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -524,28 +554,45 @@ fn guard_worker(cancel: &AtomicBool, work: impl FnOnce()) {
 fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action: CacheBuildAction) {
     let started = Instant::now();
     let publish = |progress: TaskProgress| (setup.publish)(Update::Task(progress));
-    publish(TaskProgress::started(TaskKind::CacheBuild));
-    let finish = |report: BuildReport| {
-        publish(TaskProgress::finished(TaskKind::CacheBuild));
+    // Keep an empty or battery-deferred automatic pass out of the player bar.
+    let manual = setup.automatic.is_none();
+    if manual {
+        publish(TaskProgress::started(TaskKind::CacheBuild));
+    }
+    let finish = |report: BuildReport, visible: bool| {
+        if visible {
+            publish(TaskProgress::finished(TaskKind::CacheBuild));
+        }
         let _ = setup.input.send(Input::CacheBuilt(report));
     };
     let survey = if action == CacheBuildAction::Start { Survey::take(setup, cancel) } else { Some(Survey::default()) };
     let Some(survey) = survey else {
-        finish(BuildReport { elapsed: started.elapsed(), stopped_at: Some(0.0), ..BuildReport::default() });
+        finish(BuildReport { elapsed: started.elapsed(), stopped_at: Some(0.0), ..BuildReport::default() }, manual);
         return;
     };
     let total = survey.missing_covers.len() + survey.missing_tracks.len();
     let network_jobs = network::Jobs::survey(setup, gate.as_ref(), action);
     let network_interrupted = gate.as_ref().is_some_and(|gate| !gate.is_on());
-    if total == 0 && network_jobs.counts() == (0, 0) {
-        finish(BuildReport {
-            elapsed: started.elapsed(),
-            stopped_at: cancel.load(Ordering::Relaxed).then_some(0.0),
-            network_stopped: network_interrupted,
-            nothing: (!network_interrupted).then_some(action),
-            ..BuildReport::default()
-        });
+    let (pictures, lyrics) = network_jobs.counts();
+    let missing = total + pictures + lyrics;
+    if let Some(plan) = &setup.automatic {
+        plan.surveyed(missing);
+    }
+    if missing == 0 || cancel.load(Ordering::Acquire) {
+        finish(
+            BuildReport {
+                elapsed: started.elapsed(),
+                stopped_at: cancel.load(Ordering::Relaxed).then_some(0.0),
+                network_stopped: network_interrupted,
+                nothing: (!network_interrupted).then_some(action),
+                ..BuildReport::default()
+            },
+            manual,
+        );
         return;
+    }
+    if !manual {
+        publish(TaskProgress::started(TaskKind::CacheBuild));
     }
     let work_ms = (survey.work() * 1000.0).max(1.0);
     // As many builders as full power allows; those beyond what the power of the moment
@@ -600,6 +647,11 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action:
         local.min(network)
     };
     while builders.iter().any(|builder| !builder.is_finished()) || online.running() {
+        if cancel.load(Ordering::Relaxed)
+            && let Some(plan) = &setup.automatic
+        {
+            plan.cancel();
+        }
         let now = Instant::now();
         let done_fraction = fraction(&shared, now);
         let known = shared.time_left(active()).is_some();
@@ -628,18 +680,21 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action:
         cancel.load(Ordering::Relaxed) && (shared.done.load(Ordering::Relaxed) < total || done_fraction < 1.0);
     let network_stopped = !stopped && (network_interrupted || online.progress().is_some_and(|online| online.stopped));
     let (pictures, lyrics, network_failed) = online.finish();
-    finish(BuildReport {
-        waveforms: shared.waveforms.load(Ordering::Relaxed),
-        covers: shared.covers.load(Ordering::Relaxed),
-        failed: shared.failed.load(Ordering::Relaxed),
-        pictures,
-        lyrics,
-        network_failed,
-        network_stopped,
-        elapsed: started.elapsed(),
-        stopped_at: stopped.then_some(done_fraction),
-        nothing: None,
-    });
+    finish(
+        BuildReport {
+            waveforms: shared.waveforms.load(Ordering::Relaxed),
+            covers: shared.covers.load(Ordering::Relaxed),
+            failed: shared.failed.load(Ordering::Relaxed),
+            pictures,
+            lyrics,
+            network_failed,
+            network_stopped,
+            elapsed: started.elapsed(),
+            stopped_at: stopped.then_some(done_fraction),
+            nothing: None,
+        },
+        true,
+    );
 }
 
 /// Hands the colours measured so far to the library, which keeps them.
@@ -657,6 +712,10 @@ fn build(setup: &CacheSetup, shared: &Shared, number: usize) {
     loop {
         if shared.cancel.load(Ordering::Relaxed) {
             return;
+        }
+        if setup.decoding_waveform.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(50));
+            continue;
         }
         let fast = setup.fast.load(Ordering::Relaxed);
         if number >= workers(fast) {

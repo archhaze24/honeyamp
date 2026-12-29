@@ -46,7 +46,7 @@ Settings you saved in the player replace matching values in `config.toml` once d
 | Section | Settings copied |
 |---|---|
 | `[appearance]` | `language`, `ui_scale`, `waveform`, `spectrum`, `filter_order`, `power`, `artist_pictures` |
-| `[library]` | `musicbrainz_warnings` |
+| `[library]` | `musicbrainz_warnings`, `build_caches_automatically` |
 | `[network]` | If you turned network access off in the player or in `config.toml`, `enabled` stays `false`. |
 
 **If the file is broken**, honeyamp waits to copy your settings. Choose **Skip setup** if the permissions
@@ -115,6 +115,7 @@ To remove the second folder, use `roots = ['~/Music']`. Save and run `:reload-co
 | `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
 | `playlists` | boolean | `true` | Allow access to playlists on this computer. Turning this off keeps your lists and leaves service playlists available. |
 | `playlist_position` | positive integer | `5` | Position of Playlists among the tabs. Use `1` for the first tab. A number beyond the last tab puts Playlists at the end. |
+| `build_caches_automatically` | boolean | Off until setup | [Prepare caches](commands.md#building-the-caches) on startup and after library changes. The first setup screen checks this option for new users. |
 | `musicbrainz_warnings` | boolean | `true` | Show [tag warnings](library.md#tag-warnings) for albums without a release ID, artists without an ID and artists matched by name. Set it to `false` to hide MusicBrainz warnings only. |
 
 ## `[network]`
@@ -124,7 +125,7 @@ To remove the second folder, use `roots = ['~/Music']`. Save and run `:reload-co
 | `enabled` | boolean | `true` if omitted | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
 | `stream_analysis` | boolean | `true` | Load the current track in full to draw the waveform and scale the spectrum if the track fits in the audio cache. This can happen even on pause. |
-| `data_saver` | boolean | `false` | Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
+| `data_saver` | boolean | `false` | Pause online lookups for automatic cache builds only. Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
 
 ### Reduce data use
 
@@ -223,9 +224,9 @@ The built-in services send the following data.
   the file name for the title and the folder name for the album.
   [Choosing `:lyrics-source local`](playback.md#lyrics-from-lrclib) for a track stops automatic lookups
   and `:lyrics-fetch` for that track. For local files, `:lyrics-fetch album` and
-  [`build-caches`](commands.md#building-the-caches) can still send those details.
+  [manual and automatic cache builds](commands.md#building-the-caches) can still send those details.
 - **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
-  result needs a picture, or when `build-caches` looks for missing pictures.
+  result needs a picture, or when a cache build looks for missing pictures.
 - **Wikidata** (`www.wikidata.org`) gets the artist's MusicBrainz ID, whether it came from a tag or a name lookup.
 - **Wikimedia Commons** (`commons.wikimedia.org`, `upload.wikimedia.org`) gets the image filename from Wikidata.
 

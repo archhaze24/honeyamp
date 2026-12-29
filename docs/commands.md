@@ -240,6 +240,21 @@ cover first shows (see [The cache](library.md#the-cache)). `:build-caches` makes
 whole local library after you confirm the estimate. It also measures [loudness](playback.md#loudness).
 It does not download streaming albums.
 
+Turn on **Settings → Library → Build caches automatically** to fill gaps at startup. Later scans
+check only changed albums, including online lookups. Local work continues offline. When you allow network access or turn off
+**Settings → Network → Data Saver**, honeyamp checks the library for missing lyrics and photos again.
+If your connection dropped, run `:build-caches` when you reconnect to retry without restarting.
+
+Run `:build-caches` to see progress, a pause for battery power, or how much is left.
+On battery, automatic builds pause if at least 100 items were missing at the start. Each waveform, cover, lyrics
+lookup and artist photo counts separately. Plug in to resume. To build on battery, run `:build-caches` and press Enter on the estimate.
+Manual builds use the network even with Data Saver on if you granted access.
+You can still play a track and see its waveform.
+
+Run `:build-caches stop` to stop the current build. Later changes queue just the affected albums.
+Restart honeyamp to check the whole library again.
+Turning off automatic builds also stops the current automatic build.
+
 With [network access](configuration.md#network) and the corresponding plugins enabled, the build also looks up
 missing [artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRCLIB](playback.md#lyrics-from-lrclib).
 The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.

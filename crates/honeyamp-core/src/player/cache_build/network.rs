@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use honeyamp_library::TrackKey;
+use honeyamp_library::{AlbumId, Artist, TrackKey};
 
 use crate::command::CacheBuildAction;
 #[cfg(test)]
@@ -31,6 +31,26 @@ pub(super) struct Jobs {
     lyrics: Vec<(TrackKey, Query)>,
 }
 
+/// Automatic passes only look up artists credited on reachable, selected albums.
+fn artists<'a>(setup: &'a CacheSetup, albums: &[AlbumId]) -> Vec<&'a Artist> {
+    let library = setup.catalog.library();
+    if setup.automatic.is_none() {
+        return library.artists.iter().collect();
+    }
+    let mut ids = HashSet::new();
+    for &id in albums {
+        if let Some(album) = library.album(id) {
+            ids.extend(album.artists.iter().copied());
+        }
+        for track in library.album_tracks(id) {
+            ids.extend(track.artists.iter().copied());
+        }
+    }
+    let mut ids = ids.into_iter().collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids.into_iter().filter_map(|id| library.artist(id)).collect()
+}
+
 impl Jobs {
     pub(super) fn survey(setup: &CacheSetup, gate: Option<&Gate>, action: CacheBuildAction) -> Jobs {
         let Some(gate) = gate.filter(|gate| gate.is_on()) else { return Jobs::default() };
@@ -49,37 +69,41 @@ impl Jobs {
         let catalog = &setup.catalog;
         let library = catalog.library();
         let now = unix_now();
-        let picture_jobs = if action == CacheBuildAction::Lyrics || !setup.artist_pictures.is_on() {
+        let albums = setup.albums();
+        let picture_jobs = if action == CacheBuildAction::Lyrics
+            || !setup.artist_pictures.is_on()
+            || !gate.pictures_allowed()
+            || setup.automatic.as_ref().is_some_and(|plan| !plan.pictures())
+        {
             Vec::new()
         } else {
-            library
-                .artists
-                .iter()
+            artists(setup, &albums)
+                .into_iter()
                 .take_while(|_| gate.pictures_allowed())
                 .filter(|artist| pictures.missing(&artist.key, now))
                 .map(|artist| ArtistWish { artist: artist.key, name: artist.name.clone() })
                 .collect()
         };
         let mut seen = HashSet::new();
-        let lyric_jobs = if action == CacheBuildAction::Pictures {
-            Vec::new()
-        } else {
-            catalog
-                .albums()
-                .iter()
-                .filter_map(|&album| library.album(album))
-                .flat_map(|album| album.track_ids())
-                .take_while(|_| gate.lyrics_allowed())
-                .filter_map(|id| library.track(id))
-                .filter(|track| {
-                    seen.insert(track.key)
-                        && !gate.instrumental(&track.key)
-                        && !track.title.trim().is_empty()
-                        && lyrics.needs_lyricsfile(&track.key, now)
-                })
-                .map(|track| (track.key, Query::for_track(library, track)))
-                .collect()
-        };
+        let lyric_jobs =
+            if action == CacheBuildAction::Pictures || setup.automatic.as_ref().is_some_and(|plan| !plan.lyrics()) {
+                Vec::new()
+            } else {
+                albums
+                    .iter()
+                    .filter_map(|&album| library.album(album))
+                    .flat_map(|album| album.track_ids())
+                    .take_while(|_| gate.lyrics_allowed())
+                    .filter_map(|id| library.track(id))
+                    .filter(|track| {
+                        seen.insert(track.key)
+                            && !gate.instrumental(&track.key)
+                            && !track.title.trim().is_empty()
+                            && lyrics.needs_lyricsfile(&track.key, now)
+                    })
+                    .map(|track| (track.key, Query::for_track(library, track)))
+                    .collect()
+            };
         Jobs { pictures: picture_jobs, lyrics: lyric_jobs }
     }
 
@@ -111,8 +135,12 @@ impl Jobs {
         if !self.lyrics.is_empty() && gate.lyrics_allowed() {
             let cache = LyricsCache::new(&setup.cache_dir);
             let input = setup.input.clone();
+            let foreground = setup.fetching_lyrics.clone();
             workers.lyrics =
                 Worker::start("ha-cache-lyrics", gate.clone(), self.lyrics, move |gate, (track, query)| {
+                    while foreground.load(Ordering::Acquire) && gate.lyrics_allowed() {
+                        gate.wait(Duration::from_millis(50));
+                    }
                     let Some(synced) = fetch_lyrics(gate, &cache, track, &query)? else { return Ok(false) };
                     let _ = input.send(Input::CacheLyrics(track));
                     Ok(synced)
@@ -259,6 +287,9 @@ mod tests {
 
     fn setup(dir: &std::path::Path, catalog: Arc<Catalog>, gate: Gate) -> CacheSetup {
         CacheSetup {
+            automatic: None,
+            decoding_waveform: Arc::default(),
+            fetching_lyrics: Arc::default(),
             artist_pictures: NetworkSwitch::new(true),
             catalog,
             cache_dir: dir.to_path_buf(),
@@ -270,6 +301,61 @@ mod tests {
             fast: Arc::default(),
             gate: Some(gate),
         }
+    }
+
+    #[test]
+    fn automatic_pass_of_a_hundred_thousand_tracks_stops_decoders_when_power_changes() {
+        use super::super::{
+            CacheBuild, Survey,
+            automatic::{Schedule, Scope},
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = testlib::big_library(10_000);
+        let gate = Gate::unspaced(Arc::new(Fixtures::default()), NetworkSwitch::new(false));
+        let mut setup = setup(dir.path(), catalog, gate);
+        let mut schedule = Schedule::default();
+        schedule.settings.enabled = true;
+        let now = std::time::Instant::now();
+        schedule.refresh(true, None, true, None, now);
+        schedule.scanned(Scope::All, now);
+        let plan = schedule.take(schedule.due().unwrap()).unwrap();
+        setup.automatic = Some(plan.clone());
+        // The playing track keeps the builders waiting at the start of each job.
+        setup.decoding_waveform.store(true, Ordering::Release);
+        let (progress, updates) = std::sync::mpsc::channel();
+        setup.publish = Arc::new(move |update| {
+            if let Update::Task(task) = update {
+                let _ = progress.send(task);
+            }
+        });
+        let (input, finished) = std::sync::mpsc::channel();
+        setup.input = input;
+        let build = CacheBuild::start(setup.clone(), CacheBuildAction::Start).unwrap();
+        let patience = Duration::from_secs(30);
+        let started = updates.recv_timeout(patience).unwrap();
+        assert!(!started.finished);
+        let progress = updates.recv_timeout(patience).unwrap();
+        assert_eq!(progress.done, 0);
+        assert_eq!(progress.total, Some(110_000));
+        schedule.settings.on_battery = true;
+        schedule.refresh(true, None, true, Some(&plan), now);
+        let Input::CacheBuilt(report) = finished.recv_timeout(patience).unwrap() else { panic!("unexpected work") };
+        assert_eq!(report.stopped_at, Some(0.0));
+        assert_eq!((report.waveforms, report.covers, report.failed), (0, 0, 0));
+        schedule.finished(&plan, now);
+        assert_eq!(schedule.due(), None);
+        drop(build);
+
+        schedule.settings.on_battery = false;
+        schedule.refresh(true, None, true, None, now);
+        let resumed = schedule.take(schedule.due().unwrap()).unwrap();
+        assert!(!resumed.stop.load(Ordering::Acquire));
+        let album = setup.catalog.library().albums[42].key;
+        schedule.scanned(Scope::Albums(HashSet::from([album])), now);
+        setup.automatic = schedule.take(schedule.due().unwrap());
+        let survey = Survey::take(&setup, &resumed.stop).unwrap();
+        assert_eq!((survey.tracks, survey.covers), (10, 1));
     }
 
     #[test]
@@ -394,6 +480,54 @@ mod tests {
         assert!(online.cached(&timed).unwrap().found.synced());
         assert_eq!(online.cached(&miss).unwrap().found, Found::Nothing);
         assert_eq!(online.cached(&legacy).unwrap().found, Found::Plain("Fallback".into()));
+    }
+
+    #[test]
+    fn revoked_automatic_lookup_discards_the_reply_and_a_fresh_grant_catches_up_once() {
+        use super::super::automatic::{Schedule, Scope};
+        use crate::net::{Http, HttpResponse};
+
+        struct Revoke {
+            grants: NetworkPermissions,
+            asked: AtomicUsize,
+        }
+
+        impl Http for Revoke {
+            fn get(&self, _: &str) -> Result<HttpResponse, HttpError> {
+                if self.asked.fetch_add(1, Ordering::Relaxed) == 0 {
+                    self.grants.set(false, false);
+                }
+                Ok(HttpResponse { status: 200, body: br#"{"syncedLyrics":"[00:00.10] Cobalt petals"}"#.to_vec() })
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = testlib::library(&[AlbumSpec::new("One", "Artist", 2024)]);
+        let grants = NetworkPermissions::new(true, false);
+        let http = Arc::new(Revoke { grants: grants.clone(), asked: AtomicUsize::new(0) });
+        let gate = Gate::unspaced(http.clone(), NetworkSwitch::new(true)).with_permissions(grants.clone());
+        let mut setup = setup(dir.path(), catalog, gate.clone());
+        let mut schedule = Schedule::default();
+        schedule.settings.enabled = true;
+        let now = std::time::Instant::now();
+        schedule.refresh(true, Some(&gate), true, None, now);
+        schedule.scanned(Scope::All, now);
+        for expected in [0, 2] {
+            let plan = schedule.take(schedule.due().unwrap()).unwrap();
+            setup.automatic = Some(plan.clone());
+            let online = gate.for_build(plan.stop_network.clone());
+            let work = Jobs::survey(&setup, Some(&online), CacheBuildAction::Start);
+            assert_eq!(work.counts(), (0, 2));
+            assert_eq!(work.start(&setup, Some(online)).finish(), (0, expected, 0));
+            schedule.refresh(true, Some(&gate), true, Some(&plan), now);
+            schedule.finished(&plan, now);
+            assert_eq!(schedule.due(), None);
+            grants.set(true, false);
+            schedule.refresh(true, Some(&gate), true, None, now);
+        }
+        assert_eq!(schedule.due(), None);
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
+        assert_eq!(http.asked.load(Ordering::Relaxed), 3);
     }
 
     #[test]

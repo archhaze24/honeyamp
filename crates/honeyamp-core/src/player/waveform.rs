@@ -118,6 +118,8 @@ struct Job {
 
 /// The worker thread and the means to cancel what it does.
 pub(crate) struct WaveformWorker {
+    /// Bulk decoders yield to the waveform on the seek bar.
+    pub(crate) decoding: Arc<AtomicBool>,
     jobs: Option<Sender<Job>>,
     current: Option<Arc<AtomicBool>>,
     thread: Option<JoinHandle<()>>,
@@ -133,10 +135,11 @@ impl WaveformWorker {
         input: Sender<Input>,
     ) -> io::Result<WaveformWorker> {
         let (jobs, receiver) = mpsc::channel::<Job>();
+        let busy = decoding.clone();
         let thread = thread::Builder::new()
             .name("ha-waveform".into())
             .spawn(move || run(&receiver, &dir, buckets.max(1), &decoding, &input))?;
-        Ok(WaveformWorker { jobs: Some(jobs), current: None, thread: Some(thread) })
+        Ok(WaveformWorker { decoding: busy, jobs: Some(jobs), current: None, thread: Some(thread) })
     }
 
     /// Asks for the waveform of a track, cancelling the one asked for before.

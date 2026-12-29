@@ -4012,6 +4012,7 @@ impl MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_external_playback(cx);
+        self.offer_automatic_caches(window, cx);
         #[cfg(target_os = "macos")]
         {
             let notch = crate::platform::macos::chrome::notch(window);

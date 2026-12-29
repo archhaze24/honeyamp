@@ -104,7 +104,7 @@
 
 ### [commands / building the caches](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches)
 
-[D13 · Estimate cache size](files.md#d13) · [D14 · Build caches in the background](files.md#d14) · [D15 · Stop a cache build](files.md#d15) · [D16 · Cache photos or lyrics](files.md#d16)
+[D13 · Estimate cache size](files.md#d13) · [D14 · Build caches in the background](files.md#d14) · [D15 · Stop a cache build](files.md#d15) · [D16 · Cache photos or lyrics](files.md#d16) · [D24 · Build caches automatically](files.md#d24) · [D25 · Pause large builds on battery](files.md#d25)
 
 ### [commands / commands](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands)
 

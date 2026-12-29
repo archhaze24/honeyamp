@@ -470,7 +470,7 @@
         "filter-order"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81",
       "see": [
         "search"
       ],
@@ -482,7 +482,7 @@
       "id": "settings-lib",
       "box": [-640, 2700, 452, 358],
       "color": "5",
-      "text": "### Library\n\nThe user selects Library.\n\n**Response**　The page shows folders, MusicBrainz warnings and filter order."
+      "text": "### Library\n\nThe user selects Library.\n\n**Response**　The page shows folders, warning preferences, automatic cache builds and filter order."
     },
     {
       "id": "S25",
@@ -494,7 +494,7 @@
       "check": "Toggling the switch again removes the tint.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L47"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L48"
     },
     {
       "id": "S26",
@@ -521,7 +521,7 @@
       "check": "The player rejects an empty name. Pressing `r` restores Inter.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L164"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L166"
     },
     {
       "id": "S28",
@@ -533,7 +533,7 @@
       "check": "Toggling the switch again restores the previous setting. The system's reduced motion preference also affects transitions.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L50",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L51",
       "clips": [
         "settings-reduced.gif",
         "lyricsfile-reduce.gif"
@@ -567,7 +567,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L53"
     },
     {
       "id": "S31",
@@ -583,7 +583,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L53",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L54",
       "see": [
         "playback"
       ]
@@ -641,7 +641,7 @@
       "check": "Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.",
       "keys": "Enter · Esc · - · + · Space · m · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2762",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2825",
       "clips": [
         "settings-toggle-reset.gif"
       ],
@@ -660,7 +660,7 @@
       "check": "Restart and return to Settings → Playback. The switch should still be on. Press Enter to turn it off or `r` to reset it to off. Untimed lyrics return, even while paused.",
       "keys": "Enter · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L58",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L59",
       "see": [
         "lyrics",
         "search"
@@ -720,7 +720,7 @@
       "check": "Pressing `r` restores the stop action.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81",
       "see": [
         "queue"
       ]
@@ -1097,7 +1097,7 @@
         "power-mode"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L80"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81"
     },
     {
       "id": "S65",
@@ -1202,7 +1202,7 @@
       "see": [
         "automation"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3711"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3775"
     },
     {
       "id": "S74",
@@ -1218,7 +1218,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2947",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3011",
       "clips": [
         "network-save-session.gif"
       ]

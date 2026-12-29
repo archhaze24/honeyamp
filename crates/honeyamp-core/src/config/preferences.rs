@@ -43,6 +43,7 @@ preferences! {
     Language: general, appearance.language;
     QuitOnClose: general, appearance.quit_on_close;
     MusicBrainzWarnings: library, library.musicbrainz_warnings;
+    BuildCachesAutomatically: library, library.build_caches_automatically;
     FilterOrder: library, appearance.filter_order;
     CoverTint: appearance, appearance.cover_tint;
     UiScale: appearance, appearance.ui_scale;
@@ -106,6 +107,7 @@ impl Preference {
             Self::Language => Text(appearance.language.code().into()),
             Self::QuitOnClose => Bool(appearance.quit_on_close),
             Self::MusicBrainzWarnings => Bool(config.library.musicbrainz_warnings),
+            Self::BuildCachesAutomatically => Bool(config.library.build_caches_automatically.unwrap_or(false)),
             Self::FilterOrder => Text(appearance.filter_order.name().into()),
             Self::CoverTint => Bool(appearance.cover_tint),
             Self::UiScale => Integer(appearance.ui_scale.into()),
@@ -222,7 +224,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let loaded = edit_settings(&dir.path().join("config.toml"), &edits).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-        assert_eq!(loaded.config, defaults);
+        // Saving the off switch records a decision that an untouched config has yet to make.
+        assert_eq!(defaults.library.build_caches_automatically, None);
+        let mut explicit = defaults;
+        explicit.library.build_caches_automatically = Some(false);
+        assert_eq!(loaded.config, explicit);
     }
 
     #[test]

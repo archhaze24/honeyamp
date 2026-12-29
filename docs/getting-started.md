@@ -232,6 +232,11 @@ In the language search field, `?` and `:` enter text. Close the list first to us
 Choose **Add music folder…** and select one or more folders. Each change saves immediately and starts
 a scan. Removing a folder leaves your files on disk.
 
+**Build caches automatically** is checked on first start. After setup, honeyamp prepares
+[waveforms and covers](library.md#the-cache) in the background. If you grant network access to the lyrics service LRCLIB
+or Artist Pictures, the plugin checks the whole library on startup, then only changed albums. Clear the checkbox
+to wait until you play or browse. **Skip setup** leaves automatic builds off.
+
 After adding a folder, press Enter on **Continue**. Leave **Allow network access** off.
 Press ↓, then Enter on **Open library**. Use the arrows to select an album and Shift+Enter to play it.
 To start with a particular track, press Enter to open the album, ↓ to reach the tracks, then Enter

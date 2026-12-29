@@ -48,6 +48,7 @@ enum Control {
     Remove(usize),
     Add,
     Services,
+    AutomaticCaches,
     Network,
     Plugin(usize),
     CustomCatalog,
@@ -225,6 +226,8 @@ pub(super) struct Welcome {
     pub(super) language: Language,
     pub(super) folders: Vec<PathBuf>,
     pub(super) network: bool,
+    pub(super) automatic_caches: bool,
+    pub(super) caches_edited: bool,
     network_edited: bool,
     pub(super) grants: [bool; 2],
     pub(super) error: Option<String>,
@@ -277,6 +280,8 @@ impl Welcome {
             folders,
             network,
             network_edited: false,
+            automatic_caches: !permissions_only,
+            caches_edited: false,
             grants,
             permissions_only,
             shortcuts,
@@ -417,7 +422,7 @@ impl Welcome {
         match self.page {
             Page::Library => {
                 controls.extend((0..self.folders.len()).map(Remove));
-                controls.extend([Add, Services]);
+                controls.extend([Add, Services, AutomaticCaches]);
             }
             Page::Network => {
                 controls.push(Network);
@@ -490,6 +495,10 @@ impl Welcome {
             Control::Services => {
                 self.services = true;
                 self.enter(Page::Network);
+            }
+            Control::AutomaticCaches => {
+                self.automatic_caches ^= true;
+                self.caches_edited = true;
             }
             Control::Add => return Some(Action::PickFolders),
             Control::Remove(index) => {
@@ -777,6 +786,11 @@ mod tests {
         assert_eq!(state.folders, [PathBuf::from("first"), PathBuf::from("second")]);
         assert_eq!(state.cursor, Control::Primary);
         press(&mut state, Key::Char('k'));
+        assert_eq!(state.cursor, Control::AutomaticCaches);
+        assert!(state.automatic_caches);
+        press(&mut state, Key::Enter);
+        assert!(!state.automatic_caches);
+        press(&mut state, Key::Up);
         assert_eq!(state.cursor, Control::Services);
         press(&mut state, Key::Up);
         assert_eq!(state.cursor, Control::Add);

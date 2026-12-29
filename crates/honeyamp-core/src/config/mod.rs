@@ -56,6 +56,8 @@ pub struct LibraryConfig {
     /// Show the tag notes about missing MusicBrainz IDs (no release ID, artists without
     /// an ID), until `musicbrainz-warnings` changes it.
     pub musicbrainz_warnings: bool,
+    /// None until a new setup or an existing listener makes a choice.
+    pub build_caches_automatically: Option<bool>,
 }
 
 impl Default for LibraryConfig {
@@ -65,6 +67,7 @@ impl Default for LibraryConfig {
             playlists: true,
             playlist_position: std::num::NonZeroUsize::new(5).unwrap(),
             musicbrainz_warnings: true,
+            build_caches_automatically: None,
         }
     }
 }

@@ -66,6 +66,8 @@ struct Setup {
     path: PathBuf,
     status: Option<SetupStatus>,
     preview: Option<honeyamp_i18n::Language>,
+    offer_caches: bool,
+    last_caches: Option<(bool, bool, bool)>,
 }
 
 impl Global for Setup {}
@@ -73,7 +75,57 @@ impl Global for Setup {}
 pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
     let mut online = Online::default();
     online.configure(&options.config.network);
-    cx.set_global(Setup { online, path: options.user_store.clone(), status: None, preview: None });
+    cx.set_global(Setup {
+        online,
+        path: options.user_store.clone(),
+        status: None,
+        preview: None,
+        offer_caches: false,
+        last_caches: None,
+    });
+    cx.observe_global::<honeyamp_ui::power::Power>(update_caches).detach();
+}
+
+/// Send a single policy to the worker after setup, on power changes and on a config reload.
+pub(crate) fn update_caches(cx: &mut App) {
+    use honeyamp_ui::power::{Power, Source};
+    if !cx.has_global::<Setup>() || pending(cx) {
+        return;
+    }
+    let config = &app::state(cx).config;
+    let enabled = config.library.build_caches_automatically == Some(true);
+    let on_battery = cx.try_global::<Power>().is_some_and(|p| p.source() == Source::Battery);
+    let data_saver = config.network.data_saver;
+    let policy = (enabled, on_battery, data_saver);
+    if cx.global_mut::<Setup>().last_caches.replace(policy) != Some(policy) {
+        let request = honeyamp_core::player::Request::AutomaticCaches { enabled, on_battery, data_saver };
+        crate::player::with(cx, |p, _| p.source_request(request));
+    }
+}
+
+pub(super) fn take_cache_offer(cx: &mut App) -> bool {
+    if !cx.try_global::<Setup>().is_some_and(|s| s.offer_caches) {
+        return false;
+    }
+    cx.global_mut::<Setup>().offer_caches = false;
+    app::state(cx).config.library.build_caches_automatically.is_none()
+}
+
+pub(super) fn answer_cache_offer(enabled: bool, cx: &mut App) {
+    cx.defer(move |cx| {
+        let result = (|| {
+            let path = app::config_path(cx).ok_or("No config path")?;
+            let config = honeyamp_core::config::Config::load(&path).map_err(|e| e.to_string())?.config;
+            if config.library.build_caches_automatically.is_none() {
+                let edit = Preference::BuildCachesAutomatically.edit(SettingValue::Bool(enabled))?;
+                edit_settings(&path, &[edit]).map_err(|e| e.to_string())?;
+            }
+            app::reload_config(true, cx).map_err(|e| e.to_string())
+        })();
+        if let Err(message) = result {
+            app::notify_main_window(message, cx);
+        }
+    });
 }
 
 pub(super) fn loading(cx: &App) -> bool {
@@ -145,6 +197,11 @@ fn set_online(enabled: bool, cx: &mut App) {
 pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
     let setup = cx.global_mut::<Setup>();
     let first = setup.status.is_none() && state.setup.is_some();
+    let became_ready = !matches!(setup.status, Some(SetupStatus::Complete { .. }))
+        && matches!(state.setup, Some(SetupStatus::Complete { .. }));
+    if first && became_ready {
+        setup.offer_caches = true;
+    }
     if first || matches!(state.setup, Some(SetupStatus::Complete { .. })) {
         setup.status = state.setup;
     }
@@ -155,6 +212,9 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
     let config = &mut cx.global_mut::<app::AppState>().config;
     config.appearance.language = state.ui.language;
     config.network.enabled = state.ui.network;
+    if became_ready {
+        cx.defer(update_caches);
+    }
     (first, honeyamp_i18n::select(language))
 }
 
@@ -180,14 +240,17 @@ impl MainWindow {
         let grants = grants(cx)?;
         // Adding a folder creates config.toml. Its existence says nothing about network consent.
         let network = config.network.enabled && !pending(cx);
-        Some(Welcome::new(
+        let mut welcome = Welcome::new(
             config.appearance.language,
             config.library.resolved_roots(),
             network,
             grants,
             permissions_only,
             Shortcuts::new(config),
-        ))
+        );
+        welcome.automatic_caches =
+            config.library.build_caches_automatically.unwrap_or(!permissions_only && pending(cx));
+        Some(welcome)
     }
 
     pub(super) fn welcome_action(&mut self, action: Action, cx: &mut Context<Self>) {
@@ -354,7 +417,8 @@ fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<bool, String> {
         return Ok(false);
     }
     let path = app::config_path(cx).ok_or("No config path")?;
-    let network = save_setup_config(&path, state, skip, app::state(cx).config.appearance.language)?;
+    let first_run = !matches!(previous, SetupStatus::Complete { .. } | SetupStatus::Upgrade);
+    let network = save_setup_config(&path, state, skip, app::state(cx).config.appearance.language, first_run)?;
     let [lyrics, pictures] = approved_grants(previous, network, state.grants);
     store.finish_setup(lyrics, pictures).map_err(|e| e.to_string())?;
     cx.global_mut::<Setup>().status = Some(SetupStatus::Complete { lyrics, pictures });
@@ -371,8 +435,12 @@ fn save_setup_config(
     state: &Welcome,
     skip: bool,
     language: honeyamp_i18n::Language,
+    first_run: bool,
 ) -> Result<bool, String> {
     let mut edits = Vec::new();
+    if first_run || state.caches_edited && !skip {
+        edits.push(Preference::BuildCachesAutomatically.edit(SettingValue::Bool(!skip && state.automatic_caches))?);
+    }
     if state.language != language {
         edits.push(Preference::Language.edit(SettingValue::Text(state.language.code().into()))?);
     }
@@ -410,11 +478,30 @@ mod tests {
         let mut state = Welcome::new(language, vec![], true, [false; 2], false, Shortcuts::default());
         let offline = Preference::Network.edit(SettingValue::Bool(false)).unwrap();
         edit_settings(&path, &[offline]).unwrap();
-        assert!(!save_setup_config(&path, &state, false, language).unwrap());
+        assert!(!save_setup_config(&path, &state, false, language, false).unwrap());
         state.sync_network(false);
         edit_settings(&path, &[Preference::Network.reset()]).unwrap();
-        assert!(!save_setup_config(&path, &state, false, language).unwrap());
+        assert!(!save_setup_config(&path, &state, false, language, false).unwrap());
         assert!(!honeyamp_core::config::Config::load(&path).unwrap().config.network.enabled);
+    }
+
+    #[test]
+    fn new_setups_save_the_checkbox_but_reopening_setup_preserves_a_later_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let language = honeyamp_i18n::Language::default();
+        let mut state = Welcome::new(language, vec![], false, [false; 2], false, Shortcuts::default());
+        let read = || honeyamp_core::config::Config::load(&path).unwrap().config.library.build_caches_automatically;
+        assert_eq!(read(), None);
+        save_setup_config(&path, &state, false, language, true).unwrap();
+        assert_eq!(read(), Some(true));
+        save_setup_config(&path, &state, true, language, true).unwrap();
+        assert_eq!(read(), Some(false));
+        save_setup_config(&path, &state, false, language, false).unwrap();
+        assert_eq!(read(), Some(false));
+        state.caches_edited = true;
+        save_setup_config(&path, &state, false, language, false).unwrap();
+        assert_eq!(read(), Some(true));
     }
 
     #[test]

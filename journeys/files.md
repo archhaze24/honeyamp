@@ -36,7 +36,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Try two different songs encoded as FLAC. Use identical tags for title, artist, album and track number only. One song must not replace the other. Remove the last folder and restart. The library stays empty until you add a folder again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L429) · [library-remove](commands.md#library-remove)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L432) · [library-remove](commands.md#library-remove)
 
 ### D03
 
@@ -48,7 +48,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** The user waits for an automatic scan or presses comma, then Shift+R to scan now.
 
-**Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.
+**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.
 
 **Check** Add `cover.jpg` to an album. The next scan reports one changed album. A manual rescan also picks up changes to cached lyrics in search.
 
@@ -256,7 +256,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** The build stops and the indicator disappears.
 
-**Check** Switch sources mid-build. Check progress and stop it from the window or terminal. A restart skips completed files.
+**Check** Switch sources mid-build. Stop it in the window or terminal. Automatic work waits until the next library change or restart and skips finished items.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
 
@@ -276,7 +276,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Go offline. Saved photos and synced lyrics still show. Search for a cached line. Disable Synced lyrics only to include plain text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127) · [build-caches](commands.md#build-caches)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155) · [build-caches](commands.md#build-caches)
 
 ### D17
 
@@ -393,3 +393,33 @@ Library scans, tags, archives, caches and listening history.
 **Check** Quit, clear the cache and edit the title again. Press Space after restarting. The same song resumes. Remove it, quit and add a different recording with the original tags. It must not inherit the timing correction.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track) · [rescan-library](commands.md#rescan-library)
+
+### D24
+
+**Build caches automatically**
+
+`Enter`
+
+**Start** The local scan finishes.
+
+**Event** Turn on Build caches automatically in Settings → Library or during setup.
+
+**Response** The player prepares missing waves and covers. Online lyrics and photos need permission. Data Saver defers online work.
+
+**Check** Add one album. Only changed albums need a new pass. Disable the setting and verify that manual builds still work.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133) · [First launch](start.md) · [Settings](settings.md)
+
+### D25
+
+**Pause large builds on battery**
+
+**Start** At least 100 items were missing.
+
+**Event** Unplug during a large automatic build.
+
+**Response** The build waits for power. The playing track can still get a waveform and lyrics.
+
+**Check** Reconnect to power and verify that the build resumes. A manual build can run on battery.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L231)

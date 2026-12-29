@@ -150,6 +150,7 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
 pub(super) struct CacheCard {
     /// Whether it is up (or coming up).
     open: bool,
+    automatic: bool,
     /// Empty while the estimate is being calculated.
     estimate: Option<Arc<CacheEstimate>>,
     pub(super) shown: Tween,
@@ -159,7 +160,7 @@ pub(super) struct CacheCard {
 
 impl Default for CacheCard {
     fn default() -> Self {
-        Self { open: false, estimate: None, shown: Tween::fixed(0.0), facts: Tween::fixed(1.0) }
+        Self { open: false, automatic: false, estimate: None, shown: Tween::fixed(0.0), facts: Tween::fixed(1.0) }
     }
 }
 
@@ -171,7 +172,7 @@ impl CacheCard {
 
     /// Whether it can be confirmed: something is missing.
     fn ready(&self) -> bool {
-        self.estimate.as_ref().is_some_and(|estimate| !estimate.is_complete())
+        self.automatic || self.estimate.as_ref().is_some_and(|estimate| !estimate.is_complete())
     }
 }
 
@@ -256,6 +257,22 @@ impl MainWindow {
         )
     }
 
+    pub(super) fn offer_automatic_caches(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if window.is_window_active()
+            && !self.dialog_open()
+            && !self.confirming()
+            && self.search.is_none()
+            && !self.screen_shown
+            && !self.command_open
+            && !self.about
+            && !self.details.open()
+            && super::setup::take_cache_offer(cx)
+        {
+            self.ask_cache_build(cx);
+            self.cache_card.automatic = true;
+        }
+    }
+
     /// Opens the card that asks before the cache build, saying that the estimate is
     /// being worked out; [`MainWindow::set_cache_estimate`] fills it in.
     pub(crate) fn ask_cache_build(&mut self, cx: &mut Context<Self>) {
@@ -263,6 +280,7 @@ impl MainWindow {
         self.set_about(false, cx);
         self.history_card = None;
         let card = &mut self.cache_card;
+        card.automatic = false;
         card.estimate = None;
         card.facts = Tween::fixed(1.0);
         if !card.open {
@@ -276,7 +294,7 @@ impl MainWindow {
 
     /// Only keep the card open if there is something to build.
     pub(crate) fn set_cache_estimate(&mut self, result: Result<Arc<CacheEstimate>, String>, cx: &mut Context<Self>) {
-        if !self.cache_card.open {
+        if !self.cache_card.open || self.cache_card.automatic {
             return;
         }
         let estimate = match result {
@@ -305,11 +323,18 @@ impl MainWindow {
 
     /// Takes the card away; it fades.
     pub(super) fn close_cache_card(&mut self, cx: &mut Context<Self>) {
+        self.answer_cache_card(false, cx);
+    }
+
+    fn answer_cache_card(&mut self, enabled: bool, cx: &mut Context<Self>) {
         let card = &mut self.cache_card;
         if !card.open {
             return;
         }
         card.open = false;
+        if card.automatic {
+            super::setup::answer_cache_offer(enabled, cx);
+        }
         let clock = Clock::global(cx);
         let now = clock.now();
         card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::CARD_HIDE);
@@ -319,6 +344,10 @@ impl MainWindow {
     /// Starts the build from the card, and takes the card away.
     fn confirm_cache_build(&mut self, cx: &mut Context<Self>) {
         if !self.cache_card.open || !self.cache_card.ready() {
+            return;
+        }
+        if self.cache_card.automatic {
+            self.answer_cache_card(true, cx);
             return;
         }
         self.close_cache_card(cx);
@@ -371,17 +400,27 @@ impl MainWindow {
         if !card.facts.done(now) {
             honeyamp_ui::debug::animate(window, cx, "cache build card");
         }
-        let mut element = ConfirmCard::new(tr("card-build"), tr("card-start"))
+        let (title, start) =
+            if card.automatic { ("cache-offer", "cache-enable") } else { ("card-build", "card-start") };
+        let mut element = ConfirmCard::new(tr(title), tr(start))
             .ready(card.ready())
             .shown(shown)
             .facts_shown(card.facts.value(now))
             .on_confirm(confirm)
             .on_cancel(cancel);
-        for line in card_lines(card.estimate.as_deref()) {
-            element = element.line(line);
+        if card.automatic {
+            element =
+                element.line(tr("cache-offer-local")).line(tr("cache-offer-network")).note(tr("cache-offer-note"));
+        } else {
+            for line in card_lines(card.estimate.as_deref()) {
+                element = element.line(line);
+            }
+            let online = card.estimate.as_ref().is_some_and(|e| e.pictures_missing > 0 || e.lyrics_missing > 0);
+            if card.estimate.as_ref().is_some_and(|estimate| estimate.waiting_for_power) {
+                element = element.note(tr("cache-waiting-for-power"));
+            }
+            element = element.note(if online { tr("card-online-note") } else { tr("card-stop-note") });
         }
-        let online = card.estimate.as_ref().is_some_and(|e| e.pictures_missing > 0 || e.lyrics_missing > 0);
-        element = element.note(if online { tr("card-online-note") } else { tr("card-stop-note") });
         Some(
             div()
                 .absolute()
@@ -480,6 +519,7 @@ mod tests {
     #[test]
     fn the_card_says_what_it_will_cost() {
         let estimate = CacheEstimate {
+            waiting_for_power: false,
             tracks: 11_234,
             tracks_missing: 9_120,
             covers: 1_020,

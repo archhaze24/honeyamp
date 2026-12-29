@@ -276,11 +276,14 @@ impl Card<'_> {
                 | Control::Network
                 | Control::Plugin(_)
                 | Control::Services
+                | Control::AutomaticCaches
                 | Control::Add
                 | Control::CustomCatalog
         );
         let enabled = match control {
-            Control::Add | Control::Services | Control::Remove(_) => self.state.page == Page::Library,
+            Control::Add | Control::Services | Control::AutomaticCaches | Control::Remove(_) => {
+                self.state.page == Page::Library
+            }
             Control::Network | Control::Plugin(_) => self.state.page == Page::Network,
             Control::CustomCatalog => self.state.page == Page::Network && self.state.network && self.state.services,
             Control::Primary => self.state.can_continue(),
@@ -467,6 +470,37 @@ impl Card<'_> {
             .child(div().mt(px(10.0)).mb(px(13.0)).text_color(rgb(DIM)).child(tr(subtitle)))
     }
 
+    fn checkbox(amount: f32) -> Div {
+        row()
+            .flex_none()
+            .justify_center()
+            .size(px(17.0))
+            .rounded(px(4.0))
+            .border_1()
+            .border_color(mix(white(0.42), rgb(GOLD), amount))
+            .bg(mix(white(0.06), rgb(GOLD), amount))
+            .text_color(rgb(DARK))
+            .child(div().opacity(amount).relative().top(px(3.0 * (1.0 - amount))).child("✓"))
+    }
+
+    fn automatic_caches(&self) -> impl IntoElement + use<> {
+        let amount = self.state.motion.value("automatic-caches", self.state.automatic_caches);
+        self.button(Control::AutomaticCaches, white(0.0))
+            .w_full()
+            .mt(px(7.0))
+            .px(px(11.0))
+            .py(px(8.0))
+            .gap(px(10.0))
+            .child(Self::checkbox(amount))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(tr("settings-build-caches-automatically")))
+                    .child(small().mt(px(2.0)).child(tr("settings-build-caches-automatically-info"))),
+            )
+    }
+
     fn library(&self) -> Div {
         let state = self.state;
         if self.choices {
@@ -490,7 +524,8 @@ impl Card<'_> {
                         "welcome-services-info",
                     )
                     .mt(px(10.0)),
-                );
+                )
+                .child(self.automatic_caches());
         }
         let rows = state.folder_rows.0.iter().enumerate().map(|(slot, item)| {
             let path = &item.path;
@@ -563,6 +598,7 @@ impl Card<'_> {
                             .child(icon(Icon::ChevronRight, 14.0, rgb(DIM))),
                     ),
             )
+            .child(self.automatic_caches())
     }
 
     fn permission(&self, control: Control, title: &'static str, info: &'static str, indicator: Div) -> Div {
@@ -618,16 +654,7 @@ impl Card<'_> {
         {
             let checked = online && self.state.grants[index];
             let amount = self.state.motion.value(format!("grant-{index}"), checked);
-            let checkbox = row()
-                .flex_none()
-                .justify_center()
-                .size(px(17.0))
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(mix(white(0.42), rgb(GOLD), amount))
-                .bg(mix(white(0.06), rgb(GOLD), amount))
-                .text_color(rgb(DARK))
-                .child(div().opacity(amount).relative().top(px(3.0 * (1.0 - amount))).child("✓"));
+            let checkbox = Self::checkbox(amount);
             permissions = permissions.child(self.permission(Control::Plugin(index), name, description, checkbox));
         }
         let intro = if self.state.services {

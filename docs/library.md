@@ -288,11 +288,14 @@ What honeyamp learns from the music folders is kept in its cache folder (`~/Libr
 - `artist-pictures/`: the [artist pictures](browsing.md#artist-pictures), about 50 KB each, and a note for the
   artists without one.
 
-After the scan finishes, enter `build-caches` in the command palette to prepare covers and waveforms for the whole
-library. The player estimates the disk space and time first. With the network on it also looks up missing artist
-pictures and synced lyrics. Run `network off` in the palette first if you only want covers and waveforms. For 10,000
-tracks the waveforms take about 120 MB.
-[Building the caches](commands.md#building-the-caches)
+**Settings → Library → Build caches automatically** prepares missing items on startup and after
+changes to the music folders. When you upgrade from 0.5.0, choose **Enable** in the prompt above
+the player bar or press Esc to keep automatic builds off.
+
+For a one-time build, run [`:build-caches`](commands.md#building-the-caches). It shows a time and space
+estimate and waits for you to press Enter. Press Esc to cancel. With network access, enabled plugins
+also look up missing lyrics and artist photos.
+For 10,000 tracks the waveforms take about 120 MB.
 
 ## Tag warnings
 
