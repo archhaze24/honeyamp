@@ -3,6 +3,7 @@
 pub(crate) mod artwork;
 pub(crate) mod collection;
 mod columns;
+mod components;
 mod filter;
 mod form;
 mod history;
@@ -24,7 +25,7 @@ use honeyamp_core::{
     queue::Placement,
 };
 use honeyamp_i18n::tr;
-use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, Reply, Request};
+use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, Reply, Request, page};
 use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMetrics, ScrollMotion, cursor};
 use honeyamp_ui::context_menu::MenuAnchor;
 use honeyamp_ui::{
@@ -774,7 +775,7 @@ impl Location {
             && !matches!(self.native.glide.get(), Some((ScrollMotion::Tween(_), _)))
         {
             // Virtual rows use two spacers, so a logical index need not have a layout node.
-            if !self.page.sections.is_empty() && self.native.scroll.bounds_for_item(self.scroll_index()).is_none() {
+            if !self.page.sections.is_empty() && self.section_bounds(self.scroll_index()).is_none() {
                 honeyamp_ui::debug::animate(window, cx, "source layout");
                 return;
             }
@@ -842,14 +843,15 @@ impl Location {
     }
 
     fn row_height(&self, i: usize) -> f32 {
+        let size = self.row_size(i);
         if self.featured_artist(i) {
             ARTIST_HEIGHT
         } else if (!self.page.sections.is_empty() || self.page.items.len() == 1)
             && self.page.items.get(i).is_some_and(|item| item.kind == Kind::Station)
         {
-            station::HEIGHT
+            components::station_height(size)
         } else {
-            artwork::ROW_HEIGHT
+            components::row_height(size)
         }
     }
 
@@ -881,7 +883,7 @@ impl Location {
         let scroll = &self.native.scroll;
         let index = self.scroll_index();
         Some(if let Some(section) = self.page.sections.get(index) {
-            let bounds = scroll.bounds_for_item(index)?;
+            let bounds = self.section_bounds(index)?;
             if section.layout == Layout::Grid {
                 let top = f32::from(bounds.top() - scroll.bounds().top());
                 let (start, end, pitch) = self.native.grid.as_ref()?.read(cx).section_selection(cx)?;
@@ -946,10 +948,16 @@ impl Location {
         // A follow margin should not leave half a title or a sliver of Show All
         // above the list. Keep the whole header when the selection still fits.
         let next = if !self.page.sections.is_empty()
-            && let Some(bounds) = scroll.bounds_for_item(self.scroll_index())
+            && let Some(bounds) = self.section_bounds(self.scroll_index())
         {
             let header = f32::from(bounds.top() - scroll.bounds().top());
-            if lower <= header && next > header && next < header + SECTION_HEADER { header } else { next }
+            if self.scrolling_intro() && self.scroll_index() == 0 && top == header && bottom <= height {
+                0.
+            } else if lower <= header && next > header && next < header + SECTION_HEADER {
+                header
+            } else {
+                next
+            }
         } else {
             next
         };
@@ -970,7 +978,7 @@ impl Location {
     }
 
     fn row_spring(&self, clock: &Clock, now: Time, stiffness: f32) -> Spring {
-        let target = self.row(self.cursor) as f32 * artwork::ROW_HEIGHT;
+        let target = self.row(self.cursor) as f32 * self.row_height(self.cursor);
         let mut ring = self.native.row_ring.get().unwrap_or_else(|| Spring::rest(target));
         if ring.target() != target {
             clock.spring_to_at(now, &mut ring, target, stiffness);
@@ -2659,20 +2667,31 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 .into_any_element();
         }
         if let Some(loc) = s.preview.as_ref().or(s.current.as_ref()) {
-            if let Some(reveal) = loc.native.reveal.filter(|fade| !fade.done(frame.now)) {
+            let composition = loc.page.components.as_ref();
+            let reveal = loc
+                .native
+                .reveal
+                .filter(|fade| !fade.done(frame.now) && (composition.is_none() || !Clock::global(cx).reduce_motion()))
+                .map(|fade| fade.value(frame.now));
+            if let Some(amount) = reveal {
                 honeyamp_ui::debug::animate(window, cx, "source page");
-                root = root.opacity(reveal.value(frame.now));
+                if composition.is_none() {
+                    root = root.opacity(amount);
+                }
             }
+            let notice = composition.and_then(page::Composition::notice);
             let mut page_header = s.page_header(cx);
             root = root.children(navigation::header(&owner, loc, &mut page_header, &frame, false, window, cx));
             let mut introduction = None;
             if let Some(heading) = &loc.page.heading {
+                let style = composition.and_then(page::Composition::heading);
+                let scale = components::scale(style.unwrap_or_default().size);
                 let artist = loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Artist);
                 let track = loc.page.subject.as_deref().filter(|item| item.kind == Kind::Track);
                 let side = if artist || track.is_some() {
-                    (f32::from(window.viewport_size().height) * 0.18).clamp(112., 144.)
+                    ((f32::from(window.viewport_size().height) * 0.18).clamp(112., 144.) * scale).min(160.)
                 } else {
-                    72.
+                    72. * scale
                 };
                 let mut profile = div().flex().items_center().gap_4().pt_3().pb_3().px_3();
                 if artist || heading.artwork.is_some() {
@@ -2707,8 +2726,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                         .truncate()
                                         .font_family(frame.display_font.clone())
                                         .font_weight(FontWeight::BOLD)
-                                        .text_size(px(text::HEADING.size))
-                                        .line_height(px(text::HEADING.line))
+                                        .text_size(px(text::HEADING.size * scale))
+                                        .line_height(px(text::HEADING.line * scale))
+                                        .when_some(style.and_then(components::accent), |title, color| {
+                                            title.text_color(color)
+                                        })
                                         .child(track.map_or(&heading.title, |item| &item.title).clone()),
                                     track.is_some_and(|item| item.explicit),
                                     p.text_2,
@@ -2720,16 +2742,22 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 column.children(actions.take().map(|bar| bar.pt_2()))
                             }),
                     )
+                    .when_some(components::opacity(style, reveal), |profile, amount| profile.opacity(amount))
                     .on_mouse_down(MouseButton::Right, move |event, _, cx| {
                         menu.update(cx, |main, cx| main.subject_menu(event.position, cx));
                     });
-                // Keep the first section's scroll index stable as the portrait scrolls away.
-                if artist && loc.page.sections.first().is_some_and(|section| section.layout == Layout::Rows) {
+                if loc.scrolling_intro() {
+                    introduction = Some(div().child(profile).children(actions.take()));
+                } else if artist && loc.page.sections.first().is_some_and(|section| section.layout == Layout::Rows) {
                     introduction = Some(profile);
                 } else {
                     root = root.child(profile);
                 }
                 root = root.children(actions);
+            }
+            if let Some((page::State::Partial, message)) = notice {
+                let line = div().px_3().py_2().truncate().text_color(p.text_2).child(message.to_owned());
+                introduction = Some(introduction.unwrap_or_else(div).child(line));
             }
             if let Some(form) = &loc.page.form {
                 return root.child(form::render(owner.clone(), form, loc, window, cx)).into_any_element();
@@ -2783,7 +2811,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let outline = loc.native.outline.clone();
             let active = loc.native.grid.clone();
             let scroll = loc.native.scroll.clone();
-            let list_height = (plain && active.is_none()).then(|| scroll.bounds().size.height);
+            let list_height =
+                ((plain || composition.is_some()) && active.is_none()).then(|| scroll.bounds().size.height);
             let count = loc.page.items.len();
             let columns = loc.columns();
             let fraction = 1. / columns as f32;
@@ -2868,16 +2897,13 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let artwork = loc.page.items.iter().any(|item| item.artwork.is_some() || item.kind == Kind::Track);
             let ranked = loc.page.items.iter().any(|item| item.rank.is_some());
             if count == 0 {
+                let message = match notice {
+                    Some((page::State::Empty, text)) => SharedString::from(text.to_owned()),
+                    _ if s.scanning() => tr("ui-searching").into(),
+                    _ => s.empty_label(loc).into(),
+                };
                 return root
-                    .child(
-                        super::views::empty_message(
-                            &frame,
-                            if s.scanning() { tr("ui-searching") } else { s.empty_label(loc) },
-                            None,
-                            None,
-                        )
-                        .flex_1(),
-                    )
+                    .child(super::views::empty_message(&frame, message, None, None).flex_1())
                     .child(overlay)
                     .into_any_element();
             }
@@ -2925,13 +2951,14 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             }
             let subject_row = loc.subject_row();
             let controller = crate::controller::active(cx);
-            let mut row_at = |i: usize| {
+            let mut row_at = |i: usize, accent: Option<Rgba>| {
                 let item = loc.page.items.get(i);
                 let featured = loc.featured_artist(i);
+                let height = loc.row_height(i);
                 if let Some(station) = item.filter(|item| item.kind == Kind::Station)
                     && (!loc.page.sections.is_empty() || count == 1)
                 {
-                    return station::card(&owner, s, station, i, &frame, window, cx)
+                    return station::card(&owner, s, (station, i), (height, accent), &frame, window, cx)
                         .when(!plain && !header && loc.cursor == i, |row| {
                             row.child(cursor::marker(
                                 &destination,
@@ -2940,6 +2967,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         })
                         .into_any_element();
                 }
+                let accent = accent.unwrap_or(p.accent);
+                let thumbnail = if featured { 112. } else { height - 12. };
                 let pick = owner.clone();
                 let menu = owner.clone();
                 let row_key = loc.row_key(i);
@@ -2965,7 +2994,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     .flex()
                     .items_center()
                     .gap_3()
-                    .h(px(if featured { ARTIST_HEIGHT } else { artwork::ROW_HEIGHT }))
+                    .h(px(height))
                     .px_3()
                     .when(columns > 1, |row| row.gap_2().px_2().w_full())
                     .rounded_lg()
@@ -3003,7 +3032,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     } else if featured || artwork {
                         let mut tile = div()
                             .flex_none()
-                            .size(px(if featured { 112. } else { 36. }))
+                            .size(px(thumbnail))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -3025,11 +3054,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                             tile = tile.child(glyph(item, p.text_2));
                         }
                         if !playable {
-                            tile = tile.relative().children(loading.map(|i| i.cover(36.)));
+                            tile = tile.relative().children(loading.map(|i| i.cover(thumbnail)));
                         }
                         row = row.child(tile);
                     }
-                    let title = div().truncate().when(subject_row == Some(i), |title| title.text_color(p.accent));
+                    let title = div().truncate().when(subject_row == Some(i), |title| title.text_color(accent));
                     let title = title.when(featured, |title| {
                         title
                             .font_family(frame.display_font.clone())
@@ -3085,8 +3114,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .relative()
                                 .flex_none()
                                 .size(px(14.))
-                                .child(icon(Icon::Play, 12., p.accent).opacity(loading.map_or(1., |i| 1. - i.alpha)))
-                                .children(loading.map(|i| i.ring(14., p.accent).absolute().top_0().left_0())),
+                                .child(icon(Icon::Play, 12., accent).opacity(loading.map_or(1., |i| 1. - i.alpha)))
+                                .children(loading.map(|i| i.ring(14., accent).absolute().top_0().left_0())),
                         );
                     }
                 }
@@ -3113,23 +3142,32 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let spacer = |n: usize| div().h(px(n as f32 * artwork::ROW_HEIGHT));
                 let rows = div().id("source-visible-rows").w_full().on_scroll(wheel);
                 let rows = if columns == 1 {
-                    rows.children(visible.clone().map(row_at))
+                    rows.children(visible.clone().map(|i| row_at(i, None)))
                 } else {
                     rows.children(visible.clone().map(|r| {
                         div().w_full().flex().h(px(artwork::ROW_HEIGHT)).children(
                             loc.row_items(r..r + 1)
-                                .map(|i| div().flex_none().w(relative(fraction)).px(px(inset)).child(row_at(i))),
+                                .map(|i| div().flex_none().w(relative(fraction)).px(px(inset)).child(row_at(i, None))),
                         )
                     }))
                 };
                 list = list.child(spacer(visible.start)).child(rows).child(spacer(loc.rows() - visible.end));
                 root = root.child(list);
             } else {
+                if loc.scrolling_intro()
+                    && let Some(intro) = introduction.take()
+                {
+                    list = list.child(intro.id("source-intro").on_scroll(wheel.clone()));
+                }
                 let mut blocks = Vec::new();
                 for (i, section) in loc.page.sections.iter().enumerate() {
+                    let component = loc.component(i);
+                    let style = component.map(page::Component::style);
+                    let accent = style.and_then(components::accent);
+                    let size = style.unwrap_or_default().size;
+                    let columns = component.and_then(page::Component::columns);
                     let end = loc.page.sections.get(i + 1).map_or(count, |s| s.start);
-                    let single_station =
-                        end == section.start + 1 && loc.page.items[section.start].kind == Kind::Station;
+                    let single_station = loc.single_station(section.start, end);
                     let mut block = div().w_full().children(introduction.take()).when(!single_station, |block| {
                         block.child(
                             div()
@@ -3147,7 +3185,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .text_size(px(text::TITLE.size))
+                                        .text_size(px(text::TITLE.size * components::scale(size)))
+                                        .when_some(accent, |title, color| title.text_color(color))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(section.title.clone()),
                                 )
@@ -3171,20 +3210,22 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     let grid =
                         loc.native.sections.iter().find(|(r, _)| r.start == section.start).map(|(_, g)| g.clone());
                     if grid.is_none() {
-                        block = block.children((section.start..end).map(&mut row_at));
+                        block = block.children((section.start..end).map(|i| row_at(i, accent)));
                     }
                     if let Some((_, fade)) = appended.filter(|(first, _)| section.start >= *first) {
                         block = block.opacity(fade.value(frame.now));
+                    } else if let Some(amount) = components::opacity(style, reveal) {
+                        block = block.opacity(amount);
                     }
-                    blocks.push((block.id(("source-block", i)).on_scroll(wheel.clone()), grid));
+                    blocks.push((block.id(("source-block", i)).on_scroll(wheel.clone()), grid, size, columns));
                 }
                 root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows(
                     move |bounds, window, cx| {
                         let width = f32::from(bounds.size.width);
                         let height = f32::from(bounds.size.height);
-                        for (mut block, grid) in blocks {
+                        for (mut block, grid, size, columns) in blocks {
                             if let Some(grid) = grid {
-                                let metrics = section_metrics(base_metrics, width, height);
+                                let metrics = components::grid_metrics(base_metrics, width, height, size, columns);
                                 if grid.read(cx).metrics() != metrics {
                                     grid.update(cx, |grid, cx| grid.set_metrics(metrics, cx));
                                 }
@@ -3345,6 +3386,7 @@ mod tests {
                 name: "Library".into(),
                 icon: None,
                 search: true,
+                search_actions: Default::default(),
                 collection_query: None,
                 roles: Default::default(),
                 playlists_detail: None,
@@ -3369,6 +3411,7 @@ mod tests {
             request: Request::Search { query: "night".into(), cursor: None },
             page: Page {
                 form: None,
+                components: None,
                 links: Vec::new(),
                 heading: None,
                 subject: None,

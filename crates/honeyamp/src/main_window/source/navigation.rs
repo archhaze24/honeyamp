@@ -82,7 +82,12 @@ impl Location {
 
     pub(super) fn section_link(&self, index: usize) -> Option<&str> {
         let section = self.page.sections.get(index)?;
-        self.page.links.iter().find(|link| link.title == section.title).map(|link| link.id.as_str())
+        let history = self.native.recent_count > 0 && index == 1;
+        self.page
+            .links
+            .iter()
+            .find(|link| link.title == section.title && (link.id == history::ALL) == history)
+            .map(|link| link.id.as_str())
     }
 
     fn selected_category(&self) -> Option<usize> {
@@ -397,7 +402,16 @@ impl MainWindow {
         if next == loc.native.navigation {
             return true;
         }
-        if next.is_some()
+        if loc.scrolling_intro() {
+            loc.native.restore_offset.set(None);
+            loc.native.glide.set(None);
+            loc.native.reveal_after_layout.set(false);
+            if next.is_some() {
+                loc.native.scroll.scroll_to_top_of_item(0);
+            } else {
+                loc.reveal_selection(cx);
+            }
+        } else if next.is_some()
             && loc.page.subject.as_deref().is_some_and(|item| matches!(item.kind, Kind::Artist | Kind::Track))
         {
             loc.native.scroll.scroll_to_top_of_item(0);

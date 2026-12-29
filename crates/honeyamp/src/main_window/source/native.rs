@@ -779,8 +779,7 @@ impl MainWindow {
         });
         // A refresh or a restored tab is already visible. Only animate a new destination once.
         let entering = !s.reloading && s.current.as_ref().is_none_or(|old| old.request != req);
-        let reveal = (entering && !matches!(req, Request::Browse { .. }))
-            .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
+        let reveal = if entering { components::entrance(&page, &req, Clock::global(cx)) } else { None };
         let recent = if recent_count > 0 {
             let old = s.current.as_ref().filter(|loc| loc.request == req);
             let previous = old.map_or(&[][..], Location::recent_tracks);
@@ -804,6 +803,8 @@ impl MainWindow {
         loc.sync_grids(&self.grid, window, cx);
         if let Some(index) = loc.subject_row() {
             loc.land_on_release(index, cx);
+        } else if loc.scrolling_intro() {
+            loc.native.reveal_after_layout.set(true);
         }
         s.current = Some(loc);
     }
@@ -878,7 +879,7 @@ impl MainWindow {
                 }
             }
         }
-        let near_end = if let Some(range) = range {
+        if let Some(range) = range {
             for i in range {
                 let Some(grid) = loc.native.grid_for(i) else { continue };
                 let key = AlbumKey(i as u64);
@@ -902,13 +903,13 @@ impl MainWindow {
                     });
                 }
             }
-            if loc.native.sections.is_empty() {
-                loc.native.visible.end + 4 >= count
-            } else {
-                loc.cursor + 5 >= count
-                    || (loc.native.scroll.bounds().size.height > px(0.)
-                        && loc.native.scroll.max_offset().y + loc.native.scroll.offset().y < px(160.))
-            }
+        }
+        let near_end = if !loc.native.sections.is_empty() || loc.page.components.is_some() {
+            loc.cursor + 5 >= count
+                || (loc.native.scroll.bounds().size.height > px(0.)
+                    && loc.native.scroll.max_offset().y + loc.native.scroll.offset().y < px(160.))
+        } else if loc.native.grid.is_some() {
+            loc.native.visible.end + 4 >= count
         } else {
             let bottom = f32::from(loc.native.scroll.bounds().size.height) - f32::from(loc.native.scroll.offset().y);
             loc.row(loc.cursor) + 5 >= loc.rows() || bottom >= loc.rows().saturating_sub(5) as f32 * artwork::ROW_HEIGHT

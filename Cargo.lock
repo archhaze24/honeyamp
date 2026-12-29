@@ -2966,6 +2966,7 @@ dependencies = [
  "honeyamp-artist-pictures",
  "honeyamp-i18n",
  "honeyamp-lrclib",
+ "honeyamp-plugin-sdk",
  "object",
  "percent-encoding",
  "rusqlite",

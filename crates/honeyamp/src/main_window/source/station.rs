@@ -310,8 +310,8 @@ impl MainWindow {
 pub(super) fn card(
     owner: &Entity<MainWindow>,
     source: &Browser,
-    item: &Item,
-    index: usize,
+    (item, index): (&Item, usize),
+    (height, accent): (f32, Option<Rgba>),
     frame: &Frame,
     window: &mut Window,
     cx: &mut Context<MainWindow>,
@@ -352,7 +352,7 @@ pub(super) fn card(
         .items_center()
         .gap_4()
         .w_full()
-        .h(px(HEIGHT))
+        .h(px(height))
         .px_6()
         .rounded(px(RADIUS))
         .border_1()
@@ -371,7 +371,7 @@ pub(super) fn card(
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(p.white(0.9 + hover * 0.1))
+                .bg(Rgba { a: 0.9 + hover * 0.1, ..accent.unwrap_or(p.white(1.)) })
                 .relative()
                 .child(
                     div()

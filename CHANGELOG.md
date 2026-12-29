@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Music services can customize their [home and artist pages](docs/plugins.md#lay-out-a-service-page).
 - Open [Sound](docs/playback.md#sound) beside the volume control or with `:eq`. Switch between graphic and parametric EQ, find headphone profiles with AutoEq and save your own presets.
 - Adjust compression, speed and pitch. Use `:rate 1.25` for Nightcore or `:tempo 1.25` to speed up without changing pitch.
 - [Build caches automatically](docs/commands.md#building-the-caches) after changes to your music folders. Large builds pause on battery. You can turn this on during setup or in **Settings → Library**.

@@ -367,7 +367,7 @@ fn catalog_and_radio_offer_buffering_only_when_resolve_can_use_it() {
                 (
                     SOURCE,
                     "browse",
-                    json!({"tab":"tracks","item_actions":true,"external_service":true,"track_columns":true,
+                    json!({"tab":"tracks","item_actions":true,"external_service":true,"components":true,"track_columns":true,
                     "rank":true,"explicit":true,"cache_reads":true,"queue_metadata":true,"queue_ids":true,
                     "playlist_add_for_queue_ids":true,"release_metadata":true,"download_metadata":true,
                     "action_labels":true,"playlist_edits":true,"liked_collection":true,"liked_sections":true,"links":true}),
@@ -397,6 +397,42 @@ fn catalog_and_radio_offer_buffering_only_when_resolve_can_use_it() {
                 registry.select(SOURCE, Some("music")).unwrap();
                 let browse = Request::Browse { tab: "tracks".into(), cursor: None };
                 registry.invoke_source("music", digest, &browse, &mut host).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn service_layout_and_search_actions_need_a_current_interface_and_item_declarations() {
+    use honeyamp_plugins::source::{Kind, Reply, Request, SOURCE, search_actions::Action};
+    for (version, offered) in [("1.2.0", false), ("1.3.0", true)] {
+        let descriptor = json!({"name":"Example","tabs":[{"title":"Home","id":"home"}],"search":true,
+            "search_actions":[{"kind":"artist","primary":"open","secondary":{"item":"other"}},
+                {"kind":"track","secondary":{"item":"wave"}}]});
+        let empty = json!({"items":[],"components":[{"id":"none","type":"notice","state":"empty","text":"Empty"}]});
+        for (request, response) in
+            [(Request::Describe, descriptor), (Request::Browse { tab: "home".into(), cursor: None }, empty)]
+        {
+            let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+            let module = matching(None, json!({"result":response}));
+            install(
+                &mut registry,
+                json!({"id":"music","provides":{(SOURCE):version},
+                "actions":{"wave":{"label":"Wave","description":"Play similar songs","targets":["item"]}}}),
+                &module,
+            );
+            let (digest, _) = approved_session(&registry, "music");
+            registry.select(SOURCE, Some("music")).unwrap();
+            match registry.invoke_source("music", digest, &request, &mut Player::default()).unwrap() {
+                Reply::Descriptor(d) if offered => {
+                    let artist = d.search_actions.get(Kind::Artist).unwrap();
+                    assert_eq!(artist.primary, Some(Action::Open));
+                    assert_eq!(artist.secondary, None);
+                    assert_eq!(d.search_actions.get(Kind::Track).unwrap().secondary, Some(Action::Item("wave".into())));
+                }
+                Reply::Descriptor(d) => assert!(d.search_actions.is_empty()),
+                Reply::Page(page) => assert_eq!(page.components.is_some(), offered),
+                _ => panic!(),
             }
         }
     }

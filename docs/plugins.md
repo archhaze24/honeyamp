@@ -852,6 +852,49 @@ Handle `interface.call` with these methods. You can [try them from the command l
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
   For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
 
+### Lay out a service page
+
+For a home tab or an artist profile, build the usual page with `items` and `sections`.
+With `honeyamp.music-source` 1.3.0, check `params.components` on the first `browse` or `detail` request.
+If true, you can add a `components` array. Here is a home page.
+
+```json
+{
+  "items": [
+    {"kind":"album","id":"a1","title":"Rain","open":true},
+    {"kind":"album","id":"a2","title":"Mist","open":true},
+    {"kind":"album","id":"a3","title":"Sun","open":true},
+    {"kind":"artist","id":"sky","title":"Sky","open":true}
+  ],
+  "sections": [
+    {"title":"New releases","start":0,"layout":"grid"},
+    {"title":"Artists","start":3,"layout":"rows"}
+  ],
+  "components": [
+    {"type":"grid","id":"releases","columns":3,
+     "items":[{"kind":"album","id":"a1"},{"kind":"album","id":"a2"},{"kind":"album","id":"a3"}],
+     "style":{"accent":[106,189,240],"size":"compact","motion":"fade"}},
+    {"type":"rows","id":"artists","items":[{"kind":"artist","id":"sky"}]}
+  ]
+}
+```
+
+For an artist profile, check that `params.links` and `params.subject` are also true.
+If any flag is missing, keep the ordinary page. Otherwise add `"heading":{"title":"Sky"}` and
+`"subject":{"kind":"artist","id":"sky","title":"Sky"}` to the page. Use the requested artist ID in place of `sky`.
+
+Give each component a stable ID unique on the page. Use 1 to 64 ASCII letters, digits, underscores or hyphens.
+Honeyamp uses it to restore selection. List one `grid` or `rows` component per section.
+Match its layout and repeat the kind and ID of every item in order, including duplicates.
+Keep playback and available actions on the original items.
+
+- If the page has a heading, you can put `{"type":"heading","id":"title"}` first to style it.
+- Before the sections, you can show one notice such as `{"type":"notice","id":"sync","state":"partial","text":"Still loading albums"}`. Use a single line of up to 256 characters. For an empty page use `"state":"empty"` with `"items":[]` on the page and omit sections.
+- On a grid, request 1 to 12 columns. On grids, rows and headings, `style` accepts an RGB accent, a size of `compact`, `regular` or `large`, and motion of `fade` or `none`. Honeyamp adjusts contrast and column count, handles focus and respects zoom and Reduce Motion.
+
+Omit components on forms, search results and subsequent pages.
+In Rust, call `page::Composition::apply` after `source::Page::finish` to check the page and the request flag.
+
 ### Open a link
 
 Add `{"open_url":"music.example.org"}` to `permissions`. When the listener chooses

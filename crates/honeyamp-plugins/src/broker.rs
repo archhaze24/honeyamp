@@ -959,9 +959,19 @@ impl Registry {
         // Describe runs before the first authenticated read on cold start.
         // Negotiate support here. Each operation still checks the current session.
         let allow_recent = input["playlist_add_for_recent"] == true;
+        let search_actions = input["search_actions"] == true;
+        let components = input["components"] == true;
         let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package_at(&package, epoch, "interface.call", params, selected, host)?;
-        let reply = request.reply(result)?;
+        let mut reply = request.reply(result)?;
+        match &mut reply {
+            source::Reply::Descriptor(descriptor) if !search_actions => descriptor.search_actions.0.clear(),
+            source::Reply::Descriptor(descriptor) => descriptor.retain_item_actions(|id| {
+                m.actions.get(id).is_some_and(|action| action.targets.contains(&crate::manifest::ActionTarget::Item))
+            }),
+            source::Reply::Page(page) if !components => page.components = None,
+            _ => {}
+        }
         if matches!(&reply, source::Reply::Descriptor(d) if d.playlist_add_for_recent && !allow_recent) {
             return Err("unavailable playlist provider".into());
         }

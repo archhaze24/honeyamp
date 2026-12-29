@@ -240,6 +240,7 @@ impl History {
             subject: None,
             layout: Default::default(),
             sections: Vec::new(),
+            components: None,
             links: Vec::new(),
             action_labels: Default::default(),
             liked_collection: false,

@@ -29,7 +29,7 @@ const RECENT: usize = 64;
 const THUMBNAIL: u32 = 96;
 const COVER: u32 = 320;
 
-// A heading can reach 144 logical pixels (288 on Retina). Share the grid
+// A heading can reach 160 logical pixels (320 on Retina). Share the grid
 // resolution across displays, even when a row also uses the heading URL.
 fn decode_side(grid: bool, heading: Option<&ArtworkUrl>, url: &ArtworkUrl) -> u32 {
     if grid || heading == Some(url) { COVER } else { THUMBNAIL }
@@ -139,10 +139,8 @@ impl Artwork {
         cx: &mut Context<MainWindow>,
     ) {
         use honeyamp_core::store::PlaylistTrack;
-        let history = if loc.page.recent_title.is_some()
-            && loc.page.sections.get(1).is_some_and(|s| Some(&s.title) == loc.page.recent_title.as_ref())
-        {
-            1..loc.page.sections.get(2).map_or(loc.page.items.len(), |s| s.start)
+        let history = if loc.native.recent_count > 0 {
+            1..1 + loc.native.recent_count
         } else if matches!(&loc.request, super::Request::Detail { id, .. } if id == super::history::ALL) {
             0..loc.page.items.len()
         } else {
@@ -218,7 +216,9 @@ impl Artwork {
         let scroll = &loc.native.scroll;
         let offset = -f32::from(scroll.offset().y);
         let height = f32::from(scroll.bounds().size.height);
-        let rows = grid.unwrap_or_else(|| loc.row_items(nearby(offset, height, loc.rows())));
+        let rows = grid
+            .or_else(|| loc.component_rows(offset, height))
+            .unwrap_or_else(|| loc.row_items(nearby(offset, height, loc.rows())));
         // Expanded playlists can change track artwork without moving the grid.
         let viewport = tracks.is_empty().then(|| (loc.native.revision, rows.clone()));
         let unchanged = viewport.is_some() && self.viewport == viewport;

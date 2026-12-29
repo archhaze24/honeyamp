@@ -290,6 +290,7 @@ impl MainWindow {
             next_cursor: None,
             layout: page.layout,
             sections: Vec::new(),
+            components: None,
             heading: None,
             subject: None,
             recent_title: None,

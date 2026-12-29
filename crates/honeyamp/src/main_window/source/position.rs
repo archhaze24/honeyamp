@@ -3,6 +3,13 @@ use super::*;
 use honeyamp_core::{paths, store::UserStore};
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct ComponentPosition {
+    id: String,
+    kind: Kind,
+    offset: usize,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Position {
     // Only a live refresh can reuse the query still in the title bar.
@@ -13,6 +20,8 @@ pub(super) struct Position {
     pub session: u64,
     pub detail: Option<String>,
     pub focus: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component: Option<ComponentPosition>,
     pub expanded: Option<String>,
     pub track: Option<usize>,
     pub source: api::SourceId,
@@ -46,6 +55,20 @@ impl Position {
             .unwrap_or_else(|| self.cursor.min(items.len().saturating_sub(1)))
     }
 
+    // History and other sections can move a duplicate closer to the saved
+    // page index than the occurrence the listener actually selected.
+    fn component_index(&self, loc: &Location) -> Option<usize> {
+        let target = self.component.as_ref()?;
+        let focus = self.focus.as_ref()?;
+        let sections = &loc.page.sections;
+        let index = (0..sections.len()).find(|&i| loc.component(i).is_some_and(|c| c.id() == target.id))?;
+        let start = sections[index].start;
+        let end = sections.get(index + 1).map_or(loc.page.items.len(), |section| section.start);
+        (start..end)
+            .filter(|&i| loc.page.items[i].kind == target.kind && &loc.page.items[i].id == focus)
+            .min_by_key(|i| (i - start).abs_diff(target.offset))
+    }
+
     pub fn capture(loc: &Location, cx: &App) -> Self {
         let grid = loc.native.grid.as_ref().map(|g| g.read(cx));
         let expanded = grid
@@ -57,11 +80,18 @@ impl Position {
         let track_anchor = loc.native.track_rows.then(|| {
             Anchor::capture(scroll, f32::from(loc.native.scroll.bounds().size.height), loc.cursor, loc.columns())
         });
+        let section = loc.scroll_index();
+        let focus = loc.page.items.get(loc.cursor).filter(|i| !i.id.contains("://"));
         Self {
             cursor: loc.cursor,
             scroll,
             track_anchor,
-            focus: loc.page.items.get(loc.cursor).filter(|i| !i.id.contains("://")).map(|i| i.id.clone()),
+            component: focus.zip(loc.component(section)).map(|(item, component)| ComponentPosition {
+                id: component.id().into(),
+                kind: item.kind,
+                offset: loc.cursor - loc.page.sections[section].start,
+            }),
+            focus: focus.map(|i| i.id.clone()),
             expanded,
             track: grid.filter(|g| g.in_tracks()).and_then(|g| g.track_cursor()).map(|(_, row)| row),
             ..Default::default()
@@ -168,7 +198,7 @@ impl Browser {
             self.position = Some(pos);
             return Some(next);
         }
-        loc.cursor = pos.index(&loc.page.items);
+        loc.cursor = pos.component_index(loc).unwrap_or_else(|| pos.index(&loc.page.items));
         if loc.native.track_rows {
             loc.native.track_anchor = pos.track_anchor;
         }
@@ -216,7 +246,45 @@ impl Browser {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Position};
+    use super::{ComponentPosition, Item, Kind, Location, Position, Reply, Request};
+    use serde_json::json;
+
+    #[test]
+    fn a_reordered_home_keeps_the_same_occurrence_within_its_component() {
+        let request = Request::Browse { tab: "home".into(), cursor: None };
+        let song = json!({"kind":"track","id":"t","title":"Echo","play":true});
+        let item = json!({"kind":"track","id":"t"});
+        let Reply::Page(page) = request
+            .reply(json!({
+                "items":vec![song;4],
+                "sections":[
+                    {"start":0,"title":"Mix","layout":"rows"},
+                    {"start":2,"title":"Popular","layout":"rows"}
+                ],
+                "components":[
+                    {"type":"rows","id":"mix","items":vec![item.clone();2]},
+                    {"type":"rows","id":"popular","items":vec![item;2]}
+                ]
+            }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        let mut loc = Location { request, page: *page, cursor: 0, native: Default::default() };
+        let pos = Position {
+            focus: Some("t".into()),
+            component: Some(ComponentPosition { id: "popular".into(), offset: 1, kind: Kind::Track }),
+            cursor: 1,
+            ..Default::default()
+        };
+        let saved = serde_json::to_string(&pos).unwrap();
+        let restored: Position = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.component_index(&loc), Some(3));
+        assert_eq!(restored.index(&loc.page.items), 1);
+        loc.page.items[3].kind = Kind::Album;
+        assert_eq!(restored.component_index(&loc), Some(2));
+        assert!(Position { component: None, ..restored }.component_index(&loc).is_none());
+    }
 
     #[test]
     fn restart_follows_the_nearest_occurrence_after_the_collection_changes() {
@@ -232,6 +300,7 @@ mod tests {
             ..Default::default()
         };
         let saved = serde_json::to_string(&pos).unwrap();
+        assert!(!saved.contains("\"component\""));
         let restored: Position = serde_json::from_str(&saved).unwrap();
         assert!(restored.refilter.is_none());
         assert!(!restored.restoring_panel);

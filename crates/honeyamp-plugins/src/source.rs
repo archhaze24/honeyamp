@@ -3,12 +3,15 @@
 
 use std::{collections::BTreeSet, fmt};
 
+pub use honeyamp_plugin_sdk::{page, page::Kind, search_actions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::settings::valid_text;
 
 pub mod playlist;
+#[cfg(test)]
+mod presentation_tests;
 
 pub const SOURCE: &str = "honeyamp.music-source";
 pub const PLAYBACK: &str = "honeyamp.playback";
@@ -63,6 +66,8 @@ pub struct Descriptor {
     #[serde(default, skip_serializing)]
     pub playlist_add_for_recent: bool,
     pub search: bool,
+    #[serde(default, skip_serializing_if = "search_actions::Overrides::is_empty")]
+    pub search_actions: search_actions::Overrides,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection_query: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +77,19 @@ pub struct Descriptor {
 }
 
 impl Descriptor {
+    /// An action removed from a package must not disable browsing or the other
+    /// shortcut. Recheck the selected item's own filter at activation time.
+    pub(crate) fn retain_item_actions(&mut self, declared: impl Fn(&str) -> bool) {
+        self.search_actions.0.retain_mut(|rule| {
+            for slot in [&mut rule.primary, &mut rule.secondary] {
+                if matches!(slot, Some(search_actions::Action::Item(id)) if !declared(id)) {
+                    *slot = None;
+                }
+            }
+            rule.primary.is_some() || rule.secondary.is_some()
+        });
+    }
+
     pub fn release_id(&self, artist: &str, album: &str) -> Option<String> {
         let separator = self.release_separator.as_deref()?;
         let id = format!("{artist}{separator}{album}");
@@ -115,6 +133,9 @@ pub struct Heading {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
+    /// Optional presentation for the same ordered set of items and actions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<page::Composition>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prefetch_albums: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -359,17 +380,6 @@ impl ArtworkUrl {
                     && item.manifest.permissions.contains(&crate::Permission::Network(host.to_owned()))
             })
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Album,
-    Artist,
-    Track,
-    Playlist,
-    Collection,
-    Station,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -639,6 +649,7 @@ impl Request {
             params["external_service"] = json!(true);
         }
         if minor >= 3 && matches!(self, Self::Describe) {
+            params["search_actions"] = json!(true);
             params["links"] = json!(true);
             params["playlist_add_for_recent"] = json!(true);
             params["collection_query"] = json!(true);
@@ -648,6 +659,9 @@ impl Request {
         }
         if minor >= 3 && matches!(self, Self::Detail { .. }) {
             params["subject"] = json!(true);
+        }
+        if minor >= 3 && matches!(self, Self::Browse { cursor: None, .. } | Self::Detail { cursor: None, .. }) {
+            params["components"] = json!(true);
         }
         if minor >= 3 && matches!(self, Self::Search { .. } | Self::Browse { .. } | Self::Detail { .. }) {
             if self.cursor().is_none() {
@@ -700,6 +714,7 @@ impl Request {
                 let descriptor: Descriptor = serde_json::from_value(value).map_err(|_| error)?;
                 let mut ids = BTreeSet::new();
                 if !valid_text(&descriptor.name, 128)
+                    || (!descriptor.search && !descriptor.search_actions.is_empty())
                     || descriptor.external_service.as_deref().is_some_and(|s| !crate::manifest::identifier(s))
                     || descriptor.release_separator.as_ref().is_some_and(|s| !valid_text(s, 16))
                     || descriptor.collection_query.as_ref().is_some_and(|q| !descriptor.search || !valid_text(q, 512))
@@ -754,6 +769,7 @@ impl Request {
                 let error = "invalid source page";
                 let items = value["items"].as_array().ok_or(error)?;
                 if items.len() > MAX_ITEMS
+                    || value.get("components").is_some_and(|v| !v.is_array())
                     || !items.iter().all(|item| item["kind"].is_string())
                     || !items.iter().chain(value.get("subject")).all(playlist::valid_shape)
                     || value.get("form").is_some_and(|form| {
@@ -869,6 +885,25 @@ impl Request {
                     })
                 {
                     return Err(error.into());
+                }
+                if let Some(components) = &page.components {
+                    let supported = match self {
+                        Self::Browse { cursor: None, .. } => true,
+                        Self::Detail { cursor: None, .. } => {
+                            page.subject.as_ref().is_some_and(|s| s.kind == Kind::Artist)
+                        }
+                        _ => false,
+                    };
+                    if !supported
+                        || page.form.is_some()
+                        || !components.valid(
+                            page.heading.is_some(),
+                            page.sections.iter().map(|section| (section.start, section.layout == Layout::Grid)),
+                            page.items.iter().map(|item| (item.kind, item.id.as_str())),
+                        )
+                    {
+                        return Err(error.into());
+                    }
                 }
                 Ok(Reply::Page(Box::new(page)))
             }
