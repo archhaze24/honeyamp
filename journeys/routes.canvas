@@ -36,7 +36,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### First launch\n\nStart honeyamp with a new profile.\n\n**Response** Setup fades in with Add music folder selected. Music services needs no local files. Press : for commands or ? for shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L877) · [[search.canvas|Search and commands]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
+      "text": "### First launch\n\nStart honeyamp with a new profile.\n\n**Response** Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L908) · [[search.canvas|Search and commands]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r01-a-1-A02",
@@ -2524,7 +2524,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### First launch\n\nStart honeyamp with a new profile.\n\n**Response** Setup fades in with Add music folder selected. Music services needs no local files. Press : for commands or ? for shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L877) · [[search.canvas|Search and commands]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
+      "text": "### First launch\n\nStart honeyamp with a new profile.\n\n**Response** Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L908) · [[search.canvas|Search and commands]] · [[routes#Route 01|↗01]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r17-a-1-A14",

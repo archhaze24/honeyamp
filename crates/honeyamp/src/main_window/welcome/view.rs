@@ -234,10 +234,13 @@ impl FolderRows {
     }
 }
 
+type LogoPosition = Rc<Cell<Option<(gpui::Bounds<gpui::Pixels>, f32)>>>;
+
 struct Card<'a> {
     state: &'a Welcome,
     entity: Entity<MainWindow>,
     image: Option<Arc<RenderImage>>,
+    halo: LogoPosition,
     display_font: SharedString,
     narrow: bool,
     compact: bool,
@@ -330,20 +333,48 @@ impl Card<'_> {
             })
     }
 
-    fn logo(&self, side: f32, flare: f32) -> Div {
+    fn logo(&self, side: f32) -> Div {
+        let halo = self.halo.clone();
         row()
             .relative()
             .flex_none()
             .size(px(side))
             .justify_center()
             .when(side > 40.0, |logo| {
-                logo.child(div().absolute().size(px(side * 0.79)).rounded(px(side * 0.19)).shadow(theme::glow(
-                    warm(0.36 + 0.48 * flare),
-                    side * (0.16 + 0.09 * flare),
-                    1.0 + side * 0.08 * flare,
-                )))
+                logo.child(
+                    gpui::canvas(
+                        move |bounds, window, _| {
+                            let pane = window.content_mask().bounds;
+                            let visible = bounds.bottom().min(pane.bottom()) - bounds.top().max(pane.top());
+                            halo.set(Some((bounds, (visible / bounds.size.height).clamp(0.0, 1.0))));
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size(px(side * 0.79)),
+                )
             })
             .when_some(self.image.clone(), |logo, image| logo.child(img(image).size(px(side))))
+    }
+
+    /// The pane clips scrolling controls. Paint the glow at card level using this frame's logo bounds.
+    fn glow(&self, flare: f32, opacity: f32) -> impl IntoElement + use<> {
+        let halo = self.halo.clone();
+        gpui::canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                let Some((bounds, visible)) = halo.get() else { return };
+                let side = f32::from(bounds.size.width) / 0.79;
+                let shadows = theme::glow(
+                    warm((0.36 + 0.48 * flare) * opacity * visible),
+                    side * (0.16 + 0.09 * flare),
+                    1.0 + side * 0.08 * flare,
+                );
+                window.paint_drop_shadows(bounds, gpui::Corners::all(px(side * 0.19)), &shadows);
+            },
+        )
+        .absolute()
+        .size_full()
     }
 
     fn title(&self, key: &'static str, size: f32) -> Div {
@@ -396,7 +427,7 @@ impl Card<'_> {
             .child(
                 row()
                     .gap(px(9.0))
-                    .when(self.short && !self.state.permissions_only, |header| header.child(self.logo(33.0, 0.0)))
+                    .when(self.short && !self.state.permissions_only, |header| header.child(self.logo(33.0)))
                     .when(!self.state.permissions_only, |header| header.child(dots)),
             )
             .child(self.language())
@@ -436,13 +467,13 @@ impl Card<'_> {
             .child(div().mt(px(10.0)).mb(px(13.0)).text_color(rgb(DIM)).child(tr(subtitle)))
     }
 
-    fn library(&self, flare: f32) -> Div {
+    fn library(&self) -> Div {
         let state = self.state;
         if self.choices {
             return column()
                 .items_center()
                 .when(!self.short, |body| {
-                    body.child(self.logo(if self.compact { 56.0 } else { 89.0 }, flare)).child(
+                    body.child(self.logo(if self.compact { 56.0 } else { 89.0 })).child(
                         self.title("welcome-title", 29.0).text_center().mt(px(6.0)).mb(px(if self.compact {
                             15.0
                         } else {
@@ -941,6 +972,7 @@ impl MainWindow {
             state,
             entity: cx.entity(),
             image,
+            halo: Rc::default(),
             display_font: frame.display_font,
             narrow: width < 500.0,
             compact: height < 540.0,
@@ -956,7 +988,7 @@ impl MainWindow {
                 continue;
             }
             let content = match page {
-                Page::Library => card.library(breath + (1.0 - breath) * flare.unwrap_or_default()),
+                Page::Library => card.library(),
                 Page::Network => card.network(),
             };
             let pane =
@@ -994,6 +1026,12 @@ impl MainWindow {
             .size_full()
             .opacity(fade.content)
             .child(card.header(step))
+            .when(hero, |layer| {
+                layer.child(card.glow(
+                    breath + (1.0 - breath) * flare.unwrap_or_default(),
+                    content_alpha(1.0 - step) * library_alpha,
+                ))
+            })
             .child(body)
             .when_some(state.error.clone(), |popup, error| {
                 popup.child(small().text_center().text_color(rgb(GOLD)).px(px(14.0)).pb(px(6.0)).child(error))

@@ -14,11 +14,11 @@ Installation, setup, permissions and the first track.
 
 **Event** Start honeyamp with a new profile.
 
-**Response** Setup fades in with Add music folder selected. Music services needs no local files. Press : for commands or ? for shortcuts.
+**Response** Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.
 
-**Check** Esc returns to setup. Restart before finishing to see saved folders. After setup the library opens directly.
+**Check** Check the glow during entry, scrolling and a quick step back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L877) · [Search and commands](search.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L908) · [Search and commands](search.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
 - GIF · [The setup wizard opens and the logo starts to glow](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif)
 - GIF · [The logo brightens and dims over eight seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-glow.gif)

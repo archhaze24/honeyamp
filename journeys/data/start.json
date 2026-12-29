@@ -70,10 +70,10 @@
       "title": "First launch",
       "trigger": "Start honeyamp with a new profile.",
       "state": "First launch. Tab moves, Enter selects.",
-      "response": "Setup fades in with Add music folder selected. Music services needs no local files. Press : for commands or ? for shortcuts.",
-      "check": "Esc returns to setup. Restart before finishing to see saved folders. After setup the library opens directly.",
+      "response": "Setup fades in with Add music folder selected. The glow above the logo fades smoothly into the header. Press : for commands or ? for shortcuts.",
+      "check": "Check the glow during entry, scrolling and a quick step back.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L877",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L908",
       "clips": [
         "settings-intro-open.gif",
         "settings-intro-glow.gif",
