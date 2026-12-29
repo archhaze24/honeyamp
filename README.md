@@ -23,11 +23,11 @@
 
 **Upgrading from 0.4.0?** Quit honeyamp and [back up your data and settings](CHANGELOG.md#upgrading-from-040) first. Opening the new version updates the database.
 
-Download the [latest release](https://github.com/archhaze24/honeyamp/releases/latest). [Plugins](https://github.com/archhaze24/honeyamp-plugins#choose-a-plugin) require 0.5.0 or later. If the latest release is still 0.4.0, [build from source](docs/getting-started.md#install) to use plugins.
+Download the [latest release](https://github.com/archhaze24/honeyamp/releases/latest). [Plugins](https://github.com/archhaze24/honeyamp-plugins#choose-a-plugin) require 0.5.0 or later.
 
 - **[macOS](docs/getting-started.md#macos)** · `brew install --cask archhaze24/tap/honeyamp` or download the `.dmg`.
-- **[Windows](docs/getting-started.md#windows)** · Use the installer (from 0.5.0), install with Scoop or unzip the archive and run `honeyamp.exe`.
-- **[Linux](docs/getting-started.md#linux)** · Choose Flatpak, `.deb` (Debian, Ubuntu), `.rpm` (Fedora), `.tar.gz` or [Nix](docs/getting-started.md#nix).
+- **[Windows](docs/getting-started.md#windows)** · Use the installer, install with Scoop or unzip the archive and run `honeyamp.exe`.
+- **[Linux](docs/getting-started.md#linux)** · Choose Flatpak, `.deb` (Debian, Ubuntu), `.rpm` (Fedora), `.pkg.tar.zst` (Arch Linux x86_64), `.tar.gz` or [Nix](docs/getting-started.md#nix).
 
 ## First steps
 

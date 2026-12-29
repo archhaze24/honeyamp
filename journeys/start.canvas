@@ -63,7 +63,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Install on Linux\n\nInstall a Linux package, build one with makepkg on Arch, use Nix or unpack the archive.\n\n**Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
+      "text": "### Install on Linux\n\nInstall a package, use Nix or unpack the archive. On Arch Linux x86_64, use `pacman -U` with the release's `.pkg.tar.zst`.\n\n**Response** Start honeyamp from the application menu or terminal. Version 0.5.0 can open `.hamp` plugins.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
     },
     {
       "id": "A10",
@@ -162,7 +162,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Upgrade an existing profile\n\nUpgrade with network access off. Quit, restore the 0.4.0 backup and start with an empty cache folder. Quit once more and restore the same backup again, keeping the rebuilt cache.\n\n**Response** Setup asks about permissions once per upgrade. The folders, queue and volume stay in place.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162) · [[queue.canvas|Queue]]"
+      "text": "### Upgrade an existing profile\n\nOpen 0.5.0 with network access off. Optional recovery test on a spare profile: quit, restore the 0.4.0 backup and start with an empty cache. Repeat with the rebuilt cache.\n\n**Response** Setup asks about permissions once per upgrade. The folders, queue and volume stay in place.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162) · [[queue.canvas|Queue]]"
     },
     {
       "id": "A13",

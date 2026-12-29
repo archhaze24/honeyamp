@@ -3,10 +3,6 @@
 This guide covers honeyamp 0.5.0. If you use 0.4.0, see the [0.4.0 documentation](https://github.com/archhaze24/honeyamp/tree/v0.4.0/docs)
 or [read the upgrade notes](../CHANGELOG.md#upgrading-from-040).
 
-Music services need 0.5.0 or later. Until 0.5.0 ships, build from source for
-[macOS](getting-started.md#building-on-macos), [Linux](getting-started.md#building-on-linux) or [Windows](getting-started.md#building-on-windows).
-On Linux you can also [use Nix](getting-started.md#nix).
-
 ## First steps
 
 - [Install honeyamp](getting-started.md#install) on [macOS](getting-started.md#macos), [Linux](getting-started.md#linux) or [Windows](getting-started.md#windows).

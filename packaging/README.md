@@ -77,7 +77,8 @@ goes into the `.deb` and the `.rpm` is set in `crates/honeyamp/Cargo.toml`.
 
 ### Arch Linux
 
-The `honeyamp-bin` package uses the Linux release archive for x86_64 or ARM64. To build it locally,
+On Arch Linux x86_64, [install the prebuilt package](../docs/getting-started.md#linux) with `pacman -U`.
+To package the Linux release archive yourself on Arch Linux x86_64 or Arch Linux ARM (aarch64),
 install `base-devel`, `curl` and `git`. As a regular user, run these commands from the
 root of the current `main` branch. To get a copy, run
 `git clone --depth 1 https://github.com/archhaze24/honeyamp.git` and `cd honeyamp`.
@@ -172,9 +173,9 @@ ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homeb
 (the `scoop-manifest` artifact) goes to [archhaze24/scoop-bucket](https://github.com/archhaze24/scoop-bucket) as
 `bucket/honeyamp.json`, and `.github/scripts/render-scoop.sh vX.Y.Z` renders it from a published release.
 
-For a stable tag, the `honeyamp-bin` artifact contains `PKGBUILD` and `.SRCINFO` for the
-Arch User Repository. You can also [generate both files locally](#arch-linux). Publishing
-them to the AUR is a separate step.
+Stable releases include the Arch Linux x86_64 `.pkg.tar.zst` and its checksum in `SHA256SUMS`.
+The separate `honeyamp-bin` workflow artifact contains `PKGBUILD` and `.SRCINFO`.
+You can also [generate both files locally](#arch-linux).
 
 In the **Release** Actions run for a stable tag, download and extract `winget-manifests`.
 To regenerate it on Linux, put the published installer and `SHA256SUMS` in `dist` and run

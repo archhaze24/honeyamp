@@ -28,7 +28,7 @@ Setup asks what can go online. If you enable [LRCLIB lyrics lookup](docs/playbac
 ### Also in 0.5.0
 
 - Press `gv` to pick a tab. While filtering with `/`, press `Shift+Enter` to play the highlighted result.
-- Windows now has an [installer](docs/getting-started.md#windows). On Arch Linux, you can [build a package with `makepkg`](packaging/README.md#arch-linux).
+- Windows now has an [installer](docs/getting-started.md#windows). On Arch Linux x86_64, [install the prebuilt package](docs/getting-started.md#linux) with `pacman -U`.
 - We fixed a crash when swiping on Windows touchpads and many bugs in queue recovery, library scans, seeking and keyboard navigation.
 
 [Installation](docs/getting-started.md#install) · [Keyboard shortcuts](docs/keyboard.md) · [Build a plugin](docs/plugins.md#build-the-echo-example) · [Known issues](docs/known-issues.md)

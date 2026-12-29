@@ -5,9 +5,7 @@
 Upgrading from 0.4.0? Before you install a new build, quit honeyamp and
 [back up your config file and data folder](#where-honeyamp-keeps-its-files). Read the [upgrade notes](../CHANGELOG.md#upgrading-from-040) before opening the new version.
 
-Plugins require honeyamp 0.5.0 or later. To try them before the release, build from source for
-[macOS](#building-on-macos), [Linux](#building-on-linux) or [Windows](#building-on-windows),
-or use [Nix](#nix).
+Plugins require honeyamp 0.5.0 or later.
 
 ### macOS
 
@@ -58,7 +56,8 @@ To update, run `git pull` in the repository and repeat the build and copy steps.
 
 ### Linux
 
-Linux support is [experimental](linux.md). For plugin support before 0.5.0, use [Nix](#nix) or [build from source](#building-on-linux).
+Linux support is [experimental](linux.md). Upgrading from 0.4.0? Quit honeyamp and
+[back up your profile](#where-honeyamp-keeps-its-files) before installing.
 
 The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has packages for x86_64 and arm64
 (also called aarch64). You need a Vulkan driver, which Mesa provides for most graphics cards. The `.deb`, `.rpm` and
@@ -76,7 +75,11 @@ The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has
   To update, install the new file the same way.
 - **Debian and Ubuntu:** `sudo apt install ./honeyamp_*_amd64.deb` (`arm64` on ARM).
 - **Fedora:** `sudo dnf install ./honeyamp-*.x86_64.rpm` (`aarch64` on ARM).
-- **Arch Linux:** [Build a local package with `makepkg`](../packaging/README.md#arch-linux).
+- **Arch Linux (x86_64):** download the `.pkg.tar.zst` from the release. In the download folder, run
+  `sudo pacman -U ./honeyamp-bin-0.5.0-1-x86_64.pkg.tar.zst`, adjusting the filename for your version.
+  To update, run the same command with the new file. You can also [build the package locally](../packaging/README.md#arch-linux).
+  If you previously used the archive, check `type -a honeyamp`. Move the old `~/.local/bin/honeyamp` out of
+  your `PATH` so the application menu also launches `/usr/bin/honeyamp`.
 - **Other systems:** the `.tar.gz` is laid out like `/usr/local`, with `bin/` and `share/`. To install it for your
   user, put `~/.local/bin` on your `PATH`. Install `shared-mime-info` and `desktop-file-utils` to register
   plugin packages with your file manager. Start in a folder containing only the new archive.
@@ -94,8 +97,8 @@ The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has
 Each package installs the desktop entry and icons. Wayland uses the entry for
 [global hotkeys](linux.md#global-hotkeys).
 
-With a build that supports plugins, choose **Open with → honeyamp** in your file manager or use
-[Settings → Plugins → Install from file…](plugins.md#open-a-plugin) to review a `.hamp` file before installing it.
+To review a `.hamp` plugin before installing it, choose **Open with → honeyamp** in your file manager
+or use [Settings → Plugins → Install from file…](plugins.md#open-a-plugin).
 
 #### Nix
 
@@ -160,10 +163,10 @@ Quit any other copy of honeyamp before starting this one.
 Use Windows 10 (version 1703 or later) or Windows 11 on an x64 PC.
 [Windows support](windows.md) is experimental. Choose one installation method.
 
-- **Installer** (starting with 0.5.0). Run `honeyamp-<version>-windows-x86_64-setup.exe`
+- **Installer**. Run `honeyamp-<version>-windows-x86_64-setup.exe`
   from the [release](https://github.com/archhaze24/honeyamp/releases/latest), choose **Install**
   and open honeyamp from the Start menu. You don't need administrator rights.
-- **Zip** (also available in 0.4.0). Extract `honeyamp-<version>-windows-x86_64.zip` from the
+- **Zip**. Extract `honeyamp-<version>-windows-x86_64.zip` from the
   same release into its own folder and open `honeyamp.exe`. To run `honeyamp` in a terminal,
   add the folder to your `PATH`.
 
@@ -326,7 +329,10 @@ follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 
 [Flatpak](https://docs.flatpak.org/en/latest/conventions.html) keeps a separate profile in
 `~/.var/app/io.github.archhaze24.honeyamp/`. Back up `config/honeyamp/config.toml` and `data/honeyamp/`
-inside that folder. A regular Linux install will not pick up this profile automatically.
+inside that folder. To keep this profile, update through Flatpak. To switch to a system package,
+quit honeyamp, move any existing Linux profile to a separate backup folder and copy the Flatpak backups
+to the Linux locations above before first launch. If a folder path only worked inside Flatpak, [add the music folder](library.md#folders)
+again from its location on your system.
 
 Save any [crash reports](commands.md#crash-reports) you need before deleting the cache.
 Honeyamp rebuilds the library index, covers and waveforms as it needs them. To rebuild them all

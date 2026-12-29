@@ -107,7 +107,7 @@ Installation, setup, permissions and the first track.
 
 **Response** The library opens with the selected language and folders. The network stays off.
 
-**Check** Trying a switch before skipping grants no access. If the file needs repair, fix it and restart. Turning on a lyrics plugin cannot finish setup for you.
+**Check** Trying a switch before skipping grants no access. If config.toml needs repair, fix it and restart. Turning on a lyrics plugin cannot finish setup for you.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L349) · [Route 01](routes.md#route-01)
 
@@ -151,9 +151,9 @@ Installation, setup, permissions and the first track.
 
 **Start** Linux.
 
-**Event** Install a Linux package, build one with makepkg on Arch, use Nix or unpack the archive.
+**Event** Install a package, use Nix or unpack the archive. On Arch Linux x86_64, use `pacman -U` with the release's `.pkg.tar.zst`.
 
-**Response** Start honeyamp from the application menu or terminal. To open `.hamp` plugins, use a build from source or Nix until 0.5.0 ships.
+**Response** Start honeyamp from the application menu or terminal. Version 0.5.0 can open `.hamp` plugins.
 
 **Check** The player requires Vulkan. If Flatpak misses changes, the user runs `:rescan-library`.
 
@@ -191,9 +191,9 @@ Installation, setup, permissions and the first track.
 
 **Upgrade an existing profile**
 
-**Start** In 0.4.0, queue the two FLAC files from Q19. Note the songs in order and the volume. Pause the second at 0:12. Quit. Back up the data folder and any config.toml. See the Guide for paths.
+**Start** In 0.4.0, queue two tracks and note the order and volume. Pause the second track at 0:12. Quit. Back up the data folder and any config.toml. See the Guide for paths.
 
-**Event** Upgrade with network access off. Quit, restore the 0.4.0 backup and start with an empty cache folder. Quit once more and restore the same backup again, keeping the rebuilt cache.
+**Event** Open 0.5.0 with network access off. Optional recovery test on a spare profile: quit, restore the 0.4.0 backup and start with an empty cache. Repeat with the rebuilt cache.
 
 **Response** Setup asks about permissions once per upgrade. The folders, queue and volume stay in place.
 

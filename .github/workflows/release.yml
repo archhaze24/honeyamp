@@ -243,40 +243,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  arch:
-    name: Arch Linux package files
-    needs: [version, linux]
-    if: (github.event_name == 'push' || inputs.platform == 'all') && !contains(needs.version.outputs.version, '-')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: linux-*
-          path: dist
-          merge-multiple: true
-      - name: Render the AUR files and verify both archives
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends makepkg pacman-package-manager libarchive-tools
-          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
-          bash .github/scripts/render-aur.sh "v$VERSION" dist dist
-          cd dist
-          CARCH=x86_64 makepkg --verifysource
-          CARCH=aarch64 makepkg --verifysource
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'push'
-        with:
-          name: honeyamp-bin
-          path: |
-            dist/PKGBUILD
-            dist/.SRCINFO
-          include-hidden-files: true
-          if-no-files-found: error
-
   windows:
     name: Windows x86_64
     needs: version
@@ -341,10 +307,10 @@ jobs:
           if-no-files-found: error
 
   assets:
-    name: checksums, cask, Scoop and WinGet manifests
+    name: Arch Linux package, checksums and manifests
     needs: [version, macos, linux, windows]
     if: github.event_name == 'push' || inputs.platform == 'all'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -355,6 +321,25 @@ jobs:
           pattern: '*64'
           path: dist
           merge-multiple: true
+
+      - name: Build and verify the Arch Linux x86_64 package
+        if: ${{ !contains(needs.version.outputs.version, '-') }}
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends makepkg pacman-package-manager libarchive-tools fakeroot zstd
+          bash .github/scripts/build-arch.sh "v$VERSION" dist "$RUNNER_TEMP/arch"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && !contains(needs.version.outputs.version, '-')
+        with:
+          name: honeyamp-bin
+          path: |
+            ${{ runner.temp }}/arch/PKGBUILD
+            ${{ runner.temp }}/arch/.SRCINFO
+          include-hidden-files: true
+          if-no-files-found: error
 
       - name: Write SHA256SUMS
         working-directory: dist
@@ -429,12 +414,8 @@ jobs:
 
   publish:
     name: GitHub release
-    needs: [assets, arch]
-    # Prereleases skip the Arch recipe. A failed check must block publication.
-    if: >-
-      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
-      !cancelled() && needs.assets.result == 'success' &&
-      (needs.arch.result == 'success' || (needs.arch.result == 'skipped' && contains(github.ref_name, '-')))
+    needs: assets
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
