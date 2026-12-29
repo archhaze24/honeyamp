@@ -653,7 +653,7 @@ impl MainWindow {
         // Once playback reaches the requested line, a subsequent scrub,
         // remote seek or naturally advancing line must win over the old key.
         let line_seek = self.line_seek.is_some_and(|(_, time, at)| {
-            position + 0.0005 >= time && position <= time + at.elapsed().as_secs_f32() + 0.05
+            position + 0.0005 >= time && position <= time + at.elapsed().as_secs_f32() * self.tempo + 0.05
         });
         if line_seek {
             self.line_seek = None;

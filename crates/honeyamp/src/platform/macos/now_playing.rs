@@ -129,7 +129,7 @@ impl NowPlaying {
             text(MPMediaItemPropertyAlbumArtist, &track.album_artist);
         }
         let number = |key: &NSString, value: Retained<NSNumber>| info.insert(key, value.as_ref());
-        let rate = if snapshot.status == Status::Playing { 1.0 } else { 0.0 };
+        let rate = if snapshot.status == Status::Playing { snapshot.tempo() } else { 0.0 };
         unsafe {
             if let Some(number_in_album) = track.number {
                 number(MPMediaItemPropertyAlbumTrackNumber, NSNumber::new_u16(number_in_album));
@@ -139,7 +139,7 @@ impl NowPlaying {
             }
             number(MPNowPlayingInfoPropertyElapsedPlaybackTime, NSNumber::new_f64(snapshot.position.as_secs_f64()));
             number(MPNowPlayingInfoPropertyPlaybackRate, NSNumber::new_f64(rate));
-            number(MPNowPlayingInfoPropertyDefaultPlaybackRate, NSNumber::new_f64(1.0));
+            number(MPNowPlayingInfoPropertyDefaultPlaybackRate, NSNumber::new_f64(snapshot.tempo()));
             number(MPNowPlayingInfoPropertyMediaType, NSNumber::new_usize(MPNowPlayingInfoMediaType::Audio.0));
         }
         if let Some(artwork) = self.artwork(snapshot.artwork.as_deref()) {

@@ -1,6 +1,7 @@
 use std::{collections::VecDeque, sync::Arc};
 
 use gpui::{App, Global};
+use honeyamp_core::audio::PlaybackSpeed;
 use honeyamp_core::player::{Playback, PlayerState, QueueView};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -84,6 +85,7 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
             });
             Ok(json!({"playback":playback(state.playback),"current":current,"volume":state.volume,
                 "playing_library":state.playing_library,
+                "tempo":state.speed.tempo_factor(),"pitch_semitones":state.speed.pitch_semitones,
                 "play_id":snapshot.listen.map(|(id,_)|id),
                 "played_ms":snapshot.listen.map(|(_,heard)|heard.as_millis() as u64),
                 "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
@@ -152,7 +154,7 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
 }
 
 const HISTORY: usize = 256;
-type PlaybackStamp = (Playback, Option<u64>, u8, bool, [&'static str; 2]);
+type PlaybackStamp = (Playback, Option<u64>, u8, bool, [&'static str; 2], PlaybackSpeed);
 
 #[derive(Default)]
 struct Events {
@@ -179,7 +181,14 @@ pub(crate) fn record(state: &PlayerState, cx: &mut App) {
 impl Events {
     fn record(&mut self, state: &PlayerState) {
         let entry = state.now_playing.as_ref().map(|now| now.entry.0);
-        let stamp = (state.playback, entry, state.volume, state.muted, [state.shuffle.name(), state.repeat.name()]);
+        let stamp = (
+            state.playback,
+            entry,
+            state.volume,
+            state.muted,
+            [state.shuffle.name(), state.repeat.name()],
+            state.speed,
+        );
         let queue_changed =
             self.queue.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &state.queue) && old != &state.queue);
         self.queue = Some(state.queue.clone());
@@ -193,6 +202,7 @@ impl Events {
         }
         self.items.push_back(json!({"seq":self.sequence,"event":"player.changed",
             "playback":playback(state.playback),"entry_id":entry,"volume":state.volume,
+            "tempo":state.speed.tempo_factor(),"pitch_semitones":state.speed.pitch_semitones,
             "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
             "queue_changed":queue_changed,"queue_size":state.queue.track_count}));
     }
@@ -252,6 +262,38 @@ mod tests {
         for id in [json!("Moon"), json!(42), Value::Null] {
             assert!(query(&snapshot, "library.tracks", json!({"album_id":id})).is_err());
         }
+    }
+
+    #[test]
+    fn speed_changes_report_the_local_queue_in_source_time() {
+        let mut state = PlayerState::default();
+        let mut events = Events::default();
+        events.record(&state);
+        state.speed.tempo = 1.3;
+        events.record(&state);
+        state.speed.pitch_semitones = -3.0;
+        events.record(&state);
+        events.record(&state);
+
+        let changes = events.read(1);
+        let changes = changes["events"].as_array().unwrap();
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0]["tempo"], 1.3);
+        assert_eq!(changes[0]["pitch_semitones"], 0.0);
+        assert_eq!(changes[1]["pitch_semitones"], -3.0);
+        assert_eq!(changes[1]["queue_changed"], false);
+
+        state.external_session = Some(42);
+        let snapshot = Snapshot {
+            listen: None,
+            state: Arc::new(state),
+            catalog: Arc::new(honeyamp_core::catalog::Catalog::new(Arc::default())),
+            position: std::time::Duration::from_secs(30),
+        };
+        let result = query(&snapshot, "player.state", json!({})).unwrap();
+        assert_eq!(result["tempo"], changes[1]["tempo"]);
+        assert_eq!(result["pitch_semitones"], changes[1]["pitch_semitones"]);
+        assert_eq!(result["position_ms"], 30_000);
     }
 
     #[test]

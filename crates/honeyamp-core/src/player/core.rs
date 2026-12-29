@@ -284,8 +284,8 @@ struct Core {
     /// internal restarts leave this flag alone.
     preload_requested: bool,
     preload_dirty: bool,
-    /// The output device in use, by name, once one was opened.
-    output_device: Option<String>,
+    /// The active output and its format, once the device opens.
+    output_device: Option<honeyamp_audio::output::OutputInfo>,
     /// The output delay correction kept for that device, in milliseconds.
     delay_correction_ms: i32,
     /// The latency the device reports, to the millisecond, as last published.
@@ -656,7 +656,7 @@ impl Core {
         self.muted = muted || (self.muted && self.playback() == Playback::Playing);
         self.apply_volume();
         if let Some(device) = &self.output_device {
-            self.delay_correction_ms = self.data.output_delay_correction(device);
+            self.delay_correction_ms = self.data.output_delay_correction(&device.name);
             self.apply_output_delay();
         }
         let old_setup = self.setup_status;
@@ -983,6 +983,8 @@ impl Core {
                     || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
             });
         PlayerState {
+            speed: self.engine.speed(),
+            device: self.output_device.clone(),
             external_session: self.external_session,
             playing_library: (!self.playing_library.is_empty()).then(|| self.playing_library.clone()),
             setup: self.setup_status,
@@ -1011,7 +1013,7 @@ impl Core {
                 GainInfo { mode, db: loudness.db, missing_tags: loudness.missing }
             }),
             output: OutputDelayInfo {
-                device: self.output_device.clone(),
+                device: self.output_device.as_ref().map(|d| d.name.clone()),
                 reported: self.reported_latency,
                 correction_ms: self.delay_correction_ms,
                 setting: self.config.playback.output_delay,
@@ -2015,8 +2017,10 @@ impl Core {
                 }
             }
             Event::QueueEnded => self.queue_ended(),
-            Event::OutputOpened { info } | Event::DeviceChanged { info } => self.output_opened(info.name),
+            Event::OutputOpened { info } | Event::DeviceChanged { info } => self.output_opened(info),
             Event::DeviceLost { error } => {
+                self.output_device = None;
+                self.reported_latency = None;
                 // The device error says what is wrong, and a resume tries again.
                 self.start_deadline = None;
                 self.error(format!("the output device is gone: {error}"));
@@ -2132,6 +2136,7 @@ impl Core {
                         library_length.map(Duration::from_millis),
                         start,
                     );
+                    listen.set_tempo(self.engine.speed().tempo_factor());
                     listen.set_length(pending.length);
                     self.listening = Some(Listening { entry, listen, stream: pending.stream });
                 }
@@ -2617,6 +2622,21 @@ impl Core {
                 self.save_session();
             }
             Request::OutputDelayCorrection(change) => self.output_delay_correction(change),
+            Request::Sound { settings, speed } => {
+                let changed = self.engine.speed() != speed;
+                if changed {
+                    self.follow_position();
+                }
+                let result = speed
+                    .validate()
+                    .and_then(|()| self.engine.set_dsp(settings))
+                    .and_then(|()| self.engine.set_speed(speed));
+                if let Err(message) = result {
+                    self.error(message.to_owned());
+                } else if changed && let Some(listening) = self.listening.as_mut() {
+                    listening.listen.set_tempo(speed.tempo_factor());
+                }
+            }
             Request::EstimateCaches => self.estimate_caches(),
             Request::FetchAlbumLyrics(album) => self.fetch_album_lyrics(album),
             Request::FullPower(full) => self.full_power.store(full, std::sync::atomic::Ordering::Relaxed),
@@ -3300,18 +3320,18 @@ impl Core {
 
     /// The engine opened an output, at start or after a device change: its correction
     /// applies from now on, and its report is logged once it arrives.
-    fn output_opened(&mut self, device: String) {
-        if self.output_device.as_ref() != Some(&device) {
-            self.delay_correction_ms = self.data.output_delay_correction(&device);
-            self.output_device = Some(device);
+    fn output_opened(&mut self, device: honeyamp_audio::output::OutputInfo) {
+        if self.output_device.as_ref().is_none_or(|old| old.name != device.name) {
+            self.delay_correction_ms = self.data.output_delay_correction(&device.name);
         }
+        self.output_device = Some(device);
         self.reported_latency = None;
         self.latency_logged = false;
         self.apply_output_delay();
     }
 
     fn output_delay_correction(&mut self, change: Change) {
-        let Some(device) = self.output_device.clone() else {
+        let Some(device) = self.output_device.as_ref().map(|d| d.name.clone()) else {
             self.notice("no output device has played yet, so there is none to correct the delay of".to_string());
             return;
         };
@@ -3336,7 +3356,7 @@ impl Core {
         if !self.latency_logged {
             self.latency_logged = true;
             log_output_latency(
-                self.output_device.as_deref().unwrap_or("the output"),
+                self.output_device.as_ref().map_or("the output", |d| d.name.as_str()),
                 reported,
                 self.config.playback.output_delay,
                 self.delay_correction_ms,

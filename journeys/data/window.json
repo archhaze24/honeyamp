@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L843"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L845"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L894"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L896"
     },
     {
       "id": "W06",
@@ -433,7 +433,7 @@
       "trigger": "The user presses a media key or selects a command in the system panel.",
       "state": "System media controls.",
       "response": "The player changes the track, playback state or position. The system updates its playback indicators.",
-      "check": "With Flatpak try `playerctl --player=io.github.archhaze24.honeyamp play-pause`. Another app may capture the media key.",
+      "check": "Try playerctl on Linux. Check the system position after a speed change. A player on another device keeps its own clock.",
       "keys": "Media key",
       "commands": [
         "next",
@@ -481,7 +481,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3154",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3156",
       "see": [
         "yandex"
       ],

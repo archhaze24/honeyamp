@@ -26,6 +26,7 @@ pub(crate) struct Listen {
     started_at: SystemTime,
     length: Option<Duration>,
     heard: Duration,
+    tempo: f64,
     /// Where the current stretch began or was last seen; `None` while a seek is under way.
     mark: Option<Duration>,
     counted: bool,
@@ -41,6 +42,7 @@ impl Listen {
             started_at: SystemTime::now(),
             length,
             heard: Duration::ZERO,
+            tempo: 1.0,
             mark: Some(position),
             counted: false,
         }
@@ -57,6 +59,7 @@ impl Listen {
             started_at: SystemTime::now(),
             length: self.length,
             heard: Duration::ZERO,
+            tempo: self.tempo,
             mark: None,
             counted: false,
         }
@@ -79,10 +82,16 @@ impl Listen {
         }
     }
 
+    /// Called after counting the final position at the previous speed.
+    pub(crate) fn set_tempo(&mut self, tempo: f64) {
+        self.tempo = tempo;
+    }
+
     /// Playback has reached `position` without a seek in between.
     pub(crate) fn reached(&mut self, position: Duration) {
         if let Some(mark) = self.mark {
-            self.heard += position.saturating_sub(mark);
+            let elapsed = position.saturating_sub(mark);
+            self.heard += if self.tempo == 1.0 { elapsed } else { elapsed.div_f64(self.tempo) };
             self.mark = Some(position.max(mark));
         }
     }
@@ -140,6 +149,23 @@ mod tests {
 
     fn listen(length: u64) -> Listen {
         Listen::new("t".into(), "a".into(), Some(secs(length)), Duration::ZERO)
+    }
+
+    #[test]
+    fn listening_time_excludes_seeks_and_follows_tempo_across_restarts() {
+        let mut current = listen(100);
+        current.reached(secs(10));
+        current.set_tempo(2.0);
+        current.seek_from(Some(secs(30)));
+        current.landed(secs(80));
+        current.finished();
+        assert_eq!(current.heard(), secs(30));
+        let mut restarted = current.restarted();
+        restarted.landed(Duration::ZERO);
+        restarted.reached(secs(10));
+        restarted.set_tempo(0.5);
+        restarted.reached(secs(20));
+        assert_eq!(restarted.heard(), secs(25));
     }
 
     #[test]

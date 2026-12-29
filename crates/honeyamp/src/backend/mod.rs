@@ -1252,6 +1252,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
                 window.set_lyrics_credit(credit, cx);
                 window.set_lyrics(lines, position, plain, instrumental, cx);
             }
+            window.tempo = state.speed.tempo;
             window.set_playing(state.playback == Playback::Playing, cx);
             window.set_volume(f32::from(state.volume) / 100.0, state.muted, cx);
             window.set_position(position, cx);

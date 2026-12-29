@@ -84,9 +84,7 @@ const TICK_MIN: Duration = Duration::from_millis(250);
 /// second arrives before a whole pixel of the waveform has played.
 fn tick_delay(now: &NowShowing) -> Option<Duration> {
     // External devices report their own time. The Media observer handles each change.
-    if !now.running_clock {
-        return None;
-    }
+    let tempo = now.running_tempo?;
     let position = now.position;
     let duration = now.track.as_ref()?.duration.unwrap_or_default();
     // The local estimate can reach the end before the decoder. Check for clock
@@ -94,8 +92,10 @@ fn tick_delay(now: &NowShowing) -> Option<Duration> {
     if !duration.is_zero() && position >= duration {
         return Some(Duration::from_secs(1));
     }
-    let second = Duration::from_secs(1) - Duration::from_nanos(u64::from(position.subsec_nanos()));
-    let step = if duration.is_zero() { second } else { duration.div_f32(seek_bar_width()).max(TICK_MIN) };
+    let remaining = Duration::from_secs(1) - Duration::from_nanos(u64::from(position.subsec_nanos()));
+    let second = remaining.div_f64(tempo);
+    let step =
+        if duration.is_zero() { second } else { duration.div_f64(f64::from(seek_bar_width()) * tempo).max(TICK_MIN) };
     Some(second.min(step).max(Duration::from_millis(8)))
 }
 
@@ -979,7 +979,7 @@ mod tests {
             status: Status::Playing,
             track: Some(Track { duration: duration.map(Duration::from_secs), ..Track::default() }),
             position: Duration::from_secs(position),
-            running_clock: true,
+            running_tempo: Some(1.0),
             next: None,
             cover: None,
             colors: None,
@@ -995,16 +995,28 @@ mod tests {
         let mut now = showing(8, None);
         now.position = Duration::from_millis(8_999);
         assert_eq!(tick_delay(&now), Some(Duration::from_millis(8)));
-        now.running_clock = false;
+        now.running_tempo = None;
         assert_eq!(tick_delay(&now), None);
         now.status = Status::Paused;
         assert_eq!(tick_delay(&now), None);
-        now.running_clock = true;
+        now.running_tempo = Some(1.0);
         now.status = Status::Playing;
         now.track.as_mut().unwrap().duration = Some(now.position);
         assert_eq!(tick_delay(&now), Some(Duration::from_secs(1)));
         now.track = None;
         assert_eq!(tick_delay(&now), None);
+    }
+
+    #[test]
+    fn panel_ticks_follow_media_seconds_at_the_current_tempo() {
+        let mut now = showing(8, None);
+        now.position = Duration::from_millis(8500);
+        now.running_tempo = Some(2.0);
+        assert_eq!(tick_delay(&now), Some(Duration::from_millis(250)));
+        now.running_tempo = Some(0.5);
+        assert_eq!(tick_delay(&now), Some(Duration::from_secs(1)));
+        now.track.as_mut().unwrap().duration = Some(Duration::from_secs(10));
+        assert_eq!(tick_delay(&now), Some(TICK_MIN));
     }
 
     #[test]

@@ -148,6 +148,16 @@ fn apply(player: Rc<Player>, snapshot: Snapshot, seeked: bool, cx: &mut App) {
         let sent = async {
             player.set_metadata(metadata(&snapshot)).await?;
             player.set_can_seek(snapshot.track.as_ref().is_some_and(|track| !track.sequential)).await?;
+            // Keep Rate inside the advertised bounds even while switching devices.
+            if let Some(tempo) = snapshot.local_tempo {
+                player.set_minimum_rate(0.5).await?;
+                player.set_maximum_rate(2.0).await?;
+                player.set_rate(tempo).await?;
+            } else {
+                player.set_rate(1.0).await?;
+                player.set_minimum_rate(1.0).await?;
+                player.set_maximum_rate(1.0).await?;
+            }
             player.set_playback_status(status).await?;
             if seeked {
                 player.seeked(time(snapshot.position)).await?;
@@ -259,6 +269,7 @@ mod tests {
                 duration: Some(Duration::from_secs(200)),
             }),
             position: Duration::from_secs(5),
+            local_tempo: Some(1.25),
             artwork: None,
         };
         let metadata = metadata(&snapshot);

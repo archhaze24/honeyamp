@@ -25,6 +25,8 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 - `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
   `null`), `position_ms`, `volume`, `muted`, `shuffle`, `repeat` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
+  `tempo` is the playback speed multiplier. `pitch_semitones` is the pitch shift in semitones.
+  At twice the speed, `position_ms` advances by 2,000 for each 1,000 added to `played_ms`.
   At the top level, `play_id` identifies a listen within the running player. Playing the same queue
   entry again starts a new `play_id`. Seeking preserves it. `played_ms` counts playback time and excludes skipped time
   and pauses. Both fields are `null` when the player has no listening data for the current entry.
@@ -97,7 +99,7 @@ cursor is too old or ahead of the player, `gap` is true and the reply includes a
 Refresh `player.state` and `queue.list` after a gap or when `result.session` changes on restart.
 
 Each `result.events` item contains `event: "player.changed"`, `seq` and the new values of `playback`,
-`entry_id`, `volume` (percent), `muted`, `shuffle`, `repeat`, `queue_size` and `queue_changed`.
+`entry_id`, `volume` (percent), `muted`, `tempo`, `pitch_semitones`, `shuffle`, `repeat`, `queue_size` and `queue_changed`.
 The `repeat` values are `off`, `all` (queue), `block` (current album or playlist) and `one` (current track).
 Read `queue.list` when `queue_changed` is true and `player.state` for elapsed time.
 

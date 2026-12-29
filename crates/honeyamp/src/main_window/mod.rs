@@ -254,6 +254,7 @@ pub struct MainWindow {
     /// The lyric line `seek-line` asked for last (its place and start) and when: the
     /// next one counts from it while the seek is on its way.
     line_seek: Option<(usize, f32, Instant)>,
+    pub(crate) tempo: f32,
     /// The filter field of the title strip.
     filter: Entity<TextInput>,
     command: Entity<TextInput>,
@@ -634,6 +635,7 @@ impl MainWindow {
             position: 0.0,
             visible: window.is_visible(),
             line_seek: None,
+            tempo: 1.0,
             filter,
             command,
             context_menu: None,

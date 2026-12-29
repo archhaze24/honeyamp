@@ -147,7 +147,8 @@ impl Smtc {
             }
         }
         updater.Update()?;
-        self.timeline(snapshot.position)
+        self.timeline(snapshot.position)?;
+        self.controls.SetPlaybackRate(snapshot.tempo())
     }
 
     /// Tells the seek bar the length of the track and the position.

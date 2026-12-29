@@ -39,6 +39,10 @@ pub struct PlayerState {
     pub setup: Option<crate::store::SetupStatus>,
     /// Playing, paused or stopped.
     pub playback: Playback,
+    /// Rate and pitch for the audio rendered here. Positions use the track's original time.
+    pub speed: honeyamp_audio::PlaybackSpeed,
+    /// Active output, including the local ID when the system supplies one.
+    pub device: Option<honeyamp_audio::output::OutputInfo>,
     /// The current track, also while paused, and after a stop until the queue changes.
     pub now_playing: Option<NowPlaying>,
     /// Whether the current track is waiting for local lyrics or LRCLIB.

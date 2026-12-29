@@ -98,7 +98,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Event** Run `honeyamp api api.info` and then `honeyamp api player.state`.
 
-**Response** The player returns the version, available methods and current state.
+**Response** The player returns the version, available methods and current state. Tempo and pitch describe the local queue. Track positions stay in source time.
 
 **Check** For a service track, `current.album_artist` uses the album artist if supplied. On `not_running`, start honeyamp and retry the read.
 
@@ -140,7 +140,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Event** The client repeats `events.read` with the last `cursor` in `after`.
 
-**Response** The response contains new playback and queue changes.
+**Response** Events include changes in tempo and pitch. At twice normal speed, position advances twice as fast as played time.
 
 **Check** On `gap` or a new session, the client reads `player.state` and `queue.list` again.
 

@@ -84,10 +84,10 @@ impl State {
     /// The position now, moved on by the time since it was reported while playing.
     fn position_now(&self) -> Duration {
         let elapsed = match (self.snapshot.status, self.at) {
-            (Status::Playing, Some(at)) => at.elapsed(),
+            (Status::Playing, Some(at)) => at.elapsed().mul_f64(self.snapshot.tempo()),
             _ => Duration::ZERO,
         };
-        let position = self.snapshot.position + elapsed;
+        let position = self.snapshot.position.saturating_add(elapsed);
         match self.snapshot.track.as_ref().and_then(|track| track.duration) {
             Some(duration) => position.min(duration),
             None => position,
@@ -145,8 +145,8 @@ pub(crate) struct NowShowing {
     pub track: Option<Track>,
     /// The position now.
     pub position: Duration,
-    /// Whether the position advances between reports from the player.
-    pub running_clock: bool,
+    /// Media seconds per wall second, only when advancing between player reports.
+    pub running_tempo: Option<f64>,
     /// The track after it.
     pub next: Option<NextTrack>,
     /// The cover, once loaded.
@@ -233,6 +233,7 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
         Playback::Stopped => Status::Stopped,
     };
     let current = state.now_playing.as_ref();
+    let tempo = state.speed.tempo_factor();
     let track = current.map(|now| Track {
         sequential: !now.seekable(),
         buffered: now.remote.as_ref().is_some_and(|r| r.buffered),
@@ -258,6 +259,7 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
             || held.album != album
             || held.available != available
             || held.snapshot.status != status
+            || held.snapshot.local_tempo != Some(tempo)
             || held.next != next
             || held.colors != colors
             || held.waveform_shown != waveform_shown
@@ -281,6 +283,7 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
         held.snapshot.status = status;
         held.snapshot.track = track;
         held.snapshot.position = state.position;
+        held.snapshot.local_tempo = Some(tempo);
         held.at = Some(now);
         held.album = album;
         held.colors = colors;
@@ -357,7 +360,7 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
             status: snapshot.status,
             track: snapshot.track.clone(),
             position: snapshot.position,
-            running_clock: false,
+            running_tempo: None,
             next: None,
             cover: held.external_art.as_ref().and_then(|art| art.cover.clone()),
             colors: held.external_art.as_ref().and_then(|art| art.hero.as_ref()?.colors),
@@ -381,7 +384,10 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
         status: held.snapshot.status,
         track: held.snapshot.track.clone(),
         position: held.position_now(),
-        running_clock: held.snapshot.status == Status::Playing && held.at.is_some(),
+        running_tempo: held
+            .snapshot
+            .local_tempo
+            .filter(|_| held.snapshot.status == Status::Playing && held.at.is_some()),
         next: held.next.clone(),
         cover,
         colors: held.colors,
@@ -595,7 +601,7 @@ pub(crate) fn external(cx: &mut App) {
         art
     });
     let artwork = held.external.as_mut().filter(|_| !new_art).and_then(|s| s.artwork.take());
-    held.external = Some(Snapshot { status, position, track: Some(track), artwork });
+    held.external = Some(Snapshot { status, position, track: Some(track), local_tempo: None, artwork });
     drop(held);
     if same && !seeked {
         update_position(media, position);
@@ -695,6 +701,7 @@ mod tests {
                 status: Status::Paused,
                 track: Some(Track { duration: Some(Duration::from_secs(10)), ..Track::default() }),
                 position: Duration::from_secs(4),
+                local_tempo: Some(1.5),
                 artwork: None,
             },
             at: Some(Instant::now() - Duration::from_secs(3)),
@@ -702,7 +709,7 @@ mod tests {
         };
         assert_eq!(state.position_now(), Duration::from_secs(4));
         state.snapshot.status = Status::Playing;
-        assert!(state.position_now() >= Duration::from_secs(7));
+        assert!(state.position_now() >= Duration::from_millis(8500));
         state.at = Some(Instant::now() - Duration::from_secs(60));
         assert_eq!(state.position_now(), Duration::from_secs(10));
     }

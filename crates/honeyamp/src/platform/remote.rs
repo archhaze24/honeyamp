@@ -44,7 +44,7 @@ pub(crate) struct Track {
 }
 
 /// What the media controls show.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Snapshot {
     /// Playing, paused or stopped.
     pub status: Status,
@@ -53,8 +53,16 @@ pub(crate) struct Snapshot {
     /// The position in the track when the snapshot was taken. While playing, the
     /// controls move it on by themselves.
     pub position: Duration,
+    /// Media seconds per wall second. An external device owns its playback clock.
+    pub local_tempo: Option<f64>,
     /// An image file of the cover, once it is at hand.
     pub artwork: Option<PathBuf>,
+}
+
+impl Snapshot {
+    pub fn tempo(&self) -> f64 {
+        self.local_tempo.unwrap_or(1.0)
+    }
 }
 
 /// What a media control asks for.
