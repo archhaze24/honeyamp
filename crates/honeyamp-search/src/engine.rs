@@ -204,6 +204,15 @@ impl SearchEngine {
         self.build_pool.install(|| LyricIndex::build(tracks))
     }
 
+    /// Replace the lyrics of tracks in the current snapshot, keeping their popularity
+    /// and order. Include tracks without lyrics in the original build so they can be
+    /// filled later. An empty replacement clears a track. Unknown tracks are ignored.
+    /// Publish the result with [`Self::set_snapshot`] and the same name index.
+    pub fn update_lyrics<T: LyricSource>(&self, tracks: &[T]) -> Result<LyricIndex, Error> {
+        let current = self.lyrics();
+        self.build_pool.install(|| current.updated(tracks))
+    }
+
     /// Replaces the snapshot with the names and lyrics of one library, and returns the
     /// new generation, one more than the last. Searches that are running finish on the
     /// old snapshot and report its generation.

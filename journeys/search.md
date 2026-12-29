@@ -87,7 +87,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Matches appear in groups of up to 20 rows each.
 
-**Check** Search uses local lyrics. With Synced lyrics only on, untimed lines stop matching. Try the title or artist instead.
+**Check** For local tracks, search includes cached LRCLIB lines selected for playback. Synced lyrics only hides untimed hits. Try the title or artist instead.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03)
 
@@ -192,7 +192,7 @@ Search results, the command palette and the desktop popup.
 
 **Event** The user confirms a song or matching lyric line.
 
-**Response** Enter plays the song. Modified Enter jumps to the line's timestamp when available.
+**Response** Enter plays the song. Command+Enter on Mac or Alt+Enter on PC jumps to a timed line, including the track's timing adjustment.
 
 **Check** Look for the time beside the line. Without it, playback starts at the beginning. With Super selected, use Super+Enter. With Ctrl selected, keep Alt+Enter.
 

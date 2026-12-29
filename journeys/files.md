@@ -36,7 +36,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Try two different songs encoded as FLAC. Use identical tags for title, artist, album and track number only. One song must not replace the other. Remove the last folder and restart. The library stays empty until you add a folder again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417) · [library-remove](commands.md#library-remove)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L429) · [library-remove](commands.md#library-remove)
 
 ### D03
 
@@ -50,7 +50,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** The grid updates in the background. The player keeps previous data for unreachable folders still in the list.
 
-**Check** When the scan finishes, a message at the bottom says "no changes". Add `cover.jpg` to the album folder. The next scan reports "1 album changed".
+**Check** Add `cover.jpg` to an album. The next scan reports one changed album. A manual rescan also picks up changes to cached lyrics in search.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [rescan-library](commands.md#rescan-library) · [Route 01](routes.md#route-01) · [Route 16](routes.md#route-16)
 
@@ -274,7 +274,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.
 
-**Check** Go offline. Saved photos and synced lyrics still show. Turn off Synced lyrics only to see untimed Lyricsfiles too.
+**Check** Go offline. Saved photos and synced lyrics still show. Search for a cached line. Disable Synced lyrics only to include plain text.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127) · [build-caches](commands.md#build-caches)
 

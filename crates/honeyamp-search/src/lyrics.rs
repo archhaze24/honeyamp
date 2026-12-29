@@ -1,12 +1,13 @@
 //! The lyric index: substring search over all lyric lines.
 //!
-//! Every line is folded and laid out in one byte buffer, lines separated by `\n`. A search
-//! checks which chunks can contain the query and scans those chunks in parallel.
+//! Each block holds folded lines separated by `\n`. A search checks which chunks can
+//! contain the query and scans those chunks in parallel.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use memchr::memmem;
 use rayon::prelude::*;
@@ -114,6 +115,8 @@ pub struct LyricMatches {
 
 /// Tracks folded per parallel unit when building.
 const BUILD_CHUNK: usize = 32;
+/// Bound the work to replace a song while sharing the rest of the snapshot.
+const TRACKS_PER_BLOCK: usize = 128;
 /// Target bytes per chunk. Keep the parallel units larger to amortize
 /// merging the best hits for common queries.
 const SCAN_CHUNK: usize = 16 * 1024;
@@ -229,7 +232,7 @@ struct Part {
     original: String,
     /// Per kept line: folded length with the `\n`, original length, time.
     lines: Vec<(u32, u32, u32)>,
-    /// Identifier, popularity in thousandths, line count and timing for each kept track.
+    /// Identifier, popularity in thousandths, line count and timing for each track.
     tracks: Vec<(u64, u16, u32, bool)>,
     pairs: Pairs,
 }
@@ -266,10 +269,9 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
             part.lines.push(((end - start + 1) as u32, text.len() as u32, time));
             part.original.push_str(text);
         }
-        if !seen.is_empty() {
-            let popularity = (source.popularity().clamp(0.0, 1.0) * 1000.0) as u16;
-            part.tracks.push((source.track(), popularity, seen.len() as u32, source.is_synced()));
-        }
+        // Keep a slot for a track whose first lyrics may arrive later.
+        let popularity = (source.popularity().clamp(0.0, 1.0) * 1000.0) as u16;
+        part.tracks.push((source.track(), popularity, seen.len() as u32, !seen.is_empty() && source.is_synced()));
     }
     part
 }
@@ -279,7 +281,14 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
 ///
 /// The index keeps the original text of every distinct line next to its folded form, so
 /// results can show and highlight the line without the caller keeping the lyrics around.
+#[derive(Clone, Default)]
 pub struct LyricIndex {
+    blocks: Vec<Arc<Block>>,
+    /// Input order is the tie breaker. Replacements keep the original position.
+    slots: Arc<HashMap<u64, usize>>,
+}
+
+struct Block {
     /// Folded lines, each terminated by `\n`.
     folded: String,
     /// Byte offset where each folded line starts, plus one final entry.
@@ -300,25 +309,6 @@ pub struct LyricIndex {
     pairs: Pairs,
 }
 
-impl Default for LyricIndex {
-    fn default() -> LyricIndex {
-        LyricIndex {
-            folded: String::new(),
-            line_start: vec![0],
-            line_time: Vec::new(),
-            original: String::new(),
-            original_start: vec![0],
-            track_first: vec![0],
-            track_ids: Vec::new(),
-            track_synced: Vec::new(),
-            track_popularity: Vec::new(),
-            chunks: vec![0],
-            grams: Vec::new(),
-            pairs: Pairs::new(),
-        }
-    }
-}
-
 impl std::fmt::Debug for LyricIndex {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LyricIndex")
@@ -333,6 +323,7 @@ impl std::fmt::Debug for LyricIndex {
 #[derive(Clone, Copy)]
 struct Hit {
     rank: u64,
+    block: usize,
     line: u32,
     /// Where the match starts in the folded buffer.
     at: u32,
@@ -373,6 +364,14 @@ struct Candidates {
 }
 
 impl Candidates {
+    fn merge(mut self, other: Self, limit: usize) -> Self {
+        self.total += other.total;
+        self.hits.extend(other.hits);
+        keep_best(&mut self.hits, limit);
+        self.floor = None;
+        self
+    }
+
     fn add(&mut self, hit: Hit, limit: usize) {
         self.total += 1;
         self.keep(hit, limit);
@@ -396,7 +395,7 @@ impl Candidates {
 }
 
 fn better_first(a: &Hit, b: &Hit) -> std::cmp::Ordering {
-    b.rank.cmp(&a.rank).then(a.line.cmp(&b.line))
+    b.rank.cmp(&a.rank).then(a.block.cmp(&b.block)).then(a.line.cmp(&b.line))
 }
 
 /// Tracks that can match. A query without tag filters can borrow the index's timing flags.
@@ -452,6 +451,158 @@ fn keep_best(hits: &mut Vec<Hit>, limit: usize) {
 impl LyricIndex {
     /// Folds every line, in parallel on the current thread pool.
     pub(crate) fn build<T: LyricSource>(tracks: &[T]) -> Result<LyricIndex, Error> {
+        let blocks = tracks
+            .par_chunks(TRACKS_PER_BLOCK)
+            .map(|part| Block::build(part).map(Arc::new))
+            .collect::<Result<Vec<_>, _>>()?;
+        let slots = blocks.iter().flat_map(|b| &b.track_ids).enumerate().map(|(i, &id)| (id, i)).collect();
+        Ok(Self { blocks, slots: Arc::new(slots) })
+    }
+
+    pub(crate) fn updated<T: LyricSource>(&self, tracks: &[T]) -> Result<Self, Error> {
+        let mut next = self.clone();
+        let mut changes = HashMap::<usize, HashMap<usize, &T>>::new();
+        for track in tracks {
+            if let Some(&slot) = self.slots.get(&track.track()) {
+                changes.entry(slot / TRACKS_PER_BLOCK).or_default().insert(slot % TRACKS_PER_BLOCK, track);
+            }
+        }
+        for (number, changed) in changes {
+            let block = &self.blocks[number];
+            let sources = (0..block.track_ids.len())
+                .map(|at| Revised { block, at, replacement: changed.get(&at).copied() })
+                .collect::<Vec<_>>();
+            next.blocks[number] = Arc::new(Block::build(&sources)?);
+        }
+        Ok(next)
+    }
+
+    /// Whether this track has timestamps. A synced line can start at zero.
+    pub fn is_synced(&self, track: u64) -> bool {
+        self.slots
+            .get(&track)
+            .is_some_and(|&slot| self.blocks[slot / TRACKS_PER_BLOCK].track_synced[slot % TRACKS_PER_BLOCK])
+    }
+
+    /// Number of indexed lines. A repeated line within a track counts once.
+    pub fn line_count(&self) -> usize {
+        self.blocks.iter().map(|block| block.line_time.len()).sum()
+    }
+
+    /// Number of tracks that have at least one indexed line.
+    pub fn track_count(&self) -> usize {
+        self.blocks.iter().flat_map(|block| block.track_first.windows(2)).filter(|range| range[0] != range[1]).count()
+    }
+
+    /// True when nothing is indexed.
+    pub fn is_empty(&self) -> bool {
+        self.blocks.iter().all(|block| block.line_time.is_empty())
+    }
+
+    /// Heap memory held by the index, in bytes.
+    pub fn heap_bytes(&self) -> usize {
+        self.slots.capacity() * size_of::<(u64, usize)>()
+            + self.blocks.iter().map(|block| block.heap_bytes()).sum::<usize>()
+    }
+
+    pub(crate) fn search(
+        &self,
+        query: &Query,
+        options: &SearchOptions,
+        allowed: Option<&[u64]>,
+        cancel: &Cancel,
+    ) -> Result<LyricResults, Cancelled> {
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        let limit = options.limit;
+        let Candidates { total, hits: mut best, .. } = self
+            .blocks
+            .par_iter()
+            .enumerate()
+            .map(|(number, block)| {
+                let mut found = block.candidates(query, limit, allowed, cancel);
+                for hit in &mut found.hits {
+                    hit.block = number;
+                }
+                found
+            })
+            .reduce(Candidates::default, |a, b| a.merge(b, limit));
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        best.sort_unstable_by(better_first);
+        best.truncate(limit);
+        let mut mapped = Mapped::default();
+        let hits = best
+            .iter()
+            .map(|hit| self.blocks[hit.block].explain(hit, &query.needles[hit.needle as usize], &mut mapped))
+            .collect();
+        Ok(LyricResults { total, hits, ..Default::default() })
+    }
+
+    pub(crate) fn matching_tracks(
+        &self,
+        query: &Query,
+        allowed: Option<&[u64]>,
+        cancel: &Cancel,
+    ) -> Result<Vec<(u64, u32)>, Cancelled> {
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        let mut matches: Vec<_> = self
+            .blocks
+            .par_iter()
+            .map(|block| block.matching_tracks(query, allowed, cancel))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect();
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        // The first input occurrence wins even if a recording spans two blocks.
+        matches.sort_by_key(|&(track, _)| track);
+        matches.dedup_by_key(|(track, _)| *track);
+        Ok(matches)
+    }
+}
+
+/// Reuse original text and times for neighbors of an updated track. Reading them
+/// from the snapshot keeps a small change independent of disk and network access.
+struct Revised<'a, T> {
+    block: &'a Block,
+    at: usize,
+    replacement: Option<&'a T>,
+}
+
+impl<T: LyricSource> LyricSource for Revised<'_, T> {
+    fn track(&self) -> u64 {
+        self.block.track_ids[self.at]
+    }
+
+    fn is_synced(&self) -> bool {
+        self.replacement.map_or(self.block.track_synced[self.at], LyricSource::is_synced)
+    }
+
+    fn popularity(&self) -> f32 {
+        f32::from(self.block.track_popularity[self.at]) / 1000.0
+    }
+
+    fn lines(&self) -> impl Iterator<Item = (u32, &str)> {
+        let block = self.block;
+        let start = block.track_first[self.at] as usize;
+        let end = if self.replacement.is_some() { start } else { block.track_first[self.at + 1] as usize };
+        let previous = (start..end).map(move |line| {
+            let text = &block.original[block.original_start[line] as usize..block.original_start[line + 1] as usize];
+            (block.line_time[line], text)
+        });
+        previous.chain(self.replacement.into_iter().flat_map(LyricSource::lines))
+    }
+}
+
+impl Block {
+    fn build<T: LyricSource>(tracks: &[T]) -> Result<Block, Error> {
         let parts: Vec<Part> = tracks.par_chunks(BUILD_CHUNK).map(build_part).collect();
         let too_large = || Error::TooLarge { what: "lyrics" };
         let sum = |len: fn(&Part) -> usize| parts.iter().map(len).sum::<usize>();
@@ -460,7 +611,7 @@ impl LyricIndex {
         if u32::try_from(folded_len).is_err() || u32::try_from(original_len).is_err() {
             return Err(too_large());
         }
-        let mut index = LyricIndex {
+        let mut index = Block {
             folded: String::with_capacity(folded_len),
             line_start: Vec::with_capacity(line_count + 1),
             line_time: Vec::with_capacity(line_count),
@@ -517,23 +668,7 @@ impl LyricIndex {
         Ok(index)
     }
 
-    /// Number of indexed lines; a line repeated within a track counts once.
-    pub fn line_count(&self) -> usize {
-        self.line_time.len()
-    }
-
-    /// Number of tracks that have at least one indexed line.
-    pub fn track_count(&self) -> usize {
-        self.track_ids.len()
-    }
-
-    /// True when nothing is indexed.
-    pub fn is_empty(&self) -> bool {
-        self.line_time.is_empty()
-    }
-
-    /// Heap memory held by the index, in bytes.
-    pub fn heap_bytes(&self) -> usize {
+    fn heap_bytes(&self) -> usize {
         self.folded.capacity()
             + self.original.capacity()
             + (self.line_start.capacity() + self.line_time.capacity() + self.original_start.capacity()) * 4
@@ -655,7 +790,7 @@ impl LyricIndex {
     ) {
         let hit_of = |found: Accepted, number: u8| {
             let rank = (found.score as u64) << 16 | self.track_popularity[found.track as usize] as u64;
-            Hit { rank, line: found.line, at: found.at, needle: number }
+            Hit { rank, block: 0, line: found.line, at: found.at, needle: number }
         };
         if let [scan] = scans {
             self.matching_lines(chunk, scan, allowed, false, |found| candidates.add(hit_of(found, scan.number), limit));
@@ -699,20 +834,12 @@ impl LyricIndex {
     /// Finds the lines that contain the query's text. Runs on the current thread pool.
     /// With `allowed`, a sorted list of track identifiers, only lines of those tracks are
     /// reported.
-    pub(crate) fn search(
-        &self,
-        query: &Query,
-        options: &SearchOptions,
-        allowed: Option<&[u64]>,
-        cancel: &Cancel,
-    ) -> Result<LyricResults, Cancelled> {
+    fn candidates(&self, query: &Query, limit: usize, allowed: Option<&[u64]>, cancel: &Cancel) -> Candidates {
         if cancel.is_cancelled() {
-            return Err(Cancelled);
+            return Candidates::default();
         }
-        let mut results = LyricResults::default();
-        let Some((scans, allowed)) = self.prepare(query, allowed) else { return Ok(results) };
-        let limit = options.limit;
-        let (total, mut best) = (0..self.chunks.len() - 1)
+        let Some((scans, allowed)) = self.prepare(query, allowed) else { return Candidates::default() };
+        (0..self.chunks.len() - 1)
             .into_par_iter()
             .with_min_len(CHUNKS_PER_TASK)
             .fold(Candidates::default, |mut candidates, chunk| {
@@ -721,25 +848,7 @@ impl LyricIndex {
                 }
                 candidates
             })
-            .map(|candidates| (candidates.total, candidates.hits))
-            .reduce(
-                || (0, Vec::new()),
-                |(total_a, mut a), (total_b, b)| {
-                    a.extend(b);
-                    keep_best(&mut a, limit);
-                    (total_a + total_b, a)
-                },
-            );
-        if cancel.is_cancelled() {
-            return Err(Cancelled);
-        }
-        results.total = total;
-        best.sort_unstable_by(better_first);
-        best.truncate(limit);
-        let mut mapped = Mapped::default();
-        results.hits =
-            best.iter().map(|hit| self.explain(hit, &query.needles[hit.needle as usize], &mut mapped)).collect();
-        Ok(results)
+            .reduce(Candidates::default, |a, b| a.merge(b, limit))
     }
 
     /// The readings of the query to scan for and, with `allowed`, which tracks of this
@@ -752,7 +861,7 @@ impl LyricIndex {
             .filter_map(|(number, needle)| Scan::new(number, needle, &self.pairs))
             .take(MAX_SCANS)
             .collect();
-        if self.is_empty() || scans.is_empty() {
+        if self.line_time.is_empty() || scans.is_empty() {
             return None;
         }
         let allowed: TrackMask<'_> = match allowed {
@@ -919,13 +1028,14 @@ mod tests {
             TrackLyrics { track: 9, lines: &third[..], popularity: 0.5 },
         ];
         let index = LyricIndex::build(&tracks).unwrap();
+        assert_eq!((index.line_count(), index.track_count()), (3, 2));
+        let index = &index.blocks[0];
         assert_eq!(index.folded, "paper boats\nwe drift\nтихий свет\n");
         assert_eq!(index.line_time, [1_000, 4_000, 500]);
         assert_eq!(index.original, "Paper boatsWe driftТихий свет");
-        assert_eq!(index.track_ids, [7, 9], "a track without lines is not kept");
-        assert_eq!(index.track_first, [0, 2, 3]);
-        assert_eq!(index.track_popularity, [0, 500]);
-        assert_eq!((index.line_count(), index.track_count()), (3, 2));
+        assert_eq!(index.track_ids, [7, 8, 9]);
+        assert_eq!(index.track_first, [0, 2, 2, 3]);
+        assert_eq!(index.track_popularity, [0, 0, 500]);
         assert_eq!(index.chunks, [0, 3]);
     }
 
@@ -939,7 +1049,7 @@ mod tests {
             TrackLyrics { track: 3, lines: &long, popularity: 0.0 },
         ];
         let index = LyricIndex::build(&tracks).unwrap();
-        assert!(index.chunks.len() > 2);
+        assert!(index.blocks[0].chunks.len() > 2);
         let query = Query::parse("light");
         let allowed = Some(&[2][..]);
         let found = index.search(&query, &SearchOptions::default(), allowed, &Cancel::new()).unwrap();
@@ -953,15 +1063,39 @@ mod tests {
         let none: [TrackLyrics<'_>; 0] = [];
         let built = LyricIndex::build(&none).unwrap();
         let default = LyricIndex::default();
-        assert_eq!(built.line_start, default.line_start);
-        assert_eq!(built.track_first, default.track_first);
-        assert_eq!(built.chunks, default.chunks);
-        assert_eq!(built.chunks, [0]);
+        assert!(built.blocks.is_empty() && default.blocks.is_empty());
         let query = Query::parse("light");
         for index in [&built, &default] {
             assert_eq!(index.search(&query, &SearchOptions::default(), None, &Cancel::new()).unwrap().total, 0);
             assert!(index.matching_tracks(&query, None, &Cancel::new()).unwrap().is_empty());
         }
         assert!(built.is_empty() && default.is_empty());
+    }
+
+    #[test]
+    fn replacing_lyrics_keeps_old_snapshots_and_shares_unaffected_blocks() {
+        let first = [(40, "First amber")];
+        let second = [(90, "Second amber")];
+        let mut sources = (0..TRACKS_PER_BLOCK * 3)
+            .map(|i| TrackLyrics { track: i as u64, lines: &[][..], popularity: 0.0 })
+            .collect::<Vec<_>>();
+        sources[1].lines = &first;
+        sources[3].popularity = 0.8;
+        sources[TRACKS_PER_BLOCK].lines = &first;
+        sources[TRACKS_PER_BLOCK * 2].lines = &second;
+        let before = LyricIndex::build(&sources).unwrap();
+        sources[1].lines = &[];
+        sources[3].lines = &second;
+        let after = before.updated(&sources[1..4]).unwrap();
+        assert!(!Arc::ptr_eq(&before.blocks[0], &after.blocks[0]));
+        assert!(Arc::ptr_eq(&before.blocks[1], &after.blocks[1]));
+        assert!(Arc::ptr_eq(&before.blocks[2], &after.blocks[2]));
+        let query = Query::parse("amber");
+        let cancel = Cancel::new();
+        let search = |index: &LyricIndex| index.search(&query, &SearchOptions::default(), None, &cancel).unwrap();
+        assert_eq!(search(&before).hits[0].track, 1);
+        assert_eq!(search(&after).hits[0].track, 3);
+        assert_eq!(search(&after), search(&LyricIndex::build(&sources).unwrap()));
+        assert_eq!(after.matching_tracks(&query, Some(&[1, 3]), &cancel).unwrap(), [(3, 90)]);
     }
 }

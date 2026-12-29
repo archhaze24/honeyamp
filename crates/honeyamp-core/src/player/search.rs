@@ -2,9 +2,9 @@
 //! thread of their own.
 //!
 //! The index holds the catalog's albums (one copy each, see [`crate::catalog`]), every
-//! artist, the tracks of those albums and their local lyrics, with popularity from play
-//! counts on a logarithmic scale (the most played item is 1). Popularity is taken when the
-//! index is built: at start, after each rescan and when the lyrics arrive.
+//! artist, the tracks of those albums and the lyrics selected for playback. Popularity
+//! uses play counts on a logarithmic scale (the most played item is 1). Updating lyrics
+//! keeps the play counts from the last catalog build.
 //!
 //! The search popup and the filter of the view are two fields: a keystroke in one cancels
 //! the older query of that field only. An empty query of the popup is answered with the
@@ -20,15 +20,21 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime};
 
 use honeyamp_library::lrc::shift_time_ms;
-use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistId, Library, LyricsStore, Rgb, Track, TrackId};
+use honeyamp_library::{
+    Album, AlbumId, AlbumKey, ArtistId, Library, LyricsStore, Rgb, Track, TrackId, TrackKey, TrackLyrics,
+};
 use honeyamp_search::{
-    Cancel, Item, Kind, LyricHit, LyricSource, NameHit, NameResults, Query, QueryChannel, SearchEngine, SearchOptions,
+    Cancel, Item, Kind, LyricHit, LyricIndex, LyricSource, NameHit, NameIndex, NameResults, Query, QueryChannel,
+    SearchEngine, SearchOptions,
 };
 
 use crate::browse::ArrangedView;
 use crate::catalog::Catalog;
-use crate::command::FilterOrder;
+use crate::command::{FilterOrder, LyricsSync};
+use crate::net::lyrics::LyricsCache;
+use crate::queue::EntryId;
 
+use super::lyrics::CurrentLyrics;
 use super::picks::Picks;
 
 use super::filter::{FieldMatch, Matched, ViewFilter, album_fields};
@@ -109,13 +115,25 @@ pub struct SearchHit {
 /// The most results per section, and the most albums of the recent listening.
 pub(crate) const LIMIT: usize = 20;
 
-/// The search engine stores millisecond times, including zero for untimed lines.
-/// Remember which tracks have no timestamps alongside their generation's track IDs.
+/// Keep timing flags and track IDs from the same snapshot as the hits.
 #[derive(Clone)]
 struct IndexedCatalog {
     catalog: Arc<Catalog>,
-    untimed: Arc<HashSet<u64>>,
+    lyrics: Arc<LyricIndex>,
+    inputs: Option<Arc<LyricInputs>>,
 }
+
+/// Sources for the library worker. Search never reads the files or starts a lookup.
+struct LyricInputs {
+    store: LyricsStore,
+    cache: LyricsCache,
+    sync: LyricsSync,
+    /// Two tracks in the visible albums can share a recording key.
+    duplicates: HashMap<TrackKey, Vec<TrackId>>,
+}
+
+/// The local-only and instrumental preferences for each recording to refresh.
+pub(super) type LyricChanges = HashMap<TrackKey, (bool, bool)>;
 
 /// The engine with the catalogs its snapshots were built from, and what the player thread
 /// shares with the search thread.
@@ -175,6 +193,16 @@ impl SearchShared {
         let catalogs = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
         catalogs.iter().find(|(g, _)| *g == generation).map(|(_, catalog)| catalog.clone())
     }
+
+    fn install(&self, names: impl Into<Arc<NameIndex>>, index: IndexedCatalog) -> u64 {
+        // Register the catalog first so the new generation always finds its IDs.
+        let mut catalogs = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
+        let lyrics = index.lyrics.clone();
+        catalogs.push((self.engine.generation() + 1, index));
+        let excess = catalogs.len().saturating_sub(2);
+        catalogs.drain(..excess);
+        self.engine.set_snapshot(names, lyrics)
+    }
 }
 
 /// What the search index is built from.
@@ -182,6 +210,9 @@ pub(crate) struct IndexJob {
     pub(crate) catalog: Arc<Catalog>,
     /// The lyrics, when they are for the catalog's library.
     pub(crate) lyrics: Option<LyricsStore>,
+    pub(crate) cache: LyricsCache,
+    pub(crate) preferences: LyricChanges,
+    pub(crate) sync: LyricsSync,
     /// Plays per track key, in text form.
     pub(crate) track_plays: HashMap<String, u64>,
     /// Plays per album key, in text form.
@@ -268,27 +299,52 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
     drop(track_credits);
     drop(genre_lists);
 
-    let mut sources: Vec<TrackSource<'_>> = Vec::new();
-    if let Some(lyrics) = &job.lyrics {
+    let mut inputs =
+        job.lyrics.map(|store| LyricInputs { store, cache: job.cache, sync: job.sync, duplicates: HashMap::new() });
+    let mut sources = Vec::new();
+    let mut duplicates = HashMap::<_, Vec<_>>::new();
+    if let Some(inputs) = &inputs {
         for &album in catalog.albums() {
-            for track in library.album(album).map(|album| album.track_ids()).into_iter().flatten() {
-                if let Ok(Some(lines)) = lyrics.get(library, track) {
-                    sources.push(TrackSource { track, lyrics: lines, popularity: track_scale.of(track_plays(track)) });
+            for id in library.album(album).map(|album| album.track_ids()).into_iter().flatten() {
+                let Some(track) = library.track(id) else { continue };
+                if catalog.track(track.key) != Some(id) {
+                    duplicates.entry(track.key).or_default().push(id);
                 }
+                let preference = job.preferences.get(&track.key).copied().unwrap_or_default();
+                let mut source = inputs.source(library, id, track.key, preference);
+                source.popularity = track_scale.of(track_plays(id));
+                sources.push(source);
             }
         }
     }
-    let lyrics = shared.engine.build_lyrics(&sources)?;
-    let untimed = sources.iter().filter(|source| !source.lyrics.is_synced()).map(LyricSource::track).collect();
+    let lyrics = Arc::new(shared.engine.build_lyrics(&sources)?);
+    drop(sources);
+    if let Some(inputs) = &mut inputs {
+        inputs.duplicates = duplicates;
+    }
+    Ok(shared.install(names, IndexedCatalog { catalog: job.catalog, lyrics, inputs: inputs.map(Arc::new) }))
+}
 
-    // The catalog is registered before the snapshot is set, so a search of the new
-    // generation always finds it.
-    let mut catalogs = shared.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
-    let generation = shared.engine.generation() + 1;
-    catalogs.push((generation, IndexedCatalog { catalog: job.catalog.clone(), untimed: Arc::new(untimed) }));
-    let excess = catalogs.len().saturating_sub(2);
-    catalogs.drain(..excess);
-    Ok(shared.engine.set_snapshot(names, lyrics))
+/// The library worker also serializes rescans. Resolve keys in the installed catalog
+/// so a late reply can never redirect a line to the track now at its former position.
+pub(super) fn update_lyrics(
+    shared: &SearchShared,
+    changes: LyricChanges,
+) -> Result<Option<u64>, honeyamp_search::Error> {
+    let Some(mut index) = shared.catalog(shared.engine.generation()) else { return Ok(None) };
+    let Some(inputs) = &index.inputs else { return Ok(None) };
+    let mut sources = Vec::with_capacity(changes.len());
+    for (key, preference) in changes {
+        let duplicates = inputs.duplicates.get(&key).into_iter().flatten().copied();
+        for id in index.catalog.track(key).into_iter().chain(duplicates) {
+            sources.push(inputs.source(index.catalog.library(), id, key, preference));
+        }
+    }
+    if sources.is_empty() {
+        return Ok(None);
+    }
+    index.lyrics = Arc::new(shared.engine.update_lyrics(&sources)?);
+    Ok(Some(shared.install(shared.engine.names(), index)))
 }
 
 /// The artist of a track as it is searched, when its display string (`ARTIST`) leaves out
@@ -342,13 +398,51 @@ impl Scale {
 /// A track's lyrics as the search index reads them: times with the file's own offset.
 struct TrackSource<'a> {
     track: TrackId,
-    lyrics: honeyamp_library::TrackLyrics<'a>,
+    local: Option<TrackLyrics<'a>>,
+    cached: Vec<(u32, String)>,
+    synced: bool,
     popularity: f32,
+}
+
+impl LyricInputs {
+    fn source(
+        &self,
+        library: &Library,
+        track: TrackId,
+        key: TrackKey,
+        (local_only, forced): (bool, bool),
+    ) -> TrackSource<'_> {
+        let mut source = TrackSource { track, local: None, cached: Vec::new(), synced: false, popularity: 0.0 };
+        if forced {
+            return source;
+        }
+        let Ok(local) = self.store.get(library, track) else { return source };
+        let local_synced = local.as_ref().map(TrackLyrics::is_synced);
+        // Use the display's version and repaired times. The user offset is applied
+        // when starting playback. Synced-only filtering happens before ranking.
+        let prefer_local = local_only || (self.sync == LyricsSync::Lines && local_synced == Some(true));
+        if !prefer_local
+            && let Some(cached) = self.cache.read(&key)
+            && let Some(lyrics) =
+                CurrentLyrics::online(EntryId(0), key, &cached.found, 0, local_synced, self.sync, false)
+        {
+            source.synced = lyrics.is_synced();
+            source.cached = lyrics
+                .lines
+                .into_iter()
+                .map(|line| (u32::try_from(line.time.as_millis()).unwrap_or(u32::MAX), line.text))
+                .collect();
+        } else {
+            source.synced = local_synced.unwrap_or(false);
+            source.local = local;
+        }
+        source
+    }
 }
 
 impl LyricSource for TrackSource<'_> {
     fn is_synced(&self) -> bool {
-        self.lyrics.is_synced()
+        self.synced
     }
 
     fn track(&self) -> u64 {
@@ -356,8 +450,11 @@ impl LyricSource for TrackSource<'_> {
     }
 
     fn lines(&self) -> impl Iterator<Item = (u32, &str)> {
-        let offset = self.lyrics.offset_ms().unwrap_or(0);
-        self.lyrics.lines().map(move |line| (shift_time_ms(line.time_ms, offset), line.text))
+        let local = self.local.into_iter().flat_map(|lyrics| {
+            let offset = lyrics.offset_ms().unwrap_or(0);
+            lyrics.lines().map(move |line| (shift_time_ms(line.time_ms, offset), line.text))
+        });
+        local.chain(self.cached.iter().map(|(time, text)| (*time, text.as_str())))
     }
 
     fn popularity(&self) -> f32 {
@@ -598,9 +695,13 @@ impl SearchHandle {
 
     pub(crate) fn set_synced_lyrics_only(&self, enabled: bool) {
         if self.shared.synced_lyrics_only.swap(enabled, Ordering::Relaxed) != enabled {
-            self.submit(&self.searches, None, Job::Search);
-            self.refilter();
+            self.refresh();
         }
+    }
+
+    pub(crate) fn refresh(&self) {
+        self.submit(&self.searches, None, Job::Search);
+        self.refilter();
     }
 
     fn submit(&self, field: &SearchField, edit: Option<&str>, job: fn(String, Cancel) -> Job) {
@@ -717,9 +818,11 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
     let query = shared.personalize(query, text);
     let Ok(names) = shared.engine.match_names(&query, cancel) else { return };
     // Before the first index there is nothing to match against but the view's names.
-    let index = shared
-        .catalog(names.generation)
-        .unwrap_or_else(|| IndexedCatalog { catalog: view.catalog.clone(), untimed: Arc::default() });
+    let index = shared.catalog(names.generation).unwrap_or_else(|| IndexedCatalog {
+        catalog: view.catalog.clone(),
+        lyrics: Arc::default(),
+        inputs: None,
+    });
     let mut matched = Matched::new(&view, text, &query, &index.catalog, &names, order);
     let generation = names.generation;
     drop(names);
@@ -734,7 +837,7 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
     let Ok(lyrics) = shared.engine.match_lyric_tracks(&query, cancel) else { return };
     // A new index between the two steps: its ids would not be the ones of `index`.
     if lyrics.generation == generation {
-        matched.add_lyrics(&index.catalog, &lyrics, &index.untimed);
+        matched.add_lyrics(&index.catalog, &lyrics, &index.lyrics);
     }
     deliver(matched.filter(true));
 }
@@ -870,10 +973,10 @@ fn lyric_hit(hit: &LyricHit, index: &IndexedCatalog) -> Option<SearchHit> {
     let track = library.track(TrackId(u32::try_from(hit.track).ok()?))?;
     let album = library.album(track.album)?;
     Some(SearchHit {
-        target: if index.untimed.contains(&hit.track) {
-            Target::Track(track.key)
-        } else {
+        target: if index.lyrics.is_synced(hit.track) {
             Target::LyricLine { track: track.key, time: Duration::from_millis(u64::from(hit.time_ms)) }
+        } else {
+            Target::Track(track.key)
         },
         title: hit.text.clone(),
         title_ranges: vec![hit.range.clone()],
@@ -903,8 +1006,15 @@ pub(super) fn index_with_lyrics(
     catalog: Arc<Catalog>,
     lyrics: &[(TrackId, Vec<(u32, String)>)],
 ) {
-    let job =
-        IndexJob { catalog: catalog.clone(), lyrics: None, track_plays: HashMap::new(), album_plays: HashMap::new() };
+    let job = IndexJob {
+        catalog: catalog.clone(),
+        lyrics: None,
+        cache: LyricsCache::new(std::path::Path::new("")),
+        preferences: HashMap::new(),
+        sync: LyricsSync::default(),
+        track_plays: HashMap::new(),
+        album_plays: HashMap::new(),
+    };
     index(shared, job).expect("indexed");
     if lyrics.is_empty() {
         return;
@@ -914,9 +1024,7 @@ pub(super) fn index_with_lyrics(
         .map(|(track, lines)| honeyamp_search::TrackLyrics { track: u64::from(track.0), lines, popularity: 0.0 })
         .collect();
     let built = shared.engine.build_lyrics(&sources).expect("lyrics fit");
-    let mut catalogs = shared.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
-    catalogs.push((shared.engine.generation() + 1, IndexedCatalog { catalog, untimed: Arc::default() }));
-    shared.engine.set_snapshot(shared.engine.names(), built);
+    shared.install(shared.engine.names(), IndexedCatalog { catalog, lyrics: Arc::new(built), inputs: None });
 }
 
 #[cfg(test)]
@@ -946,6 +1054,58 @@ pub(super) fn filter_now(shared: &SearchShared, view: Arc<ArrangedView>, text: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_lyrics_update_every_visible_copy_and_reuse_the_name_index() {
+        use crate::net::lrclib::{Found, LineEdition, Lyricsfile};
+        use crate::testlib::{AlbumSpec, library};
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = library(&[
+            AlbumSpec::new("One", "Band", 1999).tracks(&["Morning"]),
+            AlbumSpec::new("Two", "Band", 2003).tracks(&["Morning"]),
+        ]);
+        let mut library = catalog.library().as_ref().clone();
+        let key = library.tracks[0].key;
+        library.tracks[1].key = key;
+        let (store, _) = LyricsStore::load(&library, dir.path());
+        let catalog = Arc::new(Catalog::new(Arc::new(library)));
+        let shared = SearchShared::new(Some(2)).unwrap();
+        let cache = LyricsCache::new(dir.path());
+        let job = |sync| IndexJob {
+            catalog: catalog.clone(),
+            lyrics: Some(store.clone()),
+            cache: cache.clone(),
+            sync,
+            preferences: HashMap::new(),
+            track_plays: HashMap::new(),
+            album_plays: HashMap::new(),
+        };
+        index(&shared, job(LyricsSync::Lines)).unwrap();
+        let names = shared.engine.names();
+        assert!(shared.engine.lyrics().is_empty());
+        let mut file: Lyricsfile = serde_json::from_value(serde_json::json!({
+            "version":"1.0", "metadata":{"title":"Morning", "artist":"Band"}, "plain":"Appendix",
+            "lines":[{"text":"Richer", "start_ms":0, "end_ms":74000,
+                "words":[{"text":"Rich", "start_ms":0}, {"text":"er", "start_ms":72000}]}]
+        }))
+        .unwrap();
+        file.line_edition = Some(LineEdition::Lrc("[01:09] Earlier".into()));
+        cache.write(&key, &Found::Lyricsfile(Box::new(file)), 1000).unwrap();
+        let update = |forced| update_lyrics(&shared, HashMap::from([(key, (false, forced))])).unwrap();
+        let matches = |query| shared.engine.match_lyric_tracks(&Query::parse(query), &Cancel::new()).unwrap();
+        let generation = update(false).unwrap();
+        assert!(Arc::ptr_eq(&names, &shared.engine.names()));
+        assert_eq!(matches("earlier").generation, generation);
+        assert_eq!(matches("earlier").tracks, [0, 1]);
+        assert_eq!(matches("earlier album:two").first_line_ms, [69000]);
+        assert!(matches("richer").tracks.is_empty());
+        assert!(matches("appendix").tracks.is_empty());
+        index(&shared, job(LyricsSync::Words)).unwrap();
+        assert!(matches("earlier").tracks.is_empty());
+        assert_eq!(matches("richer").first_line_ms, [70000, 70000]);
+        update(true).unwrap();
+        assert!(matches("richer").tracks.is_empty());
+    }
 
     #[test]
     fn concurrent_refreshes_never_cancel_a_newer_filter_with_older_text() {

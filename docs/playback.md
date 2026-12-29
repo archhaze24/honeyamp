@@ -473,4 +473,4 @@ before it says it has no lyrics.
   It retries missing and plain text results immediately. It skips tracks with synced lyrics
   in your music files and reports how many of the tracks it checked have synced lyrics.
   Running it again during the search keeps the original count.
-- The search popup and filter use local lyrics only.
+- The [search popup](search.md) and tab filter include cached lyrics for local tracks when playback uses that version.

@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Search the lyrics honeyamp saved from [LRCLIB](docs/playback.md#lyrics-from-lrclib) for your local tracks. The search popup and [tab filter](docs/browsing.md#the-live-filter) use the same lyrics as playback, even offline. Press `/` to filter the current tab.
 - Press `f` for full-screen lyrics and adjust volume beside the waveform. In a narrow window, click the speaker to open the slider.
 - Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep the same folder.
 - Turn on **Settings → General → Quit when closing the main window** to stop playback and exit when you close the window. Command+W on macOS always keeps the player running.

@@ -191,7 +191,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a song or line\n\n`Enter · ⌘/Alt+Enter`\n\nThe user confirms a song or matching lyric line.\n\n**Response** Enter plays the song. Modified Enter jumps to the line's timestamp when available.\n\n[[search#F11|F11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [[lyrics.canvas|Lyrics and Now Playing]] · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]]"
+      "text": "### Play a song or line\n\n`Enter · ⌘/Alt+Enter`\n\nThe user confirms a song or matching lyric line.\n\n**Response** Enter plays the song. Command+Enter on Mac or Alt+Enter on PC jumps to a timed line, including the track's timing adjustment.\n\n[[search#F11|F11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [[lyrics.canvas|Lyrics and Now Playing]] · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F12",

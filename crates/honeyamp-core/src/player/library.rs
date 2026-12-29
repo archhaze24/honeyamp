@@ -27,7 +27,7 @@ use crate::catalog::Catalog;
 use crate::task::{Eta, TaskKind, TaskProgress};
 
 use super::Input;
-use super::search::{self, IndexJob, SearchShared};
+use super::search::{self, IndexJob, LyricChanges, SearchShared};
 
 /// Work for the library thread.
 pub(crate) enum LibraryJob {
@@ -43,6 +43,8 @@ pub(crate) enum LibraryJob {
     CheckSession { request: Weak<str>, files: HashSet<PathBuf> },
     /// Build the search index.
     Index(IndexJob),
+    /// Refresh the selected lyrics of recordings in the current index.
+    UpdateLyrics(LyricChanges),
     /// Save the cache and end the thread.
     Shutdown,
 }
@@ -322,6 +324,11 @@ pub(crate) fn run(
                     Ok(generation) => send(LibraryMessage::Indexed { generation }),
                     Err(error) => send(LibraryMessage::Notice(format!("the search index was not built: {error}"))),
                 },
+                LibraryJob::UpdateLyrics(changes) => match search::update_lyrics(&worker.setup.search, changes) {
+                    Ok(Some(generation)) => send(LibraryMessage::Indexed { generation }),
+                    Ok(None) => {}
+                    Err(error) => send(LibraryMessage::Notice(format!("the lyrics index was not updated: {error}"))),
+                },
             }
         }
     }
@@ -372,9 +379,14 @@ fn coalesce(jobs: Vec<LibraryJob>) -> Vec<LibraryJob> {
                 }
             }
             LibraryJob::Index(job) => {
-                out.retain(|j| !matches!(j, LibraryJob::Index(_)));
+                out.retain(|j| !matches!(j, LibraryJob::Index(_) | LibraryJob::UpdateLyrics(_)));
                 out.push(LibraryJob::Index(job));
             }
+            LibraryJob::UpdateLyrics(changes) => match out.last_mut() {
+                Some(LibraryJob::Index(index)) => index.preferences.extend(changes),
+                Some(LibraryJob::UpdateLyrics(pending)) => pending.extend(changes),
+                _ => out.push(LibraryJob::UpdateLyrics(changes)),
+            },
             other => out.push(other),
         }
     }

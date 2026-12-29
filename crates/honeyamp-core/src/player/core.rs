@@ -32,7 +32,7 @@ use crate::gain::GainMode;
 use crate::history::Play;
 use crate::history_sync::{Report, Worker};
 use crate::net::lrclib::Query as LyricsQuery;
-use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
+use crate::net::lyrics::{LyricsCache, LyricsDone, OnlineLyrics, Urgency};
 use crate::net::playback::QueueCollection;
 use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
@@ -66,6 +66,9 @@ const TICK: Duration = Duration::from_millis(33);
 
 /// The largest lyric offset, either way.
 const MAX_LYRIC_OFFSET_MS: i64 = 600_000;
+
+/// Publish a batch even if the remaining cache work stalls or takes hours.
+const LYRIC_BATCH_INTERVAL: Duration = Duration::from_secs(8);
 
 /// The longest a track switch waits for the position to arrive at the new track, on top of
 /// the output delay.
@@ -317,6 +320,11 @@ struct Core {
     media_cache: crate::media_cache::MediaCache,
     /// Cached and pending lyrics from LRCLIB.
     online_lyrics: Option<OnlineLyrics>,
+    /// Cache builds can update many recordings in one pass.
+    pending_lyrics: HashSet<TrackKey>,
+    lyrics_due: Option<Instant>,
+    /// A manual rescan also picks up changes outside the watched music folders.
+    reread_lyrics_cache: bool,
     /// The playlist tab follows the configured album views.
     view_index: usize,
     view: Arc<ArrangedView>,
@@ -533,6 +541,9 @@ impl Core {
             gate: setup.gate,
             media_cache: setup.media_cache,
             online_lyrics,
+            pending_lyrics: HashSet::new(),
+            lyrics_due: None,
+            reread_lyrics_cache: false,
             view_index,
             order_view: view.clone(),
             view,
@@ -741,11 +752,12 @@ impl Core {
                         if let Some(online) = &mut self.online_lyrics {
                             online.forget(&track);
                         }
-                        self.show_fetched_lyrics(track);
+                        self.show_fetched_lyrics(track, self.cache_build.is_some());
                     }
                     Input::CacheBuilt(report) => {
                         // The build's thread has ended, or is about to: dropping it waits.
                         self.cache_build = None;
+                        self.flush_lyric_changes();
                         self.notice(report.message());
                     }
                     #[cfg(test)]
@@ -1195,12 +1207,15 @@ impl Core {
         };
         let lyrics = lyrics.filter(|lines| !synced_only || lines.is_synced());
         let offset = self.data.lyric_offset(&key.to_string());
-        if !self.lyrics_local_only
-            && let Some(online) = self.online_lyrics.as_mut()
-        {
-            online.want(key, || Some(LyricsQuery::for_track(library, track)), Urgency::Now);
-            self.state_dirty = true;
-            if let Some(answer) = online.cached(&key)
+        if !self.lyrics_local_only {
+            let cached = if let Some(online) = self.online_lyrics.as_mut() {
+                online.want(key, || Some(LyricsQuery::for_track(library, track)), Urgency::Now);
+                self.state_dirty = true;
+                online.cached(&key)
+            } else {
+                LyricsCache::new(&self.cache_dir).read(&key).map(Arc::new)
+            };
+            if let Some(answer) = cached
                 && let Some(display) = CurrentLyrics::online(
                     entry,
                     key,
@@ -1367,25 +1382,51 @@ impl Core {
     /// LRCLIB answered for a track: the lyrics shown change when it is the one playing.
     fn lyrics_fetched(&mut self, done: &LyricsDone) {
         let Some(online) = self.online_lyrics.as_mut() else { return };
-        if let Some(text) = online.done(done) {
-            self.notice(text);
-        }
+        let album = online.album_request(done);
+        let notice = online.done(done);
         if self.external_lyrics.as_ref().is_some_and(|song| song.key == done.track) {
             self.publish_external_lyrics(false);
         }
         self.state_dirty = true;
         if done.synced.is_some() {
-            self.show_fetched_lyrics(done.track);
+            self.show_fetched_lyrics(done.track, album);
+        }
+        if let Some(text) = notice {
+            self.flush_lyric_changes();
+            self.notice(text);
         }
     }
 
-    fn show_fetched_lyrics(&mut self, track: honeyamp_library::TrackKey) {
+    fn show_fetched_lyrics(&mut self, track: TrackKey, bulk: bool) {
         let shown = self.shown_index().and_then(|index| self.queue.track(index)).and_then(|queued| {
             queued.remote.as_ref().map(|r| r.key()).or_else(|| self.catalog.queued(queued).map(|(_, t)| t.key))
         });
         if shown == Some(track) {
             self.publish_lyrics();
         }
+        self.lyric_change(track, bulk && shown != Some(track));
+    }
+
+    fn lyric_change(&mut self, track: TrackKey, batch: bool) {
+        if self.lyrics.is_none() || self.catalog.track(track).is_none() {
+            return;
+        }
+        self.pending_lyrics.insert(track);
+        if batch {
+            self.lyrics_due.get_or_insert_with(|| Instant::now() + LYRIC_BATCH_INTERVAL);
+        } else {
+            self.flush_lyric_changes();
+        }
+    }
+
+    fn flush_lyric_changes(&mut self) {
+        self.lyrics_due = None;
+        if self.pending_lyrics.is_empty() {
+            return;
+        }
+        let changes =
+            self.pending_lyrics.drain().map(|key| (key, self.data.lyrics_preference(&key.to_string()))).collect();
+        self.job(LibraryJob::UpdateLyrics(changes));
     }
 
     /// Takes up the `network` setting: everything that fetches follows it at once.
@@ -1447,6 +1488,9 @@ impl Core {
         if let Some(deadline) = self.next_settings_try {
             at(deadline);
         }
+        if let Some(deadline) = self.lyrics_due {
+            at(deadline);
+        }
         if let Some((retry, _)) = self.restore.as_ref().and_then(Restore::retry) {
             at(retry);
         }
@@ -1488,6 +1532,9 @@ impl Core {
         }
         if self.next_settings_try.is_some_and(|deadline| now >= deadline) {
             self.retry_settings(now);
+        }
+        if self.lyrics_due.is_some_and(|deadline| now >= deadline) {
+            self.flush_lyric_changes();
         }
         if let Some((at, scanning)) = self.restore.as_ref().and_then(Restore::retry)
             && now >= at
@@ -2536,7 +2583,7 @@ impl Core {
                     self.sync_engine();
                 }
             }
-            Request::Rescan => self.job(LibraryJob::Rescan(None)),
+            Request::Rescan => self.rescan(),
             Request::SetConfig(config) => self.set_config(*config),
             Request::ReloadPermissions => {
                 let old = self.setup_status;
@@ -2700,7 +2747,7 @@ impl Core {
             Command::Next => self.next(steps),
             Command::Previous => self.previous(false, steps),
             Command::NextAlbum => self.next_album(),
-            Command::Rescan => self.job(LibraryJob::Rescan(None)),
+            Command::Rescan => self.rescan(),
             Command::CacheBuild(action) => self.cache_build(action),
             Command::PreviousAlbum => self.previous(true, 1),
             Command::Seek(change) => self.seek(change),
@@ -2828,6 +2875,7 @@ impl Core {
                     self.save_setting(LYRICS_SYNC_SETTING, mode.name().to_string());
                     self.publish_lyrics();
                     self.publish_external_lyrics(false);
+                    self.request_index();
                 }
             }
             Command::Instrumental(mode) => {
@@ -3300,6 +3348,9 @@ impl Core {
             }
         }
         self.lyrics_edited(&track);
+        if let Ok(key) = track.parse() {
+            self.lyric_change(key, false);
+        }
         self.notice(
             tr(if !forced {
                 "app-instrumental"
@@ -3346,6 +3397,9 @@ impl Core {
                 return;
             }
             self.lyrics_edited(&target);
+            if let Ok(key) = target.parse() {
+                self.lyric_change(key, false);
+            }
         }
         self.notice(match choice {
             LyricsChoice::Local => tr("player-lyrics-local").into(),
@@ -3719,6 +3773,11 @@ impl Core {
 
     // The library.
 
+    fn rescan(&mut self) {
+        self.reread_lyrics_cache = true;
+        self.job(LibraryJob::Rescan(None));
+    }
+
     fn library(&mut self, message: LibraryMessage) {
         self.state_dirty = true;
         match message {
@@ -3754,6 +3813,10 @@ impl Core {
             }
             LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
             LibraryMessage::Rescanned { catalog, summary, moves } => {
+                let reread = std::mem::take(&mut self.reread_lyrics_cache);
+                if reread && let Some(online) = &mut self.online_lyrics {
+                    online.forget_all();
+                }
                 let profile_ready = self.follow_recordings(moves);
                 if profile_ready
                     && (catalog.library().generation() != self.catalog.library().generation() || self.restore.is_some())
@@ -3770,6 +3833,9 @@ impl Core {
                     || !catalog.same_availability(&self.catalog)
                 {
                     self.set_catalog(catalog);
+                } else if reread {
+                    self.publish_lyrics();
+                    self.request_index();
                 }
                 if profile_ready {
                     self.restore_session(false);
@@ -3803,7 +3869,7 @@ impl Core {
             }
             LibraryMessage::Indexed { generation } => {
                 self.send(Update::Event(PlayerEvent::SearchReady { generation }));
-                self.search.refilter();
+                self.search.refresh();
             }
             LibraryMessage::Notice(text) => self.notice(text),
         }
@@ -3928,10 +3994,21 @@ impl Core {
     }
 
     fn request_index(&mut self) {
+        self.pending_lyrics.clear();
+        self.lyrics_due = None;
         let lyrics = self.lyrics.clone().filter(|lyrics| lyrics.is_for(self.catalog.library()));
         let track_plays = self.data.track_play_counts();
         let album_plays = self.data.album_play_counts();
-        self.job(LibraryJob::Index(IndexJob { catalog: self.catalog.clone(), lyrics, track_plays, album_plays }));
+        let preferences = self.data.lyrics_preferences();
+        self.job(LibraryJob::Index(IndexJob {
+            catalog: self.catalog.clone(),
+            lyrics,
+            cache: LyricsCache::new(&self.cache_dir),
+            preferences,
+            sync: self.ui.lyrics_sync,
+            track_plays,
+            album_plays,
+        }));
     }
 
     fn load_last_played(&mut self) -> HashMap<AlbumKey, SystemTime> {

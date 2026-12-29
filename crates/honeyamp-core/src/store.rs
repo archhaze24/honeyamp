@@ -580,16 +580,17 @@ impl UserStore {
         Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()?)
     }
 
-    pub(crate) fn instrumental_tracks(&self) -> Result<Vec<TrackKey>, StoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT key FROM settings WHERE key GLOB 'lyrics_source:*' AND value IN ('instrumental', 'instrumental-local')",
-        )?;
-        let keys = stmt.query_map([], |row| row.get::<_, String>(0))?;
-        Ok(keys
-            .collect::<Result<Vec<_>, _>>()?
-            .iter()
-            .filter_map(|key| key.strip_prefix("lyrics_source:")?.parse().ok())
-            .collect())
+    pub(crate) fn lyrics_sources(&self) -> Result<HashMap<TrackKey, String>, StoreError> {
+        let mut stmt = self.conn.prepare("SELECT key, value FROM settings WHERE key GLOB 'lyrics_source:*'")?;
+        let mut rows = stmt.query([])?;
+        let mut sources = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let setting: String = row.get(0)?;
+            if let Some(track) = setting.strip_prefix("lyrics_source:").and_then(|key| key.parse().ok()) {
+                sources.insert(track, row.get(1)?);
+            }
+        }
+        Ok(sources)
     }
 
     /// The frame of the main window saved last with

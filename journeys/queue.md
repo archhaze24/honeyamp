@@ -20,7 +20,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Try copies in different folders. Press gq, select the appended track and press o to check its folder. Press u to undo.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3591) · [queue-add](commands.md#queue-add)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3645) · [queue-add](commands.md#queue-add)
 
 - GIF · [Tracks join the queue at the end and after the current song](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif)
 
@@ -56,7 +56,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** On the Playlists tab, r renames a playlist. The u key undoes the addition.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2261) · [queue-random-album](commands.md#queue-random-album)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2308) · [queue-random-album](commands.md#queue-random-album)
 
 - GIF · [Undo removes a randomly added album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-random.gif)
 
@@ -269,7 +269,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Removing the current song selects the next one or stops at the end. Paused playback stays paused. Press `u` to restore the song at its previous time, playing or paused as before.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3627) · [queue-remove](commands.md#queue-remove) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3681) · [queue-remove](commands.md#queue-remove) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
 
 - GIF · [Undo restores a single song to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif)
 - GIF · [Undo restores a range of tracks after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif)
@@ -308,7 +308,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** In a music service, press `a` on a track. Clear the queue before it loads. The queue stays empty. Press `u` before the next edit or exit to restore it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2678) · [queue-clear](commands.md#queue-clear) · [Route 04](routes.md#route-04)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2725) · [queue-clear](commands.md#queue-clear) · [Route 04](routes.md#route-04)
 
 - GIF · [With playback paused, press comma then c to clear the queue. Press u to restore it.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-clear.gif)
 
@@ -326,7 +326,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Add a song while a restored stream is paused. Drag the song onto itself. Seek and press `u`. The song disappears and the new position stays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2582) · [undo](commands.md#undo) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2629) · [undo](commands.md#undo) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
 
 - GIF · [Undo restores two tracks without overlapping rows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif)
 - GIF · [With playback paused, press comma then c to clear the queue. Press u to restore it.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-clear.gif)

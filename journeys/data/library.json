@@ -492,7 +492,7 @@
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L606",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L707",
       "clips": [
         "grid-filter.gif",
         "grid-exclude.gif",
@@ -561,7 +561,7 @@
       "title": "Inspect a match",
       "trigger": "The user expands a matching album.",
       "state": "Tag or lyrics match.",
-      "response": "A quotation mark means the lyrics match. A dot marks a title or artist match alone. `Synced lyrics only` in Settings > Playback hides untimed hits.",
+      "response": "Quotes mark lyric hits, including cached LRCLIB lines. A dot marks only a title or artist match. Synced lyrics only hides untimed hits.",
       "check": "Press j to select a track. Cmd+Enter on Mac or Alt+Enter on PC plays it at its first matching line. With no timed match, even for a tag alone, it plays from the start.",
       "keys": "Enter · ⌘/Alt+Enter",
       "commands": [

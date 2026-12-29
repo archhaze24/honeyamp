@@ -245,8 +245,8 @@ missing [artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRC
 The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.
 The build leaves your files alone and skips tracks with a synced Lyricsfile in the cache.
 If **Synced lyrics only** is off, a Lyricsfile without timestamps can supply plain text offline.
-It never replaces synced lyrics. If LRCLIB sends only LRC or plain text outside a Lyricsfile,
-the player skips that result during the build but can still fetch it during playback.
+If LRCLIB returns only LRC or plain text, the build saves it for offline use and [search](search.md).
+Playback can still fetch a better version later. Plain text never replaces synced lyrics.
 Open **Settings → Plugins → Installed**. Under **Built in**, open **LRCLIB** or **Artist Pictures**
 and choose **Permissions** to review access. The build sends LRCLIB at most one request every two seconds,
 so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build

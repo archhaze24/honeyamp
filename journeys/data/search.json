@@ -127,7 +127,7 @@
       "trigger": "The user types a title, artist or lyrics.",
       "state": "Search field.",
       "response": "Matches appear in groups of up to 20 rows each.",
-      "check": "Search uses local lyrics. With Synced lyrics only on, untimed lines stop matching. Try the title or artist instead.",
+      "check": "For local tracks, search includes cached LRCLIB lines selected for playback. Synced lyrics only hides untimed hits. Try the title or artist instead.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "clips": [
         "search-open.gif"
@@ -238,7 +238,7 @@
       "title": "Play a song or line",
       "trigger": "The user confirms a song or matching lyric line.",
       "state": "Track or lyric result.",
-      "response": "Enter plays the song. Modified Enter jumps to the line's timestamp when available.",
+      "response": "Enter plays the song. Command+Enter on Mac or Alt+Enter on PC jumps to a timed line, including the track's timing adjustment.",
       "check": "Look for the time beside the line. Without it, playback starts at the beginning. With Super selected, use Super+Enter. With Ctrl selected, keep Alt+Enter.",
       "keys": "Enter · ⌘/Alt+Enter",
       "commands": [

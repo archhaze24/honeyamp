@@ -72,6 +72,9 @@ struct Stored {
     outcome: Outcome,
     #[serde(default)]
     checked_lyricsfile: bool,
+    /// A bulk fallback can still be upgraded on first playback.
+    #[serde(default)]
+    bulk_fallback: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lyricsfile: Option<Box<Lyricsfile>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -89,6 +92,7 @@ struct Stored {
 pub(crate) struct Cached {
     pub(crate) found: Found,
     checked_lyricsfile: bool,
+    bulk_fallback: bool,
     /// When it was fetched, in seconds since the Unix epoch.
     pub(crate) fetched_at: u64,
 }
@@ -96,6 +100,9 @@ pub(crate) struct Cached {
 impl Cached {
     /// An LRC cached by an older player gets one chance to upgrade to Lyricsfile.
     pub(crate) fn stands(&self, now: u64) -> bool {
+        if self.bulk_fallback {
+            return false;
+        }
         let keep = match self.found {
             Found::Synced(_) => return self.checked_lyricsfile,
             Found::Lyricsfile(ref file) if file.metadata.instrumental => RETRY_INSTRUMENTAL,
@@ -109,12 +116,36 @@ impl Cached {
 
     /// A recent LRC answer means we already tried Lyricsfile, so wait as for a miss.
     fn needs_lyricsfile(&self, now: u64) -> bool {
+        if self.bulk_fallback {
+            return now.saturating_sub(self.fetched_at) >= RETRY_AFTER.as_secs();
+        }
         match self.found {
             Found::Synced(_) => {
                 !self.checked_lyricsfile || now.saturating_sub(self.fetched_at) >= RETRY_AFTER.as_secs()
             }
             _ => !self.stands(now),
         }
+    }
+}
+
+/// Keep both timing editions when a later answer has less precise timings.
+fn quality(found: &Found) -> (u8, u8) {
+    match found {
+        Found::Lyricsfile(file) if file.metadata.instrumental => (1, 0),
+        Found::Lyricsfile(file) if file.lines.is_empty() => (3, 0),
+        Found::Lyricsfile(file) => {
+            let words = file.lines.iter().any(|line| !line.words.is_empty());
+            let lines = match file.line_edition {
+                Some(LineEdition::File(_)) => 2,
+                Some(LineEdition::Lrc(_)) => 1,
+                None => 0,
+            };
+            (if words { 6 } else { 5 }, lines)
+        }
+        Found::Synced(_) => (4, 0),
+        Found::Plain(_) => (2, 0),
+        Found::Instrumental => (1, 0),
+        Found::Nothing => (0, 0),
     }
 }
 
@@ -159,21 +190,26 @@ impl LyricsCache {
             (Outcome::Nothing, _, _) => Found::Nothing,
             _ => return None,
         };
-        Some(Cached { found, checked_lyricsfile: stored.checked_lyricsfile, fetched_at: stored.fetched_at })
+        Some(Cached {
+            found,
+            checked_lyricsfile: stored.checked_lyricsfile,
+            bulk_fallback: stored.bulk_fallback,
+            fetched_at: stored.fetched_at,
+        })
     }
 
     /// Keep a synced answer across misses, even on a manual refresh.
     /// An automatic upgrade probe also preserves the original LRC.
     fn update(&self, track: &TrackKey, found: &Found, fetched_at: u64, force: bool) -> std::io::Result<bool> {
         let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if (!found.synced() || (!force && matches!(found, Found::Synced(_))))
-            && let Some(old) = self.read(track)
-            && old.found.synced()
+        if let Some(old) = self.read(track)
+            && (quality(&old.found) > quality(found)
+                || (!force && matches!(found, Found::Synced(_)) && old.found.synced()))
         {
-            self.store(track, &old.found, fetched_at)?;
-            return Ok(true);
+            self.store(track, &old.found, fetched_at, false)?;
+            return Ok(old.found.synced());
         }
-        self.store(track, found, fetched_at)?;
+        self.store(track, found, fetched_at, false)?;
         Ok(found.synced())
     }
 
@@ -186,21 +222,24 @@ impl LyricsCache {
         self.read(track).is_none_or(|cached| cached.needs_lyricsfile(now))
     }
 
-    /// Keep genuine misses, but leave legacy lyrics for on-demand lookups.
+    /// Make a fallback available offline without suppressing a playback upgrade.
     pub(crate) fn write_bulk(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<bool> {
-        if matches!(found, Found::Synced(_) | Found::Plain(_)) {
-            return Ok(false);
-        }
         let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(old) = self.read(track)
-            && (!old.needs_lyricsfile(fetched_at) || (!found.synced() && old.found.synced()))
-        {
-            return Ok(false);
+        if let Some(old) = self.read(track) {
+            if !old.needs_lyricsfile(fetched_at) {
+                return Ok(false);
+            }
+            if quality(&old.found) > quality(found) || (old.found.synced() && matches!(found, Found::Synced(_))) {
+                // Remember the check so another build won't repeat it immediately.
+                self.store(track, &old.found, fetched_at, old.bulk_fallback)?;
+                return Ok(false);
+            }
         }
-        self.store(track, found, fetched_at).map(|()| true)
+        let fallback = matches!(found, Found::Synced(_) | Found::Plain(_));
+        self.store(track, found, fetched_at, fallback).map(|()| true)
     }
 
-    fn store(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<()> {
+    fn store(&self, track: &TrackKey, found: &Found, fetched_at: u64, bulk_fallback: bool) -> std::io::Result<()> {
         let (outcome, synced, plain) = match found {
             Found::Lyricsfile(_) => (Outcome::Lyricsfile, None, None),
             Found::Synced(text) => (Outcome::Synced, Some(text.clone()), None),
@@ -219,7 +258,8 @@ impl LyricsCache {
             outcome,
             synced,
             plain,
-            checked_lyricsfile: true,
+            checked_lyricsfile: !bulk_fallback,
+            bulk_fallback,
             line_edition: lyricsfile.as_mut().and_then(|f| f.line_edition.take()),
             lyricsfile,
         };
@@ -390,6 +430,10 @@ impl OnlineLyrics {
         self.remembered.remove(track);
     }
 
+    pub(crate) fn forget_all(&mut self) {
+        self.remembered.clear();
+    }
+
     /// Starts the thread that asks. `done` hands its answers to the player thread.
     pub(crate) fn start(
         gate: Gate,
@@ -441,6 +485,10 @@ impl OnlineLyrics {
     /// Whether a track is being asked for.
     pub(crate) fn is_asking(&self, track: &TrackKey) -> bool {
         self.asked.contains_key(&(*track, Access::current(&self.gate)))
+    }
+
+    pub(crate) fn album_request(&self, done: &LyricsDone) -> bool {
+        self.asked.get(&(done.track, done.access)) == Some(&Urgency::Later)
     }
 
     /// Asks for a track's lyrics whatever the cache holds: `lyrics-fetch`. Returns
@@ -581,7 +629,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = LyricsCache::new(dir.path());
         for text in ["Untimed", "[00:01]"] {
-            cache.store(&key(1), &Found::Synced(text.into()), 1000).unwrap();
+            cache.store(&key(1), &Found::Synced(text.into()), 1000, false).unwrap();
             assert!(cache.read(&key(1)).is_none());
             assert!(cache.needs_lyricsfile(&key(1), 1001));
         }
@@ -853,9 +901,17 @@ mod tests {
         let track = key(1);
         let now = 1000;
         let lrc = Found::Synced("[00:05] Old".into());
-        for fallback in [&lrc, &Found::Plain("Old".into())] {
-            assert!(!cache.write_bulk(&track, fallback, now).unwrap());
-            assert!(cache.read(&track).is_none());
+        for (key, fallback) in [(key(2), &lrc), (key(3), &Found::Plain("Old".into()))] {
+            assert!(cache.write_bulk(&key, fallback, now).unwrap());
+            let cached = cache.read(&key).unwrap();
+            assert_eq!(cached.found, *fallback);
+            assert!(!cached.stands(now), "first playback may upgrade the fallback");
+            assert!(!cache.needs_lyricsfile(&key, now), "a second build skips a recent check");
+            assert!(cache.needs_lyricsfile(&key, now + RETRY_AFTER.as_secs()));
+            assert_eq!(cache.update(&key, &Found::Nothing, now + 1, false).unwrap(), fallback.synced());
+            let kept = cache.read(&key).unwrap();
+            assert_eq!(kept.found, *fallback);
+            assert!(kept.stands(now + 2), "playback will not keep asking");
         }
         assert!(cache.write_bulk(&track, &Found::Nothing, now).unwrap());
         let retry = now + RETRY_AFTER.as_secs();
@@ -867,6 +923,7 @@ mod tests {
         assert!(cache.needs_lyricsfile(&track, later));
         assert!(!cache.write_bulk(&track, &Found::Nothing, later).unwrap());
         assert_eq!(cache.read(&track).unwrap().found, lrc);
+        assert!(!cache.needs_lyricsfile(&track, later));
     }
 
     #[test]
@@ -888,6 +945,9 @@ mod tests {
         both.line_edition = Some(LineEdition::Lrc("[00:01] Line".into()));
         let both = Found::Lyricsfile(both);
         cache.write(&key(3), &both, 1000).unwrap();
+        for fallback in [&answer, &Found::Synced("[00:05] Legacy".into()), &Found::Nothing] {
+            cache.write(&key(3), fallback, 2000).unwrap();
+        }
         assert_eq!(cache.read(&key(3)).unwrap().found, both);
         std::fs::write(
             cache.path(&key(2)),

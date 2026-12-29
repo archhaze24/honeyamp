@@ -391,7 +391,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** A rescan or a change of view keeps the latest query. Shorten it if nothing matches. Click × to clear it. The magnifying glass opens a separate search. Close any dialog before running `cmd filter`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L606) · [filter](commands.md#filter) · [Route 02](routes.md#route-02) · [Route 19](routes.md#route-19)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L707) · [filter](commands.md#filter) · [Route 02](routes.md#route-02) · [Route 19](routes.md#route-19)
 
 - GIF · [The cover outline pulses when Enter confirms the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-filter.gif)
 - GIF · [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-exclude.gif)
@@ -461,7 +461,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** The user expands a matching album.
 
-**Response** A quotation mark means the lyrics match. A dot marks a title or artist match alone. `Synced lyrics only` in Settings > Playback hides untimed hits.
+**Response** Quotes mark lyric hits, including cached LRCLIB lines. A dot marks only a title or artist match. Synced lyrics only hides untimed hits.
 
 **Check** Press j to select a track. Cmd+Enter on Mac or Alt+Enter on PC plays it at its first matching line. With no timed match, even for a tag alone, it plays from the start.
 

@@ -13,12 +13,12 @@
 //! A unit found only in lyrics is [`Tier::Lyrics`], after every other.
 //! Equal units keep their view order.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::time::Duration;
 
 use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistKey, Library, TrackId, TrackKey};
-use honeyamp_search::{Filter, Kind, LyricMatches, MatchedIn, NameMatches, Place, Query, Relevance, Tier};
+use honeyamp_search::{Filter, Kind, LyricIndex, LyricMatches, MatchedIn, NameMatches, Place, Query, Relevance, Tier};
 
 use crate::browse::{ArrangedView, GroupKey, UnitKey, Units, ViewGroup};
 use crate::catalog::Catalog;
@@ -298,13 +298,13 @@ impl<'v> Matched<'v> {
     }
 
     /// Adds the tracks whose lyrics matched.
-    pub(crate) fn add_lyrics(&mut self, index: &Catalog, lyrics: &LyricMatches, untimed: &HashSet<u64>) {
+    pub(crate) fn add_lyrics(&mut self, index: &Catalog, lyrics: &LyricMatches, timing: &LyricIndex) {
         let library = self.view.catalog.library();
         let ids = Ids { view: &self.view.catalog, index };
         for (at, &id) in lyrics.tracks.iter().enumerate() {
             let Some(track) = ids.track(id) else { continue };
             self.tracks[track.index()] |= TRACK_LYRICS;
-            if !untimed.contains(&id)
+            if timing.is_synced(id)
                 && let Some(&time) = lyrics.first_line_ms.get(at)
             {
                 self.lines.insert(track, time);

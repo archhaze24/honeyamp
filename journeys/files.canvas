@@ -64,7 +64,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The files stay on disk. A copy of the same file in another folder can take over. With no matching copy, the row disappears.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417)"
+      "text": "### Exclude a folder\n\n`:library-remove`\n\nThe user removes a folder in settings or supplies a path to `:library-remove`.\n\n**Response** The files stay on disk. A copy of the same file in another folder can take over. With no matching copy, the row disappears.\n\n[[files#D02|D02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L429)"
     },
     {
       "id": "D03",

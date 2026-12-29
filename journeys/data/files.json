@@ -60,7 +60,7 @@
         "library-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L417"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/library.rs#L429"
     },
     {
       "id": "D03",
@@ -70,7 +70,7 @@
       "trigger": "The user waits for an automatic scan or presses comma, then Shift+R to scan now.",
       "state": "The grid already shows the new album without a cover.",
       "response": "The grid updates in the background. The player keeps previous data for unreachable folders still in the list.",
-      "check": "When the scan finishes, a message at the bottom says \"no changes\". Add `cover.jpg` to the album folder. The next scan reports \"1 album changed\".",
+      "check": "Add `cover.jpg` to an album. The next scan reports one changed album. A manual rescan also picks up changes to cached lyrics in search.",
       "keys": ",R",
       "commands": [
         "rescan-library"
@@ -357,7 +357,7 @@
       "trigger": "Run `:build-caches pictures` or `:build-caches lyrics`.",
       "state": "Network and plugin access on.",
       "response": "Photos need Artist photos on. Failed lookups count separately. Retry with the same command.",
-      "check": "Go offline. Saved photos and synced lyrics still show. Turn off Synced lyrics only to see untimed Lyricsfiles too.",
+      "check": "Go offline. Saved photos and synced lyrics still show. Search for a cached line. Disable Synced lyrics only to include plain text.",
       "keys": ":build-caches pictures / lyrics",
       "commands": [
         "build-caches"

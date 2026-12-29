@@ -202,12 +202,15 @@ QWERTY and Russian ЙЦУКЕН: `rbyj` finds "Кино".
 short word, two in a long one; two swapped letters count as one) and the search runs again. The search popup and the
 live filter's field say what the query was corrected to.
 
-**Lyrics** search the [preferred local text](library.md#lyrics) for each track, ignoring case, diacritics
-and punctuation. If the track has both an `.lrc` file and lyrics in its tags, only the winning source is searched.
-Turn on [Synced lyrics only](playback.md#lyrics) to skip untimed lines in both search and the
-[tab filter](browsing.md#the-live-filter).
-You can still find the track by title or artist. Search only reads lyrics in your files and tags.
-It skips [LRCLIB lyrics](playback.md#lyrics-from-lrclib), even after honeyamp saves them in the cache.
+Type a few words from a song into search. **Lyrics** lists matching lines from the version you would see during playback.
+This includes
+[cached LRCLIB lyrics](playback.md#lyrics-from-lrclib) for local tracks, even offline.
+Searching never sends your query to LRCLIB. The search ignores case, diacritics and punctuation.
+Right-click the lyrics during playback and choose **Use local lyrics** to search only that track's [files and tags](library.md#lyrics).
+Choose **Use automatic lyrics** in the same menu to include cached versions again.
+Turn on **Settings → Playback → Synced lyrics only** to hide untimed lines across your library
+in search and the [tab filter](browsing.md#the-live-filter).
+You can still find the track by title or artist.
 
 ### Field filters
 

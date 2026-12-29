@@ -15,6 +15,8 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use honeyamp_library::TrackKey;
+
 use crate::command::LyricsChoice;
 use crate::history::Play;
 use crate::queue::{Cursor, QueueSnapshot};
@@ -188,27 +190,38 @@ impl UserData {
 
     pub(crate) fn restore_instrumentals(&mut self, gate: Option<&crate::net::Gate>) {
         let Some(gate) = gate else { return };
-        let Some(saved) = self.reader().and_then(|store| store.instrumental_tracks().ok()) else { return };
+        let preferences = self.lyrics_preferences();
         let mut keys = gate.instrumental.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         keys.clear();
-        keys.extend(saved);
+        keys.extend(preferences.into_iter().filter_map(|(key, (_, forced))| forced.then_some(key)));
+    }
+
+    /// Read all source choices in one query, including edits still waiting for the writer.
+    pub(crate) fn lyrics_preferences(&mut self) -> HashMap<TrackKey, (bool, bool)> {
+        let mut preferences: HashMap<_, _> = self
+            .reader()
+            .and_then(|store| store.lyrics_sources().ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(key, value)| (key, Self::source_choice(&value)))
+            .collect();
         for (setting, (value, _)) in &self.settings {
             if let Some(key) = setting.strip_prefix("lyrics_source:").and_then(|key| key.parse().ok()) {
-                if matches!(value.as_str(), "instrumental" | "instrumental-local") {
-                    keys.insert(key);
-                } else {
-                    keys.remove(&key);
-                }
+                preferences.insert(key, Self::source_choice(value));
             }
         }
+        preferences
     }
 
     pub(crate) fn lyrics_preference(&mut self, track: &str) -> (bool, bool) {
-        match self.setting(&lyrics_source_setting(track)).as_deref() {
-            Some("instrumental") => (false, true),
-            Some("instrumental-local") => (true, true),
-            Some(value) => (value == LyricsChoice::Local.name(), false),
-            None => (false, false),
+        self.setting(&lyrics_source_setting(track)).as_deref().map(Self::source_choice).unwrap_or_default()
+    }
+
+    fn source_choice(value: &str) -> (bool, bool) {
+        match value {
+            "instrumental" => (false, true),
+            "instrumental-local" => (true, true),
+            _ => (value == LyricsChoice::Local.name(), false),
         }
     }
 

@@ -367,7 +367,7 @@ mod tests {
             let file = format!("version: '1.0'\nmetadata: {{artist: Artist, title: {title}}}\n{body}");
             fixtures.answer(&format!("{get}{title}"), 200, serde_json::json!({"lyricsfile":file}).to_string());
         }
-        fixtures.answer(&format!("{get}Legacy"), 200, r#"{"plainLyrics":"Skipped"}"#);
+        fixtures.answer(&format!("{get}Legacy"), 200, r#"{"plainLyrics":"Fallback"}"#);
         let switch = NetworkSwitch::new(true);
         let gate = Gate::unspaced(fixtures, switch.clone());
         let mut setup = setup(dir.path(), catalog, gate.clone());
@@ -386,14 +386,14 @@ mod tests {
             written.push(track);
             online.forget(&track);
         }
-        assert_eq!(written, [plain, new, timed, miss]);
+        assert_eq!(written, [plain, new, timed, miss, legacy]);
         for track in [plain, new] {
             let answer = online.cached(&track).unwrap();
             assert!(matches!(&answer.found, Found::Lyricsfile(file) if file.plain.as_deref() == Some("New")));
         }
         assert!(online.cached(&timed).unwrap().found.synced());
         assert_eq!(online.cached(&miss).unwrap().found, Found::Nothing);
-        assert!(online.cached(&legacy).is_none());
+        assert_eq!(online.cached(&legacy).unwrap().found, Found::Plain("Fallback".into()));
     }
 
     #[test]
