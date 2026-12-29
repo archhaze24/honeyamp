@@ -507,7 +507,7 @@ pub(super) fn header(
             && let Some(subject) = loc.page.subject.as_deref()
         {
             let liked = subject.liked == Some(true);
-            let show = liked || loc.native.navigation == Some(i);
+            let show = liked || loc.native.navigation == Some(i) && honeyamp_ui::keyboard_cursor::visible(window, cx);
             let amount = focus_fade(("navigation-like", i), show, window, cx).max(hover);
             honeyamp_ui::controls::like_button(("source-navigation", i), liked, window, cx)
                 .opacity(amount)

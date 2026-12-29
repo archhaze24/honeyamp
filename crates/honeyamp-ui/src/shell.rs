@@ -1341,7 +1341,7 @@ impl Render for Shell {
                 ),
             );
 
-        let focused = self.focused;
+        let focused = self.focused.filter(|_| crate::keyboard_cursor::visible(window, cx));
         let outline = |width: f32| div().absolute().top_0().bottom(px(BAR_GAP)).w(px(width)).rounded(px(radius::CARD));
         let panel_overlay =
             |side| self.right_overlay.as_ref().filter(|_| side == ShellSide::Right).map(|build| build());

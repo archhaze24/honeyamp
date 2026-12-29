@@ -1867,7 +1867,8 @@ impl AlbumGrid {
         self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
-        let grid_focused = self.cursor_enabled && self.focus.is_focused(window);
+        let grid_focused =
+            self.cursor_enabled && self.focus.is_focused(window) && crate::keyboard_cursor::visible(window, cx);
         // Where the selected cell is drawn this frame, for the ring to stay on it.
         let mut selected_place = None;
 
@@ -2481,7 +2482,10 @@ impl AlbumGrid {
             .children(self.loading.indicator((key, None), frame.now, window, cx).map(|i| i.cover(side)))
             .children(self.like_control(key, None, window, cx).and_then(|heart| {
                 let show = (!self.liked_collection && self.likes[&(key, None)])
-                    || (self.cursor_enabled && self.focus.is_focused(window) && self.model.selected == index);
+                    || (self.cursor_enabled
+                        && self.model.selected == index
+                        && self.focus.is_focused(window)
+                        && crate::keyboard_cursor::visible(window, cx));
                 let amount = focus_fade(("tile-heart", key.0), show, window, cx).max(hover);
                 (amount > 0. || self.pointer_tile == Some(key)).then(|| {
                     let inset = like_inset(side, self.portraits);

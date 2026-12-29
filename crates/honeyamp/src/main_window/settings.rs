@@ -1287,6 +1287,19 @@ impl Settings {
             return (false, None);
         }
         if vertical || left || right || matches!(key, Key::Enter | Key::Escape | Key::Tab) {
+            if (vertical || left || right || key == Key::Tab) && honeyamp_ui::keyboard_cursor::show(window, cx) {
+                self.motion.jump();
+                let reveal = if let Some(menu) = &self.menu {
+                    menu.scroll.reveal_hidden(menu.index)
+                } else if let Some(dialog) = &self.dialog {
+                    dialog.scroll.reveal_hidden(dialog.index + 1)
+                } else {
+                    self.focus == Focus::Row && self.scroll.reveal_hidden(self.scroll_index())
+                };
+                if reveal {
+                    return handled;
+                }
+            }
             self.hovered.set(None);
             self.keyboard_pointer.set(Some(window.mouse_position()));
         }

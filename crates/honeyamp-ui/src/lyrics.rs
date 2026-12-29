@@ -1450,33 +1450,34 @@ impl LyricsView {
         let placed =
             Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style, self.is_plain());
         let line = placed.iter().find(|line| Some(line.index) == self.cursor.or(self.current) && line.edge > 0.0);
-        self.highlight = line.filter(|_| self.cursor.is_some()).map(|target| {
-            let previous = self.highlight.and_then(|old| placed.iter().find(|p| p.index == old.index));
-            let marker = ReadingHighlight::follow(
-                self.highlight,
-                target.index,
-                target.top,
-                target.height,
-                previous.map(|p| (p.top, p.height)),
-                Clock::global(cx),
-                now,
-            );
-            if !marker.top.done(now) || !marker.height.done(now) {
-                crate::debug::animate(window, cx, "lyrics cursor");
-            }
-            content.push(
-                div()
-                    .absolute()
-                    .left(px(style.pad_x))
-                    .top(px(target.top + marker.top.value(now)))
-                    .w(px(text_width))
-                    .h(px((target.height + marker.height.value(now)).max(1.)))
-                    .rounded(px(10.))
-                    .bg(palette.white(0.09 * come))
-                    .into_any_element(),
-            );
-            marker
-        });
+        self.highlight =
+            line.filter(|_| self.cursor.is_some() && crate::keyboard_cursor::visible(window, cx)).map(|target| {
+                let previous = self.highlight.and_then(|old| placed.iter().find(|p| p.index == old.index));
+                let marker = ReadingHighlight::follow(
+                    self.highlight,
+                    target.index,
+                    target.top,
+                    target.height,
+                    previous.map(|p| (p.top, p.height)),
+                    Clock::global(cx),
+                    now,
+                );
+                if !marker.top.done(now) || !marker.height.done(now) {
+                    crate::debug::animate(window, cx, "lyrics cursor");
+                }
+                content.push(
+                    div()
+                        .absolute()
+                        .left(px(style.pad_x))
+                        .top(px(target.top + marker.top.value(now)))
+                        .w(px(text_width))
+                        .h(px((target.height + marker.height.value(now)).max(1.)))
+                        .rounded(px(10.))
+                        .bg(palette.white(0.09 * come))
+                        .into_any_element(),
+                );
+                marker
+            });
         self.hover_fades.retain(|(_, fade)| !fade.done(now));
         if !self.hover_fades.is_empty() {
             crate::debug::animate(window, cx, "lyrics hover");

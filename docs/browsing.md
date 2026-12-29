@@ -436,6 +436,9 @@ in the title-bar menu (…), or run `:filter-clear`.
 
 The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears all marks.
 
+A click hides the keyboard outline. Press an arrow key, `h`, `j`, `k`, `l` or Tab to bring it back and move.
+If you scrolled the cursor out of view, the first press shows it. Volume and playback keys leave the outline hidden.
+
 | Key | Goes to |
 |---|---|
 | Control+H, Control+L | Focus the left panel or the queue. Open it if hidden. Use Control on every system. |

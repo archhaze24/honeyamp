@@ -1518,7 +1518,8 @@ impl QueueView {
 
         let block_width = width - 2.0 * PAD_X;
         // The cursor shows only while the queue has the keyboard.
-        let cursor = self.cursor_stop().filter(|_| self.focus.is_focused(window));
+        let cursor =
+            self.cursor_stop().filter(|_| self.focus.is_focused(window) && crate::keyboard_cursor::visible(window, cx));
         let mut content: Vec<AnyElement> = Vec::new();
         self.reorder.begin_frame(scroll);
         let fade_background = self.crossfade || self.reflow.is_some();
@@ -2101,7 +2102,7 @@ impl Render for QueueView {
             self.empty_shown =
                 clock.tween_at(frame.now, self.empty_shown.value(frame.now), f32::from(empty), Motion::FADE);
         }
-        let browse = empty && self.keyboard_focus;
+        let browse = empty && self.keyboard_focus && crate::keyboard_cursor::visible(window, cx);
         if self.browse_shown.target() != f32::from(browse) {
             self.browse_shown =
                 clock.tween_at(frame.now, self.browse_shown.value(frame.now), f32::from(browse), Motion::FADE);

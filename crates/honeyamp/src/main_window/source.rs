@@ -2312,6 +2312,14 @@ impl MainWindow {
         }
     }
 
+    pub(super) fn reveal_source_cursor(&self, cx: &mut Context<Self>) -> bool {
+        let revealed = self.source.current.as_ref().is_some_and(|loc| loc.reveal_hidden(cx));
+        if revealed {
+            self.center.update(cx, |_, cx| cx.notify());
+        }
+        revealed
+    }
+
     pub(super) fn source_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let cmd = source_binding(cmd);
         if matches!(cmd, Command::SearchNext | Command::SearchPrevious) {
@@ -2343,9 +2351,8 @@ impl MainWindow {
                 );
         }
         if (super::grid_cursor_action(cmd) || matches!(cmd, Command::Like | Command::GotoCursor(_)))
-            && self.source.current.as_ref().is_some_and(|loc| loc.reveal_hidden(cx))
+            && self.reveal_source_cursor(cx)
         {
-            self.center.update(cx, |_, cx| cx.notify());
             return true;
         }
         if matches!(cmd, Command::Download | Command::CopyFile) {
@@ -2833,6 +2840,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         from.towards(&end, motion.value(now))
                     });
                     outline.set(Some(shape));
+                    if !honeyamp_ui::keyboard_cursor::visible(window, cx) {
+                        return;
+                    }
                     if header || transition.is_some_and(|(_, start, _)| start.is_none()) {
                         shape.paint(window);
                     } else if active.is_none() || !plain && transition.is_some() {
@@ -2935,7 +2945,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let row_key = loc.row_key(i);
                 let still_visible = move |s: &Browser| s.accepts_row(i, row_key);
                 let (surface, hover) = hover_surface(("source-row", i), window, cx, |_, _, _| {});
-                let selected = loc.native.navigation.is_none() && loc.cursor == i;
+                let selected = loc.native.navigation.is_none()
+                    && loc.cursor == i
+                    && honeyamp_ui::keyboard_cursor::visible(window, cx);
                 let mut row = surface
                     .when_some(appended.filter(|(first, _)| i >= *first), |row, (_, fade)| {
                         row.opacity(fade.value(frame.now))

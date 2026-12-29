@@ -53,7 +53,7 @@ Installation, setup, permissions and the first track.
 
 **Response** Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.
 
-**Check** Cancel keeps the list. Removing a folder leaves files on disk. After adding a folder, open ? and press Esc. Continue still has focus.
+**Check** Cancel keeps the list. Removing a folder leaves files on disk. After picking with a mouse, Enter still activates Continue. Try ? and Esc first.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L356) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 

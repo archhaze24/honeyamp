@@ -73,6 +73,7 @@ use honeyamp_ui::command_palette::{
     self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode, PalettePick,
 };
 use honeyamp_ui::context_menu::ContextMenu;
+use honeyamp_ui::keyboard_cursor;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::{LyricsScreen, LyricsScreenBack};
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
@@ -1101,6 +1102,23 @@ impl MainWindow {
             BrowseScreen::Source => None,
             BrowseScreen::Playlists => self.playlists.grid.as_ref(),
             BrowseScreen::Library => Some(&self.grid),
+        }
+    }
+
+    fn resume_navigation(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !navigates_cursor(command) || !keyboard_cursor::show(window, cx) {
+            return false;
+        }
+        if self.screen_shown || !matches!(command, Command::Move(_) | Command::FocusNext | Command::FocusPrevious) {
+            return false;
+        }
+        match self.area(window, cx) {
+            Area::Grid if self.source.active => self.reveal_source_cursor(cx),
+            Area::Grid => self.visible_grid().is_some_and(|grid| grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))),
+            Area::Queue => self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx)),
+            Area::Lyrics => {
+                !self.on_links(window, cx) && self.lyrics.update(cx, |lyrics, cx| lyrics.reveal_hidden_cursor(cx))
+            }
         }
     }
 
@@ -2445,6 +2463,9 @@ impl MainWindow {
 
     fn overlay_key(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let stroke = keyseq::read(key, keyseq::layout(cx), false);
+        if !self.command_open && stroke.is_some_and(|(s, _)| navigation_key(s.key)) {
+            keyboard_cursor::show(window, cx);
+        }
         if self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
             let context = self.key_context(window, cx);
             if let (Some((stroke, _)), Some(menu)) = (stroke, self.context_menu.as_mut()) {
@@ -2609,6 +2630,11 @@ impl MainWindow {
             return;
         }
         if self.playlists.dialog.is_some() {
+            if keyseq::read(&event.keystroke, keyseq::layout(cx), self.editing_dialog_text())
+                .is_some_and(|(s, _)| navigation_key(s.key) && (!self.editing_dialog_text() || s.key == Key::Tab))
+            {
+                keyboard_cursor::show(window, cx);
+            }
             self.playlist_dialog_key(&event.keystroke, event.is_held, window, cx);
             return;
         }
@@ -2750,6 +2776,7 @@ impl MainWindow {
             && self.screen.read(cx).links_active()
             && self.header_key(stroke, cx)
         {
+            keyboard_cursor::show(window, cx);
             cx.stop_propagation();
             self.keys.cancel(Clock::global(cx));
             return;
@@ -2845,6 +2872,10 @@ impl MainWindow {
                     self.source.track_key(context, &mut resolved.command, cx);
                     if !self.source_shortcut_allowed(context, &resolved.command, cx) {
                         continue;
+                    }
+                    if !context.is_text_input() && self.resume_navigation(&resolved.command, window, cx) {
+                        self.awaiting_key_up = Some(key.key.clone());
+                        break;
                     }
                     // Preserve key repeat for ordinary moves. When this press only
                     // revealed the cursor, require a fresh press to start moving.
@@ -4087,6 +4118,7 @@ impl Render for MainWindow {
         let content = div()
             .size_full()
             .relative()
+            .capture_any_mouse_down(|_, window, cx| keyboard_cursor::hide(window, cx))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                 if let [path] = paths.0.as_slice()
                     && path.is_absolute()
@@ -4265,6 +4297,45 @@ fn current_filter(query: &str, shown: &str, view: &str, tiles_view: &str) -> boo
     !query.trim().is_empty() && query == shown && view.eq_ignore_ascii_case(tiles_view)
 }
 
+fn navigation_key(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Left
+            | Key::Right
+            | Key::Up
+            | Key::Down
+            | Key::Home
+            | Key::End
+            | Key::Tab
+            | Key::Char('h' | 'j' | 'k' | 'l')
+    )
+}
+
+fn navigates_cursor(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Move(_)
+            | Command::FocusNext
+            | Command::FocusPrevious
+            | Command::FocusPanel(_)
+            | Command::Focus(_)
+            | Command::Top
+            | Command::Bottom
+            | Command::HalfPage(_)
+            | Command::Page(_)
+            | Command::RevealCursor
+            | Command::GotoPlaying
+            | Command::GotoPlayingTrack
+            | Command::GotoCursor(_)
+            | Command::Visual
+            | Command::VisualRange
+            | Command::Settings
+            | Command::About
+            | Command::NewPlaylist
+            | Command::AddToPlaylist
+    )
+}
+
 fn grid_cursor_action(command: &Command) -> bool {
     matches!(
         command,
@@ -4321,6 +4392,16 @@ fn focus_home(last: Area, shown: PanelsShown) -> Area {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_follows_navigation_commands_even_on_custom_keys() {
+        assert!(navigates_cursor(&Command::Move(Direction::Down)));
+        assert!(navigates_cursor(&Command::FocusNext));
+        assert!(navigates_cursor(&Command::FocusPrevious));
+        assert!(!navigates_cursor(&Command::Volume(Change::By(-5))));
+        assert!(!navigates_cursor(&Command::PlayPause));
+        assert!(!navigates_cursor(&Command::ToggleMute));
+    }
 
     #[test]
     fn question_mark_only_closes_empty_key_help() {

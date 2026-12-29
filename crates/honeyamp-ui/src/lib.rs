@@ -49,6 +49,7 @@ pub mod format;
 pub mod highlight;
 pub mod icon;
 pub mod images;
+pub mod keyboard_cursor;
 pub mod letter_index;
 pub mod loading;
 mod lyric_text;

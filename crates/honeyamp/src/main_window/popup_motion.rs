@@ -311,7 +311,9 @@ impl PopupMotion {
             |_, _, _| (),
             move |_, _, window, cx| {
                 let mut state = state.borrow_mut();
-                if let Some(bounds) = state.bounds() {
+                if let Some(bounds) = state.bounds()
+                    && honeyamp_ui::keyboard_cursor::visible(window, cx)
+                {
                     let white = |a| Rgba { a: a * state.opacity, ..rgb(0xffffff) };
                     let ring = quad(
                         bounds,

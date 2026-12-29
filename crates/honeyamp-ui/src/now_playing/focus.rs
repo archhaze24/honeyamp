@@ -45,6 +45,7 @@ impl LinkFocus {
     }
 
     pub fn frame(id: &'static str, index: Option<usize>, now: Time, window: &mut Window, cx: &mut App) -> Self {
+        let index = index.filter(|_| crate::keyboard_cursor::visible(window, cx));
         let state = window.use_keyed_state(id, cx, |_, _| Cursor::default());
         state.update(cx, |cursor, cx| {
             let flight = cursor.advance(index, Clock::global(cx), now);

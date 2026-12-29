@@ -684,6 +684,18 @@ impl MainWindow {
                 return true;
             }
         }
+        if setup_control(stroke)
+            && super::navigation_key(stroke.key)
+            && honeyamp_ui::keyboard_cursor::show(window, cx)
+            && let Some(state) = self.welcome.as_mut()
+        {
+            state.motion.jump();
+            if state.picker.is_none() && state.focus.hidden(state.cursor) {
+                state.focus.follow();
+                cx.notify();
+                return true;
+            }
+        }
         if let Some(state) = self.welcome.as_mut()
             && let Some(action) = state.key(stroke, repeat, window.mouse_position())
         {

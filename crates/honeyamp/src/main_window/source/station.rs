@@ -317,7 +317,8 @@ pub(super) fn card(
     cx: &mut Context<MainWindow>,
 ) -> Div {
     let p = frame.palette;
-    let selected = source.current.as_ref().is_some_and(|loc| loc.cursor == index && loc.native.navigation.is_none());
+    let selected = honeyamp_ui::keyboard_cursor::visible(window, cx)
+        && source.current.as_ref().is_some_and(|loc| loc.cursor == index && loc.native.navigation.is_none());
     let focus = honeyamp_ui::controls::focus_fade(("station-focus", index), selected, window, cx);
     let status = source.station_status(&item.id, cx);
     let playing = status.as_ref().is_some_and(|(playing, _)| *playing);
