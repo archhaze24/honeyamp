@@ -1,8 +1,12 @@
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+};
 
 use gpui::{App, Global};
 use honeyamp_core::audio::PlaybackSpeed;
 use honeyamp_core::player::{Playback, PlayerState, QueueView};
+use honeyamp_plugins::{broker::ReadEvents, manifest::EventTopic};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -158,28 +162,41 @@ type PlaybackStamp = (Playback, Option<u64>, u8, bool, [&'static str; 2], Playba
 
 #[derive(Default)]
 struct Events {
-    sequence: u64,
     last: Option<PlaybackStamp>,
     queue: Option<Arc<QueueView>>,
-    items: VecDeque<Value>,
+    // Sharing a cursor would reveal changes to topics the caller cannot read.
+    history: BTreeMap<EventTopic, History>,
 }
 impl Global for Events {}
 
+#[derive(Default)]
+struct History {
+    sequence: u64,
+    items: VecDeque<Value>,
+}
+
 pub(crate) fn record(state: &PlayerState, cx: &mut App) {
-    let events = cx.default_global::<Events>();
-    let before = events.sequence;
-    events.record(state);
-    if events.sequence != before
-        && let Some(event) = events.items.back().cloned()
-    {
-        super::plugins::notifications::send(event, cx);
+    if let Some(event) = cx.default_global::<Events>().record(state) {
+        super::plugins::notifications::send(EventTopic::Player, event, cx);
         super::plugins::radio::observe(state, cx);
         crate::main_window::source::collection::observe(state, cx);
     }
 }
 
+pub(super) fn library_changed(cx: &mut App) {
+    let event = cx.default_global::<Events>().push(EventTopic::Library, json!({}));
+    super::plugins::notifications::send(EventTopic::Library, event, cx);
+}
+
+pub(super) fn playlists_changed(cx: &mut App) {
+    if crate::app::state(cx).config.library.playlists {
+        let event = cx.default_global::<Events>().push(EventTopic::Playlists, json!({}));
+        super::plugins::notifications::send(EventTopic::Playlists, event, cx);
+    }
+}
+
 impl Events {
-    fn record(&mut self, state: &PlayerState) {
+    fn record(&mut self, state: &PlayerState) -> Option<Value> {
         let entry = state.now_playing.as_ref().map(|now| now.entry.0);
         let stamp = (
             state.playback,
@@ -193,41 +210,50 @@ impl Events {
             self.queue.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &state.queue) && old != &state.queue);
         self.queue = Some(state.queue.clone());
         if !queue_changed && self.last == Some(stamp) {
-            return;
+            return None;
         }
         self.last = Some(stamp);
-        self.sequence += 1;
-        if self.items.len() == HISTORY {
-            self.items.pop_front();
-        }
-        self.items.push_back(json!({"seq":self.sequence,"event":"player.changed",
+        let payload = json!({
             "playback":playback(state.playback),"entry_id":entry,"volume":state.volume,
             "tempo":state.speed.tempo_factor(),"pitch_semitones":state.speed.pitch_semitones,
             "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
-            "queue_changed":queue_changed,"queue_size":state.queue.track_count}));
+            "queue_changed":queue_changed,"queue_size":state.queue.track_count});
+        Some(self.push(EventTopic::Player, payload))
     }
 
-    fn read(&self, after: u64) -> Value {
-        let first = self.sequence - self.items.len() as u64;
-        let gap = after < first || after > self.sequence;
+    fn push(&mut self, topic: EventTopic, mut event: Value) -> Value {
+        let history = self.history.entry(topic).or_default();
+        history.sequence += 1;
+        if history.items.len() == HISTORY {
+            history.items.pop_front();
+        }
+        event["event"] = topic.method().into();
+        event["seq"] = history.sequence.into();
+        history.items.push_back(event.clone());
+        event
+    }
+
+    fn read(&self, topic: EventTopic, after: u64) -> Value {
+        let empty = History::default();
+        let history = self.history.get(&topic).unwrap_or(&empty);
+        let first = history.sequence - history.items.len() as u64;
+        let gap = after < first || after > history.sequence;
         let skip = if gap { 0 } else { (after - first) as usize };
         static SESSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
             let start = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
             format!("{}-{}", std::process::id(), start.as_nanos())
         });
-        json!({"session":SESSION.as_str(),"cursor":self.sequence,"gap":gap,"events":self.items.iter().skip(skip).collect::<Vec<_>>()})
+        json!({"session":SESSION.as_str(),"cursor":history.sequence,"gap":gap,
+            "events":history.items.iter().skip(skip).collect::<Vec<_>>()})
     }
 }
 
 pub(super) fn events(input: Value, cx: &mut App) -> Answer {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Read {
-        #[serde(default)]
-        after: u64,
+    let ReadEvents { topic, after } = params(input)?;
+    if topic == EventTopic::Playlists && !crate::app::state(cx).config.library.playlists {
+        return Err(ApiError::new("disabled", "Playlists are turned off."));
     }
-    let read: Read = params(input)?;
-    Ok(cx.default_global::<Events>().read(read.after))
+    Ok(cx.default_global::<Events>().read(topic, after))
 }
 
 #[cfg(test)]
@@ -275,7 +301,7 @@ mod tests {
         events.record(&state);
         events.record(&state);
 
-        let changes = events.read(1);
+        let changes = events.read(EventTopic::Player, 1);
         let changes = changes["events"].as_array().unwrap();
         assert_eq!(changes.len(), 2);
         assert_eq!(changes[0]["tempo"], 1.3);
@@ -304,10 +330,42 @@ mod tests {
             events.record(&state);
             events.record(&state);
         }
-        assert_eq!(events.read(0)["gap"], true);
-        assert_eq!(events.read(1)["gap"], false);
-        assert_eq!(events.read(HISTORY as u64)["events"].as_array().unwrap().len(), 1);
-        assert_eq!(events.read(events.sequence)["events"], json!([]));
-        assert_eq!(events.read(events.sequence + 1)["gap"], true);
+        let player = |after| events.read(EventTopic::Player, after);
+        assert_eq!(player(0)["gap"], true);
+        assert_eq!(player(1)["gap"], false);
+        assert_eq!(player(HISTORY as u64)["events"].as_array().unwrap().len(), 1);
+        assert_eq!(player(HISTORY as u64 + 1)["events"], json!([]));
+        assert_eq!(player(HISTORY as u64 + 2)["gap"], true);
+    }
+
+    #[test]
+    fn library_and_playlist_changes_have_independent_histories_and_never_repeat_playback() {
+        let mut events = Events::default();
+        let mut state = PlayerState::default();
+        let player = events.record(&state).unwrap();
+        let before = events.read(EventTopic::Player, 0);
+        assert_eq!(before["events"], json!([player]));
+        assert_eq!(events.read(EventTopic::Playlists, 0)["cursor"], 0);
+        assert_eq!(events.read(EventTopic::Library, 1)["gap"], true);
+
+        for n in 1..=HISTORY + 1 {
+            let event = events.push(EventTopic::Library, json!({}));
+            assert_eq!(event, json!({"event":"library.changed","seq":n}));
+        }
+        let list = events.push(EventTopic::Playlists, json!({}));
+        assert_eq!(list, json!({"event":"playlists.changed","seq":1}));
+        assert!(events.record(&state).is_none());
+        assert_eq!(events.read(EventTopic::Player, 0), before);
+        let lists = events.read(EventTopic::Playlists, 0);
+        assert_eq!(lists, json!({"session":before["session"],"cursor":1,"gap":false,"events":[list]}));
+        assert_eq!(events.read(EventTopic::Playlists, 1)["events"], json!([]));
+        let library = events.read(EventTopic::Library, 0);
+        assert_eq!(library["gap"], true);
+        assert_eq!(library["events"][0]["seq"], 2);
+        assert_eq!(events.read(EventTopic::Library, 1)["gap"], false);
+        state.muted = !state.muted;
+        assert_eq!(events.record(&state).unwrap()["seq"], 2);
+        assert_eq!(events.read(EventTopic::Playlists, 0), lists);
+        assert_eq!(events.read(EventTopic::Library, 0), library);
     }
 }

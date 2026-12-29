@@ -593,6 +593,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     if source_changed {
         directory.local = false;
         super::interrupt_playlists(true, cx);
+        super::queries::playlists_changed(cx);
     }
     for id in retired {
         radio::retire(&id, cx);
@@ -859,6 +860,7 @@ pub(crate) fn browse_local(local: bool, cx: &mut App) {
         directory.search_revision = directory.search_revision.wrapping_add(1);
         directory.changes.invalidate();
         super::interrupt_playlists(true, cx);
+        super::queries::playlists_changed(cx);
         cx.defer(close_source_search);
         if local {
             cx.defer(rules::schedule);

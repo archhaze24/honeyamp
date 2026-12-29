@@ -92,13 +92,29 @@ Saved playlist entries still refer to their original provider. The local library
 
 ## Watch for changes
 
-Poll `honeyamp api events.read` and pass the returned `result.cursor` as `after` on the next call,
-for example `honeyamp api events.read '{"after":42}'`. The default is 0. Each call returns immediately
-with the events whose `seq` exceeds `after`. The player keeps the last 256 events in memory. If the
-cursor is too old or ahead of the player, `gap` is true and the reply includes all retained events.
-Refresh `player.state` and `queue.list` after a gap or when `result.session` changes on restart.
+Run `honeyamp api events.read` for playback changes. To watch the local music library or saved playlists,
+set `topic` to `library` or `playlists`. Each topic has its own cursor. Start with `after` set to 0 or omit it.
+On the next call for that topic, pass the previous `result.cursor` as `after`.
 
-Each `result.events` item contains `event: "player.changed"`, `seq` and the new values of `playback`,
+```sh
+honeyamp api events.read '{"topic":"library","after":42}'
+```
+
+The reply includes all retained events with a `seq` greater than `after`. The player keeps the latest
+256 events for each topic. If the cursor is too old or ahead of the current sequence, `gap` is true
+and the player returns the entire retained history for that topic. All topics share `result.session`.
+After a gap or a change of session, reload the data for that topic.
+
+| Topic | Event | What to reload |
+| --- | --- | --- |
+| `player` (default) | `player.changed` | `player.state` and `queue.list` |
+| `library` | `library.changed` | `library.albums` or `library.tracks` after the catalog loads or changes |
+| `playlists` | `playlists.changed` | `playlists.list` and `playlists.get` after an edit or a switch to another library |
+
+Library and playlist events contain only the event name and sequence number, such as
+`{"event":"library.changed","seq":43}`. The `playlists` topic returns a `disabled` error when playlists are off.
+
+For the `player` topic, each `result.events` item contains `event: "player.changed"`, `seq` and the new values of `playback`,
 `entry_id`, `volume` (percent), `muted`, `tempo`, `pitch_semitones`, `shuffle`, `repeat`, `queue_size` and `queue_changed`.
 The `repeat` values are `off`, `all` (queue), `block` (current album or playlist) and `one` (current track).
 Read `queue.list` when `queue_changed` is true and `player.state` for elapsed time.

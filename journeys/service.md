@@ -18,7 +18,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Check** After sign-in, Open service has focus. A paused track stays paused. A dialog or plugin panel blocks `:source local` in global search.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L797) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L798) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12) · [Route 18](routes.md#route-18)
 
 - Demo · [Choosing Orbit as the music source keeps the local track playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif)
 - Demo · [Open service switches to Orbit while the local track keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif)

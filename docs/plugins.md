@@ -282,12 +282,12 @@ operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
 
 | Permission | Methods accepted by the broker |
 | --- | --- |
-| `player_read` | `player.state`, `events.read`, `queue.list` |
-| `library_read` | `library.tracks`, `library.albums` |
+| `player_read` | `player.state`, `queue.list`, `events.read` for the `player` topic |
+| `library_read` | `library.tracks`, `library.albums`, `events.read` for the `library` topic |
 | `playback_control` | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous`, `playback.command` |
 | `history_read` | `history.read`, `history.counts` |
 | `input` | `input.key` and `input.text` from a native job or service |
-| `playlist_read` | `playlists.list`, `playlists.get`, `playlists.rule` for [smart playlists](#smart-playlists) |
+| `playlist_read` | `playlists.list`, `playlists.get`, `playlists.rule` for [smart playlists](#smart-playlists), `events.read` for the `playlists` topic |
 | `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete`, `playlists.stage` for [smart playlists](#smart-playlists) |
 | `{"network":"api.example.org"}` | `http.get` for that exact lowercase host. For the [account's](#account-sign-in) `api_host`, this also allows `account.request`. Music sources with playback can call `http.probe_audio` there. |
 | `{"web_request":"api.example.org"}` | [Wasm GET and POST requests](plugin-web-requests.md#declare-access) via `http.request` with `network` for the same host |
@@ -355,7 +355,7 @@ Keep secrets out of storage, settings and logs.
 
 Add `"permissions":["player_events"]` to the manifest. After the user approves the plugin,
 honeyamp calls `player.changed` when playback, the current queue entry, volume, mute,
-shuffle or the queue changes. The value in `request.params` is one event from
+speed, pitch, shuffle, repeat or the queue changes. The value in `request.params` is one event from
 [`events.read`](api.md#watch-for-changes). Return `Ok(Value::Null)` when done.
 
 This permission doesn't include track metadata. Add `player_read` to call
@@ -363,11 +363,33 @@ This permission doesn't include track metadata. Add `player_read` to call
 and call `http.get`. It cannot control playback, edit playlists, use the account or call
 `http.request`, `http.probe_audio` or `secrets.*`.
 
-Events arrive in order, one at a time per plugin. A slow plugin keeps the latest
-32 pending events. If the queue overflows, the next event includes `missed_after`.
-Use it as `after` in `events.read` to recover recent events with a lower `seq` than the current one.
+To receive changes to the local catalog or local playlists, list the topics in the manifest.
+Saving a service playlist for offline use does not count as a local playlist edit.
+
+```json
+{
+  "permissions": ["player_events", "player_read", "library_read", "playlist_read"],
+  "subscriptions": ["library", "playlists"]
+}
+```
+
+Keep `player_events` and the matching read permission for each topic. The player still calls
+`player.changed`. Handle `library.changed` and `playlists.changed` the same way, with the same
+restrictions. To poll a topic without subscribing, request only its read permission.
+
+The player sends one call at a time per plugin. Within each topic it preserves the event order and
+keeps up to 32 pending events. After an overflow the next event for that topic includes `missed_after`.
+Pass that value as `after` and the topic name as `topic` in `events.read`. Process missed events
+with a lower `seq` than the current one. After a gap or a restart, reload the data for that topic.
 Delivery starts with the next change. Failed calls are logged to stderr and aren't retried.
 Disabling the plugin discards pending events.
+
+Notification handlers can use their own [plugin storage](#plugin-data) without extra permissions.
+To test delivery, save the latest sequence number under each event name with `storage.set`.
+Add an [action](#actions-and-shortcuts) named `counts` that reads both keys with `storage.get`
+and returns the numbers in `message`, using zero for missing keys. Run `:plugin example.music counts`
+with your plugin ID. Add a file to a Local folder, run `:rescan-library` and create a local playlist.
+Run the action again. Both numbers should increase.
 
 ## Actions and shortcuts
 
@@ -1288,7 +1310,7 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 **From a catalog.** If the plugin is enabled, leave the checkbox selected to keep access.
 The same signed catalog must supply the update. It must keep all `account` or `session` fields, the plugin API,
 `provides` and `requires` including versions, runtime and MP3 export folder unchanged.
-New permissions or automatic startup triggers remove the checkbox. The only exception
+New permissions, event subscriptions or automatic startup triggers remove the checkbox. The only exception
 is a WebAssembly plugin with an `account` that adds only audio redirects. Review the
 new destinations and check the box yourself.
 If the box is missing or you clear it,

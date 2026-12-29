@@ -11,6 +11,7 @@ pub use web::{WebAccess, WebOperation};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::manifest::EventTopic;
 use crate::{
     MAX_MESSAGE, Manifest, Package, Permission, Registry, Runtime, interfaces::Resolution, native, registry::Error,
     source, wasm,
@@ -150,11 +151,20 @@ fn run(
     }
 }
 
+/// The broker and the player must interpret the requested topic identically.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReadEvents {
+    pub topic: EventTopic,
+    pub after: u64,
+}
+
 fn permission(method: &str, params: &Value) -> Result<Permission, String> {
     Ok(match method {
         "input.key" | "input.text" => Permission::Input,
         "playback.command" => Permission::PlaybackControl,
-        "player.state" | "events.read" | "queue.list" => Permission::PlayerRead,
+        "player.state" | "queue.list" => Permission::PlayerRead,
+        "events.read" => ReadEvents::deserialize(params).map_err(|e| e.to_string())?.topic.read_permission(),
         "library.tracks" | "library.albums" => Permission::LibraryRead,
         "history.read" | "history.counts" => Permission::HistoryRead,
         "playlists.get" | "playlists.list" | "playlists.rule" => Permission::PlaylistRead,
@@ -173,6 +183,18 @@ fn permission(method: &str, params: &Value) -> Result<Permission, String> {
         }
         _ => return Err("unknown host method".into()),
     })
+}
+
+#[test]
+fn event_history_checks_only_the_requested_topic_and_rejects_unknown_topics() {
+    let read = |params| permission("events.read", &params);
+    assert_eq!(read(json!({"after":7})), Ok(Permission::PlayerRead));
+    assert_eq!(read(json!({"topic":"player"})), Ok(Permission::PlayerRead));
+    assert_eq!(read(json!({"topic":"library"})), Ok(Permission::LibraryRead));
+    assert_eq!(read(json!({"topic":"playlists","after":0})), Ok(Permission::PlaylistRead));
+    for bad in [json!({"topic":"focus"}), json!({"topic":null}), json!({"after":-1}), json!({"topics":[]})] {
+        assert!(read(bad).is_err());
+    }
 }
 
 #[test]
@@ -627,7 +649,7 @@ impl Registry {
         if method == "interface.call" {
             return Err("reserved interface dispatch".into());
         }
-        if method == "player.changed" {
+        if EventTopic::ALL.into_iter().any(|topic| method == topic.method()) {
             return Err("reserved player event".into());
         }
         if method == "action.run" {
@@ -640,11 +662,27 @@ impl Registry {
     /// Deliver only to the same approved build that subscribed. A notification
     /// queued before an update must never reach the replacement package.
     pub fn notify_player(&self, id: &str, digest: [u8; 32], event: Value, host: &mut dyn Host) -> Result<(), String> {
+        self.notify_event(id, digest, EventTopic::Player, event, host)
+    }
+
+    pub fn notify_event(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        topic: EventTopic,
+        event: Value,
+        host: &mut dyn Host,
+    ) -> Result<(), String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
-        if package.digest() != digest || !package.manifest().permissions.contains(&Permission::PlayerEvents) {
+        if package.digest() != digest
+            || !package.manifest().subscribes(topic)
+            || event.get("event").is_some_and(|name| name != topic.method())
+        {
             return Err("unavailable event subscriber".into());
         }
-        self.invoke_package(&package, "player.changed", event, None, host).map(|_| ())
+        // A plugin without an account can also lose approval during a host read.
+        let session = self.session_epoch(id, digest).map_err(|e| e.to_string())?;
+        self.invoke_package_at(&package, Some(session), topic.method(), event, None, host).map(|_| ())
     }
 
     /// Only the session that started a stream can receive its occurrence and listening time.

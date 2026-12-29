@@ -258,6 +258,59 @@ fn host_only_calls_explicitly_selected_compatible_providers() {
 }
 
 #[test]
+fn event_delivery_rechecks_the_subscription_and_rejects_spoofed_calls() {
+    use honeyamp_plugins::manifest::EventTopic;
+    for (topic, method, read) in [
+        (EventTopic::Library, "library.changed", "library_read"),
+        (EventTopic::Playlists, "playlists.changed", "playlist_read"),
+    ] {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let mut host = Player::default();
+        let event = json!({"event":method,"seq":12});
+        let request = json!({"api":1,"method":method,"params":event});
+        let module = matching(Some(request), json!({"error":"unexpected request"}));
+        install(&mut registry, json!({"id":"legacy","permissions":["player_events",read]}), &module);
+        let (legacy, _) = approved_session(&registry, "legacy");
+        assert!(registry.notify_event("legacy", legacy, topic, event.clone(), &mut host).is_err());
+        assert!(registry.notify_player("legacy", legacy, event.clone(), &mut host).is_err());
+        let manifest = json!({"id":"listener","permissions":["player_events",read],"subscriptions":[topic]});
+        install(&mut registry, manifest, &module);
+        let (digest, _) = approved_session(&registry, "listener");
+        assert!(registry.invoke("listener", method, event.clone(), &mut host).is_err());
+        assert!(registry.notify_event("listener", legacy, topic, event.clone(), &mut host).is_err());
+        registry.notify_event("listener", digest, topic, event.clone(), &mut host).unwrap();
+        registry.revoke("listener").unwrap();
+        assert!(registry.notify_event("listener", digest, topic, event, &mut host).is_err());
+        assert_eq!(host.calls, 0);
+    }
+}
+
+#[test]
+fn event_history_read_access_cannot_be_borrowed_from_a_provider() {
+    struct Reader;
+    impl Host for Reader {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            assert_eq!(method, "events.read");
+            assert_eq!(params["after"], 7);
+            Ok(json!(true))
+        }
+    }
+    for (topic, read) in [("library", "library_read"), ("playlists", "playlist_read")] {
+        let query = guest(json!({"method":"events.read","params":{"topic":topic,"after":7},"state":7}), false);
+        let caller = guest(json!({"interface":"updates","method":"read","params":{},"state":7}), false);
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let provider = json!({"id":"provider","provides":{"updates":"1.0.0"},"permissions":[read]});
+        install(&mut registry, provider, &query);
+        assert_eq!(registry.invoke("provider", "start", json!({}), &mut Reader), Ok(json!(true)));
+        let manifest = json!({"id":"caller","requires":{"updates":{"version":"^1"}},
+            "permissions":[{"interface":"updates"},"player_read","player_events"]});
+        install(&mut registry, manifest, &caller);
+        let result = registry.invoke("caller", "start", json!({}), &mut Reader);
+        assert_eq!(result.unwrap_err(), "plugin permission denied");
+    }
+}
+
+#[test]
 fn playback_delivery_checks_grants_and_package_identity() {
     use honeyamp_plugins::source::{PLAYBACK, PLAYBACK_EVENTS, SOURCE};
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
@@ -280,7 +333,8 @@ fn playback_delivery_checks_grants_and_package_identity() {
 }
 
 #[test]
-fn reapproval_during_a_stream_event_stops_the_continuation_even_without_an_account() {
+fn reapproval_during_an_event_stops_the_continuation_even_without_an_account() {
+    use honeyamp_plugins::manifest::EventTopic;
     use honeyamp_plugins::source::{PLAYBACK, PLAYBACK_EVENTS, SOURCE};
 
     struct Reapprove(Registry);
@@ -297,7 +351,8 @@ fn reapproval_during_a_stream_event_stops_the_continuation_even_without_an_accou
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plugins.db");
     let mut registry = Registry::open(&path).unwrap();
-    let manifest = json!({"id":"music","permissions":["player_events","player_read"],
+    let manifest = json!({"id":"music","permissions":["player_events","player_read","library_read"],
+        "subscriptions":["library"],
         "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0",(PLAYBACK_EVENTS):"1.0.0"}});
     let module = guest(json!({"method":"player.state","params":{},"state":7}), false);
     install(&mut registry, manifest, &module);
@@ -307,6 +362,9 @@ fn reapproval_during_a_stream_event_stops_the_continuation_even_without_an_accou
     let result = registry.notify_stream("music", digest, session, event, &mut host);
     assert_eq!(result.unwrap_err(), "account approval changed");
     assert_ne!(approved_session(&registry, "music").1, session);
+    let event = json!({"event":"library.changed","seq":1});
+    let result = registry.notify_event("music", digest, EventTopic::Library, event, &mut host);
+    assert_eq!(result.unwrap_err(), "account approval changed");
 }
 
 #[test]

@@ -118,6 +118,7 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
         || m.provides != before.provides
         || m.requires != before.requires
         || m.mp3_export_folder != before.mp3_export_folder
+        || m.subscriptions.iter().any(|&topic| !before.subscribes(topic))
         || adds_service_startup(before, m)
     {
         return Ok(None);

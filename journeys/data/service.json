@@ -58,7 +58,7 @@
       "response": "Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.",
       "check": "After sign-in, Open service has focus. A paused track stays paused. A dialog or plugin panel blocks `:source local` in global search.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L797",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L798",
       "see": [
         "plugins"
       ],

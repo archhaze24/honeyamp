@@ -47,6 +47,7 @@ pub(crate) fn library_changed(cx: &mut App) {
     let changes = &mut cx.default_global::<Directory>().changes;
     changes.revisions.library.fetch_add(1, Ordering::Release);
     changes.invalidate();
+    super::super::queries::library_changed(cx);
     cx.defer(|cx| {
         schedule(cx);
         if let Some(window) = crate::app::main_window(cx) {
@@ -58,6 +59,7 @@ pub(crate) fn library_changed(cx: &mut App) {
 pub(crate) fn playlists_changed(cx: &mut App) {
     cx.default_global::<Directory>().invalidate_pages();
     cx.default_global::<Directory>().changes.revisions.playlists.fetch_add(1, Ordering::Release);
+    super::super::queries::playlists_changed(cx);
 }
 
 pub(super) fn schedule(cx: &mut App) {

@@ -250,6 +250,26 @@ fn adding_raw_access_or_changing_a_form_cannot_inherit_a_web_session() -> Result
 }
 
 #[test]
+fn new_event_subscriptions_need_review_even_with_existing_permissions() -> Result<(), Error> {
+    let mut db = Registry::open(":memory:".as_ref())?;
+    let signer = SigningKey::from_bytes(&[3; 32]);
+    db.pin_source("example", URL, signer.verifying_key().to_bytes())?;
+    let mut manifest = package("1.0.0").manifest().clone();
+    manifest.permissions.extend([Permission::PlayerEvents, Permission::LibraryRead]);
+    let old = Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap();
+    refresh(&mut db, &signer, 1, &old, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    db.install_reviewed(&old, "example", Some((&release, 50)), true)?;
+    manifest.version.patch += 1;
+    manifest.subscriptions.insert(honeyamp_plugins::manifest::EventTopic::Library);
+    let new = Package::build(&manifest, old.payload()).unwrap();
+    refresh(&mut db, &signer, 2, &new, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    assert!(db.review_catalog_update(&new, "example", &release, 50)?.is_none());
+    Ok(())
+}
+
+#[test]
 fn signed_updates_preserve_enabled_state_without_an_account() -> Result<(), Error> {
     let mut db = Registry::open(":memory:".as_ref())?;
     let signer = SigningKey::from_bytes(&[3; 32]);

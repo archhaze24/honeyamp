@@ -41,6 +41,35 @@ pub enum Permission {
     NativeCode,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd)]
+#[serde(rename_all = "lowercase")]
+pub enum EventTopic {
+    #[default]
+    Player,
+    Library,
+    Playlists,
+}
+
+impl EventTopic {
+    pub const ALL: [Self; 3] = [Self::Player, Self::Library, Self::Playlists];
+
+    pub fn method(self) -> &'static str {
+        match self {
+            Self::Player => "player.changed",
+            Self::Library => "library.changed",
+            Self::Playlists => "playlists.changed",
+        }
+    }
+
+    pub(crate) fn read_permission(self) -> Permission {
+        match self {
+            Self::Player => Permission::PlayerRead,
+            Self::Library => Permission::LibraryRead,
+            Self::Playlists => Permission::PlaylistRead,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Dependency {
@@ -206,6 +235,8 @@ pub struct Manifest {
     pub author_link: Option<String>,
     #[serde(default)]
     pub permissions: BTreeSet<Permission>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub subscriptions: BTreeSet<EventTopic>,
     #[serde(default)]
     pub provides: BTreeMap<String, Version>,
     #[serde(default)]
@@ -247,6 +278,13 @@ fn profile_url(url: &str) -> bool {
 }
 
 impl Manifest {
+    /// Player events predate explicit subscriptions and carry no track metadata.
+    pub fn subscribes(&self, topic: EventTopic) -> bool {
+        self.permissions.contains(&Permission::PlayerEvents)
+            && (topic == EventTopic::Player
+                || self.subscriptions.contains(&topic) && self.permissions.contains(&topic.read_permission()))
+    }
+
     pub fn allows_link(&self, url: &str) -> bool {
         profile_url(url)
             && url.is_ascii()
@@ -308,6 +346,9 @@ impl Manifest {
         }
         if (self.runtime == Runtime::Native) != self.permissions.contains(&Permission::NativeCode) {
             return Err("only native plugins must request native_code".into());
+        }
+        if self.subscriptions.iter().any(|&topic| !self.subscribes(topic)) {
+            return Err("subscriptions require player_events and read access to the requested data".into());
         }
         if self.provides.keys().chain(self.requires.keys()).any(|key| !identifier(key)) {
             return Err("invalid interface name".into());
@@ -429,6 +470,29 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn event_subscriptions_require_explicit_topics_and_permissions() {
+        let mut m = json!({"api":1,"id":"example","version":"1.0.0","name":"Test","runtime":"wasm",
+            "permissions":["player_events","library_read","playlist_read"]});
+        let parse = |v: &serde_json::Value| Manifest::parse(&serde_json::to_vec(v).unwrap());
+        let old = parse(&m).unwrap();
+        assert!(old.subscribes(EventTopic::Player));
+        assert!(!old.subscribes(EventTopic::Library));
+        assert!(!old.subscribes(EventTopic::Playlists));
+        assert!(serde_json::to_value(old).unwrap().get("subscriptions").is_none());
+
+        m["subscriptions"] = json!(["focus"]);
+        assert!(parse(&m).is_err());
+        m["subscriptions"] = json!(["library", "playlists"]);
+        let subscribed = parse(&m).unwrap();
+        assert!(EventTopic::ALL.into_iter().all(|topic| subscribed.subscribes(topic)));
+        for missing in [Permission::PlayerEvents, Permission::LibraryRead, Permission::PlaylistRead] {
+            let mut denied = subscribed.clone();
+            denied.permissions.remove(&missing);
+            assert!(denied.validate().is_err());
+        }
+    }
 
     #[test]
     fn audio_redirects_are_separate_from_network_grants() {

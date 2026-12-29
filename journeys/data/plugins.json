@@ -633,7 +633,7 @@
       "title": "Keep a plugin enabled",
       "trigger": "In Settings → Plugins, select the update in Find plugins. For a local file, choose Install from file…",
       "state": "An enabled plugin has an update.",
-      "response": "Review the permissions even if the box is already checked. A checkmark keeps the plugin on with any saved sign-in. For a file, check the box if available.",
+      "response": "Review the permissions. A checkmark keeps the plugin enabled and signed in. New event subscriptions need fresh approval. For a file, check the box if available.",
       "check": "If the box is missing or unchecked, Update disables the plugin and clears its saved sign-in. Enabling it again does not restore the sign-in. File updates have no checkbox if you enter sign-in details in honeyamp's own form.",
       "keys": "Shift+Tab from Cancel · Space to toggle · Tab back to Cancel",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
@@ -911,7 +911,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L840",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L841",
       "clips": [
         "settings-sign-out.gif"
       ]
@@ -951,7 +951,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1188",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1190",
       "clips": [
         "settings-plugin-action.gif"
       ]
@@ -990,7 +990,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1164",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1166",
       "see": [
         "service"
       ],

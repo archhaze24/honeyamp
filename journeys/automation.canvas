@@ -145,7 +145,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Read events\n\nThe client repeats `events.read` with the last `cursor` in `after`.\n\n**Response** Events include changes in tempo and pitch. At twice normal speed, position advances twice as fast as played time.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [[queue.canvas|Queue]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+      "text": "### Read events\n\nCall `events.read` with the last `cursor` for that topic in `after`.\n\n**Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [[queue.canvas|Queue]] · [[library.canvas|Library]] · [[playlists.canvas|Selections and playlists]] · [[plugins.canvas|Plugins]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "X11",

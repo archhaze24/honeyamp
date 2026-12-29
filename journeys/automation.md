@@ -136,15 +136,15 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Read events**
 
-**Start** Event client.
+**Start** Watch player, library and playlists.
 
-**Event** The client repeats `events.read` with the last `cursor` in `after`.
+**Event** Call `events.read` with the last `cursor` for that topic in `after`.
 
-**Response** Events include changes in tempo and pitch. At twice normal speed, position advances twice as fast as played time.
+**Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.
 
-**Check** On `gap` or a new session, the client reads `player.state` and `queue.list` again.
+**Check** Editing a playlist leaves the player cursor alone. On a gap or new session, reload the data for that topic.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Queue](queue.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Queue](queue.md) · [Library](library.md) · [Selections and playlists](playlists.md) · [Plugins](plugins.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
 
 ### X11
 

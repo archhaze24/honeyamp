@@ -169,14 +169,18 @@
       "box": [0, 1620, 452, 358],
       "color": "4",
       "title": "Read events",
-      "trigger": "The client repeats `events.read` with the last `cursor` in `after`.",
-      "state": "Event client.",
-      "response": "Events include changes in tempo and pitch. At twice normal speed, position advances twice as fast as played time.",
-      "check": "On `gap` or a new session, the client reads `player.state` and `queue.list` again.",
+      "trigger": "Call `events.read` with the last `cursor` for that topic in `after`.",
+      "state": "Watch player, library and playlists.",
+      "response": "Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.",
+      "check": "Editing a playlist leaves the player cursor alone. On a gap or new session, reload the data for that topic.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes",
       "see": [
-        "queue"
-      ]
+        "queue",
+        "library",
+        "playlists",
+        "plugins"
+      ],
+      "source": ""
     },
     {
       "id": "X11",
