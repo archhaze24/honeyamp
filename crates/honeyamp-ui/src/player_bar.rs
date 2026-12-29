@@ -7,15 +7,17 @@
 
 mod modes;
 mod transport;
+mod volume;
 pub use modes::{RepeatMode, ShuffleMode};
 pub use transport::TransportAvailability;
 pub(crate) use transport::{Compact, PlayMotion, RowLayout};
+pub(crate) use volume::{VolumeHost, VolumeSlider};
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, RenderImage, Rgba, SharedString,
-    StyleRefinement, Window, canvas, div, fill, prelude::*, px,
+    StyleRefinement, Window, canvas, div, prelude::*, px,
 };
 use honeyamp_i18n::tr;
 
@@ -28,7 +30,6 @@ use crate::{
     images::ImageStore,
     motion::{Clock, Motion, SwipeFeedback, Time, Tween},
     now_playing::{LinkHandler, TrackLink, link_row},
-    pointer::{self, Pointer},
     power,
     shell::{CoverFlight, Obscured},
     sized::sized,
@@ -147,7 +148,6 @@ pub struct PlayerBar {
     time_width: Option<Tween>,
     volume: VolumeSlider,
     modes: modes::Modes,
-    muted: Tween,
     waveform: Entity<Waveform>,
     spectrum: Entity<Spectrum>,
     meter_bounds: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
@@ -165,66 +165,13 @@ pub struct PlayerBar {
     obscured: Obscured,
 }
 
-struct VolumeSlider {
-    level: Tween,
-    // Keep the latest backend level while the pointer controls the display.
-    reported: f32,
-    drag: Option<f32>,
-}
-
-impl VolumeSlider {
-    fn new() -> Self {
-        Self { level: Tween::fixed(1.0), reported: 1.0, drag: None }
+impl VolumeHost for PlayerBar {
+    fn volume(&self) -> &VolumeSlider {
+        &self.volume
     }
 
-    fn report(&mut self, volume: f32, clock: &Clock) -> bool {
-        self.reported = volume;
-        if self.drag.is_some() || self.level.target() == volume {
-            return false;
-        }
-        let now = clock.now();
-        self.level = if (self.level.target() - volume).abs() <= 0.005 {
-            Tween::fixed(volume)
-        } else {
-            clock.tween_at(now, self.level.value(now), volume, Motion { seconds: 0.1, moves: true, ..Motion::FADE })
-        };
-        true
-    }
-
-    fn finish(&mut self, clock: &Clock) -> bool {
-        if self.drag.take().is_none() {
-            return false;
-        }
-        self.report(self.reported, clock);
-        true
-    }
-
-    fn pointer(&mut self, pointer: Pointer, muted: bool, clock: &Clock) -> Option<f32> {
-        let at = match pointer {
-            Pointer::Down(at) => {
-                self.drag = Some(at);
-                if self.level.target() == at && !muted {
-                    return None;
-                }
-                at
-            }
-            Pointer::Move { at, .. } | Pointer::Up { at, .. } => {
-                let previous = self.drag?;
-                if matches!(pointer, Pointer::Up { .. }) {
-                    self.finish(clock);
-                } else {
-                    self.drag = Some(at);
-                }
-                if previous == at {
-                    return None;
-                }
-                at
-            }
-        };
-        // A new pointer position supersedes any earlier volume reports.
-        self.reported = at;
-        self.level = Tween::fixed(at);
-        Some(at)
+    fn active_volume(&mut self) -> Option<&mut VolumeSlider> {
+        self.external.is_none_or(|controls| controls.volume).then_some(&mut self.volume)
     }
 }
 
@@ -348,7 +295,6 @@ impl PlayerBar {
             time_width: None,
             volume: VolumeSlider::new(),
             modes: modes::Modes::default(),
-            muted: Tween::fixed(0.0),
             waveform,
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
             meter_bounds: None,
@@ -523,7 +469,6 @@ impl PlayerBar {
 
     /// Sets the shown volume, from 0 to 1.
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
-        let volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 0.0 };
         if self.volume.report(volume, Clock::global(cx)) {
             cx.notify();
         }
@@ -531,19 +476,14 @@ impl PlayerBar {
 
     /// Keep the slider at the saved level while the output is muted.
     pub fn set_muted(&mut self, muted: bool, cx: &mut Context<Self>) {
-        if self.muted.target() != f32::from(muted) {
-            let clock = Clock::global(cx);
-            let now = clock.now();
-            let from = self.muted.value(now);
-            let target = f32::from(muted);
-            self.muted = transport::transition(from, target, clock, now);
+        if self.volume.set_muted(muted, Clock::global(cx)) {
             cx.notify();
         }
     }
 
     /// Whether the output is muted.
     pub fn muted(&self) -> bool {
-        self.muted.target() > 0.0
+        self.volume.muted()
     }
 
     /// Shows the loudness of the track in the seek bar, dots or external playback progress.
@@ -687,25 +627,12 @@ impl PlayerBar {
         cx.notify();
     }
 
-    fn volume_pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
-        let before = self.volume.level;
-        if let Some(at) = self.volume.pointer(pointer, self.muted(), Clock::global(cx)) {
-            self.set_muted(false, cx);
-            cx.emit(PlayerBarEvent::Volume(at));
-        }
-        if before != self.volume.level {
-            cx.notify();
-        }
-    }
-
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let controls = self.external.unwrap_or(DeviceControls { shuffle: true, repeat: true, volume: true });
         let stop_room = if self.external.is_some() && controls.volume { 31. } else { 0. };
         let width = f32::from(bounds.size.width) - stop_room;
-        let entity: Entity<Self> = cx.entity();
-
         let now = frame.now;
 
         let clock = Clock::global(cx);
@@ -1001,58 +928,8 @@ impl PlayerBar {
             );
         }
         if controls.volume {
-            if !self.muted.done(now) || (show_slider && !self.volume.level.done(now)) {
-                crate::debug::animate(window, cx, "volume");
-            }
-            let mute = self.muted.value(now);
-            let speaker = crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
-                .size(px(28.0))
-                .rounded(px(radius::ROW))
-                .flex()
-                .items_center()
-                .justify_center()
-                .tooltip({
-                    let bar = entity.clone();
-                    move |_, cx| {
-                        Tooltip::observing(
-                            &bar,
-                            |bar| if bar.muted() { tr("ui-unmute") } else { tr("ui-mute") }.into(),
-                            cx,
-                        )
-                    }
-                })
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
-                .child(speaker_icon(mute, palette.text_2));
-            volume_control = volume_control.child(speaker);
-            if show_slider {
-                let (volume, filled, empty) = (self.volume.level.value(now), palette.text, palette.white(0.2));
-                let slider = canvas(
-                    |bounds, window, _| pointer::hitbox(bounds, window),
-                    move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
-                        // A 4 px line in a taller area that is easier to hit.
-                        let line = Bounds {
-                            origin: gpui::point(
-                                bounds.origin.x,
-                                bounds.origin.y + (bounds.size.height - px(4.0)) / 2.0,
-                            ),
-                            size: gpui::size(bounds.size.width, px(4.0)),
-                        };
-                        window.paint_quad(fill(line, empty).corner_radii(px(2.0)));
-                        let mut played = line;
-                        played.size.width = line.size.width * volume;
-                        window.paint_quad(fill(played, filled).corner_radii(px(2.0)));
-                        pointer::track(&hitbox, window, move |pointer, _, cx| {
-                            entity.update(cx, |this, cx| this.volume_pointer(pointer, cx));
-                        });
-                    },
-                )
-                .w(px(59.0 * slider_room - 1.0))
-                .h(px(20.0));
-                volume_control = volume_control
-                    .child(div().cursor_pointer().opacity((1.0 - 0.6 * mute) * slider_alpha).child(slider));
-            } else {
-                volume_control = volume_control.pr(px(59.0 * slider_room));
-            }
+            let volume = self.volume.controls("mute", 59.0 * slider_room, slider_alpha, &frame, window, cx);
+            volume_control = volume_control.child(volume);
         }
 
         div()
@@ -1133,25 +1010,6 @@ fn metadata_width(width: f32) -> f32 {
 fn skip_layout(width: f32) -> (f32, f32) {
     let room = ((width - 360.0) * 0.5).clamp(0.0, 40.0);
     (room, span(room, 32.0, 40.0))
-}
-
-fn speaker_icon(mute: f32, color: Rgba) -> impl IntoElement {
-    // Reveal the slash from the top left. Clip both SVGs at the same edge
-    // so the speaker stays visible and the gaps around the stroke follow it.
-    let split = px(16.0 * mute);
-    div()
-        .relative()
-        .size(px(16.0))
-        .child(div().absolute().top_0().w_full().h(split).overflow_hidden().child(icon(Icon::Muted, 16.0, color)))
-        .child(
-            div()
-                .absolute()
-                .top(split)
-                .bottom_0()
-                .w_full()
-                .overflow_hidden()
-                .child(icon(Icon::Volume, 16.0, color).absolute().bottom_0()),
-        )
 }
 
 /// The line under the title of a track: its artists and album as links, or as plain
@@ -1252,46 +1110,6 @@ mod tests {
     }
 
     #[test]
-    fn muting_during_a_stationary_press_survives_motion_and_release() {
-        let clock = Clock::new();
-        let mut slider = VolumeSlider::new();
-        assert_eq!(slider.pointer(Pointer::Down(0.5), false, &clock), Some(0.5));
-        assert_eq!(slider.pointer(Pointer::Move { inside: false, at: 0.5 }, true, &clock), None);
-        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.5 }, true, &clock), None);
-        assert_eq!(slider.pointer(Pointer::Down(0.5), true, &clock), Some(0.5));
-        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.8 }, true, &clock), Some(0.8));
-    }
-
-    #[test]
-    fn a_volume_shortcut_is_visible_after_release_or_escape() {
-        let clock = Clock::new();
-        for escape in [false, true] {
-            let mut slider = VolumeSlider::new();
-            slider.pointer(Pointer::Down(0.5), false, &clock);
-            assert!(!slider.report(0.55, &clock));
-            assert_eq!(slider.level.target(), 0.5);
-            let release = Pointer::Up { inside: true, at: 0.5 };
-            if escape {
-                assert!(slider.finish(&clock));
-            }
-            assert_eq!(slider.pointer(release, false, &clock), None);
-            assert_eq!(slider.level.target(), 0.55);
-            assert!(slider.drag.is_none());
-        }
-    }
-
-    #[test]
-    fn moving_the_slider_supersedes_an_earlier_volume_report() {
-        let clock = Clock::new();
-        let mut slider = VolumeSlider::new();
-        slider.pointer(Pointer::Down(0.5), false, &clock);
-        slider.report(0.55, &clock);
-        assert_eq!(slider.pointer(Pointer::Move { inside: true, at: 0.7 }, true, &clock), Some(0.7));
-        assert_eq!(slider.pointer(Pointer::Up { inside: true, at: 0.7 }, false, &clock), None);
-        assert_eq!(slider.level, Tween::fixed(0.7));
-    }
-
-    #[test]
     fn spectrum_stays_unmounted_while_its_slot_is_transparent() {
         assert_eq!(spectrum_opacity(1130.0, 1.0), None);
         assert_eq!(spectrum_opacity(1150.0, 1.0), None);
@@ -1341,20 +1159,6 @@ mod tests {
         clock.set_reduce_motion(true);
         resize_time(&mut width, 26.0, &clock, now);
         assert_eq!(width.value(now), 26.0);
-    }
-
-    #[test]
-    fn mute_reverses_at_the_current_length_and_respects_reduced_motion() {
-        let mut clock = Clock::new();
-        let start = clock.now();
-        let now = start.after(0.095);
-        let halfway = transport::transition(0.0, 1.0, &clock, start).value(now);
-        assert!((halfway - 0.5).abs() < 0.001);
-        let reverse = transport::transition(halfway, 0.0, &clock, now);
-        assert_eq!(reverse.value(now), halfway);
-        assert_eq!(reverse.value(now.after(0.1)), 0.0);
-        clock.set_reduce_motion(true);
-        assert_eq!(transport::transition(0.0, 1.0, &clock, now).value(now), 1.0);
     }
 
     #[test]

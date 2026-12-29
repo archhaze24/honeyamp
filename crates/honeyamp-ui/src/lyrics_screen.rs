@@ -1,6 +1,6 @@
 //! Full-screen lyrics: the cover with the track on the left, the song as a column of
 //! large lines in the middle, what plays next on the right where there is room, a
-//! visual behind it all, and a slim transport row with the waveform below.
+//! visual behind it all, and a slim transport row with the waveform and volume below.
 //!
 //! In a window narrower than [`STACK_BELOW`] the cover and the track stand in a header
 //! above the lyrics instead, the cover as large as the window allows. There the
@@ -22,6 +22,8 @@
 //! asks for as [`PlayerBarEvent`]s, and links followed as [`TrackLink`]s. A new
 //! track does not end it: a new cover fades in over the old one, the texts that differ
 //! fade out and then in, and a track without lyrics says so quietly.
+
+mod volume;
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -144,6 +146,14 @@ pub fn cover_corner(side: f32) -> f32 {
 /// Space from the window's left edge to the cover and the transport row.
 fn edge_pad(width: f32) -> f32 {
     if width >= 1200.0 { 96.0 } else { 40.0 }
+}
+
+/// At high UI scales give the waveform room before squeezing the time labels.
+fn transport_spacing(width: f32) -> (f32, f32, f32) {
+    let room = ((width - 320.0) / 180.0).clamp(0.0, 1.0);
+    let right = 8.0 + 32.0 * room;
+    let left = if width >= 500.0 { edge_pad(width) } else { right };
+    (left, right, 4.0 + 12.0 * room)
 }
 
 /// Keep the track above the transport row even in a short, wide window.
@@ -485,6 +495,7 @@ pub struct LyricsScreen {
     bars: Option<Entity<crate::spectrum::LyricsBars>>,
     bars_reveal: Tween,
     waveform: Entity<Waveform>,
+    volume: volume::ScreenVolume,
     /// The layout and its change; `None` until the next frame takes it at once.
     layout: Option<Layout>,
     /// Whether the layout stays as it is while the screen fades out.
@@ -577,6 +588,7 @@ impl LyricsScreen {
             bars: None,
             bars_reveal: Tween::fixed(0.0),
             waveform,
+            volume: volume::ScreenVolume::new(),
             layout: None,
             layout_frozen: false,
             web_links: Vec::new(),
@@ -855,13 +867,16 @@ impl LyricsScreen {
         }
     }
 
-    /// Cancel only a held seek, leaving the lyrics on screen.
+    /// Cancel a held seek or volume adjustment, leaving the lyrics on screen.
     pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
-        self.waveform.update(cx, Waveform::cancel_drag)
+        self.cancel_volume_drag(cx) || self.waveform.update(cx, Waveform::cancel_drag)
     }
 
-    /// A release in another window must not leave the seek bar dragging.
+    /// A release in another window must not leave either control dragging.
     pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
+        if self.volume.cancel(Clock::global(cx)) {
+            cx.notify();
+        }
         self.waveform.update(cx, Waveform::cancel_pointer);
     }
 
@@ -1218,7 +1233,7 @@ impl LyricsScreen {
         palette: Palette,
         amount: f32,
     ) -> impl IntoElement + use<> {
-        let pad = edge_pad(f32::from(viewport.width));
+        let (pad, _, _) = transport_spacing(f32::from(viewport.width));
         let center =
             gpui::point(px(pad + RowLayout::COMPACT.width() / 2.0), viewport.height - px((ROW_HEIGHT + 6.0) / 2.0));
         self.transport(entity, palette).moving(self.flight.transport.clone(), center, amount)
@@ -1492,6 +1507,10 @@ impl Render for LyricsScreen {
         };
         // Keep the time labels and waveform beside the window's buttons
         // while the lyrics slide underneath them.
+        let (left, right, gap) = transport_spacing(width);
+        let volume = self.volume_control(width, &frame, window, cx);
+        // A rapid resize can leave the old format label fading on a narrow screen.
+        let format_width = format_width.filter(|_| width > 640.0).map(|w| w.min(px(width - 640.0)));
         let row = div()
             .when_some(drawer_offset, |row, offset| row.relative().left(-offset))
             .h(px(ROW_HEIGHT))
@@ -1499,9 +1518,9 @@ impl Render for LyricsScreen {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(16.0))
-            .pl(px(pad))
-            .pr(px(40.0))
+            .gap(px(gap))
+            .pl(px(left))
+            .pr(px(right))
             .pb(px(6.0))
             .child(transport)
             .child(time(elapsed.into(), elapsed_color).min_w(elapsed_width).text_right())
@@ -1519,7 +1538,7 @@ impl Render for LyricsScreen {
                     div()
                         .flex_none()
                         // Include the row's gap in the closing space.
-                        .ml(px(30.0 * room - 16.0))
+                        .ml(px(30.0 * room - gap))
                         .w(width * room)
                         .text_right()
                         .overflow_hidden()
@@ -1531,7 +1550,8 @@ impl Render for LyricsScreen {
                         .text_color(palette.text_3)
                         .child(self.format_label.element(now)),
                 )
-            });
+            })
+            .children(volume);
 
         let focus = LinkFocus::frame("screen-links", self.link_cursor, now, window, cx);
         let content = match shape {
@@ -1733,6 +1753,18 @@ impl Render for LyricsScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn narrow_controls_leave_room_for_seeking_between_two_hour_labels() {
+        for width in 320..=560 {
+            let width = width as f32;
+            let (left, right, gap) = transport_spacing(width);
+            let controls = RowLayout::COMPACT.width() + 28.0;
+            assert!(width - left - right - 4.0 * gap - controls - 2.0 * 48.0 >= 40.0);
+        }
+        assert_eq!(transport_spacing(560.0), (40.0, 40.0, 16.0));
+        assert_eq!(transport_spacing(1200.0), (96.0, 40.0, 16.0));
+    }
 
     fn upcoming(first: usize, count: usize) -> Vec<UpNextTrack> {
         (first..first + count)

@@ -1056,8 +1056,15 @@ impl Gallery {
             PlayerBarEvent::Previous => self.previous_track(cx),
             PlayerBarEvent::Next => self.next_track(cx),
             PlayerBarEvent::Seek(position) => self.seek(position, cx),
-            PlayerBarEvent::ToggleMute => self.player.update(cx, |player, cx| player.set_muted(!player.muted(), cx)),
-            PlayerBarEvent::Volume(volume) => self.player.update(cx, |player, cx| player.set_volume(volume, cx)),
+            PlayerBarEvent::ToggleMute => {
+                let muted = !self.player.read(cx).muted();
+                self.player.update(cx, |player, cx| player.set_muted(muted, cx));
+                self.screen.update(cx, |screen, cx| screen.set_muted(muted, cx));
+            }
+            PlayerBarEvent::Volume(volume) => {
+                self.player.update(cx, |player, cx| player.set_volume(volume, cx));
+                self.screen.update(cx, |screen, cx| screen.set_volume(volume, cx));
+            }
         }
     }
 

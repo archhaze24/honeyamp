@@ -275,6 +275,7 @@ impl MainWindow {
         let external = crate::api::external::snapshot(cx).is_some();
         if !external {
             self.player_bar.update(cx, |bar, cx| bar.set_external(None, cx));
+            self.screen.update(cx, |screen, cx| screen.set_volume_available(true, cx));
         }
         if external {
             ui.spectrum = false;
@@ -697,6 +698,10 @@ impl MainWindow {
         self.player_bar.update(cx, |bar, cx| {
             bar.set_volume(volume, cx);
             bar.set_muted(muted, cx);
+        });
+        self.screen.update(cx, |screen, cx| {
+            screen.set_volume(volume, cx);
+            screen.set_muted(muted, cx);
         });
     }
 

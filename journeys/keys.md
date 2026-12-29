@@ -197,6 +197,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `j · k`   [T26 · Read plain text](lyrics.md#t26)
 - `j · k · ( · )`   [T27 · Seek by line](lyrics.md#t27)
 - `PgUp/Dn · Ctrl+D · Ctrl+U`   [T28 · Page through lyrics](lyrics.md#t28)
+- `m · + · - · Esc`   [T30 · Seek and adjust volume](lyrics.md#t30)
 - `Two-finger swipe`   [T31 · Swipe to change tracks](lyrics.md#t31)
 - `/ · gp`   [T32 · Return to the grid](lyrics.md#t32)
 - `v`   [T33 · Choose a background](lyrics.md#t33)

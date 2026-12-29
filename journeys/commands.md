@@ -222,7 +222,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### mute
 
-[R15 · Mute playback](playback.md#r15)
+[R15 · Mute playback](playback.md#r15) · [T30 · Seek and adjust volume](lyrics.md#t30)
 
 ### network
 
@@ -378,7 +378,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### seek
 
-[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R28 · Seek while a song loads](playback.md#r28) · [T30 · Seek on the waveform](lyrics.md#t30)
+[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R28 · Seek while a song loads](playback.md#r28) · [T30 · Seek and adjust volume](lyrics.md#t30)
 
 ### seek-line
 
@@ -470,7 +470,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### volume
 
-[R14 · Adjust volume](playback.md#r14) · [X02 · Playback controls](automation.md#x02)
+[R14 · Adjust volume](playback.md#r14) · [T30 · Seek and adjust volume](lyrics.md#t30) · [X02 · Playback controls](automation.md#x02)
 
 ### zoom
 

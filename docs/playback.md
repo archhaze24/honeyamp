@@ -405,6 +405,9 @@ buttons under it. Click **Back** in the top-right corner or press Esc to close f
 If a link has focus, press Esc twice. In a narrow window, the [queue](browsing.md#the-queue)
 can cover the grid. Enter then starts the first marked track, or the highlighted track if none are marked.
 
+The volume control sits to the right of the waveform. In a narrow window, click the speaker to open
+the slider and mute button. Press Esc to close the slider. Press `m` to mute or unmute and `+` or `-` to adjust the volume.
+
 New profiles start with Aurora. Existing profiles keep their current visual.
 Press `v` in full-screen lyrics to cycle through these visuals. The name appears briefly on screen.
 

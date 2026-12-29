@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Press `f` for full-screen lyrics and adjust volume beside the waveform. In a narrow window, click the speaker to open the slider.
 - Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep the same folder.
 - Turn on **Settings → General → Quit when closing the main window** to stop playback and exit when you close the window. Command+W on macOS always keeps the player running.
 

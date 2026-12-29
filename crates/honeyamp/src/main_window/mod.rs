@@ -1935,6 +1935,7 @@ impl MainWindow {
             repeat: commands.repeat,
             volume: commands.volume,
         };
+        self.screen.update(cx, |screen, cx| screen.set_volume_available(controls.volume, cx));
         self.player_bar.update(cx, |bar, cx| bar.set_external(Some(controls), cx));
         self.set_queue_mode(if state.shuffle == Some(true) { honeyamp_i18n::tr("app-shuffle-tracks") } else { "" }, cx);
         if let Some(volume) = state.volume {
@@ -2720,7 +2721,10 @@ impl MainWindow {
                 || self.cancel_playlist_drag(cx)
                 || self.queue.update(cx, |queue, cx| queue.cancel_drag(cx))
                 || self.player_bar.update(cx, PlayerBar::cancel_drag)
-                || self.screen.update(cx, LyricsScreen::cancel_drag))
+                || self.screen.update(cx, LyricsScreen::cancel_drag)
+                || (context == KeyContext::LyricsFullscreen
+                    && !self.about
+                    && self.screen.update(cx, LyricsScreen::collapse_volume)))
         {
             self.awaiting_key_up = Some(key.key.clone());
             cx.stop_propagation();

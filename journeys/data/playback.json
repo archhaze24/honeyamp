@@ -183,7 +183,7 @@
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L484",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L485",
       "clips": [
         "bar-seek.gif",
         "bar-cancel.gif",
@@ -223,7 +223,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L550",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L490",
       "clips": [
         "bar-wave.gif"
       ]
@@ -241,7 +241,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L555",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L495",
       "clips": [
         "bar-spectrum.gif"
       ]
@@ -280,7 +280,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L701",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L630",
       "see": [
         "lyrics"
       ],
@@ -303,7 +303,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L606",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L546",
       "see": [
         "library",
         "lyrics"
@@ -326,7 +326,7 @@
       "trigger": "The user drags the slider or presses a volume key.",
       "state": "Player bar.",
       "response": "The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.",
-      "check": "If zero volume triggers pause, the user raises the volume and presses Space.",
+      "check": "Check the same volume in full-screen lyrics. On a narrow window click the speaker first. If zero pauses playback, raise the volume and press Space.",
       "keys": "+ · = · −",
       "commands": [
         "volume"
@@ -346,7 +346,7 @@
       "title": "Mute playback",
       "trigger": "The user presses m or clicks the speaker.",
       "state": "Sound on.",
-      "response": "Audio goes silent while the track continues. Holding `m` or clicking the volume slider without dragging leaves it muted.",
+      "response": "Audio goes silent. Both volume controls show mute. Holding `m` or clicking the slider without dragging leaves it muted.",
       "check": "Unmute restores the last level or 25% on a device connected muted. If it stops reporting volume, `m` explains where to change it.",
       "keys": "m",
       "commands": [
