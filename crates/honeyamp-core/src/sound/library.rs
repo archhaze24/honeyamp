@@ -1,0 +1,249 @@
+//! Personal presets and the equalizer to restore when a known output becomes active.
+
+use super::{EqBank, EqMode, MAX_PRESET_BYTES, Preset, SoundSettings, built_in_presets};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io::{self, Read};
+use std::path::Path;
+
+const LIBRARY_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SoundLibrary {
+    /// Settings for unassigned outputs, plus the dynamics and timing shared by all outputs.
+    pub settings: SoundSettings,
+    pub presets: Vec<Preset>,
+    outputs: BTreeMap<String, Equalizer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Equalizer {
+    enabled: bool,
+    mode: EqMode,
+    graphic: EqBank,
+    parametric: EqBank,
+}
+
+impl Equalizer {
+    fn capture(settings: &SoundSettings) -> Self {
+        Self {
+            enabled: settings.eq_enabled,
+            mode: settings.mode,
+            graphic: settings.graphic.clone(),
+            parametric: settings.parametric.clone(),
+        }
+    }
+
+    fn restore(&self, settings: &mut SoundSettings) {
+        settings.eq_enabled = self.enabled;
+        settings.mode = self.mode;
+        settings.graphic.clone_from(&self.graphic);
+        settings.parametric.clone_from(&self.parametric);
+    }
+}
+
+fn bounded_text(path: &Path, limit: usize) -> io::Result<String> {
+    let mut result = String::new();
+    std::fs::File::open(path)?.take(limit as u64 + 1).read_to_string(&mut result)?;
+    if result.len() > limit {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Sound file exceeds the size limit"));
+    }
+    Ok(result)
+}
+
+impl SoundLibrary {
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let text = match bounded_text(path, LIBRARY_BYTES) {
+            Ok(text) => text,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut library: Self = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        library.settings.validate()?;
+        for preset in &library.presets {
+            preset.validate()?;
+        }
+        for output in library.outputs.values() {
+            let mut s = SoundSettings::default();
+            output.restore(&mut s);
+            s.validate()?;
+        }
+        library.settings = library.settings.for_restart();
+        Ok(library)
+    }
+
+    /// Keep a damaged or oversized library from replacing the last good copy.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        self.settings.validate()?;
+        for preset in &self.presets {
+            preset.validate()?;
+        }
+        let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
+        if bytes.len() > LIBRARY_BYTES {
+            return Err("Too many saved sound profiles".into());
+        }
+        crate::net::write_atomically(path, &bytes).map_err(|e| e.to_string())
+    }
+
+    pub fn for_output(&self, device: Option<&str>) -> SoundSettings {
+        let mut result = self.settings.clone();
+        if let Some(eq) = device.and_then(|id| self.outputs.get(id)) {
+            eq.restore(&mut result);
+        }
+        result
+    }
+
+    pub fn assigned(&self, device: Option<&str>) -> bool {
+        device.is_some_and(|id| self.outputs.contains_key(id))
+    }
+
+    /// Capture the current EQ without changing the one used on speakers or other outputs.
+    pub fn assign(&mut self, device: &str, settings: &SoundSettings) -> Result<(), &'static str> {
+        if device.trim().is_empty() {
+            return Err("This output has no device identifier");
+        }
+        settings.validate()?;
+        self.outputs.insert(device.into(), Equalizer::capture(settings));
+        Ok(())
+    }
+
+    pub fn forget(&mut self, device: &str) {
+        self.outputs.remove(device);
+    }
+
+    pub fn remember(&mut self, device: Option<&str>, settings: &SoundSettings) {
+        if let Some(eq) = device.and_then(|id| self.outputs.get_mut(id)) {
+            *eq = Equalizer::capture(settings);
+            self.settings.compressor = settings.compressor;
+            self.settings.speed = settings.speed;
+            self.settings.linked = settings.linked;
+            self.settings.remember_speed = settings.remember_speed;
+        } else {
+            self.settings.clone_from(settings);
+        }
+    }
+
+    pub fn named(&self, name: &str) -> Option<Preset> {
+        let name = name.trim().to_lowercase();
+        self.presets.iter().chain(&built_in_presets()).find(|p| p.name.to_lowercase() == name).cloned()
+    }
+
+    /// Preserve existing profiles when importing another preset with the same name.
+    pub fn insert(&mut self, mut preset: Preset) -> Result<String, &'static str> {
+        preset.name = preset.name.trim().to_owned();
+        preset.validate()?;
+        if self.presets.contains(&preset) {
+            return Ok(preset.name);
+        }
+        let original = preset.name.clone();
+        let mut suffix = 2;
+        while self.named(&preset.name).is_some() {
+            let end = format!(" ({suffix})");
+            let stem: String = original.chars().take(128 - end.len()).collect();
+            preset.name = format!("{stem}{end}");
+            if self.presets.contains(&preset) {
+                return Ok(preset.name);
+            }
+            suffix += 1;
+        }
+        let name = preset.name.clone();
+        self.presets.push(preset);
+        Ok(name)
+    }
+}
+
+impl Preset {
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let text = bounded_text(path, MAX_PRESET_BYTES).map_err(|e| e.to_string())?;
+        let text = text.trim_start_matches('\u{feff}').trim_start();
+        if text.starts_with('{') {
+            return Self::from_json(text);
+        }
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("Imported");
+        Self::from_apo(name, text)
+    }
+
+    pub fn export(&self, path: &Path) -> Result<(), String> {
+        let text = if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt")) {
+            self.to_apo()?
+        } else {
+            self.to_json()?
+        };
+        crate::net::write_atomically(path, text.as_bytes()).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sound::PresetScope;
+    use honeyamp_audio::PlaybackSpeed;
+
+    #[test]
+    fn changing_output_restores_both_equalizers_and_keeps_playback_speed() {
+        let mut library = SoundLibrary::default();
+        let mut headphones = library.for_output(None);
+        headphones.graphic.bands[0].gain_db = 3.0;
+        headphones.eq_enabled = true;
+        library.assign("usb:1", &headphones).unwrap();
+        headphones.mode = EqMode::Parametric;
+        headphones.speed = PlaybackSpeed::linked(1.25);
+        library.remember(Some("usb:1"), &headphones);
+        let speaker = library.for_output(Some("usb:2"));
+        assert!(!speaker.eq_enabled);
+        assert_eq!(speaker.graphic.bands[0].gain_db, 0.0);
+        assert_eq!(speaker.speed, headphones.speed);
+        assert_eq!(library.for_output(Some("usb:1")), headphones);
+        library.forget("usb:1");
+        assert_eq!(library.for_output(Some("usb:1")), speaker);
+        assert!(library.assign("", &headphones).is_err());
+    }
+
+    #[test]
+    fn restarting_preserves_the_preset_and_only_resets_session_speed() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("profiles.json");
+        let mut library = SoundLibrary::load(&path).unwrap();
+        library.settings.speed = PlaybackSpeed::linked(1.25);
+        library.settings.linked = true;
+        let preset = Preset::capture("Faster", &library.settings, PresetScope::Chain);
+        library.insert(preset.clone()).unwrap();
+        library.save(&path).unwrap();
+        let mut read = SoundLibrary::load(&path).unwrap();
+        assert_eq!(read.settings.speed, PlaybackSpeed::default());
+        assert_eq!(read.named("FASTER"), Some(preset));
+        library.settings.remember_speed = true;
+        library.save(&path).unwrap();
+        assert_eq!(SoundLibrary::load(&path).unwrap(), library);
+
+        read.settings.eq_mut().bands.clear();
+        assert!(read.save(&path).is_err());
+        assert_eq!(SoundLibrary::load(&path).unwrap(), library);
+        std::fs::write(&path, "broken").unwrap();
+        assert!(SoundLibrary::load(&path).is_err());
+    }
+
+    #[test]
+    fn import_keeps_builtins_and_conflicting_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut library = SoundLibrary::default();
+        let mut eq = SoundSettings::default();
+        let name = "Flat";
+        eq.graphic.bands[2].gain_db = 4.;
+        let mut p = Preset::capture(name, &eq, PresetScope::Eq);
+        let path = temp.path().join("example.json");
+        p.export(&path).unwrap();
+        assert_eq!(library.insert(Preset::read(&path).unwrap()).unwrap(), "Flat (2)");
+        assert_eq!(library.insert(p.clone()).unwrap(), "Flat (2)");
+        p.eq.bands[2].gain_db = 5.;
+        assert_eq!(library.insert(p).unwrap(), "Flat (3)");
+        assert_eq!(library.presets.len(), 2);
+        let path = temp.path().join("example.txt");
+        std::fs::write(&path, "Preamp: -2 dB\nFilter 1: ON PK Fc 900 Hz Gain 2 dB Q 1").unwrap();
+        assert_eq!(Preset::read(&path).unwrap().name, "example");
+        std::fs::write(&path, " ".repeat(MAX_PRESET_BYTES + 1)).unwrap();
+        assert!(Preset::read(&path).is_err());
+    }
+}

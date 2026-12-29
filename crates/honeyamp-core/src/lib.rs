@@ -74,6 +74,7 @@ pub mod paths;
 pub mod player;
 pub mod queue;
 pub mod share_archive;
+pub mod sound;
 pub mod store;
 pub mod task;
 #[cfg(test)]
