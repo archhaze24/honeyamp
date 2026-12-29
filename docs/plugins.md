@@ -1075,6 +1075,53 @@ plugin build, account session, track, format and URL while access is still grant
 A new temporary URL starts a fresh GET. Only range requests retry HTTP 403 or 410. The cache respects the server's restrictions and expires
 within 24 hours. Neither single GET mode supports saving a track to the local library.
 
+### Allow offline playback
+
+If your service permits local storage, add these entries to its manifest.
+
+```json
+{"provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.2.0","honeyamp.offline":"1.0.0"}}
+```
+
+When the listener opens the service online, the player checks access after `describe`.
+To test renewal or revocation, save a track, change the test account's access on your server
+and choose **Update offline music** in **Offline**. Both checks send this request.
+
+```json
+{"api":1,"method":"interface.call","params":{"interface":"honeyamp.offline","method":"access","params":{}}}
+```
+
+In your `interface.call` handler, match `params.interface` and `params.method`.
+Verify the listener and return a result like this one.
+
+```json
+{"account":"listener42","expires":1999999999,"cache":true,"pin":true,"retain_on_logout":true}
+```
+
+- `account` is a stable, nonsecret account ID. Never send a token, cookie or URL.
+- `expires` is the first Unix second when the listener can no longer play a local copy.
+- `cache` permits offline playback of complete tracks in the ordinary music cache.
+- `pin` lets the listener [keep tracks, albums and playlists offline](browsing.md#listen-offline)
+  outside the cache limit. A playlist refresh replaces the list only after all pages arrive.
+- Set `retain_on_logout` to true only with `pin` and only if the service permits keeping locked
+  copies after sign-out. The same account must receive a fresh grant before playback.
+
+To revoke access, send `{"account":"listener42","expires":0,"cache":false,"pin":false}`
+with the same account ID. The player reports **Unavailable offline** and blocks playback
+of saved copies. Report a temporary connection failure as an error. The player can then
+use the previous grant until it expires. A new sign-in requires another check.
+The player identifies a build by its package digest. Changing any package bytes, including
+the version, prevents that build from using the old copies.
+
+Downloads use the plugin's normal metadata and stream methods. Each recording must fit in
+256 MiB. Sequential and buffered streams need `Content-Length`. For byte ranges, return
+HTTP 206 and a matching `Content-Range` with the total size. The player checks the byte
+count and decodes the recording before saving it. The grant sets the deadline.
+HTTP `Cache-Control: max-age` or `Expires` can shorten it. Responses marked `no-store`, `no-cache` or `must-revalidate` cannot be saved.
+
+Offline playback skips `resolve` and the source's `honeyamp.playback-events` calls.
+Subscribers still receive `player.changed`.
+
 ### Receive playback events
 
 Add `"honeyamp.playback-events":"1.0.0"` to your music source's `provides` alongside

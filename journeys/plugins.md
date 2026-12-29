@@ -963,7 +963,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Restart and check that Sign out stays hidden. If removal fails, unlock the system password manager and choose Try again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L841) · [plugin](commands.md#plugin) · [Music services](service.md) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L845) · [plugin](commands.md#plugin) · [Music services](service.md) · [Settings](settings.md)
 
 - GIF · [After sign-out, focus returns to Sign in on the Web Music sample plugin page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ee094cc4e64552c76dfd4fe3b118b9312e0a8ec1/clips/settings-sign-out.gif)
 
@@ -999,7 +999,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Try `:toggle-gamepad` and its full form `:plugin honeyamp.gamepad listen`. Windows runs both without opening a console window.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1190) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1194) · [plugin](commands.md#plugin)
 
 - GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
 
@@ -1033,7 +1033,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Check the item under the pointer in search and the artist in the header. A late reply preserves the filter. Undeclared links stay blocked.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1166) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#handle-an-action-on-a-track-or-album) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1170) · [plugin](commands.md#plugin) · [Music services](service.md)
 
 - GIF · [Bookmark a track in Shelf, then replace it with an album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a4f72f015e64d7cc8f8e0a8e65b0d39dca5dbaee/clips/svc-bookmark.gif)
 

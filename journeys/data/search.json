@@ -92,7 +92,7 @@
       "clips": [
         "search-desktop.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1283"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1299"
     },
     {
       "id": "search-scope",
@@ -163,7 +163,7 @@
         "search-wheel.gif",
         "search-open.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1010"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1064"
     },
     {
       "id": "F08",
@@ -182,7 +182,7 @@
         "search-page.gif",
         "search-reverse.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1068"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1122"
     },
     {
       "id": "F09",
@@ -205,7 +205,7 @@
         "search-page.gif",
         "search-append.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1039"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1093"
     },
     {
       "id": "search-result",
@@ -287,7 +287,7 @@
       "see": [
         "library"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L783"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L789"
     },
     {
       "id": "F14",
@@ -340,7 +340,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L676"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L682"
     },
     {
       "id": "F17",
@@ -426,7 +426,7 @@
         "search-reverse.gif",
         "search-command-queue.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L275"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L280"
     },
     {
       "id": "F21",

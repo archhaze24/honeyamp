@@ -591,7 +591,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]]"
+      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning off Network access pauses online streams and stops new requests in honeyamp and sandboxed plugins. Offline copies keep playing. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "S48",
@@ -600,7 +600,7 @@
       "y": 5940,
       "width": 452,
       "height": 358,
-      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears stored audio and stops caching. Playback continues.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L98)"
+      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears the ordinary music cache and stops filling it. Playback continues. Copies saved with Keep offline stay on disk.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L98)"
     },
     {
       "id": "S49",

@@ -128,9 +128,9 @@ To remove the second folder, use `roots = ['~/Music']`. Save and run `:reload-co
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `enabled` | boolean | `true` if omitted | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
-| `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
+| `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB for the ordinary music cache. Set it to `0` to clear and disable that cache. [Offline copies](browsing.md#listen-offline) have a separate size. |
 | `stream_analysis` | boolean | `true` | Load the current track in full to draw the waveform and scale the spectrum if the track fits in the audio cache. This can happen even on pause. |
-| `data_saver` | boolean | `false` | Pause online lookups for automatic cache builds only. Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
+| `data_saver` | boolean | `false` | Pause online lookups for automatic cache builds. Wait for a manual update of offline playlists. Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
 
 ### Reduce data use
 
@@ -142,20 +142,24 @@ Pausing playback can leave a request in progress. Data Saver does not turn off a
 ### Clear streamed music and covers
 
 If a stream supports seeking, honeyamp can reuse audio when you replay the track or jump to another point.
-Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.
+Normal playback checks access and the track version online. If a service allows offline playback, open its
+[Offline tab](browsing.md#listen-offline) to play complete cached tracks without a connection.
+Lowering the limit frees space in the background.
 Music plugins share a separate 512 MiB cache (0.5 GiB) for covers and page previews, including search results.
 honeyamp shows a preview while it refreshes the page. Both caches discard the least recently used data first.
 In **Settings → Network**, choose **Clear cached music** to free space once.
-To clear it and stop storing streamed audio, select **Music cache limit (GiB)**, press Enter, type `0`
+To clear and disable the ordinary cache, select **Music cache limit (GiB)**, press Enter, type `0`
 and press Tab. Both options keep the current track playing. You can still seek within the part held in memory.
-Pending downloads cannot refill the cache. Playing the track again needs a new request.
+Pending cache writes cannot refill it. The size of copies saved with **Keep offline** appears separately.
+Clearing or disabling the cache leaves those copies in place.
 **Clear cached covers and metadata** removes service covers and page previews. Cached lyrics and artist
 photos stay on disk. The service cache fills again as you browse.
 
 ### Go offline
 
 Turn off **Network access** in **Settings → Network** or type `:network off` in the main window and press Enter.
-This pauses streams, even if the song is cached. Local files keep playing. Cached lyrics and artist pictures still appear.
+This pauses online streams. Local files and tracks started in **Offline** keep playing.
+Cached lyrics and artist pictures still appear.
 Honeyamp and its sandboxed plugins stop sending new requests. Requests already sent may finish.
 Both the switch and the command save the change in `config.toml`.
 

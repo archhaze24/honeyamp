@@ -474,6 +474,14 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Enter brings the selected track back into view after scrolling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-wheel.gif) · [U14 · Scroll a list](service.md#u14)
 - No clip · Tab moves · [U04 · Swipe between tabs](service.md#u04)
 - No clip · Open the menu on a different result, close it and switch to commands. · [U71 · Run an action on a result](service.md#u71)
+- No clip · Open the menu and stop the transfer after the first track arrives. · [U72 · Keep music offline](service.md#u72)
+- No clip · Open a partially saved album and return to the same row. · [U73 · Open Offline](service.md#u73)
+- No clip · Dismiss the offer, open it again and confirm playback. · [U74 · Play available tracks](service.md#u74)
+- No clip · Switch to local copies while an online search is pending. · [U75 · Search offline](service.md#u75)
+- No clip · Reconnect, read the notice and choose a manual update. · [U76 · Update a saved playlist](service.md#u76)
+- No clip · Watch the row selection after removing the album. · [U77 · Remove an offline copy](service.md#u77)
+- No clip · Cancel the prompt and reopen it. · [U78 · Choose what to keep](service.md#u78)
+- No clip · Try an edit while a song is playing and check that playback continues. · [U79 · Leave edits for later](service.md#u79)
 
 ## Yandex Music
 

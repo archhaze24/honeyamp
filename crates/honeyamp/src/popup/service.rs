@@ -1,5 +1,6 @@
 //! Provider search has its own result identities. Never send these to the local player.
 mod actions;
+mod offline;
 
 use super::*;
 use crate::api::{self, ServicePlayback, SourceId};
@@ -10,6 +11,7 @@ use actions::{Actions, ResultAction};
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Item, Kind, Page, Reply, Request, search_actions};
 use honeyamp_search::{fold, list_readings};
+pub(super) use offline::offline_shortcut;
 use search_popup::{SearchMeta, SearchRow, SearchSection};
 use std::collections::HashSet;
 use std::time::Duration;
@@ -66,6 +68,7 @@ impl Collection {
 pub(super) struct Service {
     source: SourceId,
     session: Option<u64>,
+    offline: bool,
     search_actions: search_actions::Overrides,
     playback: ServicePlayback,
     palette_hit: Option<u64>,
@@ -118,17 +121,7 @@ fn collection_matches(
     scanned: usize,
     matches: &mut Vec<usize>,
 ) {
-    let words: Vec<Vec<_>> = readings.iter().map(|text| text.split_whitespace().collect()).collect();
-    matches.extend(
-        (scanned..index.len())
-            .filter(|&i| words.iter().any(|reading| reading.iter().all(|word| index[i].text.contains(word)))),
-    );
-    if !hold_order && readings.iter().any(|text| !text.is_empty()) {
-        matches.sort_by_cached_key(|&i| {
-            let row = &index[i];
-            best_rank(&row.text[..row.title_len], readings, row.item.kind, true)
-        });
-    }
+    rank_matches(index, readings, hold_order, scanned, matches);
     // A later page can displace an old match but cannot promote a discarded one.
     let mut unique: Vec<usize> = Vec::new();
     for &i in matches.iter() {
@@ -141,6 +134,20 @@ fn collection_matches(
         }
     }
     *matches = unique;
+}
+
+fn rank_matches(index: &[Indexed], readings: &[String], hold_order: bool, scanned: usize, matches: &mut Vec<usize>) {
+    let words: Vec<Vec<_>> = readings.iter().map(|text| text.split_whitespace().collect()).collect();
+    matches.extend(
+        (scanned..index.len())
+            .filter(|&i| words.iter().any(|reading| reading.iter().all(|word| index[i].text.contains(word)))),
+    );
+    if !hold_order && readings.iter().any(|text| !text.is_empty()) {
+        matches.sort_by_cached_key(|&i| {
+            let row = &index[i];
+            best_rank(&row.text[..row.title_len], readings, row.item.kind, true)
+        });
+    }
 }
 
 fn request(source: &SourceId, req: Request, cx: &mut App) -> Task<Option<Reply>> {
@@ -277,11 +284,14 @@ fn group_results(
 }
 
 impl Service {
-    fn new(source: SourceId, cx: &mut Context<PopupWindow>) -> Self {
-        let (requested, session) = (source.clone(), api::active_session(&source, cx));
-        let describe = request(&source, Request::Describe, cx);
-        let (described, ready) = async_channel::bounded(1);
-        let job = cx.spawn(async move |this, cx| {
+    fn collection(
+        requested: SourceId,
+        session: Option<u64>,
+        described: async_channel::Sender<()>,
+        cx: &mut Context<PopupWindow>,
+    ) -> Task<()> {
+        let describe = request(&requested, Request::Describe, cx);
+        cx.spawn(async move |this, cx| {
             let mut descriptor = describe.await;
             if let Some(Reply::Descriptor(d)) = &mut descriptor {
                 let Ok(Some(())) = this.update(cx, |this, cx| {
@@ -387,10 +397,21 @@ impl Service {
                 }
                 this.publish_service(Update::Collection, cx);
             });
-        });
+        })
+    }
+
+    fn new(source: SourceId, offline: bool, cx: &mut Context<PopupWindow>) -> Self {
+        let session = api::active_session(&source, cx);
+        let (described, ready) = async_channel::bounded(1);
+        let job = if offline {
+            offline::load(source.clone(), session, cx)
+        } else {
+            Self::collection(source.clone(), session, described, cx)
+        };
         Self {
             source,
             session,
+            offline,
             search_actions: Default::default(),
             playback: ServicePlayback::default(),
             palette_hit: None,
@@ -401,7 +422,7 @@ impl Service {
             indexing: true,
             catalog_done: false,
             catalog_error: false,
-            searchable: false,
+            searchable: offline,
             index_job: Some(job),
             catalog_job: None,
             hits: Vec::new(),
@@ -427,6 +448,10 @@ impl Service {
 
     fn collect(&mut self, query: &str) {
         let readings = list_readings(query.trim());
+        if self.offline {
+            self.collect_offline(&readings);
+            return;
+        }
         if self.scanned < self.index.len() {
             collection_matches(&self.index, &readings, self.hold_order, self.scanned, &mut self.ranked);
             self.scanned = self.index.len();
@@ -457,13 +482,22 @@ impl Service {
     }
 
     fn hit(&self, id: u64) -> Option<&Item> {
-        self.hits.get(self.ids.iter().position(|&candidate| candidate == id)?)
+        self.item_at(self.ids.iter().position(|&candidate| candidate == id)?)
+    }
+
+    fn item_at(&self, index: usize) -> Option<&Item> {
+        if self.offline { self.index.get(index).map(|row| &row.item) } else { self.hits.get(index) }
+    }
+
+    fn playback_target(&self, cx: &App) -> ServicePlayback {
+        let target = api::service_playback(&self.source, cx);
+        if self.offline { offline::local_target(target) } else { target }
     }
 
     fn actions(&self, cx: &App) -> Actions<'_> {
         Actions {
             source: &self.source.0,
-            playback: api::service_playback(&self.source, cx),
+            playback: self.playback_target(cx),
             rules: &self.search_actions,
             declared: api::item_actions(&self.source, cx),
         }
@@ -476,7 +510,7 @@ impl Service {
             let rows: Vec<_> = range
                 .iter()
                 .filter_map(|&index| {
-                    let item = &self.hits[index];
+                    let item = self.item_at(index)?;
                     let primary = actions.command(item, &Command::Activate)?;
                     let label = item
                         .duration_ms
@@ -531,7 +565,7 @@ impl PopupWindow {
 
     pub(super) fn refresh_service_playback(&mut self, cx: &mut Context<Self>) {
         if let Some(service) = self.current_service(cx)
-            && service.playback != api::service_playback(&service.source, cx)
+            && service.playback != service.playback_target(cx)
         {
             self.dismiss_context_menu(cx);
             if let Some(mut palette) = self.palette.take() {
@@ -543,16 +577,24 @@ impl PopupWindow {
         }
     }
 
-    pub(super) fn service_search(&mut self, source: SourceId, cx: &mut Context<Self>) {
+    fn reset_service(&mut self, source: SourceId, offline: bool, cx: &mut Context<Self>) {
         // A click from the last frame must never resolve to a different source's row.
         let next_id = self.service.as_ref().map_or(1, |s| s.next_id);
+        self.result_actions = None;
+        self.popup.update(cx, |popup, cx| popup.service_results(Vec::new(), "", true, cx));
+        let mut service = Service::new(source, offline, cx);
+        service.next_id = next_id;
+        self.service = Some(service);
+    }
+
+    pub(super) fn service_search(&mut self, source: SourceId, cx: &mut Context<Self>) {
         if self.current_service(cx).is_none() {
-            self.result_actions = None;
-            self.popup.update(cx, |popup, cx| popup.service_results(Vec::new(), "", true, cx));
-            self.service = Some(Service::new(source, cx));
+            let offline = api::offline::supported(&source, cx) && !setup::plugin_network(cx).allowed();
+            self.reset_service(source, offline, cx);
+        } else if self.current_service(cx).is_some_and(|s| s.offline && !s.searchable && !s.indexing) {
+            self.reset_service(source, true, cx);
         }
         let Some(service) = self.service.as_mut() else { return };
-        service.next_id = next_id;
         service.palette_hit = None;
         if !service.hits.is_empty() {
             service.previous = service.hits.drain(..).zip(service.ids.drain(..)).collect();
@@ -563,13 +605,13 @@ impl PopupWindow {
         service.catalog.clear();
         service.personal.clear();
         service.hold_order = false;
-        service.catalog_done = self.query.trim().is_empty();
+        service.catalog_done = service.offline || self.query.trim().is_empty();
         service.catalog_error = false;
         service.catalog_job = None;
         service.covers = None;
         service.attempted.clear();
         let query = self.query.trim().to_owned();
-        if !query.is_empty() {
+        if !service.catalog_done {
             let delay = if crate::app::state(cx).config.network.data_saver { 550 } else { 180 };
             let ready = service.ready.clone();
             service.catalog_job = Some(cx.spawn(async move |this, cx| {
@@ -628,11 +670,15 @@ impl PopupWindow {
         service.playback = actions.playback;
         let unavailable = service.ready.is_closed() && !service.searchable;
         let pending = !unavailable && sections.is_empty() && (service.indexing || !service.catalog_done);
-        let summary = if unavailable {
+        let summary = if unavailable && service.offline {
+            tr("offline-retry")
+        } else if service.offline && !service.playback.resolver {
+            tr("offline-unavailable")
+        } else if unavailable {
             tr("app-unavailable")
         } else if service.catalog_error {
             tr("source-load-error")
-        } else if sections.is_empty() && !self.query.trim().is_empty() {
+        } else if sections.is_empty() && (service.offline || !self.query.trim().is_empty()) {
             tr("source-empty")
         } else {
             ""
@@ -649,7 +695,7 @@ impl PopupWindow {
 
     pub(super) fn service_covers(&mut self, ids: &[u64], cx: &mut Context<Self>) {
         let online = crate::main_window::setup::plugin_network(cx);
-        if self.current_service(cx).is_none() || !online.allowed() {
+        if self.current_service(cx).is_none_or(|s| s.offline) || !online.allowed() {
             return;
         }
         let Some(service) = self.service.as_mut() else { return };
@@ -729,12 +775,12 @@ impl PopupWindow {
         if !refreshing {
             service.palette_hit = self.popup.read(cx).selected_id();
         }
-        service.playback = api::service_playback(&service.source, cx);
+        service.playback = service.playback_target(cx);
         let Some(service) = self.current_service(cx) else { return };
         let item = service.palette_hit.and_then(|id| service.hit(id));
         let actions = service.actions(cx);
         let mut keys = ServiceKeys::from(app::state(cx).config.keymap.clone());
-        let export = api::mp3_export_folder(&service.source, cx).is_some();
+        let export = !service.offline && api::mp3_export_folder(&service.source, cx).is_some();
         actions.filter_keys(&mut keys.map, item, export);
         if opened.mode() == PaletteMode::Commands {
             opened.hide_unavailable(|cmd| {
@@ -803,7 +849,7 @@ impl PopupWindow {
     }
 
     pub(super) fn export_selection(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(service) = self.current_service(cx) else { return };
+        let Some(service) = self.current_service(cx).filter(|s| !s.offline) else { return };
         let Some(item) = self.service_selection(cx) else { return };
         if let Some(items) = export_shortcut(&service.source, item, save, window, cx)
             && let Some((id, position)) = self.popup.read(cx).selected_menu_target()
@@ -896,7 +942,9 @@ impl PopupWindow {
                 items.push(action(tr(label).into(), command));
             }
         }
-        items.extend(export_menu(&service.source, item, cx));
+        if !service.offline {
+            items.extend(export_menu(&service.source, item, cx));
+        }
         Some((kind_label(item.kind), items))
     }
 
@@ -931,6 +979,9 @@ impl PopupWindow {
             return false;
         }
         match action {
+            ResultAction::Play(placement) if service.offline => {
+                offline::play(service.source.clone(), item.clone(), placement, cx);
+            }
             ResultAction::Play(placement) => {
                 api::play_service_hit(service.source.clone(), item.clone(), placement, cx);
             }

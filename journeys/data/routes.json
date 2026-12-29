@@ -1706,6 +1706,71 @@
       "box": [2130, 22872, 480, 410],
       "color": "4",
       "event": "Q04"
+    },
+    {
+      "id": "area-20",
+      "box": [-788, 23496, 4200, 1096],
+      "group": "20 / Keep a playlist offline"
+    },
+    {
+      "id": "journey-20",
+      "box": [-720, 23560, 480, 410],
+      "color": "5",
+      "route": "20"
+    },
+    {
+      "id": "r20-a-0-U72",
+      "box": [0, 23560, 480, 410],
+      "color": "5",
+      "event": "U72"
+    },
+    {
+      "id": "r20-a-1-S47",
+      "box": [710, 23560, 480, 410],
+      "color": "5",
+      "event": "S47"
+    },
+    {
+      "id": "r20-a-2-U73",
+      "box": [1420, 23560, 480, 410],
+      "color": "5",
+      "event": "U73"
+    },
+    {
+      "id": "r20-a-3-U74",
+      "box": [2130, 23560, 480, 410],
+      "color": "5",
+      "event": "U74"
+    },
+    {
+      "id": "r20-a-4-U75",
+      "box": [2840, 23560, 480, 410],
+      "color": "4",
+      "event": "U75"
+    },
+    {
+      "id": "r20-b-0-U46",
+      "box": [710, 24112, 480, 410],
+      "color": "2",
+      "event": "U46"
+    },
+    {
+      "id": "r20-b-1-U76",
+      "box": [1420, 24112, 480, 410],
+      "color": "2",
+      "event": "U76"
+    },
+    {
+      "id": "r20-b-2-U77",
+      "box": [2130, 24112, 480, 410],
+      "color": "2",
+      "event": "U77"
+    },
+    {
+      "id": "r20-b-3-U78",
+      "box": [2840, 24112, 480, 410],
+      "color": "4",
+      "event": "U78"
     }
   ],
   "edges": [
@@ -4324,6 +4389,87 @@
       "label": "Demo GIF",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "link-272",
+      "fromNode": "journey-20",
+      "toNode": "r20-a-0-U72",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Save"
+    },
+    {
+      "id": "link-273",
+      "fromNode": "r20-a-0-U72",
+      "toNode": "r20-a-1-S47",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Disconnect"
+    },
+    {
+      "id": "link-274",
+      "fromNode": "r20-a-1-S47",
+      "toNode": "r20-a-2-U73",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Open"
+    },
+    {
+      "id": "link-275",
+      "fromNode": "r20-a-2-U73",
+      "toNode": "r20-a-3-U74",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Confirm"
+    },
+    {
+      "id": "link-276",
+      "fromNode": "r20-a-3-U74",
+      "toNode": "r20-a-4-U75",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Search"
+    },
+    {
+      "id": "link-277",
+      "fromNode": "r20-a-0-U72",
+      "toNode": "r20-b-0-U46",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "2",
+      "label": "Save data"
+    },
+    {
+      "id": "link-278",
+      "fromNode": "r20-b-0-U46",
+      "toNode": "r20-b-1-U76",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Update"
+    },
+    {
+      "id": "link-279",
+      "fromNode": "r20-b-1-U76",
+      "toNode": "r20-b-2-U77",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Remove"
+    },
+    {
+      "id": "link-280",
+      "fromNode": "r20-b-2-U77",
+      "toNode": "r20-b-3-U78",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Sign out"
     }
   ],
   "routes": {
@@ -4521,7 +4667,7 @@
     "18": {
       "title": "Seek in a buffered track",
       "description": "Pause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.",
-      "branch": "Optional offline test. Run :network off, clear cached music, then run :network on before replaying",
+      "branch": "Use a track without a saved offline copy. Run :network off, clear cached music, then run :network on before replaying",
       "main": [
         "U01",
         "U11",
@@ -4537,6 +4683,25 @@
         "R26",
         "S52",
         "U11"
+      ]
+    },
+    "20": {
+      "title": "Keep a playlist offline",
+      "description": "Use a service that allows saved copies. Keep a playlist with a repeated song and an album that includes that song. Disconnect while one track is still missing, play the others and find a saved song in search.",
+      "branch": "Refresh with Data Saver and sign out",
+      "main": [
+        "U72",
+        "S47",
+        "U73",
+        "U74",
+        "U75"
+      ],
+      "alternative": [
+        "U72",
+        "U46",
+        "U76",
+        "U77",
+        "U78"
       ]
     },
     "19": {

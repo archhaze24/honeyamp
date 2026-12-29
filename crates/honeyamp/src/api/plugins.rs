@@ -8,6 +8,7 @@ mod http;
 mod live;
 pub(crate) use live::cached_list;
 pub(super) mod notifications;
+pub(crate) mod offline;
 mod playlist;
 pub(super) mod radio;
 mod rules;
@@ -438,6 +439,7 @@ struct Directory {
     sources: BTreeMap<String, String>,
     source: Option<SourceId>,
     resolver: bool,
+    offline: bool,
     source_settings: BTreeMap<String, Value>,
     approved: Approved,
     batched: BTreeSet<String>,
@@ -518,6 +520,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     directory.changes.automatic = false;
     let previous = directory.source.take();
     directory.resolver = false;
+    directory.offline = false;
     let previous_settings = std::mem::take(&mut directory.source_settings);
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
@@ -540,6 +543,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             if selected.get(source::SOURCE) == Some(&manifest.id) {
                 directory.source = Some((manifest.id.clone(), entry.digest));
                 directory.resolver = playback.is_some();
+                directory.offline = manifest.provides_offline();
                 directory.source_settings.clone_from(&entry.settings);
             }
         }

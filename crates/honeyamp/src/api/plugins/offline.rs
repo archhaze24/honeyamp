@@ -1,0 +1,371 @@
+//! Offline access is tied to the selected package and sign-in. All database
+//! and provider calls run on a worker, with no network fallback on local reads.
+
+use super::{BrowseHost, Directory, PlayerHost, Remote, SourceId, active_session, batch_metadata, open_registry};
+use gpui::App;
+use honeyamp_core::{
+    media_cache::MediaCache,
+    net::offline::{Error, Grant, Pin, Refresh, Result, Rights},
+};
+use honeyamp_plugins::{
+    Registry,
+    source::{Item, Kind, Playback, Reply, Request, TrackMetadata},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
+
+pub(crate) struct Library {
+    pub(crate) lists: Vec<(Pin, Vec<Remote>)>,
+    pub(crate) available: Vec<Remote>,
+    pub(crate) can_pin: bool,
+    pub(crate) pending: usize,
+}
+
+pub(crate) enum Change {
+    Keep(Box<Item>),
+    Remove(Pin),
+    Update,
+    Reconnect,
+    Resume,
+}
+
+impl Change {
+    pub(crate) fn automatic(&self) -> bool {
+        matches!(self, Self::Reconnect | Self::Resume)
+    }
+}
+
+pub(crate) struct Outcome {
+    pub(crate) library: Library,
+    pub(crate) offer: bool,
+    pub(crate) failed: bool,
+}
+
+pub(crate) fn supported(source: &SourceId, cx: &App) -> bool {
+    cx.try_global::<Directory>().is_some_and(|d| d.offline && d.source.as_ref() == Some(source))
+        && active_session(source, cx).is_some()
+        && crate::main_window::setup::plugin_network(cx).server(&source.0).is_none()
+}
+
+pub(crate) fn read(source: &SourceId, cx: &mut App) -> impl FnOnce() -> Option<Library> + Send + 'static {
+    let worker = Worker::new(source, cx);
+    move || {
+        let job = worker?;
+        let db = open_registry().ok()?;
+        let grant = job.resume(&db).ok()?;
+        job.snapshot(&db, &grant).ok()
+    }
+}
+
+pub(crate) struct Worker {
+    source: SourceId,
+    session: u64,
+    media: MediaCache,
+    host: BrowseHost,
+    batched: bool,
+}
+
+impl Worker {
+    pub(crate) fn new(source: &SourceId, cx: &mut App) -> Option<Self> {
+        if !supported(source, cx) {
+            return None;
+        }
+        Some(Self {
+            source: source.clone(),
+            session: active_session(source, cx)?,
+            media: crate::player::with(cx, |p, _| p.media_cache())?,
+            host: BrowseHost(PlayerHost::new(cx)),
+            batched: batch_metadata(source, cx),
+        })
+    }
+
+    pub(crate) fn discover(mut self, verify: bool) -> Option<Library> {
+        let db = open_registry().ok()?;
+        let grant =
+            if verify && self.host.0.online.allowed() { self.access(&db).ok()? } else { self.resume(&db).ok()? };
+        self.snapshot(&db, &grant).ok()
+    }
+
+    fn resume(&self, db: &Registry) -> Result<Grant> {
+        let grant = self.media.resume_offline(db, &self.source.0, self.source.1)?;
+        if grant.session() != self.session {
+            return Err(Error::Denied);
+        }
+        Ok(grant)
+    }
+
+    fn snapshot(&self, db: &Registry, grant: &Grant) -> Result<Library> {
+        self.media.offline(db, grant, |store| {
+            let available = store.available()?;
+            let mut lists = Vec::new();
+            for pin in store.pins()? {
+                let tracks = store.tracks(&pin)?;
+                lists.push((pin, tracks));
+            }
+            Ok(Library { lists, available, can_pin: grant.rights().pin, pending: store.pending()?.len() })
+        })
+    }
+
+    fn access(&mut self, db: &Registry) -> Result<Grant> {
+        let (id, digest) = &self.source;
+        if !self.host.0.online.allowed() || self.host.0.scope.load(Ordering::Acquire) {
+            return Err(Error::Denied);
+        }
+        self.host.0.started = Instant::now();
+        let reply = db.offline_access_at(id, *digest, self.session, &mut self.host);
+        if self.host.0.scope.load(Ordering::Acquire) || !self.host.0.online.allowed() {
+            return Err(Error::Stale);
+        }
+        let Ok(access) = reply else {
+            // A transport failure leaves the last grant usable until its deadline.
+            // A service must return a negative grant to explicitly withdraw it.
+            return self.resume(db);
+        };
+        let rights = Rights {
+            expires: access.expires,
+            cache: access.cache,
+            pin: access.pin,
+            retain_on_logout: access.retain_on_logout,
+        };
+        self.media.authorize_offline(db, id, *digest, self.session, &access.account, rights)
+    }
+
+    pub(crate) fn run(mut self, change: Change, cancelled: Arc<AtomicBool>) -> Result<Outcome> {
+        let db = open_registry().map_err(|_| Error::Denied)?;
+        let automatic = change.automatic();
+        let network = self.host.0.online.clone();
+        let grant = if matches!(change, Change::Remove(_)) || !network.allowed() {
+            self.resume(&db)?
+        } else if matches!(change, Change::Update | Change::Reconnect) {
+            self.access(&db)?
+        } else {
+            self.resume(&db).or_else(|_| self.access(&db))?
+        };
+        let scope = self.host.0.scope.clone();
+        let current = scope.clone();
+        let available = || !cancelled.load(Ordering::Acquire) && !current.load(Ordering::Acquire);
+        let active = {
+            let cancel = cancelled.clone();
+            move || {
+                !cancel.load(Ordering::Acquire)
+                    && !scope.load(Ordering::Acquire)
+                    && network.allowed()
+                    && (!automatic || !network.saving_data())
+            }
+        };
+        let manual = matches!(change, Change::Update);
+        let mut promote = false;
+        let mut offer = false;
+        let mut failed = false;
+        let mut only = None;
+        match change {
+            Change::Remove(pin) => {
+                self.media.offline(&db, &grant, |store| store.unpin(&pin))?;
+                return Ok(Outcome { library: self.snapshot(&db, &grant)?, offer, failed });
+            }
+            Change::Keep(item) => {
+                if !grant.rights().pin {
+                    return Err(Error::Denied);
+                }
+                let cached = if item.kind == Kind::Track {
+                    self.media
+                        .offline(&db, &grant, |store| Ok(store.available()?.into_iter().find(|t| t.id == item.id)))?
+                } else {
+                    None
+                };
+                let tracks = if let Some(track) = cached {
+                    promote = true;
+                    vec![track]
+                } else {
+                    self.resolve(&db, item.kind, &item.id, Some(&item), &active)?
+                };
+                if !available() || !promote && !active() {
+                    return Err(Error::Stale);
+                }
+                self.media.offline(&db, &grant, |store| store.pin(item.kind, &item.id, &item.title, &tracks))?;
+                only = Some(tracks.into_iter().map(|t| t.id).collect::<HashSet<_>>());
+            }
+            Change::Update | Change::Reconnect | Change::Resume => {
+                let online = &self.host.0.online;
+                match self.media.offline(&db, &grant, |store| {
+                    store.reconnect(online.allowed(), automatic && online.saving_data())
+                })? {
+                    Refresh::None => {}
+                    Refresh::Offer(_) => offer = true,
+                    Refresh::Automatic(lists) => {
+                        for pin in lists {
+                            if !active() {
+                                break;
+                            }
+                            let Ok(tracks) = self.resolve(&db, pin.kind, &pin.id, None, &active) else {
+                                failed = true;
+                                continue;
+                            };
+                            if !active() {
+                                break;
+                            }
+                            self.media.offline(&db, &grant, |store| store.refresh(&pin, &pin.title, &tracks))?;
+                        }
+                    }
+                }
+            }
+        }
+        if active() || promote {
+            for mut job in self.media.offline(&db, &grant, |store| store.pending())? {
+                if !available() || !promote && !active() {
+                    break;
+                }
+                if only.as_ref().is_some_and(|ids| !ids.contains(&job.track.id)) {
+                    continue;
+                }
+                if job.needs_metadata() {
+                    if !manual {
+                        failed = true;
+                        continue;
+                    }
+                    let row = item(&job.track);
+                    let Ok(mut tracks) = self.resolve(&db, Kind::Track, &row.id, Some(&row), &active) else {
+                        failed = true;
+                        continue;
+                    };
+                    let Some(track) = tracks.pop().filter(|_| active()) else {
+                        failed = true;
+                        continue;
+                    };
+                    let Ok(updated) = self.media.offline(&db, &grant, |store| store.supply_metadata(&job, track))
+                    else {
+                        failed = true;
+                        continue;
+                    };
+                    job = updated;
+                }
+                if self.media.download_offline(&grant, &job, active.clone(), cancelled.clone()).is_err() {
+                    failed = true;
+                }
+            }
+        }
+        let library = self.snapshot(&db, &grant)?;
+        offer |= automatic && self.host.0.online.saving_data() && library.pending != 0;
+        Ok(Outcome { library, offer, failed })
+    }
+
+    // Preserve every occurrence, even if a playlist uses one recording twice. Commit
+    // only after the last page. A failed refresh must not truncate an existing pin.
+    fn resolve(
+        &mut self,
+        db: &Registry,
+        kind: Kind,
+        id: &str,
+        single: Option<&Item>,
+        active: &impl Fn() -> bool,
+    ) -> Result<Vec<Remote>> {
+        let (provider, digest) = &self.source;
+        let mut rows = Vec::new();
+        match kind {
+            Kind::Track => rows.push(single.ok_or(Error::Invalid)?.clone()),
+            Kind::Album | Kind::Playlist => {
+                let mut cursors = HashSet::new();
+                let mut cursor = None;
+                loop {
+                    if !active() {
+                        return Err(Error::Stale);
+                    }
+                    let request = Request::Detail { id: id.into(), cursor };
+                    self.host.0.started = Instant::now();
+                    let Ok(Reply::Page(page)) =
+                        db.invoke_source_at(provider, *digest, self.session, &request, &mut self.host)
+                    else {
+                        return Err(Error::Incomplete);
+                    };
+                    if page.form.is_some()
+                        || page.items.iter().any(|row| row.kind != Kind::Track)
+                        || page.subject.as_ref().is_some_and(|s| s.id != id || s.kind != kind)
+                        || !page.queue_ids.is_empty() && page.items.len() != page.queue_ids.len()
+                    {
+                        return Err(Error::Incomplete);
+                    }
+                    rows.extend(page.items);
+                    let Some(next) = page.next_cursor else { break };
+                    if !cursors.insert(next.clone()) || cursors.len() > 4096 || rows.len() > 100_000 {
+                        return Err(Error::Incomplete);
+                    }
+                    cursor = Some(next);
+                }
+            }
+            _ => return Err(Error::Invalid),
+        }
+
+        let mut missing = Vec::new();
+        let mut seen = HashSet::new();
+        let mut tracks = HashMap::new();
+        for row in &mut rows {
+            if let Some(metadata) = row.queue_metadata.take() {
+                tracks.insert(row.id.clone(), *metadata);
+            } else if seen.insert(&row.id) {
+                missing.push(row.id.clone());
+            }
+        }
+        missing.retain(|id| !tracks.contains_key(id));
+        for batch in missing.chunks(if self.batched { 24 } else { 1 }) {
+            if !active() {
+                return Err(Error::Stale);
+            }
+            self.host.0.started = Instant::now();
+            if self.batched {
+                let reply = db
+                    .batch_metadata_at(provider, *digest, self.session, batch, false, &mut self.host)
+                    .map_err(|_| Error::Incomplete)?;
+                for (id, value) in batch.iter().zip(reply) {
+                    if let Some(TrackMetadata::Remote { stream }) = value {
+                        tracks.insert(id.clone(), *stream);
+                    }
+                }
+            } else {
+                let reply = db
+                    .resolve_queued_at(provider, *digest, self.session, &batch[0], &mut self.host)
+                    .map_err(|_| Error::Incomplete)?;
+                if let Playback::Remote { stream } = reply {
+                    tracks.insert(batch[0].clone(), stream.as_ref().into());
+                }
+            }
+        }
+        rows.into_iter()
+            .map(|row| {
+                let explicit = row.explicit;
+                let mut track = if let Some(metadata) = tracks.get(&row.id) {
+                    Remote::from_metadata(provider.clone(), *digest, row.id, metadata.clone())
+                } else if kind != Kind::Track {
+                    Remote::unavailable_offline(provider.clone(), *digest, row)
+                } else {
+                    return Err(Error::Incomplete);
+                };
+                track.explicit = explicit;
+                Ok(track.in_session(self.session))
+            })
+            .collect()
+    }
+}
+
+/// A local result has no service actions, related links or remote artwork.
+pub(crate) fn item(track: &Remote) -> Item {
+    Item {
+        subtitle: Some(
+            [track.artist.as_str(), track.album.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · "),
+        ),
+        artist_id: None,
+        album_id: None,
+        liked: None,
+        actions: Some(Vec::new()),
+        ..crate::main_window::source::stream_item(track)
+    }
+}

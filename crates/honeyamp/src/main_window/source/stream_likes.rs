@@ -9,7 +9,7 @@ use honeyamp_core::{
 use honeyamp_plugins::source::ItemState;
 use honeyamp_ui::motion::{Easing, Time};
 
-pub(super) fn subject(remote: &Remote) -> Item {
+pub(crate) fn subject(remote: &Remote) -> Item {
     Item {
         kind: Kind::Track,
         id: remote.id.clone(),

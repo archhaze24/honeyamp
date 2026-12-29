@@ -109,7 +109,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Trying a switch before skipping grants no access. If config.toml needs repair, fix it and restart. Turning on a lyrics plugin cannot finish setup for you.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L412) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L418) · [Route 01](routes.md#route-01)
 
 - GIF · [Focus moves to Skip and setup closes without granting permissions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif)
 
@@ -199,7 +199,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Enter accepts automatic builds. Esc declines. Restart and check the saved choice, track, time and volume. The network stays off if you left it off.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L222) · [Queue](queue.md) · [Files and history](files.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L228) · [Queue](queue.md) · [Files and history](files.md)
 
 ### A13
 

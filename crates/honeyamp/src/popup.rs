@@ -73,7 +73,7 @@ pub struct PopupWindow {
     context_menu: Option<ContextMenu>,
     menu_result: Option<u64>,
     toast: Option<ToastSlot>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 pub(crate) struct SearchClosed;
@@ -114,6 +114,11 @@ impl PopupWindow {
             cx.subscribe_in(&popup, window, Self::on_popup_event),
             cx.subscribe(&popup, |this, _, ids: &search_popup::ServiceCovers, cx| {
                 this.service_covers(&ids.0, cx);
+            }),
+            cx.subscribe_in(&popup, window, |this, _, _: &search_popup::ToggleOffline, window, cx| {
+                if this.toggle_offline_filter(cx) {
+                    this.focus(window, cx);
+                }
             }),
             cx.observe_window_activation(window, |this, window, cx| {
                 crate::api::plugin_focus(window.is_window_active(), cx);
@@ -665,6 +670,7 @@ impl PopupWindow {
             },
             alternate,
             service: self.service.is_some(),
+            offline_filter: self.offline_filter(cx),
             row_play: std::array::from_fn(|index| shortcut(Command::PickResult { row: index as u8 + 1, queue: false })),
             row_enqueue: std::array::from_fn(|index| {
                 shortcut(Command::PickResult { row: index as u8 + 1, queue: true })
@@ -895,6 +901,16 @@ impl PopupWindow {
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
         let command_mode = self.palette.is_some();
+        if !command_mode
+            && !self.keys.is_pending()
+            && service::offline_shortcut(stroke, &app::state(cx).config.keymap)
+            && self.offline_filter(cx).is_some()
+        {
+            if crate::file_share::claim_file_key(&keystroke.key, window, cx) {
+                self.toggle_offline_filter(cx);
+            }
+            return true;
+        }
         if !command_mode && stroke == KeyStroke::plain(Key::Escape) && crate::file_share::dismiss_pending(window, cx) {
             return true;
         }

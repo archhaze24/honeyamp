@@ -309,6 +309,34 @@ edges of a row. If the last row is short, ↓ lands on the last track in place o
 Press Enter to play a track. If the track has its own page, its menu includes **Open**.
 Press `o` to open that page directly. Press Esc or `gb` to go back.
 
+### Listen offline
+
+Open a service while connected and sign in if it asks. If the service allows offline use,
+an **Offline** tab appears beside its other tabs. Some services allow only the use of
+complete recordings already in the [music cache](configuration.md#clear-streamed-music-and-covers).
+
+1. To keep a copy, right-click a track, album or playlist in the service, or select it and press
+   Shift+F10. Choose **Keep offline** if available.
+2. Open **Offline** to check how many tracks are ready. Each album and playlist includes its full
+   track list. If only some tracks are ready, choose **Play** and confirm the number available.
+   Esc cancels and leaves the queue alone. Missing tracks stay visible.
+3. To retry an interrupted download, choose **Update offline music** in **Offline**.
+   To stop one in progress, open the item menu and choose **Stop downloading**.
+
+The player checks saved playlists when you reconnect. With **Data Saver** on, choose
+**Update offline music** yourself to fetch changes. Offline playback and
+[search](search.md#music-service-results) use local copies. Connect before trying to like a track
+or edit a playlist. The player does not save edits for later.
+
+Choose **Remove from offline** in the item menu to stop keeping a copy. Tracks kept by another
+album or playlist stay on disk. A track can still appear in **Offline** while a complete copy
+remains in the ordinary cache. Check the two sizes in **Settings → Network**.
+
+A recording can expire even if you chose **Keep offline**. Reconnect and update your copies.
+When you sign out, the player offers **Keep copies** only if the service allows it.
+Those copies stay locked until you sign back in to the same account with the same plugin build.
+Otherwise sign-out removes the copies. Music exported to **Local** stays on disk.
+
 ### Edit a playlist in a music service
 
 Select a track in the service. Press Shift+P or open the track menu with Shift+M or a right-click

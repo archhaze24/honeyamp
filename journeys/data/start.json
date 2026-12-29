@@ -178,7 +178,7 @@
       "clips": [
         "settings-intro-skip.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L412"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L418"
     },
     {
       "id": "A07",
@@ -225,7 +225,7 @@
       "response": "An existing setup asks once about automatic builds. Older profiles without a network decision first ask about permissions.",
       "check": "Enter accepts automatic builds. Esc declines. Restart and check the saved choice, track, time and volume. The network stays off if you left it off.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L222",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L228",
       "see": [
         "queue",
         "files"

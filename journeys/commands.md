@@ -50,7 +50,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### context-menu
 
-[B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58) · [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
+[B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70) · [U72 · Keep music offline](service.md#u72) · [U77 · Remove an offline copy](service.md#u77) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58) · [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
 
 ### copy-file
 
@@ -70,7 +70,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### data-saver
 
-[S50 · Data saver](settings.md#s50) · [U46 · Save data](service.md#u46)
+[S50 · Data saver](settings.md#s50) · [U46 · Save data](service.md#u46) · [U76 · Update a saved playlist](service.md#u76)
 
 ### debug
 
@@ -238,7 +238,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### network
 
-[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
+[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [U73 · Open Offline](service.md#u73) · [U76 · Update a saved playlist](service.md#u76) · [U79 · Leave edits for later](service.md#u79) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
 
 ### new-playlist
 
@@ -318,7 +318,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### plugin
 
-[P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59) · [P60 · Start a background task](plugins.md#p60) · [P61 · Stop a task](plugins.md#p61) · [P63 · Open a web sign-in form](plugins.md#p63) · [R27 · Stop playback on another device](playback.md#r27) · [U71 · Run an action on a result](service.md#u71) · [X14 · Plugin actions](automation.md#x14) · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) · [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) · [Y16 · Sign out](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y16) · [Y49 · Handle an expired session](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y49)
+[P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59) · [P60 · Start a background task](plugins.md#p60) · [P61 · Stop a task](plugins.md#p61) · [P63 · Open a web sign-in form](plugins.md#p63) · [R27 · Stop playback on another device](playback.md#r27) · [U71 · Run an action on a result](service.md#u71) · [U78 · Choose what to keep](service.md#u78) · [X14 · Plugin actions](automation.md#x14) · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) · [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) · [Y16 · Sign out](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y16) · [Y49 · Handle an expired session](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y49)
 
 ### power-mode
 

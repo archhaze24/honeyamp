@@ -55,6 +55,12 @@ See [local library results](#local-library-results) for shortcuts when searching
 
 ### Music service results
 
+In a service that supports [offline playback](browsing.md#listen-offline), click **Available offline**
+or press Tab to search only complete local copies. In a narrow window, the switch says **Offline**.
+It starts on when network access is off. Type a title, artist or album. Enter plays the selected
+recording on this computer. Press Tab again to return to the service. A custom search shortcut
+on Tab takes precedence.
+
 Type `:source` in the empty popup. A check mark shows which source you're searching.
 To switch, close any dialog or plugin panel in the main window first.
 Select a service or **Local library**, press Enter and reopen search.

@@ -46,6 +46,10 @@
 
 [B17 · Follow a label](library.md#b17) · [B18 · Explore a selected track](library.md#b18) · [B19 · Find the playing source](library.md#b19) · [B20 · Open an external link](library.md#b20) · [T16 · Navigate links above lyrics](lyrics.md#t16) · [T17 · Hover over a link](lyrics.md#t17) · [T18 · Follow a library link](lyrics.md#t18) · [T19 · Follow an external link](lyrics.md#t19)
 
+### [browsing / listen offline](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline)
+
+[U72 · Keep music offline](service.md#u72) · [U73 · Open Offline](service.md#u73) · [U74 · Play available tracks](service.md#u74) · [U76 · Update a saved playlist](service.md#u76) · [U77 · Remove an offline copy](service.md#u77) · [U78 · Choose what to keep](service.md#u78) · [U79 · Leave edits for later](service.md#u79)
+
 ### [browsing / local library](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library)
 
 [B21 · Filter a tab](library.md#b21) · [B22 · Select a match](library.md#b22) · [B23 · Apply the filter](library.md#b23) · [B24 · Order matches](library.md#b24) · [B25 · Inspect a match](library.md#b25) · [B26 · Clear the filter](library.md#b26) · [B27 · Play while filtering](library.md#b27)
@@ -448,7 +452,7 @@
 
 ### [search / music service results](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results)
 
-[U41 · Select by number](service.md#u41) · [U42 · Use the primary action](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U45 · Queue a search result](service.md#u45)
+[U41 · Select by number](service.md#u41) · [U42 · Use the primary action](service.md#u42) · [U43 · Use the alternate shortcut](service.md#u43) · [U45 · Queue a search result](service.md#u45) · [U75 · Search offline](service.md#u75)
 
 ### [search / search](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search)
 

@@ -805,11 +805,11 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** Toggle Network access.
 
-**Response** Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.
+**Response** Turning off Network access pauses online streams and stops new requests in honeyamp and sandboxed plugins. Offline copies keep playing. External plugins can still connect.
 
 **Check** Run `honeyamp cmd network off` in a terminal. The switch updates. Press r. It stays off. Enter allows approved plugins to reconnect. Back returns to the plugin if you came from one.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [network](commands.md#network) · [Plugins](plugins.md) · [Route 07](routes.md#route-07) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [network](commands.md#network) · [Plugins](plugins.md) · [Route 07](routes.md#route-07) · [Route 10](routes.md#route-10) · [Route 20](routes.md#route-20)
 
 ### S48
 
@@ -821,7 +821,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** Press Enter, type a limit of 0 to 65535 GiB and press Tab to save.
 
-**Response** Zero clears stored audio and stops caching. Playback continues.
+**Response** Zero clears the ordinary music cache and stops filling it. Playback continues. Copies saved with Keep offline stay on disk.
 
 **Check** Save 0 and restart. Check that the limit is still 0. Press r on the row to restore 5 GiB. Old downloads stay cleared.
 

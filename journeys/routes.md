@@ -146,7 +146,7 @@
 
 [U01 · Choose a source](service.md#u01) → [U11 · Play from a track](service.md#u11) → [R01 · Play or pause](playback.md#r01) → [R07 · Seek with the pointer](playback.md#r07) → [R28 · Seek while a song loads](playback.md#r28) → [R08 · Seek by steps](playback.md#r08) → [R01 · Play or pause](playback.md#r01) → [U11 · Play from a track](service.md#u11)
 
-**Optional offline test. Run :network off, clear cached music, then run :network on before replaying** · [R01 · Play or pause](playback.md#r01) → [R26 · Handle revoked access](playback.md#r26) → [S52 · Clear cached music](settings.md#s52) → [U11 · Play from a track](service.md#u11)
+**Use a track without a saved offline copy. Run :network off, clear cached music, then run :network on before replaying** · [R01 · Play or pause](playback.md#r01) → [R26 · Handle revoked access](playback.md#r26) → [S52 · Clear cached music](settings.md#s52) → [U11 · Play from a track](service.md#u11)
 
 ## Route 19
 
@@ -155,3 +155,11 @@
 [B21 · Filter a tab](library.md#b21) → [B22 · Select a match](library.md#b22) → [B27 · Play while filtering](library.md#b27) → [Q04 · Focus the queue](queue.md#q04)
 
 **Filter a music service list** · [U26 · Filter a list](service.md#u26) → [U27 · Find initial matches](service.md#u27) → [U30 · Play a filtered track](service.md#u30) → [Q04 · Focus the queue](queue.md#q04)
+
+## Route 20
+
+**Keep a playlist offline**. Use a service that allows saved copies. Keep a playlist with a repeated song and an album that includes that song. Disconnect while one track is still missing, play the others and find a saved song in search.
+
+[U72 · Keep music offline](service.md#u72) → [S47 · Network access](settings.md#s47) → [U73 · Open Offline](service.md#u73) → [U74 · Play available tracks](service.md#u74) → [U75 · Search offline](service.md#u75)
+
+**Refresh with Data Saver and sign out** · [U72 · Keep music offline](service.md#u72) → [U46 · Save data](service.md#u46) → [U76 · Update a saved playlist](service.md#u76) → [U77 · Remove an offline copy](service.md#u77) → [U78 · Choose what to keep](service.md#u78)

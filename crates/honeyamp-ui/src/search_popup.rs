@@ -21,7 +21,7 @@ use honeyamp_i18n::tr;
 
 use crate::{
     command_palette::{CommandPalette, PaletteContent, PalettePick, RowHighlight},
-    controls::{Kbd, Tooltip},
+    controls::{Kbd, Tooltip, button_surface},
     fades::ChangingLabel,
     highlight::highlighted,
     icon::{Icon, icon},
@@ -298,10 +298,60 @@ pub struct SearchShortcutHints {
     pub play_from_line: Option<SearchShortcutHint>,
     /// Service shortcuts can open a page or run an item action.
     pub service: bool,
+    /// Only services that support local playback offer the offline filter.
+    pub offline_filter: Option<OfflineFilter>,
     /// Run the primary action by zero-based position among fully visible results.
     pub row_play: [Option<SearchShortcutHint>; QUICK_PICKS],
     /// Enqueue by zero-based position among fully visible results.
     pub row_enqueue: [Option<SearchShortcutHint>; QUICK_PICKS],
+}
+
+/// A service can limit search to tracks playable on this device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OfflineFilter {
+    /// Only locally available tracks are shown.
+    pub active: bool,
+    /// The user's search keymap leaves Tab available for this switch.
+    pub tab: bool,
+}
+
+impl OfflineFilter {
+    fn button(
+        self,
+        palette: crate::tint::Palette,
+        window: &mut Window,
+        cx: &mut Context<SearchPopup>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let narrow = window.viewport_size().width < px(580.);
+        let color = if self.active { palette.accent_soft } else { palette.text_2 };
+        let background = if self.active { palette.accent_wash(0.18) } else { palette.white(0.07) };
+        button_surface("offline-filter", background, palette.white(0.2), window, cx)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(7.))
+            .h(px(28.))
+            .px(px(10.))
+            .rounded_full()
+            .text_size(px(text::SMALL.size))
+            .text_color(color)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .w(px(21.))
+                    .h(px(12.))
+                    .px(px(2.))
+                    .rounded_full()
+                    .bg(if self.active { palette.accent_soft } else { palette.white(0.24) })
+                    .when(self.active, |track| track.justify_end())
+                    .child(div().size(px(8.)).rounded_full().bg(palette.ink)),
+            )
+            .child(tr(if narrow { "offline-tab" } else { "offline-filter" }))
+            .when(self.tab, |button| button.child(Kbd::new("Tab")))
+            .when(narrow, |button| button.tooltip(|_, cx| Tooltip::view(tr("offline-filter"), cx)))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ToggleOffline)))
+    }
 }
 
 /// Where the selection goes when the results of the same query are shown again:
@@ -606,6 +656,10 @@ impl EventEmitter<SearchPopupEvent> for SearchPopup {}
 /// IDs of service results that need thumbnails in the current viewport.
 pub struct ServiceCovers(pub Vec<u64>);
 impl EventEmitter<ServiceCovers> for SearchPopup {}
+
+/// Toggle the filter without changing the query or selecting a result.
+pub struct ToggleOffline;
+impl EventEmitter<ToggleOffline> for SearchPopup {}
 
 impl Focusable for SearchPopup {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -1577,8 +1631,14 @@ impl Render for SearchPopup {
                                     .font_features(tabular())
                                     .text_color(palette.text_3)
                                     .opacity(mode_shown)
+                                    .when(self.shortcuts.offline_filter.is_some(), |summary| {
+                                        summary.max_w(gpui::relative(0.36)).truncate()
+                                    })
                                     .child(self.summary_label.element(frame.now)),
-                            ),
+                            )
+                            .when_some(self.shortcuts.offline_filter, |field, filter| {
+                                field.child(filter.button(palette, window, cx).opacity(mode_shown))
+                            }),
                     )
                     .child(
                         div()

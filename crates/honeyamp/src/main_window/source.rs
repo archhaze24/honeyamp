@@ -10,6 +10,7 @@ mod history;
 mod likes;
 mod native;
 mod navigation;
+mod offline;
 mod position;
 pub(crate) mod shortcuts;
 mod station;
@@ -40,7 +41,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-pub(crate) use stream_likes::stream_started;
+pub(crate) use stream_likes::{stream_started, subject as stream_item};
 
 pub(super) enum Retry {
     Page(u64),
@@ -198,6 +199,7 @@ impl Destination {
 
 #[derive(Default)]
 pub(super) struct Browser {
+    offline: offline::State,
     // Display only. History, actions and navigation always use the live location.
     preview: Option<Location>,
     artwork: artwork::Artwork,
@@ -452,6 +454,7 @@ impl Browser {
         let history = std::mem::take(&mut self.history);
         let stale = self.tab_changed_at.take().is_some();
         if let Some(current) = self.current.take()
+            && !offline::local(&current.request)
             && !stale
             && self.tab != index
             && history.len() < 8
@@ -495,6 +498,9 @@ impl Browser {
     fn empty_label(&self, loc: &Location) -> &'static str {
         if loc.native.filter.is_some() {
             return if self.scan_failed() { tr("source-load-error") } else { tr("source-empty") };
+        }
+        if matches!(&loc.request, Request::Browse { .. }) && offline::local(&loc.request) {
+            return tr("offline-empty");
         }
         if let Request::Detail { id, .. } = &loc.request {
             let item = loc
@@ -541,6 +547,7 @@ impl Browser {
             history: std::mem::take(&mut self.history),
         };
         if self.tab_changed_at.take().is_some()
+            || saved.current.as_ref().is_some_and(|l| offline::local(&l.request))
             || saved.current.iter().chain(&saved.history).any(|loc| loc.native.playlist_changed)
         {
             saved.reload_on_return();
@@ -1050,6 +1057,7 @@ impl Location {
 impl MainWindow {
     pub(crate) fn account_changed(&mut self, cx: &mut Context<Self>) {
         self.dismiss_menu(cx);
+        self.source.offline = offline::State::default();
         self.source.listened.clear();
         self.forget_station_image(cx);
         self.source.cancel_requests();
@@ -1109,7 +1117,8 @@ impl MainWindow {
             title.source_tabs = Some((names, index));
             cx.notify();
         });
-        if !same_start || tab.is_none() {
+        let keep_offline = tab.is_some() && s.current.as_ref().is_some_and(|loc| offline::local(&loc.request));
+        if !same_start && !keep_offline || tab.is_none() {
             s.current = None;
             s.history.clear();
             self.source_tab(0, window, cx);
@@ -1143,6 +1152,7 @@ impl MainWindow {
     }
 
     pub(super) fn resume_source_read(&mut self, cx: &mut Context<Self>) {
+        self.reconnect_offline(cx);
         if self.source.active
             && self.source.in_flight.is_none()
             && self.source.resume_first_page()
@@ -1165,6 +1175,7 @@ impl MainWindow {
             cx.notify();
         });
         self.source.artwork.clear();
+        self.source.offline = offline::State::default();
         self.source.listened.clear();
         self.forget_station_image(cx);
         self.source.selected = selected;
@@ -1349,6 +1360,11 @@ impl MainWindow {
         let history = describe.then(|| self.source.listened.read(id.clone())).flatten();
         let local = self.source.listened.page(&req, self.source.current.as_ref().map(|loc| &loc.page));
         let job = api::source_job(id.clone(), req.clone(), None, cx);
+        let offline_request = req.clone();
+        let offline_worker = (describe || offline::local(&req)).then(|| api::offline::Worker::new(&id, cx)).flatten();
+        let offline_name = if describe { api::plugin_name(&id.0, cx) } else { String::new() };
+        let online = super::setup::plugin_network(cx).allowed();
+        let busy = self.source.offline.busy();
         let handle = self.window_handle;
         let (tx, rx) = async_channel::bounded(1);
         let forward = (self.source.prefetch && action.is_none()).then(|| {
@@ -1359,8 +1375,10 @@ impl MainWindow {
         let provider = describe.then(|| id.0.clone());
         if let Err(e) = std::thread::Builder::new().name("music-source".into()).spawn(move || {
             let position = provider.as_deref().map(position::Position::load).unwrap_or_default();
-            let result = local.map_or_else(job, Ok);
-            let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
+            let (result, library) = offline::load(&offline_request, offline_name, offline_worker, busy, online, || {
+                local.map_or_else(job, Ok)
+            });
+            let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok()), library));
         }) {
             self.source.in_flight = None;
             self.source.opening_page = false;
@@ -1373,8 +1391,8 @@ impl MainWindow {
         }
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
-            let (result, (position, view), history) =
-                rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), Default::default(), None));
+            let (result, (position, view), history, library) =
+                rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), Default::default(), None, None));
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.in_flight = None;
@@ -1430,7 +1448,11 @@ impl MainWindow {
                     } else {
                         this.source.preview.take()
                     };
+                    if describe || offline::local(&req) {
+                        this.source.offline.set(library);
+                    }
                     if matches!(result, Ok(Reply::Descriptor(_))) {
+                        this.background_offline(cx);
                         // Remember a page only under the sign-in that opened it.
                         // A busy user store can prevent a recent-history read.
                         this.source.listened.restore(history.unwrap_or((session, Vec::new())), Some(session));
@@ -1967,6 +1989,9 @@ impl MainWindow {
         if self.source.blocks_input() {
             return;
         }
+        if self.pick_offline(index, &Command::Activate, window, cx) {
+            return;
+        }
         let playback = self.source.playback_options(cx);
         if self
             .source
@@ -2252,7 +2277,8 @@ impl MainWindow {
         let playback = api::service_playback(&source, cx);
         if item.open {
             items.push(action("ui-open", Command::Open));
-            if (item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some())
+            if (item.kind == Kind::Album
+                || item.kind == Kind::Playlist && (loc.native.grid.is_some() || self.source.showing_offline()))
                 && playback.supports(item, &Command::PlayAlbum)
             {
                 let play = if loc.track_context(cx) { Command::PlayAlbum } else { Command::PlaySelection };
@@ -2286,8 +2312,11 @@ impl MainWindow {
         if item.kind != Kind::Artist && shortcuts::related(item, Facet::Artist).is_some() {
             items.push(action("app-show-artist", Command::GotoCursor(Facet::Artist)));
         }
-        items.extend(plugin_actions);
-        items.extend(shortcuts::export_menu(&source, item, cx));
+        if !self.source.showing_offline() {
+            items.extend(plugin_actions);
+            items.extend(shortcuts::export_menu(&source, item, cx));
+        }
+        items.extend(self.offline_menu(item, cx));
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {
             let owner = cx.weak_entity();
@@ -2361,6 +2390,9 @@ impl MainWindow {
         if (super::grid_cursor_action(cmd) || matches!(cmd, Command::Like | Command::GotoCursor(_)))
             && self.reveal_source_cursor(cx)
         {
+            return true;
+        }
+        if self.offline_command(cmd, window, cx) {
             return true;
         }
         if matches!(cmd, Command::Download | Command::CopyFile) {

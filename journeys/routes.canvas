@@ -116,7 +116,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Skip setup\n\nChoose Skip setup.\n\n**Response** The library opens with the selected language and folders. Network access and automatic builds stay off.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif) · [[start#A06|A06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L412) · [[routes#Route 01|↗01]]"
+      "text": "### Skip setup\n\nChoose Skip setup.\n\n**Response** The library opens with the selected language and folders. Network access and automatic builds stay off.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif) · [[start#A06|A06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L418) · [[routes#Route 01|↗01]]"
     },
     {
       "id": "r01-b-1-A07",
@@ -362,7 +362,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1010) · [[routes#Route 03|↗03]]"
+      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1064) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "r03-a-4-F12",
@@ -924,7 +924,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]]"
+      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning off Network access pauses online streams and stops new requests in honeyamp and sandboxed plugins. Offline copies keep playing. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r07-a-1-P06",
@@ -1458,7 +1458,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning it off pauses streams and blocks new requests in honeyamp and sandboxed plugins. Pending requests may finish. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]]"
+      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning off Network access pauses online streams and stops new requests in honeyamp and sandboxed plugins. Offline copies keep playing. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r10-a-2-P01",
@@ -1538,7 +1538,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L798) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L802) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r10-b-0-P28",
@@ -1716,7 +1716,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L798) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L802) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r11-a-8-Y17",
@@ -1824,7 +1824,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L798) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L802) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r12-a-2-U02",
@@ -1834,7 +1834,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Switch tabs\n\n`gv · gt · gT`\n\nClick a tab, use gt or gT to switch, or press gv to list all tabs.\n\n**Response** The highlight wraps at either end. Sections can fade in unless Reduce Motion is on. Return within 90 seconds to resume the filter and selection unless an action requested a refresh.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif) · [[service#U02|U02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1809) · [[routes#Route 12|↗12]]"
+      "text": "### Switch tabs\n\n`gv · gt · gT`\n\nClick a tab, use gt or gT to switch, or press gv to list all tabs.\n\n**Response** The highlight wraps at either end. Sections can fade in unless Reduce Motion is on. Return within 90 seconds to resume the filter and selection unless an action requested a refresh.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif) · [[service#U02|U02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1831) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r12-a-3-U26",
@@ -2298,7 +2298,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Read events\n\nCall `events.read` with the last `cursor` for that topic in `after`.\n\n**Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [[queue.canvas|Queue]] · [[library.canvas|Library]] · [[playlists.canvas|Selections and playlists]] · [[plugins.canvas|Plugins]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+      "text": "### Read events\n\nCall `events.read` with the last `cursor` for that topic in `after`.\n\n**Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/queries.rs#L251) · [[queue.canvas|Queue]] · [[library.canvas|Library]] · [[playlists.canvas|Selections and playlists]] · [[plugins.canvas|Plugins]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r15-a-7-R01",
@@ -2446,7 +2446,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Read events\n\nCall `events.read` with the last `cursor` for that topic in `after`.\n\n**Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [[queue.canvas|Queue]] · [[library.canvas|Library]] · [[playlists.canvas|Selections and playlists]] · [[plugins.canvas|Plugins]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+      "text": "### Read events\n\nCall `events.read` with the last `cursor` for that topic in `after`.\n\n**Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/queries.rs#L251) · [[queue.canvas|Queue]] · [[library.canvas|Library]] · [[playlists.canvas|Selections and playlists]] · [[plugins.canvas|Plugins]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r16-b-0-A07",
@@ -2643,7 +2643,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "## 18 / Seek in a buffered track\n\nPause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.\n\n**Branch** Optional offline test. Run :network off, clear cached music, then run :network on before replaying\n\n[[routes#Route 18|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
+      "text": "## 18 / Seek in a buffered track\n\nPause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.\n\n**Branch** Use a track without a saved offline copy. Run :network off, clear cached music, then run :network on before replaying\n\n[[routes#Route 18|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
     },
     {
       "id": "demo-18",
@@ -2662,7 +2662,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L798) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L802) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r18-a-1-U11",
@@ -2870,6 +2870,115 @@
       "height": 410,
       "color": "4",
       "text": "### Focus the queue\n\n`gq · Ctrl+L · j k · ↑ ↓`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1090) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]] · [[routes#Route 19|↗19]]"
+    },
+    {
+      "id": "area-20",
+      "type": "group",
+      "x": -788,
+      "y": 23496,
+      "width": 4200,
+      "height": 1096,
+      "label": "20 / Keep a playlist offline"
+    },
+    {
+      "id": "journey-20",
+      "type": "text",
+      "x": -720,
+      "y": 23560,
+      "width": 480,
+      "height": 410,
+      "color": "5",
+      "text": "## 20 / Keep a playlist offline\n\nUse a service that allows saved copies. Keep a playlist with a repeated song and an album that includes that song. Disconnect while one track is still missing, play the others and find a saved song in search.\n\n**Branch** Refresh with Data Saver and sign out\n\n[[routes#Route 20|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
+    },
+    {
+      "id": "r20-a-0-U72",
+      "type": "text",
+      "x": 0,
+      "y": 23560,
+      "width": 480,
+      "height": 410,
+      "color": "5",
+      "text": "### Keep music offline\n\n`Shift+F10 · Enter`\n\nSelect a track, album or playlist. Open its menu and choose Keep offline.\n\n**Response** A notice appears. The copy has a separate size under Settings → Network.\n\n◌ Open the menu and stop the transfer after the first track arrives. · [[service#U72|U72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L240) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-a-1-S47",
+      "type": "text",
+      "x": 710,
+      "y": 23560,
+      "width": 480,
+      "height": 410,
+      "color": "5",
+      "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning off Network access pauses online streams and stops new requests in honeyamp and sandboxed plugins. Offline copies keep playing. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-a-2-U73",
+      "type": "text",
+      "x": 1420,
+      "y": 23560,
+      "width": 480,
+      "height": 410,
+      "color": "5",
+      "text": "### Open Offline\n\n`gt · Enter · Esc`\n\nChoose the Offline tab. Open a saved album or playlist.\n\n**Response** The count shows how many tracks can play. The list includes missing tracks and repeated songs.\n\n◌ Open a partially saved album and return to the same row. · [[service#U73|U73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L127) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-a-3-U74",
+      "type": "text",
+      "x": 2130,
+      "y": 23560,
+      "width": 480,
+      "height": 410,
+      "color": "5",
+      "text": "### Play available tracks\n\n`Enter · Esc`\n\nSelect a song and press Enter. Check the number offered.\n\n**Response** Esc keeps the current queue. Enter plays only the available tracks, in order.\n\n◌ Dismiss the offer, open it again and confirm playback. · [[service#U74|U74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L448) · [[queue.canvas|Queue]] · [[playback.canvas|Playback and audio]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-a-4-U75",
+      "type": "text",
+      "x": 2840,
+      "y": 23560,
+      "width": 480,
+      "height": 410,
+      "color": "4",
+      "text": "### Search offline\n\n`, f · Tab · Enter`\n\nOpen either search popup. Turn on Available offline and type a title or artist.\n\n**Response** The popup shows complete local recordings. Enter plays the selected copy on this computer.\n\n◌ Switch to local copies while an online search is pending. · [[service#U75|U75]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/offline.rs#L25) · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-b-0-U46",
+      "type": "text",
+      "x": 710,
+      "y": 24112,
+      "width": 480,
+      "height": 410,
+      "color": "2",
+      "text": "### Save data\n\n`:data-saver on`\n\nRun `:data-saver on` or turn on Data Saver in Settings → Network.\n\n**Response** The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L590) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-b-1-U76",
+      "type": "text",
+      "x": 1420,
+      "y": 24112,
+      "width": 480,
+      "height": 410,
+      "color": "2",
+      "text": "### Update a saved playlist\n\n`:network on · :data-saver on`\n\nReconnect. Then repeat with Data Saver on.\n\n**Response** The player updates the playlist automatically. With Data Saver on, choose Update offline music.\n\n◌ Reconnect, read the notice and choose a manual update. · [[service#U76|U76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L216) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-b-2-U77",
+      "type": "text",
+      "x": 2130,
+      "y": 24112,
+      "width": 480,
+      "height": 410,
+      "color": "2",
+      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L468) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+    },
+    {
+      "id": "r20-b-3-U78",
+      "type": "text",
+      "x": 2840,
+      "y": 24112,
+      "width": 480,
+      "height": 410,
+      "color": "4",
+      "text": "### Choose what to keep\n\n`Tab · Enter · Esc`\n\nChoose Sign out in Settings. Press Esc. Try again and choose Keep copies.\n\n**Response** Esc leaves the account signed in. Kept copies stay locked until the same listener signs in with the same plugin build.\n\n◌ Cancel the prompt and reopen it. · [[service#U78|U78]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L180) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[routes#Route 20|↗20]]"
     }
   ],
   "edges": [
@@ -5488,6 +5597,87 @@
       "label": "Demo GIF",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "link-272",
+      "fromNode": "journey-20",
+      "toNode": "r20-a-0-U72",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Save"
+    },
+    {
+      "id": "link-273",
+      "fromNode": "r20-a-0-U72",
+      "toNode": "r20-a-1-S47",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Disconnect"
+    },
+    {
+      "id": "link-274",
+      "fromNode": "r20-a-1-S47",
+      "toNode": "r20-a-2-U73",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Open"
+    },
+    {
+      "id": "link-275",
+      "fromNode": "r20-a-2-U73",
+      "toNode": "r20-a-3-U74",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Confirm"
+    },
+    {
+      "id": "link-276",
+      "fromNode": "r20-a-3-U74",
+      "toNode": "r20-a-4-U75",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Search"
+    },
+    {
+      "id": "link-277",
+      "fromNode": "r20-a-0-U72",
+      "toNode": "r20-b-0-U46",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "2",
+      "label": "Save data"
+    },
+    {
+      "id": "link-278",
+      "fromNode": "r20-b-0-U46",
+      "toNode": "r20-b-1-U76",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Update"
+    },
+    {
+      "id": "link-279",
+      "fromNode": "r20-b-1-U76",
+      "toNode": "r20-b-2-U77",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Remove"
+    },
+    {
+      "id": "link-280",
+      "fromNode": "r20-b-2-U77",
+      "toNode": "r20-b-3-U78",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Sign out"
     }
   ]
 }

@@ -452,7 +452,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 `:network off · :resume-library · :network on`
 
-**Start** A service track is playing. A second track is queued.
+**Start** A service track started online is playing. A second track is queued.
 
 **Event** While browsing the service that's playing, run `:network off`, then `:resume-library`.
 

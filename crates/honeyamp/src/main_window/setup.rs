@@ -26,6 +26,7 @@ use crate::app;
 #[derive(Clone, Default)]
 pub(crate) struct Online {
     token: Arc<AtomicBool>,
+    saver: Arc<AtomicBool>,
     server: Option<Arc<PrivateServer>>,
 }
 impl Online {
@@ -37,7 +38,12 @@ impl Online {
         self.server.as_deref().filter(|s| s.plugin() == plugin)
     }
 
+    pub(crate) fn saving_data(&self) -> bool {
+        self.saver.load(Ordering::Acquire)
+    }
+
     fn configure(&mut self, network: &NetworkConfig) {
+        self.saver.store(network.data_saver, Ordering::Release);
         let changed = self.server.as_deref() != network.private_server.as_ref();
         if changed || !network.enabled {
             let resume = network.enabled && self.allowed();
@@ -563,6 +569,19 @@ mod tests {
         assert!(!old.allowed());
         assert!(online.allowed());
         assert!(online.server("music.source").is_none());
+    }
+
+    #[test]
+    fn data_saver_reaches_existing_workers_without_revoking_manual_downloads() {
+        let mut online = Online::default();
+        online.set(true);
+        let job = online.clone();
+        let mut network = NetworkConfig { enabled: true, data_saver: false, ..Default::default() };
+        online.configure(&network);
+        assert!(job.allowed() && !job.saving_data());
+        network.data_saver = true;
+        online.configure(&network);
+        assert!(job.allowed() && job.saving_data());
     }
 
     #[test]

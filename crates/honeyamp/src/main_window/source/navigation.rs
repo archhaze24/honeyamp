@@ -291,6 +291,10 @@ impl MainWindow {
                 return self.run_heading_track(cmd, cx);
             }
             Control::Play { shuffle } => {
+                if super::offline::local(&loc.request) {
+                    self.focus_grid(window, cx);
+                    return self.play_offline_heading(shuffle, cx);
+                }
                 let (mut tracks, _) = super::native::playable_rows(&loc.page.items, 0);
                 let list = loc.queue_list(self.source.listened.session, 0);
                 if shuffle {

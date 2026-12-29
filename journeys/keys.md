@@ -456,6 +456,14 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+M · Enter · Esc`   [U69 · Add to a service playlist](service.md#u69)
 - `Shift+M · → · Enter · Esc`   [U70 · Remove from a service playlist](service.md#u70)
 - `Shift+F10 · Enter · Esc`   [U71 · Run an action on a result](service.md#u71)
+- `Shift+F10 · Enter`   [U72 · Keep music offline](service.md#u72)
+- `gt · Enter · Esc`   [U73 · Open Offline](service.md#u73)
+- `Enter · Esc`   [U74 · Play available tracks](service.md#u74)
+- `, f · Tab · Enter`   [U75 · Search offline](service.md#u75)
+- `:network on · :data-saver on`   [U76 · Update a saved playlist](service.md#u76)
+- `Shift+F10 · Enter`   [U77 · Remove an offline copy](service.md#u77)
+- `Tab · Enter · Esc`   [U78 · Choose what to keep](service.md#u78)
+- `Enter`   [U79 · Leave edits for later](service.md#u79)
 
 ## Yandex Music
 

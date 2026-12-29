@@ -583,7 +583,7 @@
       "color": "2",
       "title": "Handle revoked access",
       "trigger": "While browsing the service that's playing, run `:network off`, then `:resume-library`.",
-      "state": "A service track is playing. A second track is queued.",
+      "state": "A service track started online is playing. A second track is queued.",
       "response": "Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.",
       "check": "Run `:network on`. Playback stays paused until you press Play. Repeat after disabling and enabling the plugin. Sign out during playback and sign in again. Starting the track from its page plays it from the beginning.",
       "keys": ":network off · :resume-library · :network on",

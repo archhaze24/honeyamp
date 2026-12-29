@@ -17,7 +17,7 @@ pub(crate) use plugins::{
     ServicePlayback, ServiceTrack, external_item, external_selection, invalidate_collection, service_playback,
 };
 pub(crate) use plugins::{cached_list, collection_resolver, playlist_export_source};
-pub(crate) use plugins::{device, external};
+pub(crate) use plugins::{device, external, offline};
 mod queries;
 pub(crate) use plugins::{SOURCE_CHANGED, stream_available};
 pub(crate) use plugins::{active_session, approved_source, batch_metadata, current_stream, playlist_resolver};
@@ -261,7 +261,7 @@ impl PlaylistOrder {
         PlaybackChoice { serial: self.issued, placement, cancelled: self.cancelled.clone() }
     }
 
-    fn reserve(
+    pub(crate) fn reserve(
         &mut self,
         placement: Option<Placement>,
     ) -> (PlaybackChoice, Option<async_channel::Receiver<()>>, async_channel::Sender<()>) {

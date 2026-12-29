@@ -144,7 +144,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Check** Editing a playlist leaves the player cursor alone. On a gap or new session, reload the data for that topic.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Queue](queue.md) · [Library](library.md) · [Selections and playlists](playlists.md) · [Plugins](plugins.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/queries.rs#L251) · [Queue](queue.md) · [Library](library.md) · [Selections and playlists](playlists.md) · [Plugins](plugins.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
 
 ### X11
 
