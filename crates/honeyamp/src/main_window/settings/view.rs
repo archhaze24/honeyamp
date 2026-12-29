@@ -14,6 +14,7 @@ use gpui::{
     prelude::*, px, rgb, svg,
 };
 use honeyamp_core::config::{Preference, PreferenceKind};
+use honeyamp_core::media_cache::{CacheKind, CacheUsage};
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::Tooltip,
@@ -28,6 +29,7 @@ use super::{
     Dialog, Event, Focus, MainWindow, Menu, Prompt, Settings,
     plugins::runtime_label,
     rows::{Field, Item, PLUGINS, PluginTab, section_title},
+    session::Logout,
 };
 
 use crate::preferences::{self, DIALOG, DIM, INK, key_hint, white};
@@ -56,6 +58,16 @@ fn cache_size(bytes: u64) -> String {
         1024..1_048_576 => format!("{:.1} KiB", bytes as f64 / 1024.),
         1_048_576..1_073_741_824 => format!("{:.1} MiB", bytes as f64 / 1_048_576.),
         _ => format!("{:.2} GiB", bytes as f64 / 1_073_741_824.),
+    }
+}
+
+fn cache_labels(kind: CacheKind, usage: CacheUsage) -> (String, Option<String>) {
+    if kind == CacheKind::Audio {
+        let copies =
+            honeyamp_i18n::format("settings-offline-usage", &[("size", cache_size(usage.pinned_bytes).into())]);
+        (cache_size(usage.audio_bytes), Some(copies))
+    } else {
+        (cache_size(usage.metadata_bytes), None)
     }
 }
 
@@ -664,16 +676,18 @@ impl View<'_> {
                 }
                 Item::Step(step) => return self.page_step(index, step, focused),
                 Item::ClearCache(kind) => {
-                    let audio = kind == honeyamp_core::media_cache::CacheKind::Audio;
-                    let label = if audio { "settings-clear-audio" } else { "settings-clear-metadata" };
-                    let size = state
-                        .cache_usage
-                        .map(|usage| cache_size(if audio { usage.audio_bytes } else { usage.metadata_bytes }));
-                    return row()
-                        .py(px(6.))
+                    let label =
+                        if kind == CacheKind::Audio { "settings-clear-audio" } else { "settings-clear-metadata" };
+                    let (size, copies) = state.cache_usage.map(|usage| cache_labels(kind, usage)).unwrap_or_default();
+                    let clear = row()
                         .gap(px(12.))
                         .child(self.button("settings-action", index, Event::Activate(index), focused).child(tr(label)))
-                        .child(small().child(if state.cache_busy { "…".into() } else { size.unwrap_or_default() }));
+                        .child(small().child(if state.cache_busy { "…".into() } else { size }));
+                    return column()
+                        .py(px(6.))
+                        .gap(px(4.))
+                        .child(clear)
+                        .when_some(copies, |area, copies| area.child(small().child(copies)));
                 }
                 Item::Setup => "settings-reopen",
                 _ => "settings-reset-all",
@@ -1205,6 +1219,13 @@ impl View<'_> {
                     .child(small().child(tr("plugins-source-warning")));
                 "plugins-source-remove"
             }
+            Prompt::Logout(logout) => {
+                content = content
+                    .child(title(tr("plugins-logout-offline")))
+                    .child(bold().child(logout.name.clone()))
+                    .child(small().child(tr("plugins-logout-offline-info")));
+                "plugins-logout-keep"
+            }
             Prompt::Session(form) => {
                 let author = form.author.as_deref().unwrap_or(tr("ui-power-unknown"));
                 let heading = column()
@@ -1319,7 +1340,7 @@ impl View<'_> {
             buttons
         } else {
             buttons.child(
-                self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
+                self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index == cancel + 1 && remaining == 0)
                     // Ending the countdown must not move Cancel out from under the pointer.
                     .when(delay > 0, |button| {
                         let widest = format!("{} · {delay} {}", tr(confirm), tr("plugins-seconds"));
@@ -1337,6 +1358,12 @@ impl View<'_> {
                     }),
             )
         };
+        let buttons = buttons.when(matches!(dialog.prompt, Prompt::Logout(_)), |buttons| {
+            buttons.child(
+                self.button("settings-remove-copies", 0, Event::Dialog(Logout::REMOVE), dialog.index == Logout::REMOVE)
+                    .child(tr("plugins-logout-remove")),
+            )
+        });
         // Make the card opaque before the form labels reach full contrast.
         // Otherwise two sets of text are legible in the same place mid-fade.
         let cover = honeyamp_ui::fades::CardFade::new(progress).surface;
@@ -1345,7 +1372,11 @@ impl View<'_> {
                 .gap(px(if self.viewport.1 < 350. { 7. } else { 12. }))
                 .relative()
                 .top(px(9.0 * (1.0 - progress)))
-                .w(px(if matches!(dialog.prompt, Prompt::Plugin(_)) { 690.0 } else { 418.0 }))
+                .w(px(match dialog.prompt {
+                    Prompt::Plugin(_) => 690.0,
+                    Prompt::Logout(_) => 520.0,
+                    _ => 418.0,
+                }))
                 .max_w(px((self.viewport.0 - 36.0).max(1.0)))
                 .max_h(px((self.viewport.1 - 36.0).max(1.0)))
                 .rounded(px(17.0))
@@ -1711,5 +1742,19 @@ impl MainWindow {
             })
             .when_some(state.dialog.as_ref(), |overlay, dialog| overlay.child(view.dialog(dialog, dialog_opacity)))
             .child(state.motion.overlay())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_usage_stays_separate_when_the_music_cache_is_empty() {
+        let usage = CacheUsage { audio_bytes: 0, pinned_bytes: 3 << 20, metadata_bytes: 7 };
+        let (ordinary, copies) = cache_labels(CacheKind::Audio, usage);
+        assert_eq!(ordinary, "0 B");
+        assert!(copies.unwrap().contains("3.0 MiB"));
+        assert_eq!(cache_labels(CacheKind::Metadata, usage), ("7 B".into(), None));
     }
 }

@@ -533,10 +533,18 @@ impl MainWindow {
         &mut self,
         id: &str,
         chip: u64,
+        logout: bool,
         error: Option<String>,
         cx: &mut Context<Self>,
     ) {
         if let Some(view) = &mut self.settings {
+            if logout {
+                if matches!(&view.dialog, Some(super::Dialog { prompt: Prompt::Logout(prompt), .. }) if prompt.chip == chip)
+                {
+                    view.finish_logout(super::session::Logout::CANCEL, cx);
+                }
+                view.update_cache(None, cx);
+            }
             view.client_check += 1;
             view.rows.recheck_account(id);
             if view.account_jobs.get(id) == Some(&chip) {

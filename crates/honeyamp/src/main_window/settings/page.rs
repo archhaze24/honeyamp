@@ -305,7 +305,8 @@ impl Settings {
             return Some(Action::ReloadPlugins);
         };
         let sign_in = step == Step::SignIn;
-        if entry.manifest.session_fields().is_some() {
+        // Use the same offline decision for Sign out here and in the command palette.
+        if entry.manifest.session_fields().is_some() && (sign_in || !entry.manifest.provides_offline()) {
             return self.session_action(id, sign_in, window, cx);
         }
         if sign_in && *status == SavedStatus::NeedsClient {
@@ -327,6 +328,7 @@ impl Settings {
     pub(super) fn start_account(&mut self, source: crate::api::SourceId, sign_in: bool, cx: &mut Context<MainWindow>) {
         // Starting a job can synchronously refresh the main window.
         let handle = self.handle.clone();
+        let session = self.rows.page_entry(&self.section).and_then(|entry| entry.session);
         let entity = cx.weak_entity();
         cx.defer(move |cx| {
             let Some(main) = entity.upgrade() else { return };
@@ -340,7 +342,11 @@ impl Settings {
             }) {
                 return;
             }
-            let result = crate::api::start_account(&source, sign_in, cx);
+            let result = if !sign_in && (session.is_none() || crate::api::active_session(&source, cx) != session) {
+                Err(tr("plugins-stream-unavailable").into())
+            } else {
+                crate::api::start_account(&source, sign_in, cx)
+            };
             let _ = entity.update(cx, |main, cx| {
                 if let Some(view) = main.settings.as_mut().filter(|v| v.handle == handle) {
                     match result {

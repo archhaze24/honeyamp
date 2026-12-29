@@ -6,7 +6,7 @@ pub(crate) use input::PluginInput;
 use super::{Directory, PlayerHost, open_registry};
 use crate::{app, player};
 use gpui::App;
-use honeyamp_core::{paths, store::PlaylistTrack};
+use honeyamp_core::{media_cache::MediaCache, net::offline, paths, store::PlaylistTrack};
 use honeyamp_plugins::{
     Host, Permission,
     manifest::{ActionMode, ActionTarget},
@@ -277,7 +277,23 @@ impl Progress {
 
 enum Update {
     DeviceCode(String, String),
+    Logout(std::sync::mpsc::Sender<bool>),
     Progress(Progress),
+}
+
+// This worker holds neither a credential lock nor a database transaction while
+// the listener decides. Closing the dialog drops the only sender.
+fn keep_copies(stop: &ActionStop, tx: &async_channel::Sender<Update>) -> Option<bool> {
+    let (reply, choice) = std::sync::mpsc::channel();
+    tx.try_send(Update::Logout(reply)).ok()?;
+    while !stop.cancelled() {
+        match choice.recv_timeout(Duration::from_millis(100)) {
+            Ok(keep) => return Some(keep),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return None,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+    None
 }
 
 // Device login has its own dialog. A chip while fetching the code would briefly shrink the waveform.
@@ -460,18 +476,71 @@ fn folder(root: Option<std::path::PathBuf>, id: &str) -> Result<std::path::PathB
 }
 
 impl Worker {
+    fn logout(
+        &self,
+        registry: &mut honeyamp_plugins::Registry,
+        id: &str,
+        spec: &Spec,
+        cache: Option<&MediaCache>,
+        tx: &async_channel::Sender<Update>,
+    ) -> Result<bool, String> {
+        let failure = |error: offline::Error| match error {
+            offline::Error::Database(_) => honeyamp_i18n::tr("plugins-database-unavailable"),
+            _ => honeyamp_i18n::tr("plugins-stream-unavailable"),
+        };
+        let mut copies = None;
+        if let Some(cache) = cache {
+            let current = || cache.logout_grant(registry, id, spec.digest, spec.session).map_err(failure);
+            if let Some(mut grant) = current()? {
+                let mut keep = false;
+                let rights = grant.rights();
+                if rights.pin && rights.retain_on_logout {
+                    match cache.offline(registry, &grant, |list| list.has_pins()) {
+                        Ok(true) => {
+                            let Some(choice) = keep_copies(&self.stop, tx) else { return Ok(false) };
+                            // The service may have withdrawn retention during the prompt.
+                            grant = current()?.ok_or(honeyamp_i18n::tr("plugins-stream-unavailable"))?;
+                            keep = choice;
+                        }
+                        Ok(false) | Err(offline::Error::Denied) => {}
+                        Err(error) => return Err(failure(error).into()),
+                    }
+                }
+                copies = Some((cache, grant, keep));
+            }
+        }
+        if self.cancelled() {
+            return Ok(false);
+        }
+        honeyamp_core::net::account::sign_out_at(registry, id, spec.digest, spec.session, || {
+            if let Some((cache, grant, keep)) = copies {
+                cache.logout_offline(&grant, keep).map_err(failure)?;
+            }
+            Ok(())
+        })?;
+        Ok(true)
+    }
+
     fn run(
         &mut self,
         key: &Key,
         spec: &Spec,
         selection: Value,
+        cache: Option<MediaCache>,
         tx: &async_channel::Sender<Update>,
     ) -> Result<Value, String> {
         let mut registry = open_registry()?;
         if matches!(spec.mode, ActionMode::Login | ActionMode::Logout) {
             let installed = registry.get(&key.0).map_err(|e| e.to_string())?;
             let message = if spec.mode == ActionMode::Logout {
-                honeyamp_core::net::account::sign_out(&mut registry, &key.0, spec.digest)?;
+                let cache = if installed.manifest.provides_offline() {
+                    Some(cache.as_ref().ok_or(honeyamp_i18n::tr("plugins-database-unavailable"))?)
+                } else {
+                    None
+                };
+                if !self.logout(&mut registry, &key.0, spec, cache, tx)? {
+                    return Ok(Value::Null);
+                }
                 honeyamp_i18n::tr("plugins-signed-out")
             } else {
                 if !self.player.online.allowed() {
@@ -735,6 +804,7 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
     let display = spec.plugin_name.clone();
     let stopped_label = spec.label.clone();
     let logout = spec.mode == ActionMode::Logout;
+    let cache = if logout { player::with(cx, |p, _| p.media_cache()) } else { None };
     let mode = spec.mode;
     let may_rescan = spec.library && mode == ActionMode::Job;
     let device_login = spec.device_login;
@@ -743,7 +813,7 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
     let handle = std::thread::Builder::new()
         .name("ha-resident".into())
         .spawn(move || {
-            let _ = done.try_send(worker.run(&job, &spec, selection, &tx));
+            let _ = done.try_send(worker.run(&job, &spec, selection, cache, &tx));
         })
         .map_err(|e| e.to_string())?;
     let actions = &mut cx.default_global::<Directory>().background;
@@ -760,6 +830,29 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
                     return;
                 };
                 match update {
+                    Update::Logout(reply) => {
+                        let source = (key.0.clone(), digest);
+                        let name = display.clone();
+                        let stop = run.stop.clone();
+                        if from_settings && app::main_window(cx).is_none() {
+                            return;
+                        }
+                        return app::with_main_window(true, cx, move |opened, cx| {
+                            if stop.cancelled() || super::active_session(&source, cx) != Some(session) {
+                                return;
+                            }
+                            let shown = opened.is_ok_and(|window| {
+                                window
+                                    .update(cx, |main, w, cx| {
+                                        main.prompt_offline_logout(name, chip, from_settings, reply, w, cx)
+                                    })
+                                    .unwrap_or(false)
+                            });
+                            if !shown && !from_settings {
+                                app::notify_main_window(honeyamp_i18n::tr("plugins-busy").into(), cx);
+                            }
+                        });
+                    }
                     Update::DeviceCode(code, url) => {
                         run.device = Some(device::Code::new(code, display.clone(), url));
                         return app::with_main_window(true, cx, |_, cx| refresh(cx));
@@ -808,7 +901,7 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
                 && let Some(window) = app::main_window(cx)
             {
                 let error = result.as_ref().err().filter(|_| current && !stopped).cloned();
-                let _ = window.update(cx, |main, _, cx| main.refresh_account_settings(&key.0, chip, error, cx));
+                let _ = window.update(cx, |main, _, cx| main.refresh_account_settings(&key.0, chip, logout, error, cx));
             }
             if !current {
                 return;
@@ -862,6 +955,24 @@ fn refresh(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_logout_cancels_when_the_prompt_disappears_or_the_worker_stops() {
+        for choice in [None, Some(true), Some(false)] {
+            let (send, receive) = async_channel::bounded(1);
+            let worker = std::thread::spawn(move || keep_copies(&ActionStop::default(), &send));
+            let Update::Logout(reply) = receive.recv_blocking().unwrap() else { unreachable!() };
+            if let Some(keep) = choice {
+                reply.send(keep).unwrap();
+            }
+            drop(reply);
+            assert_eq!(worker.join().unwrap(), choice);
+        }
+        let stop = ActionStop::default();
+        stop.cancel();
+        let (send, _receive) = async_channel::bounded(1);
+        assert_eq!(keep_copies(&stop, &send), None);
+    }
 
     #[test]
     fn a_job_can_ask_for_input_even_when_the_chip_only_shows_a_percentage() {

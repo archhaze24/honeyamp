@@ -9,6 +9,28 @@ use honeyamp_i18n::tr;
 use honeyamp_plugins::{Manifest, Permission, manifest::SessionField};
 use std::collections::BTreeMap;
 
+pub(super) struct Logout {
+    pub name: String,
+    pub chip: u64,
+    close_settings: bool,
+    reply: Option<std::sync::mpsc::Sender<bool>>,
+}
+
+impl Logout {
+    pub const CANCEL: usize = 0;
+    pub const KEEP: usize = 1;
+    pub const REMOVE: usize = 2;
+
+    fn answer(&mut self, index: usize) {
+        // Drop the sender on Cancel even while the dialog is still fading.
+        if let Some(reply) = self.reply.take()
+            && matches!(index, Self::KEEP | Self::REMOVE)
+        {
+            let _ = reply.send(index == Self::KEEP);
+        }
+    }
+}
+
 pub(super) struct Form {
     pub id: String,
     pub digest: [u8; 32],
@@ -78,6 +100,17 @@ impl Form {
 }
 
 impl Settings {
+    pub(super) fn finish_logout(&mut self, index: usize, cx: &gpui::App) {
+        let Some(Dialog { prompt: Prompt::Logout(logout), .. }) = &mut self.dialog else { return };
+        logout.answer(index);
+        if logout.close_settings {
+            self.closing = Some(super::Clock::global(cx).now());
+        } else {
+            self.dismiss_dialog();
+            self.motion.jump();
+        }
+    }
+
     fn open_session(&mut self, form: Form, window: &mut Window, cx: &mut Context<MainWindow>) {
         self.error = None;
         window.focus(&form.fields[0].1.read(cx).focus_handle(cx), cx);
@@ -122,6 +155,55 @@ impl Settings {
 }
 
 impl MainWindow {
+    fn account_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<(&mut Settings, bool)> {
+        let close_settings = self.settings.is_none();
+        if close_settings {
+            self.open_settings(window, cx);
+        }
+        let view = self.settings.as_mut()?;
+        if (!close_settings && view.working.is_some())
+            || view.closing.is_some()
+            || view.dialog.is_some()
+            || view.menu.is_some()
+            || view.editing_text()
+        {
+            return None;
+        }
+        if close_settings {
+            view.section = "plugins".into();
+            view.update_list();
+            view.sidebar.follow(view.section_index());
+        }
+        Some((view, close_settings))
+    }
+
+    pub(crate) fn prompt_offline_logout(
+        &mut self,
+        name: String,
+        chip: u64,
+        from_settings: bool,
+        reply: std::sync::mpsc::Sender<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        // A slow cache read must not reopen a page the listener already left.
+        if from_settings
+            && !self.settings.as_ref().is_some_and(|view| {
+                view.query.is_empty()
+                    && view.section.strip_prefix("plugin:").and_then(|id| view.account_jobs.get(id)) == Some(&chip)
+            })
+        {
+            return false;
+        }
+        let Some((view, close_settings)) = self.account_prompt(window, cx) else { return false };
+        view.error = None;
+        window.focus(&view.handle, cx);
+        view.prompt(Prompt::Logout(Logout { name, chip, close_settings, reply: Some(reply) }), Logout::CANCEL);
+        view.motion.jump();
+        cx.notify();
+        true
+    }
+
     pub(crate) fn prompt_web_session(
         &mut self,
         manifest: &Manifest,
@@ -129,27 +211,47 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let close_settings = self.settings.is_none();
-        if close_settings {
-            self.open_settings(window, cx);
-        }
-        let Some(view) = self.settings.as_mut() else { return false };
-        if (!close_settings && view.working.is_some())
-            || view.closing.is_some()
-            || view.dialog.is_some()
-            || view.menu.is_some()
-            || view.editing_text()
-        {
-            return false;
-        }
+        let Some((view, close_settings)) = self.account_prompt(window, cx) else { return false };
         let Some(form) = Form::new(manifest, digest, close_settings, window, cx) else { return false };
-        if close_settings {
-            view.section = "plugins".into();
-            view.update_list();
-            view.sidebar.follow(view.section_index());
-        }
         view.open_session(form, window, cx);
         cx.notify();
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_logout_starts_on_cancel_and_answers_only_once() {
+        for (index, expected) in [(Logout::CANCEL, None), (Logout::KEEP, Some(true)), (Logout::REMOVE, Some(false))] {
+            let (send, receive) = std::sync::mpsc::channel();
+            let mut dialog = Dialog {
+                feedback: Default::default(),
+                missing_link: false,
+                technical: false,
+                technical_bounds: Default::default(),
+                prompt: Prompt::Logout(Logout {
+                    name: "Music".into(),
+                    chip: 7,
+                    close_settings: false,
+                    reply: Some(send),
+                }),
+                index: Logout::CANCEL,
+                scroll: Default::default(),
+            };
+            assert_eq!(dialog.cancel(), dialog.index);
+            assert_eq!(dialog.button_count(), 3);
+            let step =
+                |at, reverse| super::super::destination(at, dialog.button_count(), super::super::Key::Tab, reverse);
+            assert_eq!(step(dialog.index, false), Logout::KEEP);
+            assert_eq!(step(dialog.index, true), Logout::REMOVE);
+            let Prompt::Logout(logout) = &mut dialog.prompt else { unreachable!() };
+            logout.answer(index);
+            logout.answer(Logout::REMOVE);
+            assert_eq!(receive.try_recv().ok(), expected);
+            assert_eq!(receive.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+        }
     }
 }

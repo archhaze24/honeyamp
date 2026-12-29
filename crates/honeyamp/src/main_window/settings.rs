@@ -251,6 +251,7 @@ enum Prompt {
     AddLink,
     AddSource,
     Session(Box<session::Form>),
+    Logout(session::Logout),
     Client { id: String, digest: [u8; 32], endpoint: String, secret: Entity<TextInput>, login: Option<PendingLogin> },
     RemoveSource(String),
     RemoveLink(String),
@@ -321,6 +322,9 @@ impl Dialog {
     }
 
     fn button_count(&self) -> usize {
+        if matches!(self.prompt, Prompt::Logout(_)) {
+            return 3;
+        }
         let close_only = matches!(&self.prompt, Prompt::Plugin(r) if r.is_details());
         self.cancel() + 1 + usize::from(!close_only)
     }
@@ -341,6 +345,7 @@ impl Dialog {
 pub(super) struct Settings {
     cache_usage: Option<honeyamp_core::media_cache::CacheUsage>,
     cache_busy: bool,
+    cache_refresh: bool,
     client_check: u64,
     account_reads: std::collections::BTreeMap<String, plugins::AccountRead>,
     account_jobs: std::collections::BTreeMap<String, u64>,
@@ -500,6 +505,7 @@ impl Settings {
             rows,
             cache_usage: None,
             cache_busy: false,
+            cache_refresh: false,
             client_check: 0,
             account_reads: Default::default(),
             account_jobs: Default::default(),
@@ -549,6 +555,7 @@ impl Settings {
         cx: &mut Context<MainWindow>,
     ) {
         if self.cache_busy {
+            self.cache_refresh |= clear.is_none();
             return;
         }
         let Some(cache) = crate::player::with(cx, |p, _| p.media_cache()) else { return };
@@ -569,6 +576,9 @@ impl Settings {
                 match result {
                     Ok(usage) => view.cache_usage = Some(usage),
                     Err(error) => view.error = Some(error.to_string()),
+                }
+                if std::mem::take(&mut view.cache_refresh) {
+                    view.update_cache(None, cx);
                 }
                 cx.notify();
             })
@@ -995,6 +1005,10 @@ impl Settings {
             Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
             Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
             Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
+            Prompt::Logout(_) => {
+                self.finish_logout(index, cx);
+                return None;
+            }
             Prompt::Session(form) => {
                 if self.working.is_some() {
                     return None;
@@ -1228,6 +1242,10 @@ impl Settings {
                 }
                 if let Some(dialog) = &self.dialog {
                     let close_settings = match &dialog.prompt {
+                        Prompt::Logout(_) => {
+                            self.finish_logout(dialog.cancel(), cx);
+                            return None;
+                        }
                         Prompt::Session(form) => {
                             window.focus(&self.handle, cx);
                             form.close_settings
