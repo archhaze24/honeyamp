@@ -28,6 +28,8 @@ pub use crate::pipeline::{Pulled, Renderer, StreamState};
 pub struct OutputInfo {
     /// A name for people: the device name, or what kind of sink this is.
     pub name: String,
+    /// Opaque local identifier when the audio backend provides one.
+    pub device_id: Option<String>,
     /// The sample rate the engine resamples to.
     pub sample_rate: u32,
     /// Channels of the device. The engine's stream is stereo whatever this says.

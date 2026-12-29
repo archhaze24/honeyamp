@@ -40,6 +40,7 @@ impl Output for FileSink {
         }
         Ok(OutputInfo {
             name: self.path.display().to_string(),
+            device_id: None,
             sample_rate: self.sample_rate,
             channels: CHANNELS as u16,
         })

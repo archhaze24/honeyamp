@@ -28,6 +28,18 @@ impl PlaybackSpeed {
         (f64::from(self.tempo) * 1_000_000.0).round() as u128
     }
 
+    /// Media seconds per playback second at the precision used by the playback clock.
+    pub fn tempo_factor(self) -> f64 {
+        self.ratio() as f64 / 1_000_000.0
+    }
+
+    /// Convert a count of played output frames back into the original track's clock.
+    pub(crate) fn media_frames(self, played: u64, track_rate: u32, output_rate: u32) -> u64 {
+        let numerator = u128::from(played) * u128::from(track_rate) * self.ratio();
+        let frames = numerator / (u128::from(output_rate.max(1)) * 1_000_000);
+        u64::try_from(frames).unwrap_or(u64::MAX)
+    }
+
     /// Frames produced at the same sample rate, rounded up once for the whole session.
     pub fn output_frames(self, input_frames: u64) -> u64 {
         let frames = (u128::from(input_frames) * 1_000_000).div_ceil(self.ratio().max(1));
@@ -69,6 +81,8 @@ mod tests {
         let speed = PlaybackSpeed::linked(1.3);
         assert_eq!(speed.output_frames(130_000), 100_000);
         assert_eq!(speed.output_frames(130_001), 100_001);
+        assert_eq!(speed.media_frames(100_000, 48_000, 48_000), 130_000);
+        assert_eq!(speed.media_frames(48_000, 44_100, 48_000), 57_330);
         assert_eq!(PlaybackSpeed::linked(0.5).output_frames(u64::MAX), u64::MAX);
     }
 }

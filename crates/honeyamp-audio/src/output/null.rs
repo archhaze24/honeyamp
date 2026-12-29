@@ -58,7 +58,12 @@ impl Output for NullSink {
         if self.sample_rate == 0 {
             return Err(OutputError::UnsupportedConfig("a sample rate of 0 Hz".into()));
         }
-        Ok(OutputInfo { name: "null".into(), sample_rate: self.sample_rate, channels: CHANNELS as u16 })
+        Ok(OutputInfo {
+            name: "null".into(),
+            device_id: None,
+            sample_rate: self.sample_rate,
+            channels: CHANNELS as u16,
+        })
     }
 
     fn start(&mut self, mut renderer: Renderer, _events: OutputEvents) -> Result<(), OutputError> {

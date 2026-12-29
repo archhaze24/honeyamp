@@ -182,7 +182,8 @@ impl Output for DeviceOutput {
                 config.channels, config.sample_rate
             )));
         }
-        let info = OutputInfo { name, sample_rate: config.sample_rate, channels: config.channels };
+        let device_id = device.id().ok().map(|id| id.to_string());
+        let info = OutputInfo { name, device_id, sample_rate: config.sample_rate, channels: config.channels };
         self.prepared = Some((config, format));
         Ok(info)
     }

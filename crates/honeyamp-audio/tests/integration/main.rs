@@ -11,4 +11,5 @@ mod dsp;
 mod gapless;
 mod library;
 mod native_formats;
+mod speed;
 mod transport;

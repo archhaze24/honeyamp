@@ -30,6 +30,7 @@ mod panel;
 mod pipeline;
 mod resample;
 mod speed;
+pub(crate) mod stretch;
 mod wav;
 
 pub use crate::analysis::{Peaks, SpectrumTap, stream_peaks, stream_peaks_with_progress, waveform_peaks};

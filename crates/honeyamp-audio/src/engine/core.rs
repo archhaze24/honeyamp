@@ -10,12 +10,14 @@ use std::time::{Duration, Instant};
 use super::opening::{Cancellation, Opening, Prepared};
 use super::timeline::{Mark, Position};
 use super::{Command, DeviceChange, EngineConfig, Place, PlaybackState, Shared, Track, TrackId};
-use crate::decode::{StereoMapper, TrackDecoder, TrackInfo, duration_to_frames, frames_to_duration};
+use crate::decode::{StereoMapper, StreamInput, TrackDecoder, TrackInfo, duration_to_frames, frames_to_duration};
 use crate::error::{DecodeError, OutputError};
 use crate::event::Event;
 use crate::output::{Output, OutputEvents, OutputInfo};
 use crate::pipeline::{self, CHANNELS, Feeder, Link, StreamConfig};
 use crate::resample::{ResamplerCheckpoint, StreamResampler};
+use crate::speed::PlaybackSpeed;
+use crate::stretch::Stretch;
 
 /// How long a gain change of the track that is being decoded takes, in seconds.
 const GAIN_RAMP_SECONDS: f64 = 0.05;
@@ -34,6 +36,8 @@ fn sanitize_gain(gain: f32) -> f32 {
 /// A track that waits to be played.
 struct Queued {
     track: Track,
+    /// Reuse this response if a speed edit replaced already decoded audio.
+    retained: Option<StreamInput>,
     retry_at: Option<Instant>,
     /// Where in the track to start, when not at its beginning.
     start: Option<Place>,
@@ -44,7 +48,11 @@ struct Queued {
 
 impl Queued {
     fn fresh(track: Track) -> Self {
-        Self { track, start: None, resumed: false, retry_at: None }
+        Self { track, retained: None, start: None, resumed: false, retry_at: None }
+    }
+
+    fn open(&self, queue: &Cancellation) -> Opening {
+        Opening::spawn(&self.track, self.start, queue, self.retained.clone())
     }
 }
 
@@ -53,7 +61,7 @@ struct Flight {
     track: Track,
     info: TrackInfo,
     // Keep this response while the last decoded samples are still audible.
-    retained: Option<crate::decode::StreamInput>,
+    retained: Option<StreamInput>,
     /// Stream position one past its last frame, once its decoding has ended.
     end: Option<u64>,
     /// [`Event::TrackStarted`] was sent.
@@ -68,13 +76,14 @@ struct Flight {
 /// The state of the stream right after the audio of a track, to come back to when what
 /// followed it is replaced: the stream then continues exactly as if the replaced audio had
 /// never been produced, also inside a resampler session.
-#[derive(Clone)]
 struct Checkpoint {
     /// Stream position up to which audio had been produced.
     position: u64,
     session_rate: Option<u32>,
     session_base: u64,
     resampler: Option<ResamplerCheckpoint>,
+    speed: PlaybackSpeed,
+    stretch: Option<Stretch>,
 }
 
 /// The decoder of the last flight and the gain it is played with.
@@ -144,6 +153,10 @@ struct Stream {
     session_rate: Option<u32>,
     /// Stream position at which the session started.
     session_base: u64,
+    speed: PlaybackSpeed,
+    /// Only active away from the original tempo and pitch.
+    stretch: Option<Stretch>,
+    stretched: Vec<f32>,
     /// The end of the stream was announced and nothing was produced since.
     ended: bool,
     /// The output was told to stop pulling.
@@ -176,6 +189,8 @@ impl Stream {
             session_rate: self.session_rate,
             session_base: self.session_base,
             resampler: self.active_resampler().map(|resampler| resampler.checkpoint()),
+            speed: self.speed,
+            stretch: self.stretch.clone(),
         }
     }
 
@@ -191,6 +206,8 @@ impl Stream {
         let shift = resume.saturating_sub(checkpoint.position);
         self.session_rate = checkpoint.session_rate;
         self.session_base = checkpoint.session_base + shift;
+        self.speed = checkpoint.speed;
+        self.stretch.clone_from(&checkpoint.stretch);
         if let (Some(rate), Some(state)) = (checkpoint.session_rate, &checkpoint.resampler) {
             let restored = self.resampler_for(rate).and_then(|resampler| resampler.restore(state));
             if restored.is_err() {
@@ -200,6 +217,7 @@ impl Stream {
                     resampler.reset();
                 }
                 self.session_rate = None;
+                self.stretch = None;
             }
         }
         self.take_back_end();
@@ -207,39 +225,60 @@ impl Stream {
     }
 
     /// Stream position at which the audio fed so far ends, which is where the next track
-    /// starts. With a resampler this can lie ahead of what it has put out.
+    /// starts. Both processors can hold back samples. Round once per session so a split
+    /// recording has the same length as an uncut one.
     fn boundary(&mut self) -> u64 {
-        let base = self.session_base;
-        let produced = self.feeder.produced();
-        match self.active_resampler() {
-            Some(resampler) => base + resampler.expected_out(resampler.frames_in()),
-            None => produced,
+        let frames = if let Some(resampler) = self.active_resampler() {
+            resampler.expected_out(resampler.frames_in())
+        } else if let Some(stretch) = &self.stretch {
+            stretch.frames_in()
+        } else {
+            return self.feeder.produced();
+        };
+        self.session_base + self.speed.output_frames(frames)
+    }
+
+    /// Stereo at the output rate, including the resampler tail at a rate change.
+    fn push_stereo(&mut self, samples: &[f32]) {
+        if let Some(stretch) = &mut self.stretch {
+            self.stretched.clear();
+            stretch.process(samples, &mut self.stretched);
+            self.feeder.push(&self.stretched);
+        } else {
+            self.feeder.push(samples);
         }
     }
 
-    /// End the resampler session, pushing its tail.
+    /// Drain the resampler first, then the tempo and pitch processor.
     fn finish_session(&mut self, scratch: &mut Vec<f32>) {
         if let Some(resampler) = self.active_resampler() {
             scratch.clear();
             if resampler.finish(scratch).is_ok() {
-                self.feeder.push(scratch);
+                self.push_stereo(scratch);
             } else {
                 resampler.reset();
             }
+        }
+        if let Some(mut stretch) = self.stretch.take() {
+            scratch.clear();
+            stretch.finish(scratch);
+            self.feeder.push(scratch);
         }
         self.session_rate = None;
     }
 
     /// Make sure a session for tracks at `rate` is running. Returns the stream position at
     /// which the next track starts.
-    fn begin_track(&mut self, rate: u32, scratch: &mut Vec<f32>) -> Result<u64, DecodeError> {
-        if self.session_rate != Some(rate) {
+    fn begin_track(&mut self, rate: u32, speed: PlaybackSpeed, scratch: &mut Vec<f32>) -> Result<u64, DecodeError> {
+        if self.session_rate != Some(rate) || self.speed != speed {
             self.finish_session(scratch);
             if rate != self.info.sample_rate {
                 self.resampler_for(rate)?.reset();
             }
             self.session_rate = Some(rate);
             self.session_base = self.feeder.produced();
+            self.speed = speed;
+            self.stretch = (speed != PlaybackSpeed::default()).then(|| Stretch::new(self.info.sample_rate, speed));
         }
         self.take_back_end();
         Ok(self.boundary())
@@ -260,6 +299,7 @@ impl Stream {
             resampler.reset();
         }
         self.session_rate = None;
+        self.stretch = None;
         self.ended = false;
         self.feeder.flush(fade_out, fade_in)
     }
@@ -267,6 +307,7 @@ impl Stream {
 
 pub(super) struct Core {
     config: EngineConfig,
+    speed: PlaybackSpeed,
     output: Box<dyn Output>,
     on_event: Box<dyn FnMut(Event) + Send>,
     commands: Receiver<Command>,
@@ -309,6 +350,7 @@ impl Core {
     ) -> Self {
         Self {
             config,
+            speed: PlaybackSpeed::default(),
             output,
             on_event,
             commands,
@@ -500,6 +542,9 @@ impl Core {
             resamplers: Vec::new(),
             session_rate: None,
             session_base: 0,
+            speed: self.speed,
+            stretch: None,
+            stretched: Vec::new(),
             ended: false,
             suspended: false,
             opened: Instant::now(),
@@ -553,6 +598,7 @@ impl Core {
                     start: position.map(|p| Place::Frame(p.frame)),
                     resumed: true,
                     track: flight.track,
+                    retained: None,
                     retry_at: None,
                 }
             } else {
@@ -789,7 +835,7 @@ impl Core {
         if next.retry_at.is_some_and(|at| Instant::now() < at) {
             return None;
         }
-        let opening = self.opening.get_or_insert_with(|| Opening::spawn(&next.track, next.start, &self.cancelled));
+        let opening = self.opening.get_or_insert_with(|| next.open(&self.cancelled));
         if !opening.matches(&next.track, next.start) {
             return None;
         }
@@ -817,11 +863,12 @@ impl Core {
             return;
         }
         let (Some(decoding), Some(next)) = (&self.decoding, self.upcoming.front()) else { return };
-        let ahead = duration_to_frames(self.config.preopen, decoding.decoder.info().sample_rate);
+        let rate = decoding.decoder.info().sample_rate;
+        let ahead = self.speed.media_frames(duration_to_frames(self.config.preopen, rate), rate, rate);
         if decoding.decoder.frames_left().is_none_or(|left| left <= ahead) {
             if next.track.stream.is_some() {
                 if self.state == PlaybackState::Playing && self.opening.is_none() {
-                    self.opening = Some(Opening::spawn(&next.track, next.start, &self.cancelled));
+                    self.opening = Some(next.open(&self.cancelled));
                 }
             } else {
                 self.preopened = Some((next.track.clone(), TrackDecoder::open_track(&next.track, &self.cancelled.all)));
@@ -897,14 +944,16 @@ impl Core {
             self.rewind_to(last);
         }
         let Some(stream) = self.stream.as_mut() else { return };
-        let begin = match stream.begin_track(info.sample_rate, &mut self.resampled) {
+        let begin = match stream.begin_track(info.sample_rate, self.speed, &mut self.resampled) {
             Ok(begin) => begin,
             Err(error) => return self.start_failed(track, resumed, error),
         };
         self.shared.timeline().push(Mark {
             start: begin,
+            previous_end: None,
             id: track.id,
             rate: info.sample_rate,
+            speed: self.speed,
             first_frame: decoder.position(),
             frames: info.frames,
         });
@@ -926,10 +975,10 @@ impl Core {
     /// Drop everything produced after the track `index` of the flights and continue from the
     /// state the stream was in right after it.
     fn rewind_to(&mut self, index: usize) {
-        let (Some(stream), Some(point)) = (self.stream.as_mut(), self.flights[index].checkpoint.clone()) else {
+        let (Some(stream), Some(point)) = (self.stream.as_mut(), self.flights[index].checkpoint.as_ref()) else {
             return;
         };
-        let shift = stream.rewind(&point);
+        let shift = stream.rewind(point);
         if shift == 0 {
             return;
         }
@@ -947,7 +996,7 @@ impl Core {
         self.shared.timeline().shift_from(from, shift);
     }
 
-    /// Send the block that was just decoded down the chain: gain, stereo, resampler, stream.
+    /// Apply gain, map to stereo, resample, then adjust tempo and pitch.
     fn process_block(&mut self) -> Result<(), DecodeError> {
         let (Some(decoding), Some(stream)) = (self.decoding.as_mut(), self.stream.as_mut()) else { return Ok(()) };
         decoding.apply_gain(&mut self.block);
@@ -957,13 +1006,31 @@ impl Core {
             decoding.mapper.map(&self.block, &mut self.stereo);
             &self.stereo
         };
+        // A forward-only response cannot replace previously decoded samples. Its buffered
+        // part plays out at the old tempo and the next block starts a new session.
+        if stream.speed != self.speed
+            && let Some(flight) = self.flights.back()
+        {
+            let rate = flight.info.sample_rate;
+            let start = stream.begin_track(rate, self.speed, &mut self.resampled)?;
+            let first_frame = decoding.decoder.position().saturating_sub((samples.len() / CHANNELS) as u64);
+            self.shared.timeline().push(Mark {
+                start,
+                previous_end: None,
+                id: flight.track.id,
+                rate,
+                speed: self.speed,
+                first_frame,
+                frames: flight.info.frames,
+            });
+        }
         match stream.active_resampler() {
             Some(resampler) => {
                 self.resampled.clear();
                 resampler.process(samples, &mut self.resampled)?;
-                stream.feeder.push(&self.resampled);
+                stream.push_stereo(&self.resampled);
             }
-            None => stream.feeder.push(samples),
+            None => stream.push_stereo(samples),
         }
         Ok(())
     }
@@ -1043,6 +1110,19 @@ impl Core {
                     self.seek(Place::Time(to));
                 }
                 Command::SetGain(id, gain) => self.set_gain(id, gain),
+                Command::SetSpeed(mut speed) => {
+                    // A drag may have queued several edits before the decoder woke up.
+                    while let Ok(next) = self.commands.try_recv() {
+                        match next {
+                            Command::SetSpeed(new) => speed = new,
+                            other => {
+                                self.inbox.push_back(other);
+                                break;
+                            }
+                        }
+                    }
+                    self.set_speed(speed);
+                }
                 Command::SetDeviceChange(policy) => self.config.device_change = policy,
                 // Answered once the commands before it have had their effect.
                 Command::Sync(done) => self.syncs.push(done),
@@ -1225,6 +1305,35 @@ impl Core {
         }
     }
 
+    fn set_speed(&mut self, speed: PlaybackSpeed) {
+        if self.speed == speed {
+            return;
+        }
+        self.speed = speed;
+        // A track may have ended since the last command. Retune the entry the output is
+        // playing now, even when the decoder has already moved on to the next one.
+        self.follow_playback();
+        let (Some(front), Some(stream)) = (self.flights.front(), self.stream.as_ref()) else { return };
+        // Never get a second network response merely to change speed. If one of the
+        // buffered entries cannot rewind, apply the edit in process_block instead.
+        if self.flights.iter().any(|flight| {
+            flight.track.stream.is_some() && !flight.retained.as_ref().is_some_and(StreamInput::can_rewind)
+        }) {
+            return;
+        }
+        let mut end = stream.feeder.fade_end();
+        if front.end.is_some_and(|boundary| end >= boundary) {
+            // Do not fade into the next track and then play its beginning twice.
+            end = stream.link.cursor();
+        }
+        let position = self.shared.timeline().position_at(front.track.id, end);
+        if let Some(position) = position
+            && position.frames != Some(position.frame)
+        {
+            self.seek_current(position.frame, Some(end));
+        }
+    }
+
     fn seek(&mut self, place: Place) {
         let Some(front) = self.flights.front() else {
             // No stream: the current track waits at the head of the queue.
@@ -1250,11 +1359,18 @@ impl Core {
             }
             return;
         };
-        let (id, rate, gain) = (front.track.id, front.info.sample_rate, front.track.gain);
         let frame = match place {
             Place::Frame(frame) => frame,
-            Place::Time(time) => duration_to_frames(time, rate),
+            Place::Time(time) => duration_to_frames(time, front.info.sample_rate),
         };
+        self.seek_current(frame, None);
+    }
+
+    /// A speed change continues the same track after `previous_end`. Only an explicit seek
+    /// replaces the timeline immediately and sends a seek event.
+    fn seek_current(&mut self, frame: u64, previous_end: Option<u64>) {
+        let Some(front) = self.flights.front() else { return };
+        let (id, rate, gain) = (front.track.id, front.info.sample_rate, front.track.gain);
         // Keep a later track's decoder in place until the seek succeeds.
         let reuse = self.flights.len() == 1 && self.decoding.is_some();
         let mut decoding = match self.decoding.take_if(|_| reuse) {
@@ -1290,13 +1406,18 @@ impl Core {
         // Later tracks that were already in the stream go back to the head of the queue.
         while self.flights.len() > 1 {
             if let Some(flight) = self.flights.pop_back() {
-                self.upcoming.push_front(Queued::fresh(flight.track));
+                let mut next = Queued::fresh(flight.track);
+                if previous_end.is_some() {
+                    next.retained = flight.retained;
+                }
+                self.upcoming.push_front(next);
             }
         }
         self.forget_stale_preopened();
         let Some(stream) = self.stream.as_mut() else { return };
-        stream.flush(true, true);
-        let begin = match stream.begin_track(rate, &mut self.resampled) {
+        let fade_out = previous_end.is_none_or(|end| end > stream.link.cursor());
+        stream.flush(fade_out, true);
+        let begin = match stream.begin_track(rate, self.speed, &mut self.resampled) {
             Ok(begin) => begin,
             Err(error) => {
                 self.emit(Event::SeekFailed { id, error });
@@ -1306,8 +1427,13 @@ impl Core {
         let frames = decoding.decoder.info().frames;
         {
             let mut timeline = self.shared.timeline();
-            timeline.clear();
-            timeline.push(Mark { start: begin, id, rate, first_frame: reached, frames });
+            let mark = Mark { start: begin, previous_end, id, rate, speed: self.speed, first_frame: reached, frames };
+            if previous_end.is_some() {
+                timeline.change_speed(mark);
+            } else {
+                timeline.clear();
+                timeline.push(mark);
+            }
         }
         if let Some(front) = self.flights.front_mut() {
             front.end = None;
@@ -1316,7 +1442,9 @@ impl Core {
         }
         decoding.seek_target = Some(reached);
         self.decoding = Some(decoding);
-        self.emit(Event::Seeked { id, position: frames_to_duration(reached, rate) });
+        if previous_end.is_none() {
+            self.emit(Event::Seeked { id, position: frames_to_duration(reached, rate) });
+        }
     }
 
     fn set_upcoming(&mut self, tracks: Vec<Track>) {

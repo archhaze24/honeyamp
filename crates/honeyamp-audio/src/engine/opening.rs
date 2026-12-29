@@ -8,7 +8,7 @@ use std::thread;
 
 use super::{Place, Track};
 use crate::DecodeError;
-use crate::decode::{TrackDecoder, duration_to_frames};
+use crate::decode::{StreamInput, TrackDecoder, duration_to_frames};
 
 /// A pending open can be cancelled separately from the reader currently playing.
 /// The caller can still interrupt both without waiting for the engine thread.
@@ -47,8 +47,8 @@ impl Prepared {
         Self { opened: Err(DecodeError::io(&track.path, error)), seek: None }
     }
 
-    fn open(track: &Track, start: Option<Place>, flag: &Arc<AtomicBool>) -> Self {
-        let mut opened = TrackDecoder::open_track(track, flag);
+    fn open(track: &Track, start: Option<Place>, flag: &Arc<AtomicBool>, retained: Option<&StreamInput>) -> Self {
+        let mut opened = TrackDecoder::reopen(track, flag, retained);
         let mut seek = None;
         if let (Ok(decoder), Some(place)) = (&mut opened, start) {
             let frame = match place {
@@ -60,7 +60,7 @@ impl Prepared {
             // A buffer miss is reported before moving the decoder. Keep the
             // original response at zero instead of requesting the track again.
             if reached.is_err() && !matches!(reached, Err(DecodeError::NotBuffered | DecodeError::BufferLimit)) {
-                opened = TrackDecoder::open_track(track, flag);
+                opened = TrackDecoder::reopen(track, flag, retained);
             }
             seek = Some(reached);
         }
@@ -76,7 +76,7 @@ pub(super) struct Opening {
 }
 
 impl Opening {
-    pub fn spawn(track: &Track, start: Option<Place>, queue: &Cancellation) -> Self {
+    pub fn spawn(track: &Track, start: Option<Place>, queue: &Cancellation, retained: Option<StreamInput>) -> Self {
         let cancelled = queue.reader();
         let flag = cancelled.clone();
         let source = track.clone();
@@ -85,9 +85,10 @@ impl Opening {
         let ready = result.clone();
         let worker = thread::Builder::new().name("ha-open".into()).spawn(move || {
             // Publish before waking, even if a source panics. No I/O under the lock.
-            let prepared =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Prepared::open(&source, start, &flag)))
-                    .unwrap_or_else(|_| Prepared::failed(&source, &io::Error::other("stream opener failed")));
+            let prepared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                Prepared::open(&source, start, &flag, retained.as_ref())
+            }))
+            .unwrap_or_else(|_| Prepared::failed(&source, &io::Error::other("stream opener failed")));
             *ready.lock().unwrap_or_else(PoisonError::into_inner) = Some(prepared);
             engine.unpark();
         });

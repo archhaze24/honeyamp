@@ -135,6 +135,13 @@ pub(crate) struct StreamInput {
     buffer: Option<Arc<dyn StreamBuffer>>,
 }
 
+impl StreamInput {
+    /// False once this response has discarded the bytes needed to start a fresh decoder.
+    pub(crate) fn can_rewind(&self) -> bool {
+        self.buffer.as_ref().is_some_and(|buffer| buffer.check_seek(0).is_ok())
+    }
+}
+
 /// Frames decoded and dropped in front of an Opus seek target. RFC 7845 asks for at least
 /// 80 ms (3840 frames); with one second the decoder state is indistinguishable from a decode
 /// from the start, and it costs about two milliseconds.

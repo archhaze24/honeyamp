@@ -1240,7 +1240,7 @@ mod tests {
 
         impl Output for ManualOutput {
             fn prepare(&mut self) -> Result<OutputInfo, OutputError> {
-                Ok(OutputInfo { name: "manual".into(), sample_rate: 48_000, channels: 2 })
+                Ok(OutputInfo { name: "manual".into(), device_id: None, sample_rate: 48_000, channels: 2 })
             }
 
             fn start(&mut self, renderer: Renderer, _: OutputEvents) -> Result<(), OutputError> {

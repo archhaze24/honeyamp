@@ -134,7 +134,7 @@ impl Output for PullSink {
             return Err(OutputError::NoDevice);
         }
         let rate = self.shared.rate.load(Ordering::Acquire);
-        Ok(OutputInfo { name: format!("test device at {rate} Hz"), sample_rate: rate, channels: 2 })
+        Ok(OutputInfo { name: format!("test device at {rate} Hz"), device_id: None, sample_rate: rate, channels: 2 })
     }
 
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {

@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::TrackId;
 use crate::decode::frames_to_duration;
 use crate::pipeline::Link;
+use crate::speed::PlaybackSpeed;
 
 /// A place in a track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,9 +38,13 @@ impl Position {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Mark {
     pub(crate) start: u64,
+    /// A live speed edit continues the previous mark here, skipping buffered samples.
+    pub(crate) previous_end: Option<u64>,
     pub(crate) id: TrackId,
     /// Sample rate of the track.
     pub(crate) rate: u32,
+    /// How quickly the original media clock advances relative to the output.
+    pub(crate) speed: PlaybackSpeed,
     /// Frame of the track that plays at `start`.
     pub(crate) first_frame: u64,
     pub(crate) frames: Option<u64>,
@@ -47,8 +52,8 @@ pub(crate) struct Mark {
 
 impl Mark {
     fn position_at(&self, stream_position: u64, stream_rate: u32) -> Position {
-        let elapsed = u128::from(stream_position.saturating_sub(self.start));
-        let in_track = (elapsed * u128::from(self.rate) / u128::from(stream_rate.max(1))) as u64;
+        let elapsed = stream_position.saturating_sub(self.start);
+        let in_track = self.speed.media_frames(elapsed, self.rate, stream_rate);
         let frame = self.first_frame.saturating_add(in_track);
         Position {
             id: self.id,
@@ -96,6 +101,28 @@ impl Timeline {
         self.marks.push_back(mark);
     }
 
+    /// Keep the marks that may still be audible while the device drains its queue. A second
+    /// edit before any new audio played replaces the first edit at the same source frame.
+    pub(crate) fn change_speed(&mut self, mut mark: Mark) {
+        while self.marks.back().is_some_and(|last| last.id != mark.id) {
+            self.marks.pop_back();
+        }
+        if let Some(last) = self.marks.back()
+            && mark.previous_end.is_some_and(|end| end <= last.start)
+        {
+            mark.previous_end = last.previous_end;
+            self.marks.pop_back();
+        }
+        self.push(mark);
+    }
+
+    /// Project the current track to the end of the fade at its old tempo.
+    pub(crate) fn position_at(&self, id: TrackId, at: u64) -> Option<Position> {
+        let link = self.link.as_ref()?;
+        let mark = self.marks.iter().rev().find(|mark| mark.id == id)?;
+        Some(mark.position_at(at, link.sample_rate()))
+    }
+
     pub(crate) fn clear(&mut self) {
         self.marks.clear();
         self.parked = None;
@@ -114,11 +141,29 @@ impl Timeline {
         }
     }
 
+    /// Count back through the samples actually sent to the output, skipping the discarded
+    /// parts of the ring buffer between a speed change and the audio it replaced.
+    fn heard(&self, link: &Link) -> u64 {
+        let cursor = link.cursor();
+        let mut heard = cursor.saturating_sub(link.controls.latency.frames());
+        for mark in self.marks.iter().rev() {
+            if mark.start <= heard {
+                break;
+            }
+            if mark.start <= cursor
+                && let Some(previous) = mark.previous_end
+            {
+                heard = previous.saturating_sub(mark.start - heard);
+            }
+        }
+        heard
+    }
+
     /// Forget marks that the listener left more than a second ago. Counted from what is heard,
     /// not from the cursor: with a long output delay the heard position is far behind.
     pub(crate) fn prune(&mut self) {
         let Some(link) = &self.link else { return };
-        let horizon = link.heard().saturating_sub(u64::from(link.sample_rate()));
+        let horizon = self.heard(link).saturating_sub(u64::from(link.sample_rate()));
         while self.marks.len() > 1 && self.marks[1].start <= horizon {
             self.marks.pop_front();
         }
@@ -127,7 +172,7 @@ impl Timeline {
     /// The position that is being heard.
     pub(crate) fn position(&self) -> Option<Position> {
         let Some(link) = &self.link else { return self.parked };
-        let heard = link.heard();
+        let heard = self.heard(link);
         // The last mark at or before the heard position. Before the first mark (a seek or a
         // new queue that the output has not reached yet) the answer is that mark's start.
         let mark = self.marks.iter().rev().find(|mark| mark.start <= heard).or(self.marks.front());
@@ -137,7 +182,9 @@ impl Timeline {
     /// The position in the track `id`, which is the one that plays now or is about to.
     pub(crate) fn position_in(&self, id: TrackId) -> Option<Position> {
         let Some(link) = &self.link else { return self.parked.filter(|parked| parked.id == id) };
-        let mark = self.marks.iter().rev().find(|mark| mark.id == id)?;
-        Some(mark.position_at(link.heard(), link.sample_rate()))
+        let heard = self.heard(link);
+        let mut matching = self.marks.iter().rev().filter(|mark| mark.id == id);
+        let mark = matching.find(|mark| mark.start <= heard).or_else(|| self.marks.iter().find(|m| m.id == id))?;
+        Some(mark.position_at(heard, link.sample_rate()))
     }
 }

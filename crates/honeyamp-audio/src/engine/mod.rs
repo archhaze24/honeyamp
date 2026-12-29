@@ -2,7 +2,7 @@
 //!
 //! # Threads
 //!
-//! - The **engine thread** owns the queue, the active decoder, the resampler and the
+//! - The **engine thread** owns the queue, the decoder, resampling, tempo, pitch and the
 //!   output. It decodes ahead into a ring buffer, sleeps when the buffer is full and is woken
 //!   by the output when the buffer has drained to half, by a command, or when playback reaches
 //!   a track boundary. It never polls.
@@ -22,6 +22,7 @@
 //! sample rate than the files, one resampler session spans all consecutive tracks of the same
 //! rate, so a boundary inside an album leaves no trace in the resampled stream either. Between
 //! two tracks of different rates the session ends with its exact tail and a new one starts.
+//! Tempo and pitch processing spans the same sessions, after resampling to the output rate.
 //!
 //! The queue may change after the audio that follows the current track was produced: tracks
 //! appended after the end of the stream was announced, or upcoming tracks replaced. As long as
@@ -60,6 +61,7 @@ use crate::error::EngineError;
 use crate::event::Event;
 use crate::output::Output;
 use crate::pipeline::Controls;
+use crate::speed::PlaybackSpeed;
 
 /// The caller's name for one entry of the queue, used in commands and events.
 ///
@@ -236,6 +238,7 @@ pub(crate) enum Command {
     Seek(Option<TrackId>, Place),
     SeekByMillis(Option<TrackId>, i64),
     SetGain(TrackId, f32),
+    SetSpeed(PlaybackSpeed),
     SetDeviceChange(DeviceChange),
     Sync(SyncSender<()>),
     Shutdown,
@@ -322,6 +325,7 @@ impl Shared {
 pub struct Engine {
     commands: Sender<Command>,
     cancelled: Mutex<Arc<Cancellation>>,
+    speed: Mutex<PlaybackSpeed>,
     thread: Thread,
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
@@ -356,6 +360,7 @@ impl Engine {
         Ok(Self {
             commands,
             cancelled: Mutex::new(cancelled),
+            speed: Mutex::default(),
             thread: worker.thread().clone(),
             shared,
             worker: Some(worker),
@@ -505,6 +510,25 @@ impl Engine {
     /// its own sample rate, even after a device change.
     pub fn set_dsp(&self, settings: DspSettings) -> Result<(), &'static str> {
         self.shared.controls.set_dsp(settings)
+    }
+
+    /// Set tempo and pitch for the current queue and future playback. Positions and seek
+    /// targets stay in the original track's time. Use [`PlaybackSpeed::linked`] to change both
+    /// controls together. A stream that cannot rewind changes speed after its buffered audio
+    /// has played.
+    pub fn set_speed(&self, speed: PlaybackSpeed) -> Result<(), &'static str> {
+        speed.validate()?;
+        let mut requested = self.speed.lock().unwrap_or_else(PoisonError::into_inner);
+        if *requested != speed {
+            *requested = speed;
+            self.send(Command::SetSpeed(speed));
+        }
+        Ok(())
+    }
+
+    /// The last requested tempo and pitch. Invalid edits leave these unchanged.
+    pub fn speed(&self) -> PlaybackSpeed {
+        *self.speed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Set the volume: a linear factor, 0.0 for silence and 1.0 for full level. The change is

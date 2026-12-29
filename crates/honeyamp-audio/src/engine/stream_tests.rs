@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::decode::TrackDecoder;
 use crate::output::NullSink;
-use crate::{DecodeError, Engine, EngineConfig, Event, MediaSource, StreamSource, Track, TrackId};
+use crate::{DecodeError, Engine, EngineConfig, Event, MediaSource, PlaybackSpeed, StreamSource, Track, TrackId};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -358,6 +358,34 @@ fn paused_restore_defers_remote_open_and_seeks_when_resumed() {
         }
     }
     drop(engine);
+    assert_eq!(frames.load(Ordering::Relaxed), 8000);
+}
+
+#[test]
+fn speed_edits_preserve_a_pending_remote_restore_until_resume() {
+    let sink = NullSink::new(8000);
+    let frames = sink.frames();
+    let (engine, events) = Engine::with_channel(EngineConfig::default(), sink).unwrap();
+    let source = Arc::new(Ramp::default());
+    engine.play_from(vec![Track::new(1, "first").with_stream(source.clone())], Duration::from_millis(500), true);
+    engine.sync();
+    engine.set_speed(PlaybackSpeed::linked(0.75)).unwrap();
+    engine.set_speed(PlaybackSpeed::linked(1.5)).unwrap();
+    engine.sync();
+    assert_eq!(source.0.load(Ordering::Relaxed), 0);
+    assert_eq!(engine.state(), super::PlaybackState::Paused);
+    engine.resume();
+    let mut started = 0;
+    loop {
+        match events.recv_timeout(TIMEOUT).unwrap() {
+            Event::TrackStarted { .. } => started += 1,
+            Event::TrackError { error, .. } | Event::SeekFailed { error, .. } => panic!("{error}"),
+            Event::QueueEnded => break,
+            _ => {}
+        }
+    }
+    drop(engine);
+    assert_eq!(started, 1);
     assert_eq!(frames.load(Ordering::Relaxed), 8000);
 }
 

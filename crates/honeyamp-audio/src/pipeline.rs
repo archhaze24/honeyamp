@@ -2,7 +2,7 @@
 //! stereo `f32` at the output's sample rate, with the instructions that travel next to it.
 //!
 //! ```text
-//! engine thread:   decode -> gain -> stereo -> (resample) -> Feeder
+//! engine thread:   decode -> gain -> stereo -> (resample) -> (tempo and pitch) -> Feeder
 //! output:          Renderer -> EQ and compressor -> fade and volume -> device callback, file or nothing
 //! ```
 //!
@@ -268,6 +268,8 @@ pub(crate) struct Link {
     sample_rate: u32,
     /// Position of the next frame the renderer will play.
     cursor: AtomicU64,
+    /// Old samples a flush would still play while fading to silence.
+    fade_frames: AtomicU32,
     /// The pending flush, packed; `NONE` when there is none.
     flush: AtomicU64,
     /// The engine wants to be woken when the cursor reaches this position.
@@ -296,12 +298,6 @@ impl Link {
 
     pub(crate) fn take_pause_fade(&self) -> bool {
         self.pause_faded.load(Ordering::Acquire) && self.pause_faded.swap(false, Ordering::Acquire)
-    }
-
-    /// Position of the frame that is being heard: the cursor less the output's latency, as
-    /// reported and corrected ([`Latency::frames`]).
-    pub(crate) fn heard(&self) -> u64 {
-        self.cursor().saturating_sub(self.controls.latency.frames())
     }
 
     /// Ask for a wake-up of the engine thread when the cursor reaches `position`.
@@ -353,6 +349,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         controls,
         sample_rate: config.sample_rate,
         cursor: AtomicU64::new(0),
+        fade_frames: AtomicU32::new(0),
         flush: AtomicU64::new(NONE),
         wake_at: AtomicU64::new(NONE),
         want_data: AtomicBool::new(false),
@@ -436,6 +433,14 @@ impl Feeder {
     /// Stream position after everything produced so far.
     pub(crate) fn produced(&self) -> u64 {
         self.pushed + ((self.carry.len() - self.carry_start) / CHANNELS) as u64
+    }
+
+    /// Where new audio should pick up after a live speed change. Include both samples
+    /// submitted to the device and those the renderer will use to finish the old ramp.
+    pub(crate) fn fade_end(&self) -> u64 {
+        let cursor = self.link.cursor();
+        let fade = self.link.fade_frames.load(Ordering::Relaxed);
+        (cursor + u64::from(fade)).min(self.pushed)
     }
 
     /// Queue interleaved stereo samples and push what fits.
@@ -1066,6 +1071,8 @@ impl Renderer {
         // other, so a wake-up cannot be missed. The fence also orders the ring buffer's own
         // update, made just before, ahead of the loads below. A fence is a barrier
         // instruction, not a lock: it is realtime-safe.
+        let fade = if self.fade.instant { 0 } else { self.fade.position };
+        self.link.fade_frames.store(fade, Ordering::Relaxed);
         self.link.cursor.store(self.cursor, Ordering::SeqCst);
         // One relaxed store per call: what is left for the next callbacks.
         let buffered = u32::try_from(self.consumer.slots() / CHANNELS).unwrap_or(u32::MAX);

@@ -231,7 +231,7 @@ impl Output for ManualOutput {
         if self.device.unavailable.load(Ordering::Acquire) {
             return Err(OutputError::NoDevice);
         }
-        Ok(OutputInfo { name: "manual".into(), sample_rate: 48_000, channels: 2 })
+        Ok(OutputInfo { name: "manual".into(), device_id: None, sample_rate: 48_000, channels: 2 })
     }
 
     fn start(&mut self, mut renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
