@@ -134,9 +134,9 @@ copyright = "archhaze24 and the honeyamp contributors"
 license-file = ["../../LICENSE", "0"]
 section = "sound"
 extended-description = """\
-honeyamp is a music player for people who listen to albums: a dense grid of covers that open in place, \
-vim-style keys, instant search over albums, artists, tracks and lyrics, gapless playback with ReplayGain \
-and synced lyrics. It plays FLAC, Opus and MP3 and never writes into your music folders."""
+Browse albums by cover with hjkl or the arrow keys and search tracks and local lyrics. \
+honeyamp plays FLAC, Opus and MP3 files and supports gapless playback, ReplayGain volume leveling and synced lyrics. \
+Scanning and playback leave your music files unchanged."""
 depends = "$auto, libvulkan1, libwayland-client0"
 recommends = "mesa-vulkan-drivers | vulkan-icd"
 assets = [
