@@ -307,7 +307,7 @@
       "trigger": "Press Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.",
       "state": "Press Esc until the selection marks disappear. Select a cover and press Enter.",
       "response": "The album replaces the queue and starts at that track. A filled background shows which song is playing.",
-      "check": "For two files with the same track ID, check the selected file with Shift+I. Press u to restore the queue. With marks, Enter closes the album. A click clears the marks and starts at that track.",
+      "check": "Try FLAC and Opus copies with identical tags. Press o on the cover to check the folder. Shift+I shows the playing format. Press u to restore the queue. With tracks marked using v, Enter closes the album. A click clears the marks and starts at that track.",
       "keys": "← ↓ ↑ → · Enter",
       "commands": [
         "activate",

@@ -40,9 +40,9 @@
       "color": "6",
       "title": "Append to the queue",
       "trigger": "The user presses a on the selected item.",
-      "state": "Grid, album or marked selection.",
+      "state": "Turn shuffle off with :shuffle off. Select a cover, track or several items.",
       "response": "A new block appears at the end of the queue. The current song keeps playing.",
-      "check": "For duplicate IDs, check the appended file with Shift+I. Track shuffle may change the order of additions. Press u to undo.",
+      "check": "Try copies in different folders. Press gq, select the appended track and press o to check its folder. Press u to undo.",
       "keys": "a",
       "commands": [
         "queue-add"
@@ -58,10 +58,10 @@
       "box": [640, 540, 452, 358],
       "color": "6",
       "title": "Insert after the current track",
-      "trigger": "The user presses i on a cover, row or marked selection.",
-      "state": "Cover, track or marks.",
+      "trigger": "Press i.",
+      "state": "A song is playing. Select a cover or track, or mark several with v.",
       "response": "The selection follows the current song.",
-      "check": "Check the order. For two versions of a song, verify the selected file with Shift+I. Press u to undo.",
+      "check": "Press gq and check that the selection comes next. Select the inserted track and press o to check its folder. Press u to undo.",
       "keys": "i",
       "commands": [
         "play-next"
@@ -394,12 +394,12 @@
       "box": [3200, 0, 452, 358],
       "color": "5",
       "title": "Restore the queue",
-      "trigger": "Quit and reopen honeyamp. For a local track, also try moving the file within the library while closed.",
-      "state": "Queue saved on quit.",
-      "response": "Playback returns paused after finding the file. The position survives except after Stop or on streams that cannot seek. Queue edits can no longer be undone.",
-      "check": "Space resumes, even during a scan. Press again to pause. Missing drive? Reconnect it and run :rescan-library. For a service queue, enable its plugin, select it with :source and run :resume-library.",
+      "trigger": "Quit and reopen honeyamp. For a second local test, pause at 0:12 again and quit. Move the paused file into a new folder within the library and reopen honeyamp.",
+      "state": "Queue two tracks. For a local test, use two different songs on one album, 1.flac and 2.flac. Set identical title, artist, album and track number tags and no others. Pause the second at 0:12.",
+      "response": "Playback returns paused on the same row and at the same time unless you pressed Stop or the stream cannot seek. Past queue edits can no longer be undone.",
+      "check": "After scanning, check the row and time. Space resumes the same song. Press gq to select the playing row and o to open its folder. Play the first row too. You should hear the other song. If a drive is missing, reconnect it and run :rescan-library. For a service queue, enable its plugin and run :source then :resume-library.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L110",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L135",
       "see": [
         "start"
       ]

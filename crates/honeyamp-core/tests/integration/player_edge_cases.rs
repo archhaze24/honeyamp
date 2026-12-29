@@ -1151,6 +1151,56 @@ fn a_missing_flac_keeps_its_lyric_offset_across_shutdown_and_a_new_master() {
 #[test]
 fn upgrading_a_shared_flac_key_keeps_each_queued_file_and_the_saved_position() {
     require_encoders!();
+    upgrade_shared_flac_queue(UpgradeIndex::Old);
+}
+
+#[test]
+fn upgrading_a_shared_flac_key_without_the_old_index_keeps_each_queued_file() {
+    require_encoders!();
+    upgrade_shared_flac_queue(UpgradeIndex::Missing);
+}
+
+#[test]
+fn upgrading_a_shared_flac_key_after_restoring_only_the_old_profile_keeps_each_file() {
+    require_encoders!();
+    upgrade_shared_flac_queue(UpgradeIndex::Current);
+}
+
+#[test]
+fn after_upgrade_swapping_flac_paths_does_not_change_the_queued_recordings() {
+    require_encoders!();
+    let fixture = upgrade_shared_flac_queue(UpgradeIndex::Missing);
+    let saved = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
+    let first = &saved.queue.entries[0].track.path;
+    let second = &saved.queue.entries[1].track.path;
+    let temp = fixture.path().join("temp.flac");
+    fs::rename(first, &temp).unwrap();
+    fs::rename(second, first).unwrap();
+    fs::rename(&temp, second).unwrap();
+    fs::remove_file(fixture.cache.join("library/library.snapshot")).unwrap();
+    fs::remove_file(fixture.cache.join("library/library.sqlite")).unwrap();
+
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("swapped files", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    h.sync_playback();
+    assert_eq!(&h.state.now_playing.as_ref().unwrap().path, second);
+    assert_eq!(h.player.position().unwrap().1, saved.position);
+    h.player.shutdown();
+    let current = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
+    assert_eq!(current.queue.entries.len(), saved.queue.entries.len());
+    for (after, before) in current.queue.entries.iter().zip(&saved.queue.entries) {
+        assert_eq!(after.track.key, before.track.key);
+        assert_ne!(after.track.path, before.track.path);
+    }
+}
+
+enum UpgradeIndex {
+    Old,
+    Missing,
+    Current,
+}
+
+fn upgrade_shared_flac_queue(index: UpgradeIndex) -> Fixture {
     let fixture = Fixture::new(3_000);
     let wav = fixture.path().join("tone.wav");
     let tags = [("TITLE", "Lullaby"), ("ALBUM", "Live"), ("ARTIST", "Tin Foxes"), ("TRACKNUMBER", "1")];
@@ -1172,13 +1222,20 @@ fn upgrading_a_shared_flac_key_keeps_each_queued_file_and_the_saved_position() {
     h.player.shutdown();
     let expected = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
 
-    // Reproduce a 0.4.0 index and saved queue: the paths differ, the keys don't.
-    fs::remove_file(fixture.cache.join("library/library.snapshot")).unwrap();
-    let index = rusqlite::Connection::open(fixture.cache.join("library/library.sqlite")).unwrap();
-    index.execute_batch("ALTER TABLE files DROP COLUMN flac_signature; UPDATE files SET unsettled = 0;").unwrap();
-    index.pragma_update(None, "user_version", (3 << 16) | 5).unwrap();
-    drop(index);
+    // A 0.4.0 profile can return with its original index, no cache or a newer snapshot.
+    if !matches!(index, UpgradeIndex::Current) {
+        fs::remove_file(fixture.cache.join("library/library.snapshot")).unwrap();
+    }
+    let path = fixture.cache.join("library/library.sqlite");
+    if matches!(index, UpgradeIndex::Old) {
+        let index = rusqlite::Connection::open(path).unwrap();
+        index.execute_batch("ALTER TABLE files DROP COLUMN flac_signature; UPDATE files SET unsettled = 0;").unwrap();
+        index.pragma_update(None, "user_version", (3 << 16) | 5).unwrap();
+    } else if matches!(index, UpgradeIndex::Missing) {
+        fs::remove_file(path).unwrap();
+    }
     let profile = rusqlite::Connection::open(&fixture.user_store).unwrap();
+    profile.execute("INSERT INTO settings (key, value) VALUES ('library.legacy_queue.v1', '1')", []).unwrap();
     profile.execute("UPDATE session_entries SET track_key = ?1", [keys[0].to_string()]).unwrap();
     profile.execute("DELETE FROM settings WHERE key GLOB 'flac:*' OR key = 'library.flac_versions.v1'", []).unwrap();
     drop(profile);
@@ -1193,6 +1250,7 @@ fn upgrading_a_shared_flac_key_keeps_each_queued_file_and_the_saved_position() {
         let saved = UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap();
         assert_eq!(saved.queue.entries, expected.queue.entries);
     }
+    fixture
 }
 
 #[test]

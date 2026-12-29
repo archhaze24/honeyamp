@@ -390,7 +390,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Quit with three tracks. Move two outside the library, then restart twice. The saved queue waits even with a cached index. Restore the files and rescan, or press ,c to discard it. Restart clears undo history.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L161) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L192) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
 
 ### W23
 

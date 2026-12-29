@@ -497,6 +497,16 @@ pub struct Session {
     pub position: Duration,
 }
 
+// Only the first restore of a pre-0.5 queue may use a path to split a key.
+// Later a different recording could have replaced the file at that path.
+const LEGACY_QUEUE: &str = "library.legacy_queue.v1";
+
+pub(crate) struct StoredSession {
+    pub library: String,
+    pub session: Session,
+    pub legacy: bool,
+}
+
 /// The user data store. See the [module documentation](self).
 #[derive(Debug)]
 pub struct UserStore {
@@ -988,6 +998,9 @@ impl UserStore {
             }
             Some(saved)
         } else {
+            if library.is_empty() {
+                transaction.execute("DELETE FROM settings WHERE key = ?1", [LEGACY_QUEUE])?;
+            }
             transaction.execute("DELETE FROM session_entries WHERE library = ?1", [library])?;
             transaction.execute("UPDATE session SET active = 0 WHERE active = 1 AND library != ?1", [library])?;
             transaction.execute(
@@ -1058,11 +1071,11 @@ impl UserStore {
     /// it. Pass the queue to [`Queue::from_snapshot`](crate::queue::Queue::from_snapshot),
     /// which checks the rest.
     pub fn load_session(&mut self) -> Result<Option<Session>, StoreError> {
-        Ok(self.load_session_for(None)?.map(|(_, session)| session))
+        Ok(self.load_session_for(None)?.map(|saved| saved.session))
     }
 
     /// None selects the last active library. The empty key denotes Local.
-    pub(crate) fn load_session_for(&mut self, library: Option<&str>) -> Result<Option<(String, Session)>, StoreError> {
+    pub(crate) fn load_session_for(&mut self, library: Option<&str>) -> Result<Option<StoredSession>, StoreError> {
         let transaction = self.conn.transaction()?;
         let header = transaction
             .query_row(
@@ -1176,7 +1189,13 @@ impl UserStore {
             queue: QueueSnapshot { entries, order, cursor, shuffle },
             position: Duration::from_millis(position),
         };
-        Ok(Some((library, session)))
+        let legacy = library.is_empty()
+            && transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)",
+                [LEGACY_QUEUE],
+                |row| row.get::<_, bool>(0),
+            )?;
+        Ok(Some(StoredSession { library, session, legacy }))
     }
 
     /// Removes all saved playback sessions.
@@ -1185,6 +1204,7 @@ impl UserStore {
         let transaction = self.conn.transaction()?;
         transaction.execute("DELETE FROM session_entries", [])?;
         transaction.execute("DELETE FROM session", [])?;
+        transaction.execute("DELETE FROM settings WHERE key = ?1", [LEGACY_QUEUE])?;
         transaction.commit()?;
         Ok(())
     }
@@ -1288,6 +1308,13 @@ fn migrate(conn: &mut Connection, path: &Path) -> Result<(), StoreError> {
     }
     if identity.application_id == 0 {
         setup::mark_new(&transaction)?;
+    } else if identity.version <= 5 {
+        // 0.4.0 and earlier stored one key for identically tagged FLAC masters.
+        // The user can restore that database independently of the library cache.
+        transaction.execute(
+            "INSERT OR IGNORE INTO settings (key, value) SELECT ?1, '1' WHERE EXISTS (SELECT 1 FROM session_entries)",
+            [LEGACY_QUEUE],
+        )?;
     }
     transaction.pragma_update(None, "application_id", APPLICATION_ID)?;
     transaction.pragma_update(None, "user_version", version)?;
@@ -1791,7 +1818,7 @@ mod tests {
         Arc::make_mut(&mut queue).entries[2].playlist.as_mut().unwrap().origin = Some((4, 8));
         store.save_playback("second", &queue, queue.cursor, Duration::ZERO).unwrap();
         assert_eq!(store.load_session().unwrap().unwrap().queue, *queue);
-        assert_eq!(store.load_session_for(Some("first")).unwrap().unwrap().1.queue, session().queue);
+        assert_eq!(store.load_session_for(Some("first")).unwrap().unwrap().session.queue, session().queue);
     }
 
     #[test]
@@ -1906,6 +1933,37 @@ mod tests {
         let error = UserStore::open(&garbage).expect_err("refused");
         assert!(matches!(error, StoreError::ForeignDatabase { .. }), "{error:?}");
         assert_eq!(std::fs::read(&garbage).expect("read"), bytes);
+    }
+
+    #[test]
+    fn only_a_committed_local_queue_replaces_the_version_5_file_keys() {
+        let (_dir, path) = temp();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let raw = Connection::open(&path).unwrap();
+        for step in &MIGRATIONS[..5] {
+            raw.execute_batch(step).unwrap();
+        }
+        raw.pragma_update(None, "application_id", APPLICATION_ID).unwrap();
+        raw.pragma_update(None, "user_version", 5).unwrap();
+        raw.execute("INSERT INTO session VALUES (1, 'at', 0, 'off', 42)", []).unwrap();
+        raw.execute("INSERT INTO session_entries VALUES (0, 0, 'track', 'album', 'file', NULL, NULL)", []).unwrap();
+        drop(raw);
+        let mut store = UserStore::open(&path).unwrap();
+        assert!(store.load_session_for(None).unwrap().unwrap().legacy);
+        let saved = session();
+        store.save_playback("music", &Arc::new(saved.queue.clone()), saved.queue.cursor, saved.position).unwrap();
+        assert!(!store.load_session_for(None).unwrap().unwrap().legacy);
+        let mut invalid = saved.clone();
+        invalid.queue.order.clear();
+        assert!(store.save_session(&invalid).is_err());
+        drop(store);
+
+        let mut store = UserStore::open(&path).unwrap();
+        let local = store.load_session_for(Some("")).unwrap().unwrap();
+        assert!(local.legacy);
+        assert_eq!(local.session.position, Duration::from_millis(42));
+        store.save_session(&saved).unwrap();
+        assert!(!store.load_session_for(None).unwrap().unwrap().legacy);
     }
 
     #[test]

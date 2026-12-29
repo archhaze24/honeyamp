@@ -191,7 +191,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.
 
-**Check** For two files with the same track ID, check the selected file with Shift+I. Press u to restore the queue. With marks, Enter closes the album. A click clears the marks and starts at that track.
+**Check** Try FLAC and Opus copies with identical tags. Press o on the cover to check the folder. Shift+I shows the playing format. Press u to restore the queue. With tracks marked using v, Enter closes the album. A click clears the marks and starts at that track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2960) · [activate](commands.md#activate) · [move](commands.md#move) · [undo](commands.md#undo) · [Playback and audio](playback.md) · [Route 02](routes.md#route-02) · [Route 09](routes.md#route-09)
 

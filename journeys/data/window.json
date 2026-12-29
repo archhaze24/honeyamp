@@ -459,7 +459,7 @@
         "quit"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L161"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L192"
     },
     {
       "id": "window-show",

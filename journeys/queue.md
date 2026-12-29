@@ -12,13 +12,13 @@ Playing next, reordering, removing tracks and undoing changes.
 
 `a`
 
-**Start** Grid, album or marked selection.
+**Start** Turn shuffle off with :shuffle off. Select a cover, track or several items.
 
 **Event** The user presses a on the selected item.
 
 **Response** A new block appears at the end of the queue. The current song keeps playing.
 
-**Check** For duplicate IDs, check the appended file with Shift+I. Track shuffle may change the order of additions. Press u to undo.
+**Check** Try copies in different folders. Press gq, select the appended track and press o to check its folder. Press u to undo.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3591) · [queue-add](commands.md#queue-add)
 
@@ -30,13 +30,13 @@ Playing next, reordering, removing tracks and undoing changes.
 
 `i`
 
-**Start** Cover, track or marks.
+**Start** A song is playing. Select a cover or track, or mark several with v.
 
-**Event** The user presses i on a cover, row or marked selection.
+**Event** Press i.
 
 **Response** The selection follows the current song.
 
-**Check** Check the order. For two versions of a song, verify the selected file with Shift+I. Press u to undo.
+**Check** Press gq and check that the selection comes next. Select the inserted track and press o to check its folder. Press u to undo.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1108) · [play-next](commands.md#play-next)
 
@@ -337,12 +337,12 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Restore the queue**
 
-**Start** Queue saved on quit.
+**Start** Queue two tracks. For a local test, use two different songs on one album, 1.flac and 2.flac. Set identical title, artist, album and track number tags and no others. Pause the second at 0:12.
 
-**Event** Quit and reopen honeyamp. For a local track, also try moving the file within the library while closed.
+**Event** Quit and reopen honeyamp. For a second local test, pause at 0:12 again and quit. Move the paused file into a new folder within the library and reopen honeyamp.
 
-**Response** Playback returns paused after finding the file. The position survives except after Stop or on streams that cannot seek. Queue edits can no longer be undone.
+**Response** Playback returns paused on the same row and at the same time unless you pressed Stop or the stream cannot seek. Past queue edits can no longer be undone.
 
-**Check** Space resumes, even during a scan. Press again to pause. Missing drive? Reconnect it and run :rescan-library. For a service queue, enable its plugin, select it with :source and run :resume-library.
+**Check** After scanning, check the row and time. Space resumes the same song. Press gq to select the playing row and o to open its folder. Play the first row too. You should hear the other song. If a drive is missing, reconnect it and run :rescan-library. For a service queue, enable its plugin and run :source then :resume-library.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L110) · [First launch](start.md) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14) · [Route 16](routes.md#route-16)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core/restore.rs#L135) · [First launch](start.md) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14) · [Route 16](routes.md#route-16)

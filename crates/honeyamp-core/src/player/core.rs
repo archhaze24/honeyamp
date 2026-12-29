@@ -3984,10 +3984,13 @@ impl Core {
         let (mut queue, position) = match self.parked.get(&library) {
             Some(saved) => saved.clone(),
             None => match self.data.load_session(Some(&library)) {
-                Some(Ok(Some((_, session)))) => match Queue::from_snapshot(session.queue, fastrand::Rng::new()) {
-                    Ok(queue) => (queue, session.position),
-                    Err(error) => return self.error(format!("the last session cannot be restored: {error}")),
-                },
+                Some(Ok(Some(saved))) => {
+                    let (_, session) = restore::resolve_files(&self.catalog, saved);
+                    match Queue::from_snapshot(session.queue, fastrand::Rng::new()) {
+                        Ok(queue) => (queue, session.position),
+                        Err(error) => return self.error(format!("the last session cannot be restored: {error}")),
+                    }
+                }
                 Some(Err(error)) => return self.error(format!("the last session cannot be restored: {error}")),
                 _ => return self.notice(tr("player-no-saved-queue").into()),
             },

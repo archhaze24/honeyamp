@@ -65,6 +65,34 @@ impl Changes {
     }
 }
 
+impl Library {
+    /// Recover a queue saved before FLAC masters had separate keys. A restored
+    /// profile may have no matching index to diff. Only accept the exact saved
+    /// path and a key derived from the old key and this file's samples.
+    pub fn legacy_flac_splits<'a>(
+        &self,
+        files: impl Iterator<Item = (&'a Path, TrackKey)>,
+    ) -> HashMap<PathBuf, (TrackKey, TrackKey)> {
+        let wanted: HashMap<_, _> = files.collect();
+        let mut splits = HashMap::new();
+        if wanted.is_empty() {
+            return splits;
+        }
+        for (index, track) in self.tracks.iter().enumerate() {
+            if let Some(audio) = samples(track)
+                && !keyed_by_ids(&self.albums, track)
+                && let Some(path) = self.track_path(TrackId(index_u32(index)))
+                && let Some(&old) = wanted.get(path.as_path())
+                && old != track.key
+                && audio.master_key(old) == track.key
+            {
+                splits.insert(path, (old, track.key));
+            }
+        }
+        splits
+    }
+}
+
 /// A rescan matched the same music under new keys. Move local user data
 /// such as plays and lyric offsets along with the queue.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1,5 +1,7 @@
 //! Restore a saved queue without starting a decoder against a stale file path.
 
+use crate::store::{Session, StoredSession};
+
 use super::{Arc, Catalog, Command, Core, Duration, HashMap, Input, Instant, PathBuf, Queue, TrackKey, remap};
 
 /// A startup restore ends when the queue is installed or the listener takes over.
@@ -63,6 +65,29 @@ struct StartupQueue {
     position: Duration,
 }
 
+/// A pre-0.5 backup may have outlived its original index. Wait for the
+/// scan only if a saved key no longer identifies the exact file.
+fn unmatched<'a>(catalog: &'a Catalog, session: &'a Session) -> impl Iterator<Item = (&'a std::path::Path, TrackKey)> {
+    session.queue.entries.iter().filter_map(|entry| {
+        let track = &entry.track;
+        let key = track.key.parse().ok()?;
+        if track.remote.is_some() || catalog.track_at_file(key, &track.path).is_some() {
+            return None;
+        }
+        Some((track.path.as_path(), key))
+    })
+}
+
+pub(super) fn resolve_files(catalog: &Catalog, mut saved: StoredSession) -> (String, Session) {
+    if saved.legacy {
+        let splits = catalog.library().legacy_flac_splits(unmatched(catalog, &saved.session));
+        for entry in &mut saved.session.queue.entries {
+            super::follow_split(&mut entry.track, &splits);
+        }
+    }
+    (saved.library, saved.session)
+}
+
 /// Never drop an entry on the strength of an older snapshot. Check every
 /// key, but only stat the current file and enough others to keep the session.
 fn ready_before_scan(catalog: &Catalog, queue: &Arc<Queue>) -> bool {
@@ -116,7 +141,7 @@ impl Core {
             return self.install_startup(saved, restore);
         }
         restore.phase = RestorePhase::Retry { at: Instant::now() + Duration::from_secs(1), scanning };
-        let (library, session) = match self.data.load_session(None) {
+        let saved = match self.data.load_session(None) {
             None => {
                 self.restore = Some(restore);
                 return;
@@ -132,6 +157,12 @@ impl Core {
                 return;
             }
         };
+        if scanning && saved.legacy && unmatched(&self.catalog, &saved.session).next().is_some() {
+            restore.wait_for_scan();
+            self.restore = Some(restore);
+            return;
+        }
+        let (library, session) = resolve_files(&self.catalog, saved);
         let queue = match Queue::from_snapshot(session.queue, fastrand::Rng::new()) {
             Ok(queue) => queue,
             Err(error) => {

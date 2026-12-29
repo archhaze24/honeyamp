@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use crate::command::LyricsChoice;
 use crate::history::Play;
 use crate::queue::{Cursor, QueueSnapshot};
-use crate::store::{MergeReport, SearchPick, Session, StoreError, UserStore, lyrics_source_setting};
+use crate::store::{MergeReport, SearchPick, StoreError, StoredSession, UserStore, lyrics_source_setting};
 
 use super::{Input, PlayerEvent, Publish, Update};
 
@@ -277,10 +277,7 @@ impl UserData {
     }
 
     /// The saved session; `None` while the store cannot be read.
-    pub(crate) fn load_session(
-        &mut self,
-        library: Option<&str>,
-    ) -> Option<Result<Option<(String, Session)>, StoreError>> {
+    pub(crate) fn load_session(&mut self, library: Option<&str>) -> Option<Result<Option<StoredSession>, StoreError>> {
         self.reader().map(|store| store.load_session_for(library))
     }
 
@@ -685,7 +682,7 @@ mod tests {
         let mut store = UserStore::open(":memory:").unwrap();
         apply(&mut store, &backlog.0[0]).unwrap();
         apply(&mut store, &backlog.0[2]).unwrap();
-        let (_, other) = store.load_session_for(Some("example.music")).unwrap().unwrap();
+        let other = store.load_session_for(Some("example.music")).unwrap().unwrap().session;
         assert_eq!(other.position, Duration::from_secs(3));
         let saved = store.load_session().unwrap().unwrap();
         assert_eq!(saved.queue, *queue);

@@ -191,15 +191,15 @@ Installation, setup, permissions and the first track.
 
 **Upgrade an existing profile**
 
-**Start** Upgrade from 0.4.0.
+**Start** In 0.4.0, queue the two FLAC files from Q19. Note the songs in order and the volume. Pause the second at 0:12. Quit. Back up the data folder and any config.toml. See the Guide for paths.
 
-**Event** Start honeyamp with an existing library.
+**Event** Upgrade with network access off. Quit, restore the 0.4.0 backup and start with an empty cache folder. Quit once more and restore the same backup again, keeping the rebuilt cache.
 
-**Response** Setup asks about permissions once. Network access starts off. Folders, queue and volume stay in place.
+**Response** Setup asks about permissions once per upgrade. The folders, queue and volume stay in place.
 
-**Check** Check queue, volume and network after restart. If setup cannot save, skip it, fix config.toml and run :reload-config. Online lookups wait until you restart and finish setup.
+**Check** On each run, check both songs, the paused row, time and volume. Restart. Network access stays off. If setup cannot save, skip it, fix config.toml and run :reload-config. Online lookups wait until you restart and finish setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L162) · [Queue](queue.md)
 
 ### A13
 
