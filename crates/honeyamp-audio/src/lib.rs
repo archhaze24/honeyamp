@@ -20,6 +20,7 @@
 
 mod analysis;
 pub mod decode;
+pub mod dsp;
 mod engine;
 mod error;
 mod event;
@@ -28,6 +29,7 @@ pub mod output;
 mod panel;
 mod pipeline;
 mod resample;
+mod speed;
 mod wav;
 
 pub use crate::analysis::{Peaks, SpectrumTap, stream_peaks, stream_peaks_with_progress, waveform_peaks};
@@ -39,5 +41,6 @@ pub use crate::engine::{
 pub use crate::error::{AnalysisError, DecodeError, EngineError, OutputError};
 pub use crate::event::Event;
 pub use crate::panel::PanelAudio;
+pub use crate::speed::PlaybackSpeed;
 pub use crate::wav::WavFormat;
 pub use symphonia::core::io::MediaSource;

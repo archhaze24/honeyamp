@@ -8,10 +8,10 @@
 //!   a track boundary. It never polls.
 //! - A worker prepares one remote track at a time and wakes the engine when ready.
 //! - The **audio thread** belongs to the device. It copies from the ring buffer, applies the
-//!   pause and seek ramps and the volume, and counts what it played. It never locks, allocates
+//!   EQ, compressor, ramps and volume, and counts what it played. It never locks, allocates
 //!   or blocks.
 //! - **Callers** talk to the engine through [`Engine`], from any thread. Commands are queued
-//!   and return at once; pausing and the volume additionally act on the audio thread directly,
+//!   and return at once. Pause, volume and DSP changes reach the audio thread directly,
 //!   without waiting for the engine thread.
 //!
 //! # Gapless playback
@@ -55,6 +55,7 @@ pub use self::timeline::Position;
 use self::timeline::Timeline;
 use crate::analysis::SpectrumTap;
 use crate::decode::StreamSource;
+use crate::dsp::DspSettings;
 use crate::error::EngineError;
 use crate::event::Event;
 use crate::output::Output;
@@ -497,6 +498,13 @@ impl Engine {
     /// over 50 ms, and becomes audible once the audio buffered so far has played.
     pub fn set_gain(&self, id: TrackId, gain: f32) {
         self.send(Command::SetGain(id, gain));
+    }
+
+    /// Apply EQ and compression to the audio about to play, including already buffered frames.
+    /// Invalid settings leave the current sound unchanged. Each output gets coefficients for
+    /// its own sample rate, even after a device change.
+    pub fn set_dsp(&self, settings: DspSettings) -> Result<(), &'static str> {
+        self.shared.controls.set_dsp(settings)
     }
 
     /// Set the volume: a linear factor, 0.0 for silence and 1.0 for full level. The change is

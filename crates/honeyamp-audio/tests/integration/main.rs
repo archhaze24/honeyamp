@@ -7,6 +7,7 @@ mod analysis;
 mod caf;
 mod decode;
 mod device;
+mod dsp;
 mod gapless;
 mod library;
 mod native_formats;

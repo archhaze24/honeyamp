@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! engine thread:   decode -> gain -> stereo -> (resample) -> Feeder
-//! output:          Renderer -> fade and volume -> device callback, file or nothing
+//! output:          Renderer -> EQ and compressor -> fade and volume -> device callback, file or nothing
 //! ```
 //!
 //! Every frame the [`Feeder`] pushes has a *stream position*: its index in the stream of all
@@ -31,6 +31,7 @@ use std::time::Duration;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::analysis::SpectrumTap;
+use crate::dsp::{DspPlan, DspSettings, Processor};
 
 /// The stream is always interleaved stereo.
 pub(crate) const CHANNELS: usize = 2;
@@ -138,12 +139,21 @@ impl Latency {
 /// so that the first callbacks cannot outrun the decoder. In milliseconds.
 const PREFILL_MS: u64 = 20;
 
+/// Only callers and the thread opening a device touch this state. The renderer gets a
+/// separate reader for each stream, so it only ever sees plans made for its own rate.
+#[derive(Default)]
+struct DspControl {
+    settings: DspSettings,
+    output: Option<(u32, triple_buffer::Input<DspPlan>)>,
+}
+
 /// What the caller controls directly, shared by every stream the engine creates.
 pub(crate) struct Controls {
     /// The transport wants silence: fade out and stop consuming.
     pub(crate) paused: AtomicBool,
     /// Target volume as `f32` bits.
     volume: AtomicU32,
+    dsp: Mutex<DspControl>,
     /// Dry spells while audio was expected, since the engine started.
     pub(crate) underruns: AtomicU64,
     /// Frames of silence those inserted.
@@ -164,6 +174,7 @@ impl Controls {
         Self {
             paused: AtomicBool::new(false),
             volume: AtomicU32::new(sanitize_volume(volume).to_bits()),
+            dsp: Mutex::default(),
             underruns: AtomicU64::new(0),
             underrun_frames: AtomicU64::new(0),
             buffered_frames: AtomicU32::new(0),
@@ -179,6 +190,25 @@ impl Controls {
 
     pub(crate) fn volume(&self) -> f32 {
         f32::from_bits(self.volume.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn set_dsp(&self, settings: DspSettings) -> Result<(), &'static str> {
+        let mut dsp = self.dsp.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((rate, input)) = &mut dsp.output {
+            input.write(settings.prepare(*rate)?);
+        } else {
+            settings.validate()?;
+        }
+        dsp.settings = settings;
+        Ok(())
+    }
+
+    fn open_dsp(&self, rate: u32) -> triple_buffer::Output<DspPlan> {
+        let mut dsp = self.dsp.lock().unwrap_or_else(PoisonError::into_inner);
+        let plan = dsp.settings.prepare(rate).unwrap_or_else(|_| DspPlan::bypass(rate));
+        let (input, output) = triple_buffer::triple_buffer(&plan);
+        dsp.output = Some((rate, input));
+        output
     }
 }
 
@@ -348,6 +378,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         low_water: capacity / 2,
     };
     let volume = link.controls.volume();
+    let plans = link.controls.open_dsp(config.sample_rate);
     let renderer = Renderer {
         consumer,
         instructions: instruction_rx,
@@ -357,6 +388,8 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         epoch: 0,
         cuts: Cuts::default(),
         end_at: None,
+        dsp: Box::new(Processor::new(*plans.output_buffer())),
+        plans,
         fade: Fade::new(config.ramp_frames),
         volume,
         volume_target: volume,
@@ -669,6 +702,8 @@ pub struct Renderer {
     epoch: u16,
     cuts: Cuts,
     end_at: Option<u64>,
+    dsp: Box<Processor>,
+    plans: triple_buffer::Output<DspPlan>,
     fade: Fade,
     volume: f32,
     volume_target: f32,
@@ -849,7 +884,7 @@ impl Renderer {
         }
     }
 
-    /// Move `out.len() / 2` frames from the ring buffer to `out`, applying fade and volume.
+    /// Move `out.len() / 2` frames from the ring buffer to `out`, applying DSP, fade and volume.
     /// The caller made sure that many frames are in the ring buffer.
     fn play(&mut self, out: &mut [f32], record: bool) {
         match self.consumer.read_chunk(out.len()) {
@@ -861,6 +896,7 @@ impl Renderer {
             }
             Err(_) => out.fill(0.0),
         }
+        self.dsp.process(out);
         if !(self.fade.is_full() && self.fade.rising) {
             for frame in out.as_chunks_mut::<CHANNELS>().0 {
                 let gain = self.fade.next();
@@ -899,6 +935,12 @@ impl Renderer {
         let want = out.len() / CHANNELS;
         self.take_instructions();
         self.update_volume();
+        if self.plans.update() {
+            self.dsp.set_plan(*self.plans.output_buffer());
+            if self.fade.is_silent() {
+                self.dsp.reset();
+            }
+        }
         let paused = self.link.controls.paused.load(Ordering::Relaxed);
         let was_fading_out = !self.fade.rising && !self.fade.is_silent();
         let record = self.link.controls.tap.advance(want);
@@ -929,6 +971,8 @@ impl Renderer {
                     break Stop::Starved;
                 }
                 self.flush = None;
+                // Discard the old recording's filter tails only after its fade has finished.
+                self.dsp.reset();
                 // When the stale audio ran out before its fade-out did (nothing was buffered
                 // past what was just played), the new audio ramps in instead, so that a flush
                 // never steps straight from one signal at full level to another. After the end

@@ -1,0 +1,161 @@
+use super::{Compressor, DspPlan, MAX_BANDS, biquad::Delays};
+use crate::loudness::db_to_linear;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Dynamics {
+    threshold: f64,
+    exponent: f64,
+    attack: f64,
+    release: f64,
+    makeup: f64,
+}
+
+impl Dynamics {
+    pub(super) fn new(compressor: Compressor, rate: u32) -> Self {
+        let step = |ms: f32| 1.0 - (-1000.0 / (f64::from(ms) * f64::from(rate))).exp();
+        Self {
+            threshold: db_to_linear(f64::from(compressor.threshold_db)),
+            exponent: f64::from(compressor.ratio).recip() - 1.0,
+            attack: step(compressor.attack_ms),
+            release: step(compressor.release_ms),
+            makeup: db_to_linear(f64::from(compressor.makeup_db)),
+        }
+    }
+
+    fn apply(&self, frame: &mut [f64; 2], gain: &mut f64) {
+        let peak = frame[0].abs().max(frame[1].abs());
+        // Above threshold only 1/ratio of the excess in dB remains. Smooth the resulting
+        // linear gain with the same envelope on both channels to keep the stereo image.
+        let target = if peak > self.threshold { (peak / self.threshold).powf(self.exponent) } else { 1.0 };
+        let step = if target < *gain { self.attack } else { self.release };
+        *gain += step * (target - *gain);
+        let scale = *gain * self.makeup;
+        frame[0] *= scale;
+        frame[1] *= scale;
+    }
+}
+
+struct Chain {
+    plan: DspPlan,
+    delays: [Delays; MAX_BANDS],
+    gain: f64,
+}
+
+impl Chain {
+    fn new(plan: DspPlan) -> Self {
+        Self { plan, delays: [Delays::default(); MAX_BANDS], gain: 1.0 }
+    }
+
+    fn changed(&self, plan: DspPlan) -> Self {
+        let mut next = Self::new(plan);
+        // Each filter's history also depends on every filter before it. Reuse the common
+        // prefix so a preamp or compressor edit leaves even long filter tails intact.
+        for (index, (a, b)) in self.plan.filters().iter().zip(plan.filters()).enumerate() {
+            if a != b {
+                break;
+            }
+            next.delays[index] = self.delays[index];
+        }
+        if plan.dynamics.is_some_and(|dynamics| dynamics.exponent != 0.0) {
+            next.gain = self.gain;
+        }
+        next
+    }
+
+    fn process(&mut self, mut frame: [f64; 2]) -> [f64; 2] {
+        for (filter, delays) in self.plan.filters().iter().zip(&mut self.delays) {
+            filter.apply(&mut frame, delays);
+        }
+        frame[0] *= self.plan.preamp;
+        frame[1] *= self.plan.preamp;
+        if let Some(dynamics) = &self.plan.dynamics {
+            dynamics.apply(&mut frame, &mut self.gain);
+        }
+        frame
+    }
+}
+
+/// Stateful stereo processing. The processor keeps its buffers inline and needs no locks or
+/// allocations in the callback. Keep it across consecutive blocks and gapless track boundaries.
+pub struct Processor {
+    active: Chain,
+    previous: Option<Chain>,
+    pending: Option<DspPlan>,
+    elapsed: u32,
+    started: bool,
+}
+
+impl Processor {
+    /// Start with the requested response and no filter history.
+    pub fn new(plan: DspPlan) -> Self {
+        Self { active: Chain::new(plan), previous: None, pending: None, elapsed: 0, started: false }
+    }
+
+    /// Crossfade over 10 ms. During a fade only the newest subsequent edit is kept. A new
+    /// output rate starts a new stream and discards all history at the old rate.
+    pub fn set_plan(&mut self, plan: DspPlan) {
+        if !self.started || plan.sample_rate != self.active.plan.sample_rate {
+            *self = Self::new(plan);
+            return;
+        }
+        if self.previous.is_some() && self.elapsed > 0 {
+            self.pending = (plan != self.active.plan).then_some(plan);
+            return;
+        }
+        // Several edits can arrive before the first frame of the fade. Only the last one
+        // should be audible, even if it puts the controls back where they started.
+        if let Some(previous) = self.previous.take() {
+            self.active = previous;
+        }
+        if plan != self.active.plan {
+            let next = self.active.changed(plan);
+            self.previous = Some(std::mem::replace(&mut self.active, next));
+            self.elapsed = 0;
+        }
+    }
+
+    /// Discard filter tails and gain reduction after a discontinuity such as a seek. Keep the
+    /// latest requested plan, even when called in the middle of a transition.
+    pub fn reset(&mut self) {
+        *self = Self::new(self.pending.unwrap_or(self.active.plan));
+    }
+
+    /// Process complete interleaved stereo frames in place. A trailing unpaired sample stays
+    /// untouched. With all effects off and no fade in progress the buffer passes bit for bit.
+    pub fn process(&mut self, stereo: &mut [f32]) {
+        if stereo.len() < 2 {
+            return;
+        }
+        self.started = true;
+        if self.previous.is_none() && self.active.plan.is_bypassed() {
+            return;
+        }
+        let fade_frames = self.active.plan.sample_rate.div_ceil(100);
+        for frame in stereo.as_chunks_mut::<2>().0 {
+            // A bad source sample must not poison the feedback path for the rest of the track.
+            let input = frame.map(|sample| if sample.is_finite() { f64::from(sample) } else { 0.0 });
+            let mut output = self.active.process(input);
+            if let Some(previous) = &mut self.previous {
+                self.elapsed += 1;
+                let t = f64::from(self.elapsed) / f64::from(fade_frames);
+                let mix = t * t * (3.0 - 2.0 * t);
+                let old = previous.process(input);
+                for (value, before) in output.iter_mut().zip(old) {
+                    *value = before * (1.0 - mix) + *value * mix;
+                }
+                if self.elapsed == fade_frames {
+                    self.previous = None;
+                    if let Some(plan) = self.pending.take() {
+                        self.set_plan(plan);
+                    } else if self.active.plan.is_bypassed() {
+                        // The mix is fully dry. Leave this frame and the rest of the block untouched.
+                        return;
+                    }
+                }
+            }
+            // Only guard the f32 conversion against overflow under extreme stacked boosts.
+            // Samples above full scale still reach the output limiter.
+            *frame = output.map(|x| x.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32);
+        }
+    }
+}

@@ -16,7 +16,10 @@ workspace = true
 cpal = "0.18"
 # The lock-free ring buffer between the decoder thread and the audio callback.
 rtrb = "0.4"
+# Keep only the latest set of audio filters while playback is paused.
+triple_buffer = "9"
 rubato = "5"
+serde = { version = "1", features = ["derive"] }
 # Demuxers and decoders. Only the formats the player supports are compiled in; the metadata
 # readers are needed so that tags in front of the audio are skipped when a file is probed.
 symphonia = { version = "0.6", default-features = false, features = ["aac", "aiff", "alac", "all-meta", "caf", "flac", "isomp4", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }

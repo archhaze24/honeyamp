@@ -295,6 +295,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn boosted_dsp_peaks_are_limited_together_across_blocks() {
+        use crate::dsp::{DspSettings, Processor};
+
+        let settings = DspSettings { eq_enabled: true, preamp_db: 6.0, ..DspSettings::default() };
+        let mut processor = Processor::new(settings.prepare(48_000).unwrap());
+        let mut limiter = Limiter::new(48_000.0);
+        let mut loud = [1.0, -0.25];
+        processor.process(&mut loud);
+        assert!(loud[0] > 1.9);
+        limiter.limit_stereo(&mut loud);
+        assert_eq!(loud, [1.0, -0.25]);
+        let mut quiet = [0.25, -0.125];
+        processor.process(&mut quiet);
+        limiter.limit_stereo(&mut quiet);
+        assert!((0.25..0.251).contains(&quiet[0]));
+        assert_eq!(quiet[1], -0.5 * quiet[0]);
+    }
+
+    #[test]
     fn stereo_blocks_match_frame_processing_across_peaks_and_release() {
         let mut limiter = Limiter::new(48_000.0);
         let mut direct = limiter;
