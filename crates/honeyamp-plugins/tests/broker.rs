@@ -143,6 +143,39 @@ fn radio_pages_use_the_original_approved_source_without_a_selection() {
 }
 
 #[test]
+fn offline_access_needs_the_selected_source_playback_and_current_approval() {
+    use honeyamp_plugins::source::{OFFLINE, SOURCE};
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let request =
+        json!({"api":1,"method":"interface.call","params":{"interface":OFFLINE,"method":"access","params":{}}});
+    let access = json!({"account":"listener","expires":1999999999,"pin":true,"cache":false});
+    let module = matching_reply(Some(request), json!({"error":"wrong request"}), access);
+    let mut host = Player::default();
+    for (id, version) in [("music", "1.3.0"), ("older", "1.2.0")] {
+        install(
+            &mut registry,
+            json!({"id":id,"provides":{"honeyamp.music-source":version,
+            "honeyamp.playback":"1.0.0","honeyamp.offline":"1.0.0"}}),
+            &module,
+        );
+    }
+    let (digest, epoch) = approved_session(&registry, "music");
+    let (old, prior) = approved_session(&registry, "older");
+    registry.select(SOURCE, Some("older")).unwrap();
+    assert!(registry.offline_access_at("older", old, prior, &mut host).is_err());
+    assert!(registry.offline_access_at("music", digest, epoch, &mut host).is_err());
+    registry.select(SOURCE, Some("music")).unwrap();
+    assert!(registry.invoke_selected(OFFLINE, "access", json!({}), &mut host).is_err());
+    assert!(registry.offline_access_at("music", [0; 32], epoch, &mut host).is_err());
+    let rights = registry.offline_access_at("music", digest, epoch, &mut host).unwrap();
+    assert!(rights.pin && !rights.cache && !rights.retain_on_logout);
+    registry.revoke("music").unwrap();
+    registry.approve("music", digest).unwrap();
+    registry.select(SOURCE, Some("music")).unwrap();
+    assert!(registry.offline_access_at("music", digest, epoch, &mut host).is_err());
+}
+
+#[test]
 fn service_playlist_edits_are_bound_to_the_source_build_and_sign_in() {
     use honeyamp_plugins::source::{
         Item, SOURCE,

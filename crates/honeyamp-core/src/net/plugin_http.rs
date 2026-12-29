@@ -339,7 +339,11 @@ pub fn fetch_media(
 }
 
 pub(super) fn storage_lifetime(headers: &ureq::http::HeaderMap) -> Option<Duration> {
-    let mut seconds = 86400;
+    limited_lifetime(headers, 86_400)
+}
+
+pub(super) fn limited_lifetime(headers: &ureq::http::HeaderMap, limit: u64) -> Option<Duration> {
+    let mut seconds = limit;
     for header in headers.get_all("cache-control") {
         for directive in header.to_str().ok()?.split(',') {
             let mut parts = directive.trim().splitn(2, '=');

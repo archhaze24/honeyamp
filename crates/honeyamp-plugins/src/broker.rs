@@ -5,6 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod offline;
 mod web;
 pub use web::{WebAccess, WebOperation};
 

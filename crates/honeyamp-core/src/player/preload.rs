@@ -46,7 +46,8 @@ pub(super) fn plan(
     let ahead = if network.data_saver { 0 } else { 3 };
     for index in std::iter::once(current).chain(queue.successors(repeat).take(ahead)) {
         let Some(item) = queue.track(index).and_then(|track| track.remote.as_ref()) else { continue };
-        if item.sequential
+        if item.offline_only()
+            || item.sequential
             || item.buffered
             || !enabled(item)
             || (!deferred && playing.is_some_and(|p| same(p, item)))
@@ -162,6 +163,25 @@ mod tests {
                 assert!(plan(&queue, Repeat::Off, deferred, &settings, |_| true).is_empty());
             }
         }
+    }
+
+    #[test]
+    fn offline_queue_neither_preloads_nor_moves_to_a_new_account() {
+        let metadata = serde_json::from_value(serde_json::json!({
+            "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+        }))
+        .unwrap();
+        let track = Remote::from_metadata("music".into(), [1; 32], "a".into(), metadata).in_session(3).for_offline();
+        let restored: Remote = serde_json::from_value(serde_json::to_value(&track).unwrap()).unwrap();
+        assert!(restored.offline_only());
+        let mut queue = Queue::new();
+        queue.play_album(vec![Arc::new(restored).queued()], Some(0)).unwrap();
+        assert!(plan(&queue, Repeat::Off, true, &NetworkConfig::default(), |_| true).is_empty());
+        let grant = crate::player::StreamGrant::new([1; 32], 4);
+        assert!(!queue.upgrade_streams(&[("music".into(), grant.clone())].into()));
+        let item = queue.current().unwrap().remote.as_ref().unwrap();
+        assert_eq!(item.session, Some(3));
+        assert!(!grant.allows(item));
     }
 
     #[test]

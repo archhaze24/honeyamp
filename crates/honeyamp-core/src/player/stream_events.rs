@@ -70,6 +70,9 @@ impl Run {
 
     pub(super) fn event(&mut self, entry: EntryId, listen: &Listen, kind: StreamPhase) -> Option<StreamEvent> {
         use StreamPhase::*;
+        if self.item.offline_only() {
+            return None;
+        }
         match (self.phase, kind) {
             (None, Started) if !listen.heard().is_zero() => self.phase = Some(Started),
             (Some(Started | Resumed), Paused) | (Some(Paused), Resumed) => self.phase = Some(kind),

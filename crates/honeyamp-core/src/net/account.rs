@@ -409,9 +409,25 @@ pub fn login(
 
 /// Copy the registration without the session before retiring the old grant.
 pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8; 32]) -> Result<()> {
+    let session = registry.session_epoch(id, digest).map_err(access_error)?;
+    sign_out_at(registry, id, digest, session, || Ok(()))
+}
+
+/// Bind a sign-out decision to the account that was on screen. Run cleanup
+/// after rotation even when the system store later fails to erase the old key.
+pub fn sign_out_at(
+    registry: &mut honeyamp_plugins::Registry,
+    id: &str,
+    digest: [u8; 32],
+    session: u64,
+    retired: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     let old = registry.account_key(id, digest).map_err(access_error)?;
     let old_lock = lock(&old);
     let _guard = old_lock.lock();
+    if registry.session_epoch(id, digest).map_err(access_error)? != session {
+        return Err(DENIED.into());
+    }
     let web = registry.get(id).map_err(access_error)?.manifest.session_fields().is_some();
     let bytes = if web { None } else { keychain(&old, Credential::Read)? };
     let personal = bytes
@@ -443,9 +459,10 @@ pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8
         }
         return Err(access_error(error).into());
     }
+    let cleanup = retired();
     remove_credentials(&old)?;
     registry.account_removed(&old).map_err(access_error)?;
-    Ok(())
+    cleanup
 }
 
 pub fn logout(key: &str) -> Result<()> {
@@ -833,6 +850,22 @@ mod tests {
     }
 
     #[test]
+    fn offline_logout_cannot_retire_a_new_login_in_the_same_credential_slot() {
+        let mut registry = honeyamp_plugins::Registry::open(":memory:".as_ref()).unwrap();
+        let (_, pkg) = install_music(&mut registry);
+        let digest = pkg.digest();
+        let original = registry.session_epoch("music", digest).unwrap();
+        let slot = registry.account_key("music", digest).unwrap();
+        registry.replace_session("music", digest, &slot, || ()).unwrap();
+        let current = registry.session_epoch("music", digest).unwrap();
+        assert_ne!(original, current);
+        let logout = sign_out_at(&mut registry, "music", digest, original, || panic!("removed fresh copies"));
+        assert_eq!(logout.unwrap_err(), DENIED);
+        assert_eq!(registry.session_epoch("music", digest).unwrap(), current);
+        assert!(registry.account_key("music", digest).unwrap() == slot);
+    }
+
+    #[test]
     fn personal_sign_in_keeps_the_secret_out_of_the_browser_and_replaces_the_grant() {
         use std::sync::atomic::{AtomicBool, Ordering};
         let vault = Mutex::new(HashMap::new());
@@ -902,7 +935,14 @@ mod tests {
         let reply = json!({"status":200,"text":"old account"});
         limits::remember(&key, prior, "/me", &reply, false);
         write_failure.store(true, Ordering::Relaxed);
-        assert!(sign_out(&mut registry, "music", pkg.digest()).is_err());
+        let session = registry.session_epoch("music", pkg.digest()).unwrap();
+        let mut retired = false;
+        let cleanup = || {
+            retired = true;
+            Ok(())
+        };
+        assert!(sign_out_at(&mut registry, "music", pkg.digest(), session, cleanup).is_err());
+        assert!(!retired);
         assert!(registry.account_key("music", pkg.digest()).unwrap() == key);
         assert!(read(&key).client == client());
         write_failure.store(false, Ordering::Relaxed);

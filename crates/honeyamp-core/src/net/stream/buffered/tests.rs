@@ -307,11 +307,11 @@ fn expiration_uses_the_shorter_of_age_date_and_expires() {
         .header("date", "Sun, 06 Nov 1994 08:49:37 GMT")
         .body(())
         .unwrap();
-    assert_eq!(cache::expiry(response.headers(), now), Some(now + 60));
+    assert_eq!(cache::expiry(response.headers(), now, false), Some(now + 60));
     response.headers_mut().insert("expires", "Sun, 06 Nov 1994 08:50:17 GMT".parse().unwrap());
-    assert_eq!(cache::expiry(response.headers(), now), Some(now + 10));
+    assert_eq!(cache::expiry(response.headers(), now, false), Some(now + 10));
     response.headers_mut().insert("vary", "*".parse().unwrap());
-    assert_eq!(cache::expiry(response.headers(), now), None);
+    assert_eq!(cache::expiry(response.headers(), now, false), None);
 }
 
 // A finite MP3 may have no length and no seek table. Check actual decoder

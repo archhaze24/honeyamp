@@ -2,11 +2,13 @@
 
 pub(super) mod buffered;
 mod framing;
+mod offline;
 mod probe;
 pub(super) mod sequential;
 
 pub(super) use framing::Framing;
 use framing::{range_size, strong_etag};
+pub(super) use offline::download;
 pub(super) use probe::probe_seekable;
 
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
@@ -17,7 +19,7 @@ use std::time::{Duration, Instant};
 use ureq::Body;
 use ureq::http::{HeaderMap, Response, Uri};
 
-use super::plugin_http;
+use super::{offline::Part, plugin_http};
 use crate::media_cache::{Store, key};
 
 type RangeCache = (Store, [u8; 32]);
@@ -137,6 +139,12 @@ impl CachedRanges {
     fn put(&self, id: &[u8; 32], data: &[u8], access: &Access) -> bool {
         self.store.put_if(id, data, || self.current() && access.active())
     }
+
+    fn put_chunk(&self, id: &[u8; 32], chunk: &Chunk, access: &Access) -> bool {
+        let Some(expires) = chunk.expires else { return false };
+        let part = Part { version: self.version, size: chunk.total, block: CHUNK, expires };
+        self.store.put_audio(id, &chunk.data, part, || self.current() && access.check().is_ok())
+    }
 }
 
 #[derive(Default)]
@@ -147,7 +155,7 @@ struct Traffic {
 
 #[derive(Clone)]
 struct Chunk {
-    cacheable: bool,
+    expires: Option<u64>,
     start: u64,
     data: Vec<u8>,
     total: u64,
@@ -224,7 +232,8 @@ fn load_range(
         return Err(invalid());
     }
     let headers = response.headers();
-    let cacheable = plugin_http::storage_lifetime(headers).is_some();
+    // Only the offline index and explicit downloads consume the range deadline.
+    let expires = buffered::expiry(headers, super::unix_now(), true);
     let etag = if total > CHUNK {
         let tag = strong_etag(headers)?.ok_or_else(invalid)?;
         if previous.is_some_and(|c| c.etag.as_deref() != Some(tag)) {
@@ -240,7 +249,7 @@ fn load_range(
     if data.len() != count {
         return Err(ErrorKind::UnexpectedEof.into());
     }
-    Ok(Chunk { start, data, total, etag, cacheable })
+    Ok(Chunk { start, data, total, etag, expires })
 }
 
 // Keep the final address only for this reader. If a signed link expires,
@@ -412,14 +421,14 @@ impl StreamReader {
         // Always validate the first response online. A changed validator or prefix
         // starts a new representation, even when the provider reuses a track ID.
         let cache = if let Some((generation, store, scope)) = cache
-            && chunk.cacheable
+            && chunk.expires.is_some()
             && store.generation() == generation
             && store.fits(chunk.data.len() as u64)
         {
             let tag = chunk.etag.as_deref().unwrap_or_default();
             let version = key(&[&scope, tag.as_bytes(), &chunk.total.to_le_bytes(), &chunk.data]);
             let cache = CachedRanges { store, generation, version };
-            cache.put(&key(&[&version, &0u64.to_le_bytes()]), &chunk.data, &access);
+            cache.put_chunk(&key(&[&version, &0u64.to_le_bytes()]), &chunk, &access);
             Some(cache)
         } else {
             None
@@ -493,12 +502,12 @@ impl StreamReader {
         let total = self.chunk.total;
         let expected = (total - start).min(CHUNK) as usize;
         self.access.check()?;
-        if let Some(data) = cache.store.get(&id, expected).filter(|data| data.len() == expected) {
+        if let Some(data) = cache.store.get_audio(&id, expected).filter(|data| data.len() == expected) {
             self.access.check()?;
-            return Ok(Chunk { start, data, total, etag: self.chunk.etag.clone(), cacheable: true });
+            return Ok(Chunk { start, data, total, etag: self.chunk.etag.clone(), expires: None });
         }
         let chunk = load(&self.fetch, &self.access, start, Some(&self.chunk))?;
-        let stored = chunk.cacheable && cache.put(&id, &chunk.data, &self.access);
+        let stored = cache.put_chunk(&id, &chunk, &self.access);
         if self.background && !stored {
             return Err(invalid());
         }

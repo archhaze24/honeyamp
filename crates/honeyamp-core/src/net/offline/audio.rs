@@ -1,0 +1,332 @@
+use super::{
+    Connection, Error, Grant, Offline, OptionalExtension, Part, Remote, Result, cache, initialized, key, params,
+    unix_now,
+};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// Total payload across accounts, including locked copies. No titles or IDs leave the store.
+pub fn pinned_bytes(db: &Connection) -> Result<u64> {
+    if !initialized(db)? {
+        return Ok(0);
+    }
+    Ok(db.query_row("SELECT coalesce(sum(length(data)),0) FROM offline_audio", [], |r| r.get::<_, i64>(0))? as u64)
+}
+
+/// A pending track remains in the index after a failed transfer or a restart.
+#[derive(Clone, Debug)]
+pub struct Download {
+    pub track: Remote,
+    pub(super) ticket: i64,
+    pub(super) grant: i64,
+}
+
+impl Download {
+    pub fn needs_metadata(&self) -> bool {
+        self.track.extension.is_empty()
+    }
+}
+
+/// The stream reader supplies these opaque keys for this track and session only.
+/// Buffered sizes exclude the expiry prefix. Ranges must share one validated version.
+pub(super) enum Cached<'a> {
+    Buffered { track: &'a Remote, entry: [u8; 32], size: usize },
+    Ranges { track: &'a Remote, version: [u8; 32], size: usize, block: usize },
+}
+
+impl<'a> Cached<'a> {
+    pub(super) fn from_part(track: &'a Remote, part: Part) -> Self {
+        let size = part.size as usize;
+        if part.block == 0 {
+            Self::Buffered { track, entry: part.version, size }
+        } else {
+            Self::Ranges { track, version: part.version, size, block: part.block as usize }
+        }
+    }
+
+    fn read(self, db: &Connection, expires: u64, mut visit: impl FnMut([u8; 32], [u8; 32])) -> Result<Recording> {
+        match self {
+            Self::Buffered { entry, size, .. } => {
+                const PREFIX: usize = size_of::<u64>();
+                let mut data = read(db, &entry, size.checked_add(PREFIX).ok_or(Error::Incomplete)?, &mut visit)?;
+                let end = u64::from_le_bytes(data[..PREFIX].try_into().unwrap());
+                data.drain(..PREFIX);
+                Ok(Recording { data, expires: expires.min(end) })
+            }
+            Self::Ranges { version, size, block, .. } if block > 0 => {
+                let mut data = Vec::new();
+                data.try_reserve_exact(size).map_err(|_| Error::Incomplete)?;
+                while data.len() < size {
+                    let start = (data.len() as u64).to_le_bytes();
+                    let id = key(&[&version, &start]);
+                    let part = read(db, &id, (size - data.len()).min(block), &mut visit)?;
+                    data.extend_from_slice(&part);
+                }
+                Ok(Recording { data, expires })
+            }
+            _ => Err(Error::Incomplete),
+        }
+    }
+}
+
+pub(in crate::net) struct Recording {
+    pub(in crate::net) data: Vec<u8>,
+    pub(in crate::net) expires: u64,
+}
+
+impl Offline<'_> {
+    /// One row per available track, including complete, unexpired ordinary cache hits.
+    pub fn available(&mut self) -> Result<Vec<Remote>> {
+        let cache = self.cache;
+        let generation = cache.generation();
+        self.run(false, |db, grant| {
+            let mut query = db.prepare(
+                "SELECT id,metadata FROM offline_tracks JOIN offline_audio USING(ticket)
+                 WHERE ?1 AND scope=?2 AND expires>?3 AND size>0 AND size=length(data) AND length(checksum)=32
+                 UNION ALL
+                 SELECT id,metadata FROM offline_complete WHERE ?4 AND scope=?2 AND expires>?3",
+            )?;
+            let include_cache = grant.rights.cache && cache.readable();
+            let mut rows = query.query(params![grant.rights.pin, grant.scope, unix_now() as i64, include_cache])?;
+            let mut seen = HashSet::new();
+            let mut tracks = Vec::new();
+            while let Some(row) = rows.next()? {
+                let id: String = row.get(0)?;
+                if seen.insert(id.clone()) {
+                    tracks.push(grant.restore(&id, &row.get::<_, Vec<u8>>(1)?)?);
+                }
+            }
+            if include_cache && generation != cache.generation() {
+                return Err(Error::Stale);
+            }
+            Ok(tracks)
+        })
+    }
+
+    /// Return occurrence indices in their original order. Check payload hashes on open.
+    pub fn playable(&mut self, tracks: &[Remote]) -> Result<Vec<usize>> {
+        let cache = self.cache;
+        let generation = cache.generation();
+        self.run(false, |db, grant| {
+            let mut query = db.prepare(
+                "SELECT EXISTS(SELECT 1 FROM offline_tracks JOIN offline_audio USING(ticket)
+                 WHERE scope=?1 AND id=?2 AND expires>?3 AND size>0 AND size=length(data) AND length(checksum)=32)",
+            )?;
+            let mut known = HashMap::new();
+            let mut playable = Vec::new();
+            let include_cache = grant.rights.cache && cache.readable();
+            for (position, track) in tracks.iter().enumerate() {
+                if !grant.owns(track) {
+                    return Err(Error::Denied);
+                }
+                let ready = if let Some(&ready) = known.get(&track.id) {
+                    ready
+                } else {
+                    let pinned = grant.rights.pin
+                        && query
+                            .query_row(params![grant.scope, track.id, unix_now() as i64], |r| r.get::<_, bool>(0))?;
+                    let ready = pinned || include_cache && cache::lookup(db, grant, &track.id)?.is_some();
+                    known.insert(&track.id, ready);
+                    ready
+                };
+                if ready {
+                    playable.push(position);
+                }
+            }
+            if include_cache && generation != cache.generation() {
+                return Err(Error::Stale);
+            }
+            Ok(playable)
+        })
+    }
+
+    pub(in crate::net) fn recording(&mut self, track: &Remote) -> Result<Option<Recording>> {
+        let cache = self.cache;
+        let generation = cache.generation();
+        self.run(false, |db, grant| {
+            if !grant.owns(track) {
+                return Err(Error::Denied);
+            }
+            if grant.rights.pin
+                && let Some(audio) = db
+                    .query_row(
+                        "SELECT expires,size,checksum,data FROM offline_tracks JOIN offline_audio USING(ticket)
+                         WHERE scope=?1 AND id=?2 AND expires>?3 AND size BETWEEN 1 AND ?4 AND size=length(data)",
+                        params![grant.scope, track.id, unix_now() as i64, super::MAX_BYTES as i64],
+                        |r| {
+                            let data: Vec<u8> = r.get(3)?;
+                            let checksum: [u8; 32] = r.get(2)?;
+                            let expires = r.get::<_, i64>(0)? as u64;
+                            Ok((key(&[&data]) == checksum).then_some(Recording { data, expires }))
+                        },
+                    )
+                    .optional()?
+                    .flatten()
+            {
+                return Ok(Some(audio));
+            }
+            if !cache.readable() {
+                return Ok(None);
+            }
+            let Some(part) = cache::lookup(db, grant, &track.id)? else { return Ok(None) };
+            let recording = Cached::from_part(track, part).read(db, part.expires, |_, _| {})?;
+            if generation != cache.generation() || recording.expires <= unix_now() {
+                return Err(Error::Stale);
+            }
+            Ok(Some(recording))
+        })
+    }
+
+    pub fn pending(&mut self) -> Result<Vec<Download>> {
+        self.run(false, |db, grant| {
+            if !grant.rights.pin {
+                return Ok(Vec::new());
+            }
+            let mut query = db.prepare(
+                "SELECT ticket,id,metadata FROM offline_tracks LEFT JOIN offline_audio USING(ticket)
+                 WHERE scope=?1 AND (expires IS NULL OR expires<=?2 OR size<=0 OR size!=length(data)
+                     OR length(checksum)!=32) ORDER BY ticket",
+            )?;
+            let mut rows = query.query(params![grant.scope, unix_now() as i64])?;
+            let mut pending = Vec::new();
+            while let Some(row) = rows.next()? {
+                let track = grant.restore(&row.get::<_, String>(1)?, &row.get::<_, Vec<u8>>(2)?)?;
+                pending.push(Download { track, ticket: row.get(0)?, grant: grant.revision });
+            }
+            Ok(pending)
+        })
+    }
+
+    /// A retry can supply a previously unavailable track. Discard its reply if
+    /// the last pin was removed and added back during the request.
+    pub fn supply_metadata(&mut self, job: &Download, track: Remote) -> Result<Download> {
+        self.run(true, |db, grant| {
+            if !job.needs_metadata() || track.extension.is_empty() || track.id != job.track.id {
+                return Err(Error::Invalid);
+            }
+            if !grant.rights.pin || grant.revision != job.grant {
+                return Err(Error::Stale);
+            }
+            let metadata = grant.metadata(&track)?;
+            let changed = db.execute(
+                "UPDATE offline_tracks SET metadata=?1 WHERE scope=?2 AND id=?3 AND ticket=?4",
+                params![metadata, grant.scope, track.id, job.ticket],
+            )?;
+            if changed != 1 {
+                return Err(Error::Stale);
+            }
+            Ok(Download { track, ..*job })
+        })
+    }
+
+    /// Call after the transport has validated the complete response. Keep a per-recording
+    /// expiry even if the listener renews the service grant before the next playback.
+    pub(super) fn save_if(
+        &mut self,
+        job: &Download,
+        data: &[u8],
+        expected: usize,
+        expires: u64,
+        current: impl Fn() -> bool,
+    ) -> Result<()> {
+        if expected != data.len() || data.is_empty() || data.len() as u64 > super::MAX_BYTES {
+            return Err(Error::Incomplete);
+        }
+        let checksum = key(&[data]);
+        self.run(true, |db, grant| {
+            save(db, grant, job, data, checksum, expires)?;
+            if !current() {
+                return Err(Error::Stale);
+            }
+            Ok(())
+        })
+    }
+
+    /// Atomically move verified entries out of the LRU. A miss, interrupted clear or
+    /// failed write rolls back every deletion. Check the original cache generation
+    /// and the live transfer permission in `current`.
+    pub(super) fn promote_checked(
+        &mut self,
+        job: &Download,
+        cached: Cached<'_>,
+        expires: u64,
+        current: impl Fn() -> bool,
+        verify: impl FnOnce(Vec<u8>) -> Result<Arc<[u8]>>,
+    ) -> Result<()> {
+        let mut entries = Vec::new();
+        let Recording { data, expires } = self.run(false, |db, grant| {
+            let (Cached::Buffered { track, .. } | Cached::Ranges { track, .. }) = &cached;
+            if !grant.rights.pin || !grant.rights.cache || !grant.owns(track) || track.id != job.track.id || !current()
+            {
+                return Err(Error::Denied);
+            }
+            cached.read(db, expires, |id, checksum| entries.push((id, checksum)))
+        })?;
+        // Decoding may take longer than a playback worker can wait for SQLite.
+        // Release the snapshot, then move exactly the entries we verified.
+        let data = verify(data)?;
+        let checksum = key(&[&data]);
+        self.run(true, |db, grant| {
+            let mut remove = db.prepare("DELETE FROM entries WHERE id=?1 AND checksum=?2")?;
+            for (id, checksum) in entries {
+                if remove.execute(params![id, checksum])? != 1 {
+                    return Err(Error::Incomplete);
+                }
+            }
+            save(db, grant, job, &data, checksum, expires)?;
+            if !current() {
+                return Err(Error::Stale);
+            }
+            Ok(())
+        })
+    }
+}
+
+fn save(db: &Connection, grant: &Grant, job: &Download, data: &[u8], checksum: [u8; 32], expires: u64) -> Result<()> {
+    let expires = expires.min(grant.rights.expires);
+    if data.is_empty() || expires <= unix_now() {
+        return Err(Error::Incomplete);
+    }
+    if grant.revision != job.grant
+        || !grant.owns(&job.track)
+        || db.execute(
+            "INSERT OR REPLACE INTO offline_audio(ticket,expires,size,checksum,data)
+             SELECT ticket,?1,?2,?3,?4 FROM offline_tracks WHERE scope=?5 AND ticket=?6 AND id=?7
+             AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?6 AND expires>?8)",
+            params![
+                expires.min(i64::MAX as u64) as i64,
+                data.len() as i64,
+                checksum,
+                data,
+                grant.scope,
+                job.ticket,
+                job.track.id,
+                unix_now() as i64
+            ],
+        )? != 1
+    {
+        return Err(Error::Stale);
+    }
+    Ok(())
+}
+
+fn read(
+    db: &Connection,
+    id: &[u8; 32],
+    expected: usize,
+    visit: &mut impl FnMut([u8; 32], [u8; 32]),
+) -> Result<Vec<u8>> {
+    let (checksum, data): ([u8; 32], Vec<u8>) = db
+        .query_row(
+            "SELECT checksum,data FROM entries WHERE id=?1 AND size=?2 AND length(data)=?2",
+            params![id, expected as i64],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or(Error::Incomplete)?;
+    if key(&[&data]) != checksum {
+        return Err(Error::Incomplete);
+    }
+    visit(*id, checksum);
+    Ok(data)
+}

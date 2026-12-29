@@ -1,5 +1,8 @@
 //! Remote queue entries persist provider IDs and metadata. Resolve fresh URLs
 //! on decoder workers, outside the UI, player loop and audio callback.
+mod offline;
+#[cfg(test)]
+mod offline_tests;
 mod peaks;
 use super::{
     Gate, plugin_http,
@@ -12,6 +15,7 @@ use honeyamp_plugins::{
     Host, Registry,
     source::{Playback, Stream, StreamMetadata},
 };
+pub(super) use offline::download;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -152,6 +156,9 @@ pub struct Remote {
     /// Seek within one response. Older sessions omit this opt-in.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub buffered: bool,
+    /// Require locally available bytes on restore too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) offline_only: bool,
     pub(crate) extension: String,
 }
 
@@ -192,6 +199,7 @@ impl Remote {
             event_context: None,
             sequential: stream.sequential,
             buffered: stream.buffered,
+            offline_only: false,
             extension: stream.extension,
         }
     }
@@ -413,6 +421,7 @@ enum Analysis {
 
 #[derive(Default)]
 struct Live {
+    saved: Option<Access>,
     metadata: Option<StreamMetadata>,
     peaks: peaks::Peaks,
     pending: Option<Analysis>,
@@ -494,7 +503,8 @@ impl Source {
         cancelled: Arc<AtomicBool>,
         wave: Option<crate::queue::EntryId>,
     ) -> Option<crate::player::Waveform> {
-        if self.item.buffered
+        if self.item.offline_only()
+            || self.item.buffered
             || self.gate.as_ref()?.server.as_ref().is_some_and(|pin| pin.plugin() == self.item.provider)
         {
             return None;
@@ -585,11 +595,13 @@ impl StreamSource for Source {
     }
 
     fn check_access(&self) -> io::Result<()> {
-        if self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire)) {
-            Ok(())
+        let allowed = if self.item.offline_only() {
+            let check = self.live.lock().ok().and_then(|live| live.saved.clone());
+            check.is_some_and(|active| active())
         } else {
-            Err(io::ErrorKind::PermissionDenied.into())
-        }
+            self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire))
+        };
+        if allowed { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
     }
 
     fn extension(&self) -> &str {
@@ -599,7 +611,7 @@ impl StreamSource for Source {
         self.open_cancellable(Arc::default())
     }
     fn open_buffer(&self, cancelled: Arc<AtomicBool>) -> io::Result<Option<Arc<dyn StreamBuffer>>> {
-        if !self.item.buffered {
+        if self.item.offline_only() || !self.item.buffered {
             return Ok(None);
         }
         let _opening = super::stream::Foreground::enter();
@@ -623,6 +635,9 @@ impl StreamSource for Source {
     }
 
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+        if self.item.offline_only() {
+            return self.open_saved(cancelled);
+        }
         if let Some(buffer) = self.open_buffer(cancelled.clone())? {
             return buffer.reader();
         }
@@ -898,7 +913,18 @@ impl StreamRequest {
                 domain.as_bytes(),
                 &metadata,
             ]);
-            targets.cache = Some((cache.audio.clone(), scope));
+            targets.cache = if installed.manifest.provides.contains_key(honeyamp_plugins::source::OFFLINE) {
+                // Explicit denials or expired grants cannot fall back to the legacy cache.
+                let track =
+                    Remote::new(item.provider.clone(), item.digest, item.id.clone(), &stream).in_session(session);
+                cache.resume_offline(&db, &item.provider, item.digest).ok().and_then(|grant| {
+                    let scope = grant.cache_key(&scope);
+                    let record = super::offline::CacheRecord::new(grant, &track).ok()?;
+                    Some((cache.audio.for_offline(record), scope))
+                })
+            } else {
+                Some((cache.audio.clone(), scope))
+            };
         }
         let access = std::sync::Mutex::new(db.into_stream_check(item.provider, item.digest, session, account, domain));
         let allowed = Arc::new(move || {
@@ -917,12 +943,12 @@ impl StreamRequest {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::net::{NetworkSwitch, fixture::Fixtures};
     use honeyamp_plugins::{Manifest, Package};
 
-    pub(super) const TONE: &str = "https://audio.example.org/new.wav";
+    pub(in crate::net) const TONE: &str = "https://audio.example.org/new.wav";
     pub(super) const LONG_TONE: &str = "https://audio.example.org/long.wav";
 
     #[test]
@@ -956,6 +982,16 @@ mod tests {
     }
 
     fn install_stream(path: &std::path::Path, with_account: bool, buffered: bool, url: &str) -> (Registry, [u8; 32]) {
+        install_fixture(path, with_account, buffered, url, false)
+    }
+
+    pub(super) fn install_fixture(
+        path: &std::path::Path,
+        with_account: bool,
+        buffered: bool,
+        url: &str,
+        offline: bool,
+    ) -> (Registry, [u8; 32]) {
         let mut registry = Registry::open(path).unwrap();
         let duration_ms = if url == LONG_TONE { 700_000 } else { 10_000 };
         let reply = json!({"result":{"stream":{
@@ -976,6 +1012,10 @@ mod tests {
             "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":if buffered {"1.2.0"} else {"1.0.0"}},
             "permissions":[{"network":"audio.example.org"}]
         });
+        if offline {
+            description["provides"]["honeyamp.music-source"] = json!("1.3.0");
+            description["provides"]["honeyamp.offline"] = json!("1.0.0");
+        }
         if with_account {
             description["account"] = json!({"client_id":"test","authorization":"https://audio.example.org/auth",
                 "token_url":"https://audio.example.org/token","api_host":"audio.example.org","scope":"read"});

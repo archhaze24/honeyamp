@@ -1176,7 +1176,11 @@ impl Core {
             return Some(CurrentLyrics::instrumental(entry, queued.key.parse().ok()?));
         }
         if let Some(remote) = &queued.remote {
-            if self.lyrics_local_only || !self.stream_enabled(remote) || !self.gate.as_ref()?.lyrics_allowed() {
+            if self.lyrics_local_only
+                || remote.offline_only()
+                || !self.stream_enabled(remote)
+                || !self.gate.as_ref()?.lyrics_allowed()
+            {
                 return None;
             }
             let key = remote.key();
@@ -1297,7 +1301,7 @@ impl Core {
             return;
         }
         let (key, query) = if let Some(remote) = &queued.remote {
-            if self.lyrics_local_only || !self.stream_enabled(remote) {
+            if self.lyrics_local_only || remote.offline_only() || !self.stream_enabled(remote) {
                 self.notice(
                     tr(if self.lyrics_local_only { "player-lyrics-local" } else { "plugins-stream-unavailable" })
                         .into(),
@@ -1449,7 +1453,10 @@ impl Core {
         self.refresh_automatic_caches();
         self.queue_dirty |= changed;
         self.state_dirty |= permissions_changed;
-        if changed && self.engine_active && self.queue.tracks().any(|t| t.remote.is_some()) {
+        if changed
+            && self.engine_active
+            && self.queue.tracks().any(|t| t.remote.as_ref().is_some_and(|r| !r.offline_only()))
+        {
             self.refresh_streams(!enabled);
         }
         if permissions_changed || (changed && self.online_lyrics.is_some()) {
@@ -1613,7 +1620,7 @@ impl Core {
     // The engine.
 
     fn stream_enabled(&self, item: &crate::net::playback::Remote) -> bool {
-        self.gate.as_ref().is_some_and(Gate::is_on)
+        self.gate.as_ref().is_some_and(|gate| item.offline_only() || gate.is_on())
             && self
                 .stream_grants
                 .as_ref()

@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeSet, fmt};
 
-pub use honeyamp_plugin_sdk::{page, page::Kind, search_actions};
+pub use honeyamp_plugin_sdk::{offline, page, page::Kind, search_actions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -15,6 +15,7 @@ mod presentation_tests;
 
 pub const SOURCE: &str = "honeyamp.music-source";
 pub const PLAYBACK: &str = "honeyamp.playback";
+pub const OFFLINE: &str = "honeyamp.offline";
 pub const PLAYBACK_EVENTS: &str = "honeyamp.playback-events";
 pub const RADIO: &str = "honeyamp.radio";
 pub const MAX_ITEMS: usize = 100;
@@ -22,7 +23,7 @@ pub const MAX_ITEMS: usize = 100;
 /// These calls go to the plugin that owns the track or station, even after
 /// the listener switches music sources. There is no separate provider choice.
 pub fn follows_stream(interface: &str) -> bool {
-    matches!(interface, PLAYBACK | PLAYBACK_EVENTS | RADIO)
+    matches!(interface, PLAYBACK | PLAYBACK_EVENTS | RADIO | OFFLINE)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]

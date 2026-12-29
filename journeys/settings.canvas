@@ -457,7 +457,7 @@
       "y": 4320,
       "width": 452,
       "height": 358,
-      "text": "### Pause at zero\n\n`Enter · Esc · - · + · Space · m · r`\n\nTurn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.\n\n**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif) · [[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845) · [[playback.canvas|Playback and audio]]"
+      "text": "### Pause at zero\n\n`Enter · Esc · - · + · Space · m · r`\n\nTurn on Pause at zero volume with Enter. Press Esc twice. While a track plays, press `-` until the volume reaches zero.\n\n**Response** Playback pauses. Press `+` to raise the volume, then Space to resume. Muting with `m` alone does not pause playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif) · [[settings#S35|S35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2852) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "S73",
@@ -600,7 +600,7 @@
       "y": 5940,
       "width": 452,
       "height": 358,
-      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears stored audio and stops caching. Playback continues.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L93)"
+      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears stored audio and stops caching. Playback continues.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L98)"
     },
     {
       "id": "S49",
@@ -824,7 +824,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3795) · [[automation.canvas|CLI and API]]"
+      "text": "### Reload settings\n\n`,r · :reload-config`\n\nThe user saves the file and runs `:reload-config` in the main window.\n\n**Response** A valid reload scans the new folder list, even if empty. A failed reload keeps the current settings.\n\n[[settings#S70|S70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3802) · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "S74",
@@ -834,7 +834,7 @@
       "width": 452,
       "height": 358,
       "color": "1",
-      "text": "### A temporary network change\n\n`:network off`\n\nIn the main window, type `:network off` and press Enter.\n\n**Response** The warning says \"off for this session\" and shows the problem line. The file stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif) · [[settings#S74|S74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3031)"
+      "text": "### A temporary network change\n\n`:network off`\n\nIn the main window, type `:network off` and press Enter.\n\n**Response** The warning says \"off for this session\" and shows the problem line. The file stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif) · [[settings#S74|S74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3038)"
     },
     {
       "id": "S71",

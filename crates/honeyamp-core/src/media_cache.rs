@@ -1,5 +1,7 @@
 //! Profile-local media. The caller must validate live grants before using a hit.
+mod offline;
 mod source;
+use crate::net::offline::{CacheRecord, Part, pinned_bytes};
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 pub use source::SourceCache;
@@ -26,6 +28,7 @@ pub enum CacheKind {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CacheUsage {
     pub audio_bytes: u64,
+    pub pinned_bytes: u64,
     pub metadata_bytes: u64,
 }
 
@@ -37,6 +40,8 @@ pub struct MediaCache {
 
 #[derive(Clone)]
 pub(crate) struct Store {
+    // Present only on the decoder's clone, for a service with explicit permission.
+    offline: Option<Arc<CacheRecord>>,
     path: Arc<PathBuf>,
     limit: Arc<AtomicU64>,
     // A download can finish after the listener has cleared the cache.
@@ -105,7 +110,12 @@ impl MediaCache {
 
     /// Payload bytes, excluding SQLite overhead. Run on a worker.
     pub fn usage(&self) -> io::Result<CacheUsage> {
-        Ok(CacheUsage { audio_bytes: self.audio.size()?, metadata_bytes: self.metadata.size()? })
+        let mut usage = CacheUsage { metadata_bytes: self.metadata.size()?, ..CacheUsage::default() };
+        if let Some(db) = self.audio.existing_cache(WORKER_WAIT)? {
+            usage.audio_bytes = total(&db).map_err(io::Error::other)?;
+            usage.pinned_bytes = pinned_bytes(&db).map_err(io::Error::other)?;
+        }
+        Ok(usage)
     }
 
     /// Drop stored data without interrupting an active decoder. Run on a worker.
@@ -140,6 +150,7 @@ impl Store {
         // raises the limit before the startup worker runs.
         let pending = u64::from(limit == 0);
         Self {
+            offline: None,
             path: Arc::new(root.join("media").join(file)),
             limit: Arc::new(AtomicU64::new(limit)),
             generation: Arc::new(AtomicU64::new(pending)),
@@ -247,11 +258,24 @@ impl Store {
     }
 
     pub(crate) fn get(&self, id: &[u8; 32], max: usize) -> Option<Vec<u8>> {
+        self.read(id, max, false)
+    }
+
+    pub(crate) fn get_audio(&self, id: &[u8; 32], max: usize) -> Option<Vec<u8>> {
+        self.read(id, max, true)
+    }
+
+    fn read(&self, id: &[u8; 32], max: usize, audio: bool) -> Option<Vec<u8>> {
         let generation = self.generation();
-        if self.limit.load(Ordering::Relaxed) == 0 || self.pending_clear.load(Ordering::Acquire) != 0 {
+        if !self.readable() {
             return None;
         }
         let db = self.existing_cache(PLAYBACK_WAIT).ok()??;
+        if let Some(record) = &self.offline
+            && (!record.current(&db).ok()? || audio && !record.fresh(&db, id).ok()?)
+        {
+            return None;
+        }
         let (checksum, data): ([u8; 32], Vec<u8>) = db
             .query_row(
                 "SELECT checksum, data FROM entries WHERE id=?1 AND length(data)<=?2",
@@ -285,6 +309,9 @@ impl Store {
         if self.pending_clear.load(Ordering::Acquire) != 0 || self.limit.load(Ordering::Relaxed) == 0 {
             return 0;
         }
+        if self.offline.as_ref().is_some_and(|record| !record.current(&tx).unwrap_or(false)) {
+            return 0;
+        }
         let mut count = 0;
         {
             let Ok(mut read) = tx.prepare("SELECT checksum, data FROM entries WHERE id=?1 AND length(data)=?2") else {
@@ -295,6 +322,9 @@ impl Store {
                 return 0;
             };
             for (id, len) in blocks {
+                if self.offline.as_ref().is_some_and(|record| !record.fresh(&tx, &id).unwrap_or(false)) {
+                    break;
+                }
                 let valid = read.query_row(params![id, len as i64], |row| {
                     let checksum: [u8; 32] = row.get(0)?;
                     Ok(row.get_ref(1)?.as_blob().is_ok_and(|bytes| key(&[bytes]) == checksum))
@@ -317,7 +347,7 @@ impl Store {
         !data.is_empty()
             && self.fits(data.len() as u64)
             && current()
-            && self.write(Some((id, data)), current).unwrap_or(false)
+            && self.write(Some((id, data)), None, current).unwrap_or(false)
     }
 
     fn trim(&self, startup: bool) -> rusqlite::Result<()> {
@@ -329,10 +359,15 @@ impl Store {
         {
             return Ok(());
         }
-        self.write(None, || true).map(|_| ())
+        self.write(None, None, || true).map(|_| ())
     }
 
-    fn write(&self, entry: Option<(&[u8; 32], &[u8])>, current: impl Fn() -> bool) -> rusqlite::Result<bool> {
+    fn write(
+        &self,
+        entry: Option<(&[u8; 32], &[u8])>,
+        part: Option<Part>,
+        current: impl Fn() -> bool,
+    ) -> rusqlite::Result<bool> {
         // Hash large responses before taking the SQLite writer lock.
         let entry = entry.map(|(id, data)| (id, data, key(&[data])));
         let invalid = |_| rusqlite::Error::InvalidPath((*self.path).clone());
@@ -376,6 +411,11 @@ impl Store {
                  (?1,(SELECT coalesce(max(used),0)+1 FROM entries),?2,?3,?4)",
                 params![id, data.len() as i64, checksum, data],
             )?;
+            if let (Some(record), Some(part)) = (&self.offline, part)
+                && !record.record(&tx, id, part)?
+            {
+                return Ok(false);
+            }
         }
         let mut size = total(&tx)?;
         while size > limit {
@@ -386,7 +426,7 @@ impl Store {
             )?;
             size = size.saturating_sub(removed as u64);
         }
-        if !current() {
+        if !current() || matches!(&self.offline, Some(record) if !record.current(&tx)?) {
             return Ok(false);
         }
         tx.commit()?;
@@ -515,7 +555,7 @@ mod tests {
         db.execute_batch("COMMIT").unwrap();
         rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
         clear.join().unwrap();
-        assert_eq!(cache.usage().unwrap(), CacheUsage { audio_bytes: 0, metadata_bytes: 3 });
+        assert_eq!(cache.usage().unwrap(), CacheUsage { audio_bytes: 0, metadata_bytes: 3, pinned_bytes: 0 });
     }
 
     #[test]
@@ -682,7 +722,7 @@ mod tests {
         assert!(audio.get(&[2; 32], 2).is_none());
         assert!(cache.metadata.put(&[1; 32], b"art"));
         let reopened = MediaCache::new(root.path(), 5);
-        assert_eq!(reopened.usage().unwrap(), CacheUsage { audio_bytes: 5, metadata_bytes: 3 });
+        assert_eq!(reopened.usage().unwrap(), CacheUsage { audio_bytes: 5, metadata_bytes: 3, pinned_bytes: 0 });
         assert_eq!(reopened.audio.get(&[1; 32], 2).unwrap(), b"aa");
         reopened.clear(CacheKind::Metadata).unwrap();
         assert_eq!(reopened.usage().unwrap().audio_bytes, 5);

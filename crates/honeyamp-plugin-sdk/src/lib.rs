@@ -1,5 +1,6 @@
 //! Rust entry points for Honeyamp plugins.
 
+pub mod offline;
 pub mod page;
 pub mod search_actions;
 pub mod source;

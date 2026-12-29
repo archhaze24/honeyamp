@@ -18,6 +18,7 @@
 pub mod account;
 pub(crate) mod lrclib;
 pub(crate) mod lyrics;
+pub mod offline;
 pub(crate) mod pictures;
 pub mod playback;
 pub mod plugin_http;

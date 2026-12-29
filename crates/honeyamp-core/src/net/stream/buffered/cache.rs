@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock, mpsc};
 use super::super::{Access, RangeCache, header, plugin_http};
 use super::LIMIT;
 use crate::media_cache::{Store, key};
-use crate::net::unix_now;
+use crate::net::{offline::Part, unix_now};
 use ureq::http::HeaderMap;
 
 // Keep the absolute expiration time under the same checksum as the audio.
@@ -31,8 +31,17 @@ impl Slot {
         self.store.generation() == self.generation && self.store.fits(len.saturating_add(PREFIX as u64))
     }
 
+    pub(super) fn indexes_audio(&self) -> bool {
+        self.store.indexes_audio()
+    }
+
+    pub(super) fn can_store(&self, length: Option<u64>) -> bool {
+        // A connection close alone cannot prove that the recording is complete.
+        (length.is_some() || !self.store.indexes_audio()) && self.current(length.unwrap_or_default())
+    }
+
     pub(super) fn load(&self) -> Option<Vec<u8>> {
-        let bytes = self.store.get(&self.id, LIMIT + PREFIX)?;
+        let bytes = self.store.get_audio(&self.id, LIMIT + PREFIX)?;
         (bytes.len() > PREFIX && fresh(&bytes) && self.current((bytes.len() - PREFIX) as u64)).then_some(bytes)
     }
 
@@ -66,17 +75,23 @@ struct Job {
 impl Job {
     fn write(self) {
         let slot = &self.slot;
-        slot.store.put_if(&slot.id, &self.bytes, || {
+        let Some(expires) = expiration(&self.bytes) else { return };
+        let part = Part { version: slot.id, size: (self.bytes.len() - PREFIX) as u64, block: 0, expires };
+        slot.store.put_audio(&slot.id, &self.bytes, part, || {
             slot.current((self.bytes.len() - PREFIX) as u64) && fresh(&self.bytes) && self.access.check().is_ok()
         });
     }
 }
 
 fn fresh(bytes: &[u8]) -> bool {
-    bytes.get(..PREFIX).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes).is_some_and(|end| end > unix_now())
+    expiration(bytes).is_some_and(|end| end > unix_now())
 }
 
-pub(super) fn expiry(headers: &HeaderMap, now: u64) -> Option<u64> {
+fn expiration(bytes: &[u8]) -> Option<u64> {
+    bytes.get(..PREFIX).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes)
+}
+
+pub(in crate::net::stream) fn expiry(headers: &HeaderMap, now: u64, offline: bool) -> Option<u64> {
     // All requests use the same identity encoding. Do not reuse a response
     // selected by any other request header.
     for vary in headers.get_all("vary") {
@@ -85,7 +100,14 @@ pub(super) fn expiry(headers: &HeaderMap, now: u64) -> Option<u64> {
         }
     }
     let age = header(headers, "age").ok()?.map(str::parse::<u64>).transpose().ok()?.unwrap_or(0);
-    let remaining = plugin_http::storage_lifetime(headers)?.as_secs();
+    // Indexed audio has its own service deadline. Do not silently shorten a
+    // week-long offline grant to the ordinary one-day HTTP cache lifetime.
+    let remaining = if offline {
+        plugin_http::limited_lifetime(headers, i64::MAX as u64)
+    } else {
+        plugin_http::storage_lifetime(headers)
+    }?
+    .as_secs();
     let date = |value: &str| u64::try_from(chrono::DateTime::parse_from_rfc2822(value).ok()?.timestamp()).ok();
     let mut end = now.checked_add(remaining)?;
     if let Some(sent) = header(headers, "date").ok()? {

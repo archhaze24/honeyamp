@@ -38,7 +38,8 @@ impl Key {
 
     fn matches(&self, remote: &Remote) -> bool {
         let Picture::Restored { id, album, .. } = &self.image else { return false };
-        self.source.0 == remote.provider
+        !remote.offline_only()
+            && self.source.0 == remote.provider
             && self.source.1 == remote.digest
             && remote.session == Some(self.session)
             && id == &remote.id
@@ -46,6 +47,11 @@ impl Key {
     }
 
     fn new(remote: &Remote) -> Option<Self> {
+        // A restored offline queue has no URLs. Reconnecting must not send its
+        // track IDs to the service to recover a missing picture.
+        if remote.offline_only() {
+            return None;
+        }
         let picture = match &remote.artwork {
             Some(url) => Picture::Url(url.clone()),
             None => Picture::Restored {
@@ -372,6 +378,9 @@ fn restored_cover_matches_the_approved_package_and_edition() {
     remote.sequential = true;
     let key = Key::new(&remote).unwrap();
     assert!(matches!(key.image, Picture::Restored { sequential: true, .. }));
+    let offline = remote.clone().for_offline();
+    assert!(Key::new(&offline).is_none());
+    assert!(!key.matches(&offline));
     remote.artwork = Some(serde_json::from_str(r#""https://example.org/cover""#).unwrap());
     assert!(key.matches(&remote));
     remote.session = Some(3);

@@ -260,6 +260,7 @@ impl SnapshotEntry {
 fn session_fields(remote: &Remote) -> impl Eq + '_ {
     let Remote {
         explicit,
+        offline_only,
         provider,
         digest,
         session,
@@ -292,7 +293,7 @@ fn session_fields(remote: &Remote) -> impl Eq + '_ {
     (
         (provider, digest, session, id, artist_id, album_id, radio_cursor),
         (title, artist, album, album_artist, genre, year, disc, number, explicit),
-        (bitrate_kbps, duration_ms, sequential, buffered, extension, collection),
+        (bitrate_kbps, duration_ms, sequential, buffered, extension, collection, offline_only),
     )
 }
 
@@ -441,6 +442,11 @@ impl Queue {
         let mut changed = false;
         for entry in &mut self.entries {
             let Some(remote) = &entry.track.remote else { continue };
+            // Stored copies must be unlocked by a fresh selection. A catalog
+            // ID alone cannot move a download to another account or build.
+            if remote.offline_only() {
+                continue;
+            }
             let grant = grants
                 .get(&remote.provider)
                 .filter(|grant| grant.digest == remote.digest || grant.queue_predecessors.contains(&remote.digest));

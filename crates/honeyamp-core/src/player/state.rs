@@ -673,6 +673,7 @@ mod tests {
         let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
         let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
         let remote = crate::net::playback::Remote {
+            offline_only: false,
             sequential: false,
             buffered: false,
             provider: "example.music".into(),

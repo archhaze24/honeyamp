@@ -6,6 +6,7 @@ mod tests;
 
 use super::{Access, Allowed, Foreground, RangeCache, Targets, invalid, sequential};
 use crate::{net::unix_now, player::Waveform, queue::EntryId};
+pub(super) use cache::expiry;
 use cache::{PREFIX, Slot};
 use honeyamp_audio::{DecodeError, MediaSource, StreamBuffer};
 use std::{
@@ -93,11 +94,11 @@ impl Buffer {
         } else {
             access.check()?;
             let response = send(&access)?;
-            let expiry = cache::expiry(response.headers(), unix_now());
+            let expiry = cache::expiry(response.headers(), unix_now(), slot.as_ref().is_some_and(Slot::indexes_audio));
             let reader = sequential::Reader::from_response(response, access.clone())?;
             let size = reader.remaining().unwrap_or(0);
             let status = if size > LIMIT as u64 { Status::Forward(0) } else { Status::Growing };
-            slot = slot.filter(|s| expiry.is_some() && size <= LIMIT as u64 && s.current(size));
+            slot = slot.filter(|s| expiry.is_some() && size <= LIMIT as u64 && s.can_store(reader.remaining()));
             let bytes = Arc::new(expiry.unwrap_or_default().to_le_bytes().to_vec());
             (Some(reader), State { bytes, status, saved: false })
         };
