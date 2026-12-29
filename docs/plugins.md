@@ -1002,19 +1002,26 @@ To show a station before choosing its first track, return an item like this in `
 ```
 
 When the listener chooses Play, the player calls `next` with `{"cursor":"start:mix"}`.
-Return exactly one track and a `next_cursor` to continue. The listener cannot queue or save the station itself.
+Both versions use the same queue rules. Return one track in `items` and a fresh `next_cursor` for this session.
+The listener cannot queue or save the station itself.
 
 To start with a known track, put `radio_cursor` beside `"play":true` on a track item.
-When the listener plays it directly, the player
-calls `next` with that string in `cursor` when one or two tracks remain. Return up to 20 items
-with an `id` and [stream metadata](#playlist-metadata), without URLs. For example,
+
+In both cases, when one or two tracks remain, the player calls `next` with the last track's cursor.
+For a station, this is the `next_cursor` you returned. For a known track, the first call uses its `radio_cursor`.
+Return up to 20 items with an `id` and [stream metadata](#playlist-metadata), without URLs. For example,
 
 ```json
 {"items":[{"id":"b","stream":{"title":"Day","artist":"Sky","album":"Blue","duration_ms":90000,"extension":"flac"}}],"next_cursor":"page3"}
 ```
 
 Omit `next_cursor` to finish. Cursors go into the saved queue. Never put credentials in them.
-The player discards a late batch if playback stops, the listener changes accounts or the end of the queue changes.
+The player discards a late reply if the listener pauses, stops playback, changes accounts or replaces the end of the queue.
+
+When the listener resumes with the same queue and account, the player can repeat `next` with the same cursor, even before the first call finishes.
+Return the same items in order, including each [`event_context`](#receive-playback-events), and the same `next_cursor`.
+If the service advances on each request, keep the last batch for that account and station session
+until one of its tracks starts or the player requests the next batch.
 
 If the service needs an authenticated POST for the next page, set `radio_post` inside
 [`account`](#account-sign-in) to a list of up to four paths, for example
