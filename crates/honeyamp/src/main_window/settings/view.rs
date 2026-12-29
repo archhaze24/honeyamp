@@ -30,9 +30,7 @@ use super::{
     rows::{Field, Item, PLUGINS, PluginTab, section_title},
 };
 
-const INK: u32 = 0xfbf7f4;
-const DIM: u32 = 0xb8b5b1;
-const DIALOG: u32 = 0x262527;
+use crate::preferences::{self, DIALOG, DIM, INK, key_hint, white};
 
 // Fade only the clipped edge of the permissions list. Keep the consent
 // checkbox and the confirmation buttons at full contrast.
@@ -50,10 +48,6 @@ fn review_edges(pane: Div, scroll: &gpui::ScrollHandle) -> Div {
     };
     pane.when(above > 0., |pane| pane.child(edge(above, ground, clear).top_0()))
         .when(below > 0., |pane| pane.child(edge(below, clear, ground).bottom_0()))
-}
-
-fn white(a: f32) -> Rgba {
-    Rgba { a, ..rgb(0xffffff) }
 }
 
 fn cache_size(bytes: u64) -> String {
@@ -103,20 +97,6 @@ fn reveal_from_top(height: &Rc<Cell<gpui::Pixels>>, amount: f32, message: impl I
 
 fn bold() -> Div {
     div().font_weight(FontWeight::SEMIBOLD)
-}
-
-fn key_hint(key: &'static str) -> Div {
-    row()
-        .justify_center()
-        .w(px(21.0))
-        .h(px(21.0))
-        .rounded(px(5.0))
-        .bg(white(0.06))
-        .border_1()
-        .border_color(white(0.12))
-        .text_color(rgb(DIM))
-        .text_size(px(12.0))
-        .child(key)
 }
 
 fn title(text: &'static str) -> Div {
@@ -476,21 +456,7 @@ impl View<'_> {
         let event = Event::Activate(index);
         if matches!(field.kind, PreferenceKind::Toggle) {
             let on = self.effects.value(format!("toggle-{}", field.key), field.checked());
-            return row().child(
-                self.click("settings-toggle", index, event)
-                    .flex_none()
-                    .w(px(34.0))
-                    .h(px(20.0))
-                    .rounded_full()
-                    .bg(mix(rgb(0x555459), self.palette.accent, on))
-                    .child(
-                        div().absolute().top(px(2.0)).left(px(2.0 + 14.0 * on)).size(px(16.0)).rounded_full().bg(mix(
-                            rgb(0xffffff),
-                            self.palette.ink,
-                            on,
-                        )),
-                    ),
-            );
+            return row().child(preferences::toggle(self.click("settings-toggle", index, event), self.palette, on));
         }
         let button = self.button("settings-edit", index, event, false);
         if field.item == Item::Folders {
@@ -1522,23 +1488,15 @@ impl MainWindow {
             narrow: super::narrow(viewport.0),
             viewport,
         };
-        let header = row()
-            .relative()
-            .flex_none()
-            .h(px(44.0))
-            .pl(px(18.0))
-            .border_b_1()
-            .border_color(white(0.09))
-            .child(bold().child(tr("settings-title")))
-            .child(
-                view.click("settings-close", 0, Event::Close)
-                    .absolute()
-                    .right(px(10.0))
-                    .size(px(29.0))
-                    .justify_center()
-                    .rounded(px(8.0))
-                    .child(icon(Icon::Close, 16.0, rgb(DIM))),
-            );
+        let header = preferences::header().child(preferences::title(tr("settings-title"))).child(
+            view.click("settings-close", 0, Event::Close)
+                .absolute()
+                .right(px(10.0))
+                .size(px(29.0))
+                .justify_center()
+                .rounded(px(8.0))
+                .child(icon(Icon::Close, 16.0, rgb(DIM))),
+        );
         // A tab change replaces only the list. Keep the shared controls
         // painted and clickable even as the outgoing rows disappear.
         let shared_tabs = view.section == "plugins"
@@ -1677,18 +1635,7 @@ impl MainWindow {
                 window,
                 cx,
             ));
-        let card = column()
-            .relative()
-            .top(px(top))
-            .opacity(fade.surface)
-            .w(px(width))
-            .h(px(height))
-            .rounded(px(theme::radius::CARD))
-            .border_1()
-            .border_color(white(0.19))
-            .bg(rgb(0x1b1b1d))
-            .shadow(theme::drop_shadow(12.0, 50.0, 0.0, 0.72))
-            .child(content);
+        let card = preferences::card().top(px(top)).opacity(fade.surface).w(px(width)).h(px(height)).child(content);
         row()
             .absolute()
             .inset_0()

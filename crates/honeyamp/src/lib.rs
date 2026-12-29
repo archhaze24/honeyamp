@@ -50,6 +50,7 @@ mod panels;
 mod platform;
 pub mod player;
 pub mod popup;
+mod preferences;
 mod profile;
 mod tray;
 
