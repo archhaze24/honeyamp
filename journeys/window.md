@@ -132,11 +132,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user clicks ⋯ to the right of the tabs.
 
-**Response** The menu offers search, settings, files and help.
+**Response** The menu offers search, Sound, settings, files and help.
 
-**Check** Home and End highlight the first and last items. Esc closes the menu.
+**Check** Select Sound and close it with Esc. Reopen the menu. Home and End highlight the first and last items. Esc closes the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [eq](commands.md#eq) · [Route 08](routes.md#route-08)
 
 - GIF · [The header menu opens and the selection moves between items](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-menu.gif)
 
@@ -163,13 +163,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Shortcut hints**
 
-`g · ,`
+`g · , · ge · gE`
 
 **Start** Keyboard navigation.
 
 **Event** Press `g` or comma and pause.
 
-**Response** Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.
+**Response** Hints for the next key fade in at the bottom. After g, e opens Sound and E previews AutoEq. Holding a key cannot complete a sequence.
 
 **Check** Press `g` twice for the top. Esc cancels. A command bound to `g` runs after one second. In Gamepad, set RB to Shortcut 1 and Shortcut 1 to `g`. Press RB, then keyboard `a`. The album joins the queue.
 
@@ -354,11 +354,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user chooses an item in File, Edit, View, Controls, Window or Help.
 
-**Response** A service hides folder actions and the random album command. Search, filter and Play Next stay available.
+**Response** The app menu opens Sound. A service hides folder actions and the random album command. Search, filter and Play Next stay available.
 
 **Check** Does the menu change when the user switches sources? After `reload-config`, do the new shortcuts appear and does the selected command run once?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts) · [reload-config](commands.md#reload-config)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts) · [reload-config](commands.md#reload-config) · [eq](commands.md#eq)
 
 ### W21
 
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3229) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 
@@ -424,7 +424,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Check the UTC time and version. Reports omit error text and library paths. On Sway, if the first window crashes, press and release Shift, then try again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144) · [crash-logs](commands.md#crash-logs)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L147) · [crash-logs](commands.md#crash-logs)
 
 ### W25
 

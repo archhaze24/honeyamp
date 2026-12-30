@@ -38,7 +38,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Press gq and check that the selection comes next. Select the inserted track and press o to check its folder. Press u to undo.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1131) · [play-next](commands.md#play-next)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1130) · [play-next](commands.md#play-next)
 
 - GIF · [Tracks join the queue at the end and after the current song](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif)
 
@@ -198,7 +198,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** The rest of the queue stays intact, including unmarked tracks. The u key restores the previously playing track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1751) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1750) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 ### Q12
 
@@ -253,7 +253,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Esc closes the menu. Clearing marks enables dragging. Right-click a single service track to check for Start track radio.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L348) · [context-menu](commands.md#context-menu) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L354) · [context-menu](commands.md#context-menu) · [Music services](service.md)
 
 ### Q15
 

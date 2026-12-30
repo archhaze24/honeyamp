@@ -101,7 +101,7 @@ tied albums once a day at midnight UTC.
 
 ## Sound
 
-Use these commands in the player or in the [Sound window](playback.md#sound).
+Type `:` in the main window to use these commands. In [Sound](playback.md#sound), use the [shortcuts](playback.md#sound-shortcuts).
 You can also [bind them to keys](configuration.md#keymap). Values are absolute, even with a sign.
 
 | Command | What it does |
@@ -112,9 +112,10 @@ You can also [bind them to keys](configuration.md#keymap). Values are absolute, 
 | `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable or enable it |
 | `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Frequency and Q need Parametric |
 | `eq add 300`, `eq remove` | Add a filter at 300 Hz or remove the selected filter |
-| `eq filter peak` | Choose a [filter](playback.md#equalizer) with `peak`, `low shelf`, `high shelf`, `low cut`, `high cut` or `notch` |
+| `eq filter peak` | Choose a [filter](playback.md#equalizer) with `peak` for Bell, `low shelf`, `high shelf`, `low cut`, `high cut` or `notch` |
 | `eq preamp -4`, `eq preamp auto` | Set the preamp in dB or leave room for boosts automatically |
 | `eq undo`, `eq redo` | Undo or redo a sound edit |
+| `eq autoeq` | Preview a matching headphone profile or search the AutoEq list |
 | `eq preset`, `eq preset Warm bass` | Browse presets or apply one by name |
 | `eq save My EQ`, `dsp save Night ride` | Save the equalizer or all effects. Omit the name to enter it in Sound |
 | `eq import`, `eq export`, `dsp export` | Import a preset, export the EQ or export all effects |
@@ -122,6 +123,8 @@ You can also [bind them to keys](configuration.md#keymap). Values are absolute, 
 | `compressor`, `compressor on`, `compressor off` | Open Dynamics, enable compression or bypass it |
 | `compressor threshold -18`, `compressor ratio 3` | Set the starting level and ratio. Here, every 3 dB above −18 dB becomes 1 dB |
 | `compressor attack 10`, `compressor release 100`, `compressor makeup 2` | Set attack and release in milliseconds or gain after compression in dB |
+| `dsp mono on`, `dsp mono off` | Mix both channels into each ear or restore stereo |
+| `speed nightcore`, `speed daycore` | Toggle 1.25× or 0.8× speed with matching pitch. Repeat to restore the previous settings |
 | `speed`, `speed reset` | Open Speed & pitch or restore normal speed and pitch |
 | `rate 1.25` | Change speed and pitch together. Use a multiplier between 0.5 and 2 |
 | `tempo 1.2`, `pitch +3` | Change only speed or only pitch. Pitch ranges from −12 to +12 semitones |

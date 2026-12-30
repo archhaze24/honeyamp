@@ -86,6 +86,13 @@ impl Browser {
         }
     }
 
+    pub(super) fn autoeq(window: &mut Window, cx: &mut Context<SoundWindow>) -> Self {
+        let mut browser = Self::new("", window, cx);
+        browser.results.filter = Filter::AutoEq;
+        browser.results.search("");
+        browser
+    }
+
     fn search(&mut self, cx: &mut Context<SoundWindow>) {
         self.results.search(self.input.read(cx).text());
         self.reveal();

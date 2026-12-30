@@ -176,15 +176,15 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:network off · :resume-library · :network on`   [R26 · Handle revoked access](playback.md#r26)
 - `,x · :stop · ×`   [R27 · Stop playback on another device](playback.md#r27)
 - `e · w · Click or drag`   [R28 · Seek while a song loads](playback.md#r28)
-- `:eq · Tab · 1 · [ ] · ? · p · Esc · ⌘/Ctrl+W`   [R29 · Open Sound](playback.md#r29)
-- `h l · j k · b · Enter`   [R30 · Set graphic bands](playback.md#r30)
-- `a · Del · Tab · Enter`   [R31 · Edit a filter](playback.md#r31)
-- `2 · Tab · Tab · Enter`   [R32 · Set compression](playback.md#r32)
-- `3 · n · r`   [R33 · Change speed and pitch](playback.md#r33)
+- `ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W`   [R29 · Open Sound](playback.md#r29)
+- `m · h l · Enter · j k · Esc · A · b`   [R30 · Set graphic bands](playback.md#r30)
+- `m · a · Enter · h j k l · J K · f · t · Del · Esc`   [R31 · Edit a filter](playback.md#r31)
+- `] · h j k l · Enter · Esc · b · c · B · o`   [R32 · Adjust compression and Mono](playback.md#r32)
+- `[ · n · D · r · x · R`   [R33 · Change speed and pitch](playback.md#r33)
 - `p · s · Enter · Esc`   [R34 · Load and save presets](playback.md#r34)
-- `Esc · p · Enter`   [R35 · Preview a headphone profile](playback.md#r35)
+- `gE · Esc · p · Enter`   [R35 · Preview a headphone profile](playback.md#r35)
 - `d`   [R36 · Remember an output](playback.md#r36)
-- `4 · j k · Home · End · Esc`   [R37 · Check the signal path](playback.md#r37)
+- `i · j k · Home · End · Esc`   [R37 · Check the signal path](playback.md#r37)
 - `p · Tab · Enter`   [R38 · Exchange a preset](playback.md#r38)
 - `p · Esc · Tab`   [R41 · Dismiss an import error](playback.md#r41)
 
@@ -239,7 +239,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `More → j k → Enter`   [W06 · Hidden tabs](window.md#w06)
 - `⋯ · Home · End`   [W07 · Window menu](window.md#w07)
 - `Shift+F10 → j k → Enter`   [W08 · Context menu](window.md#w08)
-- `g · ,`   [W09 · Shortcut hints](window.md#w09)
+- `g · , · ge · gE`   [W09 · Shortcut hints](window.md#w09)
 - `5j`   [W10 · Command count](window.md#w10)
 - `:about · Enter · h · Enter · Esc · Esc`   [W11 · About the player](window.md#w11)
 - `,D · :debug`   [W12 · Diagnostics](window.md#w12)
@@ -584,6 +584,8 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `gcn` | `gcn` | [goto-cursor genre](commands.md#goto-cursor) |
 | `gq` | `gq` | [goto-queue](commands.md#goto-queue) |
 | `gl` | `gl` | [goto-lyrics](commands.md#goto-lyrics) |
+| `ge` | `ge` | [eq](commands.md#eq) |
+| `gE` | `gE` | [eq autoeq](commands.md#eq) |
 | `gb` | `gb` | [back](commands.md#back) |
 | `ga` | `ga` | [view Albums](commands.md#view) |
 | `gr` | `gr` | [view Artists](commands.md#view) |

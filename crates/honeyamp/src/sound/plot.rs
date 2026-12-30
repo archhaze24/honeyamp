@@ -173,14 +173,17 @@ fn panel(height: f32, palette: Palette) -> gpui::Div {
 }
 
 pub(super) fn equalizer(
-    settings: &SoundSettings,
+    view: &SoundWindow,
     selected: usize,
-    rate: u32,
     curve: f32,
     window: &mut Window,
     cx: &mut Context<SoundWindow>,
 ) -> impl IntoElement + use<> {
     let palette = palette(window, cx);
+    let settings = &view.settings;
+    let rate = view.rate;
+    let active = settings.eq_enabled && !view.comparing;
+    let grab = view.adjusting && matches!(view.focus, Some(super::pages::Control::Band(_)));
     let parametric = settings.mode == EqMode::Parametric;
     let bands = settings.eq().bands.clone();
     let input = Input::new(if parametric { "parametric-graph" } else { "graphic-graph" }, window, cx);
@@ -194,34 +197,32 @@ pub(super) fn equalizer(
         }
         curves
     });
-    let [height, opacity] = follow("eq-plot-size", [curve, if settings.eq_enabled { 1. } else { 0.58 }], window, cx);
+    let [height, opacity, grabbed] =
+        follow("eq-plot-size", [curve, if active { 1. } else { 0.58 }, f32::from(grab)], window, cx);
     let graph = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
             let mut chart = Chart::new(bounds, palette, window, cx);
-            let handles = chart.equalizer(&curves, &bands, selected, parametric, rate);
+            let handles = chart.equalizer(&curves, &bands, selected, parametric, rate, grabbed);
             let surface = Surface::Graph { width: chart.width, height: chart.height, parametric };
             input.graph(hitbox, handles, surface, window);
         },
     );
-    panel(height, palette).child(div().size_full().opacity(opacity).child(graph.size_full())).when(
-        !settings.eq_enabled,
-        |panel| {
-            panel.child(
-                div()
-                    .absolute()
-                    .right(px(9.))
-                    .top(px(4.))
-                    .text_size(px(text::TINY.size))
-                    .line_height(px(17.))
-                    .text_color(palette.text_2)
-                    .bg(palette.overlay)
-                    .rounded(px(5.))
-                    .px(px(6.))
-                    .child(tr("sound-bypassed")),
-            )
-        },
-    )
+    panel(height, palette).child(div().size_full().opacity(opacity).child(graph.size_full())).when(!active, |panel| {
+        panel.child(
+            div()
+                .absolute()
+                .right(px(9.))
+                .top(px(4.))
+                .text_size(px(text::TINY.size))
+                .line_height(px(17.))
+                .text_color(palette.text_2)
+                .bg(palette.overlay)
+                .rounded(px(5.))
+                .px(px(6.))
+                .child(tr("sound-bypassed")),
+        )
+    })
 }
 
 pub(super) fn band_scroll(
@@ -340,12 +341,13 @@ pub(super) fn graphic(
 }
 
 pub(super) fn dynamics(
-    settings: &SoundSettings,
+    view: &SoundWindow,
     window: &mut Window,
     cx: &mut Context<SoundWindow>,
 ) -> impl IntoElement + use<> {
     let palette = palette(window, cx);
-    let comp = settings.compressor;
+    let mut comp = view.settings.compressor;
+    comp.enabled &= !view.comparing;
     let [threshold_db, ratio, makeup_db, opacity] = follow(
         "compressor-curve",
         [comp.threshold_db, comp.ratio, comp.makeup_db, if comp.enabled { 1. } else { 0.65 }],
@@ -353,7 +355,8 @@ pub(super) fn dynamics(
         cx,
     );
     let compressor = Compressor { threshold_db, ratio, makeup_db, ..comp };
-    let height = (super::view::page_height(window) - 51.).clamp(144., 188.);
+    let fields = if super::view::page_width(window) < 590. { 132. } else { 62. };
+    let height = (super::view::page_height(window) - 34. - 3. * 17. - fields - 32.).max(144.);
     panel(height, palette).opacity(opacity).child(
         canvas(|_, _, _| (), move |bounds, _, window, cx| Chart::new(bounds, palette, window, cx).dynamics(compressor))
             .size_full(),

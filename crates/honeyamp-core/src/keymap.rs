@@ -36,7 +36,7 @@
 //!   default). Lookup and shortcut hints both use the resulting physical keys.
 //! - The few sequences have a prefix that means something: `g` goes somewhere (`gg` the
 //!   top, `gt` and `gT` the next and previous view, `gp` the playing album, `gq` the queue
-//!   at the playing track, `gl` the lyrics at the current line, `gb` back after a link,
+//!   at the playing track, `gl` the lyrics at the current line, `ge` Sound, `gb` back after a link,
 //!   `gc` and a letter for the album, artist, year or genre under the cursor, and a view by a letter:
 //!   `ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh`
 //!   Recently played), `dd` removes from the queue, and the leader (`,`) switches parts of
@@ -187,6 +187,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g c n", "goto-cursor genre"),
     (Context::Global, "g q", "goto-queue"),
     (Context::Global, "g l", "goto-lyrics"),
+    (Context::Global, "g e", "eq"),
+    (Context::Global, "g E", "eq autoeq"),
     (Context::Global, "g b", "back"),
     // `g` and a letter of a default view; renamed views are found by their place.
     (Context::Global, "g a", "view Albums"),
@@ -877,6 +879,29 @@ mod tests {
     }
 
     #[test]
+    fn sound_sequence_is_editable_and_leaves_text_fields_alone() {
+        let map = Keymap::default();
+        let sound = command::parse("eq").unwrap();
+        assert_eq!(sound, Command::OPEN_SOUND);
+        let preview = command::parse("eq autoeq").unwrap();
+        assert_eq!(preview, Command::PREVIEW_AUTOEQ);
+        assert_eq!(preview.to_string(), "eq autoeq");
+        assert_eq!(map.lookup(Context::Grid, &keys("g E")), KeyMatch::Command(&preview));
+        assert_eq!(map.lookup(Context::Filter, &keys("g E")), KeyMatch::None);
+        assert_eq!(sound.label(), honeyamp_i18n::tr("sound-title"));
+        for context in Context::ALL {
+            let expected = if context.is_text_input() { KeyMatch::None } else { KeyMatch::Command(&sound) };
+            assert_eq!(map.lookup(context, &keys("g e")), expected, "{context:?}");
+        }
+
+        let custom = raw(Context::Global, &[("g e", ""), ("g x", "eq")]);
+        let map = Keymap::from_raw(&custom).unwrap();
+        assert_eq!(map.lookup(Context::Grid, &keys("g e")), KeyMatch::None);
+        assert_eq!(map.lookup(Context::Queue, &keys("g x")), KeyMatch::Command(&sound));
+        assert_eq!(map.lookup(Context::Filter, &keys("g x")), KeyMatch::None);
+    }
+
+    #[test]
     fn every_default_binding_is_valid_and_unique() {
         for platform in [
             Platform::Mac,
@@ -1267,6 +1292,7 @@ mod tests {
                 ("b", "back"),
                 ("c", ""),
                 ("d", "view Recently added"),
+                ("e", "eq"),
                 ("g", "top"),
                 ("h", "view Recently played"),
                 ("l", "goto-lyrics"),
@@ -1279,6 +1305,7 @@ mod tests {
                 ("v", "tab-list"),
                 ("y", "view Years"),
                 ("A", "goto-playing album"),
+                ("E", "eq autoeq"),
                 ("N", "goto-playing genre"),
                 ("P", "goto-playing-track"),
                 ("R", "goto-playing artist"),
@@ -1325,7 +1352,7 @@ mod tests {
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 24));
+        assert_eq!((g.command, g.longer), (None, 26));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Close), "Esc clears marks before leaving the queue");
         let range = first.iter().find(|next| next.key.to_string() == "V").expect("V");

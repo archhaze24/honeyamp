@@ -76,6 +76,10 @@ pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) ->
             .find_map(|(keys, _)| crate::controller::hint(cx, context, keys.strokes()))
             .or_else(|| crate::controller::binding(cx, context.is_text_input(), command.name()));
     }
+    keyboard_hint(keymap, context, command)
+}
+
+fn keyboard_hint(keymap: &Keymap, context: KeyContext, command: &Command) -> Option<SharedString> {
     let (keys, _) = keymap
         .effective_bindings(context)
         .filter(|(_, bound)| *bound == command)
@@ -302,8 +306,9 @@ impl MainWindow {
     }
 
     pub(super) fn open_application_menu(&mut self, position: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        let context = self.key_context(window, cx);
         let command = |label, command: Command| {
-            menu_action(label, KeyContext::Grid, Some(command.clone()), Action::Command(command), Origin::Window, cx)
+            menu_action(label, context, Some(command.clone()), Action::Command(command), Origin::Window, cx)
         };
         let mut items = Vec::new();
         if !self.source.active || self.source.can_search() {
@@ -335,6 +340,7 @@ impl MainWindow {
         }
         items.extend([
             command(honeyamp_i18n::tr("platform-settings"), Command::Settings),
+            command(honeyamp_i18n::tr("sound-title"), Command::OPEN_SOUND),
             command(honeyamp_i18n::tr("app-config"), Command::OpenConfig),
             MenuItem::separator(),
             command(honeyamp_i18n::tr("app-palette"), Command::CommandLine),
@@ -825,6 +831,21 @@ impl MainWindow {
 mod tests {
     use super::*;
     use honeyamp_core::config::Config;
+
+    #[test]
+    fn sound_hint_follows_the_focused_keymap_and_ignores_eq_edits() {
+        let hint = |map: &Keymap, context| keyboard_hint(map, context, &Command::OPEN_SOUND);
+        assert_eq!(hint(&Keymap::default(), KeyContext::Grid).as_deref(), Some("g e"));
+        let config = Config::from_toml(
+            "[keymap.global]\n'g e' = 'eq on'\n'g x' = 'eq'\n\
+             [keymap.queue]\n'g x' = 'mute'",
+        )
+        .unwrap()
+        .config;
+        assert_eq!(hint(&config.keymap, KeyContext::Grid).as_deref(), Some("g x"));
+        assert_eq!(hint(&config.keymap, KeyContext::Queue), None);
+        assert_eq!(hint(&config.keymap, KeyContext::Filter), None);
+    }
 
     #[test]
     fn menu_copy_uses_global_binding_while_filter_keeps_focus() {

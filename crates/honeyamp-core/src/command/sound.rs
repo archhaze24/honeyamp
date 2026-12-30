@@ -163,6 +163,7 @@ impl Amount {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SoundCommand {
     Open(SoundPage),
+    AutoEq,
     Eq(bool),
     Graphic(Option<usize>),
     Parametric,
@@ -176,6 +177,9 @@ pub enum SoundCommand {
     Undo,
     Redo,
     Compressor(bool),
+    Mono(bool),
+    Nightcore,
+    Daycore,
     Set(Parameter, Amount),
     Link(bool),
     Remember(bool),
@@ -210,7 +214,7 @@ pub const FILTERS: [(FilterKind, &str); 6] = [
 /// The second argument depends on the action. The palette and parser share its usage.
 pub(super) fn setting(name: &str, action: &str) -> Option<&'static ArgSpec> {
     Some(match (name, action) {
-        ("eq", "assign") | ("speed", "link" | "remember") => {
+        ("eq", "assign") | ("dsp", "mono") | ("speed", "link" | "remember") => {
             &ArgSpec { name: "switch", forms: "on|off", optional: false }
         }
         ("eq" | "dsp", "save") | ("eq", "preset") => &ArgSpec { name: "setting", forms: "NAME", optional: true },
@@ -237,8 +241,8 @@ impl SoundCommand {
         use SoundCommand::*;
         match self {
             Open(SoundPage::Equalizer) => "eq",
-            Open(SoundPage::Speed) | Link(_) | Remember(_) | ResetSpeed => "speed",
-            Open(SoundPage::Info) | Save(PresetScope::Chain, _) | Export(PresetScope::Chain) => "dsp",
+            Open(SoundPage::Speed) | Link(_) | Remember(_) | ResetSpeed | Nightcore | Daycore => "speed",
+            Open(SoundPage::Info) | Mono(_) | Save(PresetScope::Chain, _) | Export(PresetScope::Chain) => "dsp",
             Open(SoundPage::Dynamics) | Compressor(_) => "compressor",
             Set(parameter, _) => match parameter.page() {
                 SoundPage::Speed => parameter.key(),
@@ -270,6 +274,9 @@ impl SoundCommand {
             ("compressor", "") | ("dsp", "dynamics") => Open(SoundPage::Dynamics),
             ("dsp", "speed") | ("speed", "") => Open(SoundPage::Speed),
             ("speed", "reset") => ResetSpeed,
+            ("speed", "nightcore") => Nightcore,
+            ("speed", "daycore") => Daycore,
+            ("dsp", _) if verb == "mono" => Mono(toggle(arg)?),
             ("speed", _) if verb == "link" => Link(toggle(arg)?),
             ("speed", _) if verb == "remember" => Remember(toggle(arg)?),
             ("rate", _) => numeric(Rate, text)?,
@@ -279,6 +286,7 @@ impl SoundCommand {
             ("compressor", _) => {
                 numeric([Threshold, Ratio, Attack, Release, Makeup].into_iter().find(|p| p.key() == verb)?, arg)?
             }
+            ("eq", "autoeq") => AutoEq,
             ("eq", "on" | "off") => Eq(toggle(text)?),
             ("eq", "graphic") => Graphic(None),
             ("eq", "parametric") => Parametric,
@@ -342,6 +350,7 @@ impl SoundCommand {
             AutoPreamp => settings.eq_mut().auto_preamp = true,
             Flatten => settings.flatten(),
             Compressor(on) => settings.compressor.enabled = on,
+            Mono(on) => settings.mono = on,
             Set(p, amount) => p.apply(amount.get(), settings, *selected)?,
             Link(on) => {
                 settings.linked = on;
@@ -362,6 +371,7 @@ impl SoundCommand {
         match self {
             Open(SoundPage::Info) => f.write_str(" info"),
             Open(_) => Ok(()),
+            AutoEq => f.write_str(" autoeq"),
             Eq(on) | Compressor(on) => write!(f, " {}", state(*on)),
             Graphic(None) => f.write_str(" graphic"),
             Graphic(Some(n)) => write!(f, " graphic {n}"),
@@ -381,6 +391,9 @@ impl SoundCommand {
             Link(on) => write!(f, " link {}", state(*on)),
             Remember(on) => write!(f, " remember {}", state(*on)),
             ResetSpeed => f.write_str(" reset"),
+            Mono(on) => write!(f, " mono {}", state(*on)),
+            Nightcore => f.write_str(" nightcore"),
+            Daycore => f.write_str(" daycore"),
             Preset(name) | Save(_, name) => {
                 f.write_str(if matches!(self, Preset(_)) { " preset" } else { " save" })?;
                 if !name.is_empty() {
@@ -409,6 +422,10 @@ mod tests {
             "dsp speed",
             "dsp dynamics",
             "dsp info",
+            "dsp mono on",
+            "dsp mono off",
+            "speed nightcore",
+            "speed daycore",
             "eq preset",
             "eq preset My headphones",
             "eq preamp auto",

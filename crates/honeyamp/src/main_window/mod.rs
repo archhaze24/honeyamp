@@ -1083,7 +1083,6 @@ impl MainWindow {
         let command = match event {
             PlayerBarEvent::ShowTrack => Command::GotoPlayingIn(Facet::Album),
             PlayerBarEvent::ShowScreen => Command::ToggleLyricsFullscreen,
-            PlayerBarEvent::ShowSound => return crate::sound::open(cx),
             PlayerBarEvent::TrackMenu(position) => return self.open_playing_menu(position, cx),
             PlayerBarEvent::ToggleMute => Command::ToggleMute,
             PlayerBarEvent::Shuffle => Command::Shuffle(None),
@@ -4190,7 +4189,7 @@ impl Render for MainWindow {
             && !self.screen_shown
             && self.welcome.is_none()
             && self.context_menu.is_none())
-        .then(|| crate::sound::suggestion(self.notice_bottom(now, cx), window, cx))
+        .then(|| crate::sound::suggestion(self.notice_bottom(now, cx), self.key_context(window, cx), window, cx))
         .flatten();
         let share = share.map(|share| {
             // Only persistent controls have reserved space. A short preparation

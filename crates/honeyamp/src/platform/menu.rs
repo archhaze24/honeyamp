@@ -369,6 +369,7 @@ fn menus(b: &mut Builder, views: &[String], streaming: bool, roots: &[String], l
             b.command(tr("platform-about-honeyamp"), Command::About),
             MenuItem::separator(),
             b.command(tr("platform-settings"), Command::Settings),
+            b.command(tr("sound-title"), Command::OPEN_SOUND),
             MenuItem::submenu(Menu::new(tr("platform-language")).items(languages)),
             b.command(tr("platform-reload-config"), Command::ReloadConfig),
             b.command(tr("platform-launch-at-login"), Command::LaunchAtLogin(Switch::Toggle)).checked(launch_at_login),
@@ -536,12 +537,24 @@ mod tests {
             ] {
                 assert_eq!(shown(tr(label)), !streaming, "{label}");
             }
-            for label in
-                ["platform-filter-view", "platform-clear-filter", "platform-search-everywhere", "platform-play-next"]
-            {
+            for label in [
+                "platform-filter-view",
+                "platform-clear-filter",
+                "platform-search-everywhere",
+                "platform-play-next",
+                "sound-title",
+            ] {
                 assert!(shown(tr(label)), "{label}");
             }
         }
+    }
+
+    #[test]
+    fn sound_accepts_a_native_menu_shortcut_without_claiming_plain_keys() {
+        let config = honeyamp_core::config::Config::from_toml("[keymap.global]\n'g e' = ''\nx = 'eq'\n'<C-F8>' = 'eq'")
+            .unwrap()
+            .config;
+        assert_eq!(shortcut(&config.keymap, &[Command::OPEN_SOUND]).as_deref(), Some("ctrl-f8"));
     }
 
     #[test]
@@ -569,6 +582,7 @@ mod tests {
         }
         // Plain keys, Shift or Option alone and sequences are not shown.
         assert_eq!(shown(Command::PlayPause), None);
+        assert_eq!(shown(Command::OPEN_SOUND), None);
         assert_eq!(shown(Command::GotoQueueCurrent), None);
         assert_eq!(shown(Command::Seek(Change::By(SEEK_STEP_MS))), None);
         assert_eq!(shown(Command::TogglePanel(Panel::Left)), None);

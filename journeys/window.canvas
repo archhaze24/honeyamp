@@ -132,7 +132,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Window menu\n\n`⋯ · Home · End`\n\nThe user clicks ⋯ to the right of the tabs.\n\n**Response** The menu offers search, settings, files and help.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-menu.gif) · [[window#W07|W07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [[routes#Route 08|↗08]]"
+      "text": "### Window menu\n\n`⋯ · Home · End`\n\nThe user clicks ⋯ to the right of the tabs.\n\n**Response** The menu offers search, Sound, settings, files and help.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-menu.gif) · [[window#W07|W07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [[routes#Route 08|↗08]]"
     },
     {
       "id": "W08",
@@ -152,7 +152,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Shortcut hints\n\n`g · ,`\n\nPress `g` or comma and pause.\n\n**Response** Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-prefix.gif) · [[window#W09|W09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)"
+      "text": "### Shortcut hints\n\n`g · , · ge · gE`\n\nPress `g` or comma and pause.\n\n**Response** Hints for the next key fade in at the bottom. After g, e opens Sound and E previews AutoEq. Holding a key cannot complete a sequence.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-prefix.gif) · [[window#W09|W09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)"
     },
     {
       "id": "W10",
@@ -270,7 +270,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### macOS menu commands\n\nThe user chooses an item in File, Edit, View, Controls, Window or Help.\n\n**Response** A service hides folder actions and the random album command. Search, filter and Play Next stay available.\n\n[[window#W20|W20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts)"
+      "text": "### macOS menu commands\n\nThe user chooses an item in File, Edit, View, Controls, Window or Help.\n\n**Response** The app menu opens Sound. A service hides folder actions and the random album command. Search, filter and Play Next stay available.\n\n[[window#W20|W20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts)"
     },
     {
       "id": "W21",
@@ -310,7 +310,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3229) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "W24",
@@ -320,7 +320,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144)"
+      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L147)"
     },
     {
       "id": "window-motion",

@@ -7,25 +7,35 @@ const TOOLBAR: f32 = 34.;
 const BAND_ROW: f32 = 31.;
 const GAP: f32 = 13.;
 
-fn plot_height(height: f32, mode: EqMode) -> f32 {
+fn plot_height(height: f32, mode: EqMode, narrow: bool, gain: bool) -> f32 {
     match mode {
-        EqMode::Graphic => 114.,
-        EqMode::Parametric => (height - TOOLBAR - BAND_ROW - 2. * GAP).clamp(114., 200.),
+        EqMode::Graphic => 114. + (height - graphic_height(narrow)).max(0.) * 0.4,
+        EqMode::Parametric => {
+            let fields = if narrow && gain { 132. } else { 62. };
+            let preamp = if narrow { 66. } else { 33. };
+            (height - TOOLBAR - BAND_ROW - 4. * GAP - fields - preamp).max(114.)
+        }
     }
+}
+
+fn graphic_height(narrow: bool) -> f32 {
+    if narrow { 446. } else { 414. }
 }
 
 impl Page<'_, '_> {
     pub(super) fn equalizer(&mut self) -> Div {
         let settings = &self.view.settings;
         let toolbar = self.eq_toolbar();
-        let height = plot_height(super::super::view::page_height(self.window), settings.mode);
-        let response = plot::equalizer(settings, self.selected, self.view.rate, height, self.window, self.cx);
+        let available = super::super::view::page_height(self.window);
+        let height =
+            plot_height(available, settings.mode, self.narrow(), settings.eq().bands[self.selected].kind.uses_gain());
+        let response = plot::equalizer(self.view, self.selected, height, self.window, self.cx);
         let body = self.body(GAP).child(toolbar).child(response);
         let body = if settings.mode == EqMode::Graphic {
             let focus =
                 (self.current && matches!(self.view.focus, Some(Control::Band(_)))).then_some(&self.view.scroll);
             let faders = plot::graphic(settings, self.selected, focus, self.window, self.cx);
-            let height = if self.narrow() { 446. } else { 414. };
+            let height = available.max(graphic_height(self.narrow()));
             body.h(px(height)).child(self.graphic_toolbar()).child(faders)
         } else {
             let fields = self.parametric_fields();
@@ -39,6 +49,7 @@ impl Page<'_, '_> {
         let p = self.palette;
         let name = self.view.preset.clone();
         let narrow = self.narrow();
+        let compact = super::super::view::page_width(self.window) < 510.;
         let presets = self
             .button("eq-presets", Control::Presets, false)
             .min_w_0()
@@ -49,7 +60,8 @@ impl Page<'_, '_> {
             .gap(px(if narrow { 5. } else { 9. }))
             .when(!narrow, |d| d.child(plot::preview(&settings.eq().bands, self.view.rate, p)))
             .child(div().min_w_0().truncate().child(name.clone()))
-            .child(icon(Icon::ChevronDown, 13., p.text_2))
+            .when(!compact, |d| d.child(icon(Icon::ChevronDown, 13., p.text_2)))
+            .child(Kbd::new("p"))
             .when(!self.view.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(name.clone(), cx)));
         let save = self.icon_button("eq-save", Control::Save, Glyph::Save, tr("sound-save"), false);
         let mut mode = self.segment().flex_none();
@@ -63,11 +75,21 @@ impl Page<'_, '_> {
                     .h(px(27.))
                     .px(px(if narrow { 7. } else { 10. }))
                     .rounded(px(6.))
-                    .when(!narrow, |d| d.child(glyph.draw(if active { p.text } else { p.text_2 })))
-                    .child(label),
+                    .when(!narrow || compact && !active, |d| {
+                        d.child(glyph.draw(if active { p.text } else { p.text_2 }))
+                    })
+                    .when(!compact || active, |d| d.child(label))
+                    .when(compact && !active && !self.view.has_sheet(), |d| {
+                        d.tooltip(move |_, cx| Tooltip::view(label, cx))
+                    }),
             );
         }
-        row(9.).h(px(TOOLBAR)).flex_none().justify_between().child(row(7.).child(presets).child(save)).child(mode)
+        row(9.)
+            .h(px(TOOLBAR))
+            .flex_none()
+            .justify_between()
+            .child(row(7.).min_w_0().child(presets).child(save))
+            .child(row(7.).flex_none().child(Kbd::new("m")).child(mode))
     }
 
     fn band_switch(&mut self) -> Stateful<Div> {
@@ -131,9 +153,10 @@ impl Page<'_, '_> {
         }
         let add = self
             .button("band-add", Command(Add(None)), false)
-            .w(px(31.))
+            .px(px(6.))
             .flex_none()
             .child(icon(Icon::Add, 13., p.text))
+            .child(Kbd::new("a"))
             .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-add-band"), cx)));
         let delete = self.icon_button("band-remove", Command(Remove), Glyph::Delete, tr("sound-remove-band"), false);
         row(6.)
@@ -158,7 +181,7 @@ impl Page<'_, '_> {
             .h(px(62.))
             .gap(px(5.))
             .px(px(11.))
-            .child(self.note(tr("sound-filter")))
+            .child(row(4.).w_full().justify_between().child(self.note(tr("sound-filter"))).child(Kbd::new("f")))
             .child(
                 row(5.)
                     .w_full()
@@ -185,12 +208,14 @@ impl Page<'_, '_> {
             .px(px(4.))
             .min_w(px(62.))
             .text_color(self.palette.accent_soft)
-            .child(format!("{} dB", value(Parameter::Preamp, settings.eq().preamp_db)));
+            .child(format!("{} dB", self.display_value(Parameter::Preamp)));
         let auto = self
             .button("eq-auto", preamp_toggle(settings), settings.eq().auto_preamp)
             .h(px(25.))
             .px(px(8.))
-            .child(tr("settings-option-auto"));
+            .child(tr("settings-option-auto"))
+            .child(Kbd::new("A"))
+            .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-auto-info"), cx)));
         let reset = self.icon_button("eq-flat", Command(Flatten), Glyph::Reset, tr("platform-reset"), false);
         let power = self.power(Command(Eq(!settings.eq_enabled)), settings.eq_enabled, true);
         if self.narrow() {
@@ -220,9 +245,17 @@ mod tests {
         // inside the page padding. A band focus must not hide the presets.
         let controls = TOOLBAR + BAND_ROW + 2. * GAP;
         for height in [206., 218., 286., 406.] {
-            assert!(plot_height(height, EqMode::Parametric) + controls <= height);
+            assert!(plot_height(height, EqMode::Parametric, true, true) + controls <= height);
         }
-        assert_eq!(plot_height(406., EqMode::Parametric), 200.);
-        assert_eq!(plot_height(406., EqMode::Graphic), 114.);
+        assert_eq!(plot_height(406., EqMode::Graphic, false, true), 114.);
+    }
+
+    #[test]
+    fn wider_windows_give_space_to_curves_and_faders() {
+        let chart = |h, mode| plot_height(h, mode, false, true);
+        let extra = 460.;
+        assert_eq!(chart(430. + extra, EqMode::Parametric) - chart(430., EqMode::Parametric), extra);
+        let increase = chart(430. + extra, EqMode::Graphic) - chart(430., EqMode::Graphic);
+        assert!(increase > 0. && increase < extra);
     }
 }

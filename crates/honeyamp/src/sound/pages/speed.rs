@@ -2,7 +2,7 @@ use gpui::{Bounds, Rgba, canvas, fill, point, size};
 use honeyamp_ui::format::track_duration;
 
 use super::*;
-use SoundCommand::{Link, Remember, ResetSpeed};
+use SoundCommand::{Daycore, Link, Nightcore, Remember, ResetSpeed};
 
 impl Page<'_, '_> {
     pub(super) fn speed(&mut self) -> Div {
@@ -23,16 +23,31 @@ impl Page<'_, '_> {
                     .h(px(27.))
                     .px(px(if narrow { 7. } else { 11. }))
                     .when(!narrow, |d| d.child(Glyph::Link.draw(if linked { p.accent_soft } else { p.text_2 })))
-                    .child(tr("sound-linked")),
+                    .child(tr("sound-linked"))
+                    .child(Kbd::new("x")),
             );
-        let nightcore = self
-            .button("speed-nightcore", Control::Nightcore, linked && settings.speed.tempo == 1.25)
-            .px(px(11.))
-            .child(Glyph::Moon.draw(p.accent))
-            .child("Nightcore")
-            .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(":rate 1.25", cx)));
+        let mut effects = row(6.).flex_none();
+        for (id, command, rate, glyph, title, key) in [
+            ("speed-nightcore", Nightcore, 1.25, Glyph::Moon, "Nightcore", "n"),
+            ("speed-daycore", Daycore, 0.8, Glyph::Sun, "Daycore", "D"),
+        ] {
+            let active = linked && settings.speed.tempo == rate;
+            effects = effects.child(
+                self.button(id, Command(command), active)
+                    .px(px(if narrow { 7. } else { 10. }))
+                    .child(glyph.draw(if active { p.accent_soft } else { p.text_2 }))
+                    .child(title)
+                    .child(Kbd::new(key))
+                    .when(!self.view.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(format!("{rate}×"), cx))),
+            );
+        }
         let reset = self.icon_button("speed-reset", Command(ResetSpeed), Glyph::Reset, tr("platform-reset"), false);
-        let toolbar = row(8.).h(px(34.)).child(modes).child(div().flex_1()).child(nightcore).child(reset);
+        let effects = effects.child(reset);
+        let toolbar = if super::super::view::page_width(self.window) < 560. {
+            column(8.).items_start().child(modes).child(effects)
+        } else {
+            row(8.).h(px(34.)).child(modes).child(div().flex_1()).child(effects)
+        };
         let preview = self.duration();
         let sliders = row(15.).child(self.speed_box(tempo(settings))).child(self.speed_box(Parameter::Pitch));
         let remember = settings.remember_speed;
@@ -95,7 +110,7 @@ impl Page<'_, '_> {
         };
         // Use the longer duration as the common scale, also for playback below 1×.
         column(10.)
-            .h(px(144.))
+            .h(px((super::super::view::page_height(self.window) - 245.).max(144.)))
             .justify_center()
             .rounded(px(radius::COVER))
             .bg(p.black(0.26))

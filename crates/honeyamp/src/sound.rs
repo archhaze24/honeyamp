@@ -1,5 +1,6 @@
 //! One sound chain for all local audio, independent of the lifetime of the editor.
 
+mod adjust;
 mod catalogue;
 mod dialogs;
 mod edit;
@@ -148,7 +149,7 @@ fn save(cx: &mut App) {
 
 fn send(cx: &mut App) {
     let session = &cx.global::<Sound>().session;
-    let request = Request::Sound { profiles: session.library.dsp_profiles(), speed: session.now.settings.speed };
+    let request = Request::Sound { profiles: session.profiles(), speed: session.audible().settings.speed };
     player::with(cx, |player, _| player.source_request(request));
 }
 
@@ -169,6 +170,7 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) {
         return;
     }
     let sound = cx.global_mut::<Sound>();
+    let restore = (output_changed || remote && !sound.signal.external) && sound.session.clear_temporary();
     if remote && !sound.signal.external {
         sound.session.end_drag();
     }
@@ -186,6 +188,9 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) {
         sound.session.connect(id, device.map_or(0, |d| d.sample_rate));
         // The engine selected this output's EQ before it started playing.
         cx.defer(catalogue::output_changed);
+    }
+    if restore {
+        send(cx);
     }
 }
 
@@ -221,11 +226,20 @@ pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
     cx.try_global::<Sound>()?.window.map(Into::into)
 }
 
+pub(crate) fn close(cx: &mut App) -> bool {
+    cx.try_global::<Sound>()
+        .and_then(|sound| sound.window)
+        .is_some_and(|handle| handle.update(cx, |view, window, cx| view.close(window, cx)).is_ok())
+}
+
 pub(crate) fn closed(id: WindowId, cx: &mut App) {
     if handle(cx).is_some_and(|handle| handle.window_id() == id) {
         let sound = cx.global_mut::<Sound>();
         sound.session.end_drag();
         sound.window = None;
+        if sound.session.clear_temporary() {
+            send(cx);
+        }
         if let Some(main) = app::main_window(cx) {
             let _ = main.update(cx, |_, window, _| window.activate_window());
         } else {
@@ -246,7 +260,10 @@ fn edit_session(
     let (dsp, speed) = (before.dsp(), before.speed);
     let assigned = sound.session.assigned();
     let auto_preamp = before.eq().auto_preamp;
-    if edit(&mut sound.session)? {
+    // An external command takes over from an unfinished keyboard edit.
+    let restore = sound.session.take_preview().is_some();
+    let result = edit(&mut sound.session);
+    if matches!(result, Ok(true)) {
         let after = &sound.session.now.settings;
         let changed = speed != after.speed
             || dsp != after.dsp()
@@ -255,18 +272,21 @@ fn edit_session(
         if sound.session.assigned() {
             sound.catalogue.dismiss();
         }
-        if changed {
+        if changed || restore {
             send(cx);
         }
         save(cx);
+    } else if restore {
+        send(cx);
     }
-    Ok(())
+    result.map(|_| ())
 }
 
 pub(crate) fn dispatch(command: SoundCommand, cx: &mut App) -> Outcome {
     use SoundCommand::*;
     let show = match command {
         Open(page) => Some(view::Show::Page(page)),
+        AutoEq => Some(view::Show::AutoEq),
         Preset(ref name) if name.is_empty() => Some(view::Show::Browse),
         Save(scope, ref name) if name.is_empty() => Some(view::Show::Name(scope)),
         Import => Some(view::Show::Import),

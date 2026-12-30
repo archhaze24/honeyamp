@@ -412,7 +412,7 @@ The filter, command line and search field each have their own shortcuts for open
 
 Press `,o` in the main window to [open your config](#editing-the-file).
 To add F9 for closing a window and F10 for quitting, merge the entries below into your tables.
-Sound uses the main window's global shortcuts even in its own dialogs.
+Sound uses the main window's global shortcuts for closing and quitting. When typing text, use a function key or a shortcut with Ctrl, Alt or Command.
 Music search uses only `[keymap.search]`. In the player and search, the command palette (`:`)
 and shortcut lookup (`?`) use only `[keymap.command-line]`.
 Repeat the entries in each table where you want them.

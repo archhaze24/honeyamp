@@ -21,14 +21,12 @@ pub(super) enum Edit {
     Name(PresetScope),
     Count,
     Exact(Parameter),
-    Commands,
 }
 
 impl Edit {
     pub(super) fn interrupted(self, old: &SoundSettings, new: &SoundSettings, band_changed: bool) -> bool {
         let eq_changed = || old.mode != new.mode || old.eq() != new.eq() || old.preset_name != new.preset_name;
         match self {
-            Self::Commands => false,
             Self::Name(PresetScope::Chain) => old != new,
             Self::Name(PresetScope::Eq) | Self::Count => eq_changed(),
             Self::Exact(parameter) => match parameter.page() {
@@ -50,7 +48,6 @@ impl Editor {
     pub(super) fn new(mode: Edit, text: &str, window: &mut Window, cx: &mut Context<SoundWindow>) -> Self {
         let placeholder = match mode {
             Edit::Name(_) => tr("sound-name"),
-            Edit::Commands => ":rate 1.25",
             _ => "",
         };
         let input = cx.new(|cx| TextInput::new(placeholder, window, cx));
@@ -63,6 +60,12 @@ impl Editor {
         });
         window.focus(&input.read(cx).focus_handle(cx), cx);
         Self { mode, input }
+    }
+
+    pub(super) fn typed_count(first: char, window: &mut Window, cx: &mut Context<SoundWindow>) -> Self {
+        let editor = Self::new(Edit::Count, "", window, cx);
+        editor.input.update(cx, |input, cx| input.set_text(&first.to_string(), window, cx));
+        editor
     }
 
     pub(super) fn text(&self, cx: &App) -> String {
@@ -81,7 +84,6 @@ impl Editor {
                 let (low, high) = parameter.range();
                 (pages::label(parameter), format!("{low} … {high}"), pages::unit(parameter))
             }
-            Edit::Commands => (tr("sound-commands"), String::new(), ""),
         };
         let header = div()
             .flex()
@@ -144,46 +146,8 @@ impl Editor {
             .font_features(tabular())
             .child(header)
             .child(field)
-            .when(self.mode == Edit::Commands, |panel| panel.child(commands(window, cx)))
             .child(div().flex().gap(px(8.)).items_center().justify_end().child(cancel).child(apply))
     }
-}
-
-fn commands(window: &mut Window, cx: &mut Context<SoundWindow>) -> Div {
-    let p = palette(window, cx);
-    let examples = [
-        (":rate 1.25", "Nightcore"),
-        (":tempo 0.75", tr("sound-tempo")),
-        (":pitch +2", tr("sound-pitch")),
-        (":eq preamp auto", tr("sound-preamp")),
-        (":compressor on", tr("sound-compressor")),
-        (":speed reset", tr("sound-reset")),
-    ];
-    let mut list = div().flex().flex_col().gap(px(3.));
-    for (command, label) in examples {
-        list = list.child(
-            button_surface(command, p.white(0.035), p.accent_wash(0.14), window, cx)
-                .flex()
-                .items_center()
-                .h(px(32.))
-                .px(px(10.))
-                .rounded(px(radius::ROW))
-                .gap(px(10.))
-                .child(div().text_color(p.accent_soft).flex_none().child(command))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .flex_1()
-                        .text_size(px(text::SMALL.size))
-                        .text_color(p.text_2)
-                        .child(label),
-                )
-                .child(icon(Icon::Enter, 13., p.text_3))
-                .on_click(cx.listener(move |view, _, window, cx| view.submit(Some(command.to_owned()), window, cx))),
-        );
-    }
-    list
 }
 
 #[cfg(test)]
@@ -212,6 +176,5 @@ mod tests {
         assert!(gain.interrupted(&old, &changed, false));
         assert!(Edit::Count.interrupted(&old, &changed, false));
         assert!(Edit::Name(PresetScope::Eq).interrupted(&old, &changed, false));
-        assert!(!Edit::Commands.interrupted(&old, &changed, false));
     }
 }

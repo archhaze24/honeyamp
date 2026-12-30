@@ -878,6 +878,11 @@ pub enum Command {
 }
 
 impl Command {
+    /// Open Sound on the equalizer page, as `:eq` does.
+    pub const OPEN_SOUND: Self = Self::Sound(sound::SoundCommand::Open(sound::SoundPage::Equalizer));
+    /// Preview the current output's correction, or search for a different model.
+    pub const PREVIEW_AUTOEQ: Self = Self::Sound(sound::SoundCommand::AutoEq);
+
     /// The name of the command, as [`commands`] lists it.
     pub fn name(&self) -> &'static str {
         match self {
@@ -1024,6 +1029,8 @@ impl Command {
     pub fn label(&self) -> String {
         let key = match self {
             Command::Plugin { id, action } => return format!("{id} · {action}"),
+            &Self::OPEN_SOUND => "sound-title",
+            &Self::PREVIEW_AUTOEQ => return "AutoEq".into(),
             // Distinguish bindings such as `eq on` and `eq off` in the key sheet.
             Command::Sound(action) if !matches!(action, sound::SoundCommand::Open(_)) => return self.to_string(),
             Command::View(name) => {

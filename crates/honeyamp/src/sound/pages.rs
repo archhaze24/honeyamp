@@ -12,13 +12,14 @@ use honeyamp_core::{
 };
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
-    controls::{Tooltip, button_surface, focus_fade, palette},
+    controls::{Kbd, Tooltip, button_surface, focus_fade, palette},
     theme::{radius, tabular, text},
     tint::{Palette, mix},
 };
 
 use super::{SoundWindow, plot};
 pub(super) use glyph::Glyph;
+use honeyamp_core::keys::Key;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Control {
@@ -30,7 +31,6 @@ pub(super) enum Control {
     Kind,
     Count,
     ResetDynamics,
-    Nightcore,
 }
 
 use Control::{Command, Field};
@@ -88,7 +88,7 @@ fn value(parameter: Parameter, number: f32) -> String {
     }
 }
 
-fn preamp_toggle(settings: &SoundSettings) -> Control {
+pub(super) fn preamp_toggle(settings: &SoundSettings) -> Control {
     let eq = settings.eq();
     if eq.auto_preamp {
         Command(Parameter::Preamp.set(eq.preamp_db).expect("validated preamp"))
@@ -106,60 +106,135 @@ pub(super) fn controls(view: &SoundWindow) -> Vec<Control> {
 }
 
 fn order(settings: &SoundSettings, selected: usize, page: SoundPage) -> Vec<Control> {
+    rows(settings, selected, page, f32::INFINITY).into_iter().flatten().collect()
+}
+
+// The band strip is one stop when entering a row. Horizontal navigation
+// traverses its individual points before continuing to the adjacent buttons.
+fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) -> Vec<Vec<Control>> {
     use SoundCommand::*;
     match page {
         SoundPage::Equalizer => {
             let bands = &settings.eq().bands;
             let index = selected.min(bands.len() - 1);
             let band = bands[index];
-            // The whole bank is one Tab stop. Left and Right move within it.
-            let mut list = vec![Control::Presets, Control::Save, Command(Graphic(None)), Command(Parametric)];
+            let mut rows = vec![vec![Control::Presets, Control::Save, Command(Graphic(None)), Command(Parametric)]];
             if settings.mode == EqMode::Graphic {
-                list.extend([
-                    Control::Count,
-                    Field(Parameter::Gain),
-                    Command(Band(!band.enabled)),
-                    Control::Band(index),
-                ]);
+                rows.push(vec![Control::Count, Field(Parameter::Gain), Command(Band(!band.enabled))]);
+                rows.push(vec![Control::Band(index)]);
             } else {
-                list.push(Control::Band(index));
+                let mut strip = vec![Control::Band(index)];
                 if bands.len() < MAX_BANDS {
-                    list.push(Command(Add(None)));
+                    strip.push(Command(Add(None)));
                 }
-                list.push(Command(Band(!band.enabled)));
+                strip.push(Command(Band(!band.enabled)));
                 if bands.len() > 1 {
-                    list.push(Command(Remove));
+                    strip.push(Command(Remove));
                 }
-                list.extend([Control::Kind, Field(Parameter::Frequency)]);
+                rows.push(strip);
+                let mut fields = vec![Control::Kind, Field(Parameter::Frequency)];
                 if band.kind.uses_gain() {
-                    list.push(Field(Parameter::Gain));
+                    if width < 540. {
+                        rows.push(std::mem::take(&mut fields));
+                    }
+                    fields.push(Field(Parameter::Gain));
                 }
-                list.push(Field(Parameter::Q));
+                fields.push(Field(Parameter::Q));
+                rows.push(fields);
             }
-            list.extend([
-                Field(Parameter::Preamp),
-                preamp_toggle(settings),
-                Command(Flatten),
-                Command(Eq(!settings.eq_enabled)),
-            ]);
-            list
+            let mut levels = vec![Field(Parameter::Preamp), preamp_toggle(settings)];
+            if width < 540. {
+                rows.push(std::mem::take(&mut levels));
+            }
+            levels.extend([Command(Flatten), Command(Eq(!settings.eq_enabled))]);
+            rows.push(levels);
+            rows
         }
         SoundPage::Dynamics => {
-            let mut list = vec![Control::ResetDynamics, Command(Compressor(!settings.compressor.enabled))];
-            list.extend(DYNAMICS.map(Field));
-            list
+            let mut rows = vec![vec![Control::ResetDynamics, Command(Compressor(!settings.compressor.enabled))]];
+            let fields = DYNAMICS.map(Field);
+            if width < 590. {
+                rows.push(fields[..2].to_vec());
+                rows.push(fields[2..].to_vec());
+            } else {
+                rows.push(fields.into());
+            }
+            rows.push(vec![Command(Mono(!settings.mono))]);
+            rows
         }
-        SoundPage::Speed => vec![
-            Command(Link(false)),
-            Command(Link(true)),
-            Control::Nightcore,
-            Command(ResetSpeed),
-            Field(tempo(settings)),
-            Field(Parameter::Pitch),
-            Command(Remember(!settings.remember_speed)),
-        ],
+        SoundPage::Speed => {
+            let mut modes = vec![Command(Link(false)), Command(Link(true))];
+            let mut rows = Vec::new();
+            if width < 560. {
+                rows.push(std::mem::take(&mut modes));
+            }
+            modes.extend([Command(Nightcore), Command(Daycore), Command(ResetSpeed)]);
+            rows.push(modes);
+            rows.push(vec![Field(tempo(settings)), Field(Parameter::Pitch)]);
+            rows.push(vec![Command(Remember(!settings.remember_speed))]);
+            rows
+        }
         SoundPage::Info => Vec::new(),
     }
+}
+
+impl SoundWindow {
+    pub(super) fn keyboard_target(&self) -> Control {
+        self.focus.clone().unwrap_or_else(|| match self.page {
+            SoundPage::Equalizer => Control::Band(self.selected),
+            _ => Field(self.default_field()),
+        })
+    }
+
+    pub(super) fn navigate(&mut self, key: Key, window: &Window, cx: &mut Context<Self>) {
+        let grid = rows(&self.settings, self.selected, self.page, super::view::page_width(window));
+        let target = self.keyboard_target();
+        let count = self.settings.eq().bands.len();
+        if let Some(next) = neighbor(&grid, &target, key, count) {
+            self.scroll.follow();
+            if let Control::Band(index) = &next
+                && *index != self.selected
+            {
+                self.command(SoundCommand::Select(*index), cx);
+            }
+            self.focus = Some(next);
+        }
+    }
+}
+
+fn neighbor(grid: &[Vec<Control>], focus: &Control, key: Key, count: usize) -> Option<Control> {
+    let (row, col) = grid.iter().enumerate().find_map(|(i, r)| r.iter().position(|c| c == focus).map(|j| (i, j)))?;
+    let line = &grid[row];
+    let last = line.len() - 1;
+    let left = matches!(key, Key::Left | Key::Char('h'));
+    let right = matches!(key, Key::Right | Key::Char('l'));
+    if let Control::Band(index) = focus {
+        match key {
+            Key::Home => return Some(Control::Band(0)),
+            Key::End => return Some(Control::Band(count - 1)),
+            _ if left && *index > 0 => return Some(Control::Band(index - 1)),
+            _ if right && index + 1 < count => return Some(Control::Band(index + 1)),
+            _ => {}
+        }
+    }
+    let next = match key {
+        Key::Home => &line[0],
+        Key::End => &line[last],
+        _ if left => &line[col.saturating_sub(1)],
+        _ if right => &line[(col + 1).min(last)],
+        _ => {
+            let up = matches!(key, Key::Up | Key::Char('k'));
+            let next = &grid[if up { row.saturating_sub(1) } else { (row + 1).min(grid.len() - 1) }];
+            // Vertical entry keeps the same band. A one-item row starts at the first control.
+            let index = if line.len() == 1 || matches!(next[0], Control::Band(_)) {
+                0
+            } else {
+                ((2 * col + 1) * next.len()) / (2 * line.len())
+            };
+            &next[index]
+        }
+    };
+    Some(next.clone())
 }
 
 pub(super) fn page(view: &SoundWindow, current: SoundPage, window: &mut Window, cx: &mut Context<SoundWindow>) -> Div {
@@ -284,7 +359,14 @@ impl Page<'_, '_> {
             .gap(px(6.))
             .rounded(px(radius::ROW))
             .border_1()
-            .border_color(if focused { p.white(0.7) } else { edge })
+            .border_color(if focused && self.view.adjusting {
+                p.accent_soft
+            } else if focused {
+                p.white(0.7)
+            } else {
+                edge
+            })
+            .when(focused && self.view.adjusting, |d| d.bg(p.accent_wash(0.14)))
             .text_color(ink)
             .whitespace_nowrap()
             .when(focused && self.current, |d| d.child(self.view.scroll.marker(matches!(control, Control::Band(_)))));
@@ -315,11 +397,18 @@ impl Page<'_, '_> {
         active: bool,
     ) -> Stateful<Div> {
         let p = self.palette;
+        let key = match &control {
+            Control::Save => "s",
+            Command(SoundCommand::Band(_)) => "t",
+            Command(SoundCommand::Remove) => "del",
+            _ => "r",
+        };
         self.button(id, control, active)
-            .w(px(31.))
+            .px(px(5.))
             .flex_none()
             .when(!self.view.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(hint, cx)))
             .child(glyph.draw(if active { self.filter_color() } else { p.text_2 }))
+            .child(Kbd::new(key))
     }
 
     fn toggle(&mut self, id: &'static str, control: Control, label: &'static str, on: bool) -> Stateful<Div> {
@@ -339,6 +428,7 @@ impl Page<'_, '_> {
             .cursor_pointer()
             .when(focused && self.current, |d| d.child(self.view.scroll.marker(false)))
             .child(label)
+            .child(Kbd::new(if matches!(control, Command(SoundCommand::Mono(_))) { "o" } else { "R" }))
             .child(crate::preferences::toggle(div().id("sound-switch"), p, amount))
             .on_click(self.cx.listener(move |view, _, window, cx| view.activate(control.clone(), window, cx)))
     }
@@ -352,10 +442,17 @@ impl Page<'_, '_> {
             .font_weight(FontWeight::SEMIBOLD)
             .child(Glyph::Power.draw(if enabled { p.accent_soft } else { p.text_2 }))
             .child(if eq { format!("EQ {state}") } else { state.to_owned() })
+            .child(Kbd::new(if eq { "b" } else { "c" }))
+    }
+
+    fn display_value(&self, parameter: Parameter) -> String {
+        if self.view.focus == Some(Field(parameter)) && !self.view.digits.is_empty() {
+            return self.view.digits.clone();
+        }
+        value(parameter, parameter.value(&self.view.settings, self.selected))
     }
 
     fn number(&self, parameter: Parameter) -> Div {
-        let number = parameter.value(&self.view.settings, self.selected);
         row(5.)
             .text_size(px(15.))
             .line_height(px(19.))
@@ -364,7 +461,7 @@ impl Page<'_, '_> {
             .when(matches!(parameter, Parameter::Tempo | Parameter::Pitch | Parameter::Rate), |n| {
                 n.text_color(self.palette.accent_soft)
             })
-            .child(value(parameter, number))
+            .child(self.display_value(parameter))
             .when(!unit(parameter).is_empty(), |n| n.child(self.note(unit(parameter)).font_weight(FontWeight::NORMAL)))
     }
 
@@ -383,7 +480,6 @@ impl Page<'_, '_> {
 
     fn dynamics(&mut self) -> Div {
         let enabled = self.view.settings.compressor.enabled;
-        let p = self.palette;
         let reset =
             self.icon_button("reset-compressor", Control::ResetDynamics, Glyph::Reset, tr("platform-reset"), false);
         let toolbar = row(8.)
@@ -391,7 +487,7 @@ impl Page<'_, '_> {
             .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(px(17.)).child(tr("sound-compressor")))
             .child(reset)
             .child(self.power(Command(SoundCommand::Compressor(!enabled)), enabled, false));
-        let graph = plot::dynamics(&self.view.settings, self.window, self.cx);
+        let graph = plot::dynamics(self.view, self.window, self.cx);
         let wrap = super::view::page_width(self.window) < 590.;
         let mut fields = |parameters: &[Parameter]| row(8.).children(parameters.iter().map(|&p| self.field(p)));
         let fields = if wrap {
@@ -399,16 +495,12 @@ impl Page<'_, '_> {
         } else {
             fields(&DYNAMICS)
         };
-        let limiter = row(10.)
-            .child(Glyph::Shield.draw(p.accent))
-            .child(
-                column(3.)
-                    .flex_1()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(tr("sound-limiter")))
-                    .child(self.note(tr("sound-limiter-info"))),
-            )
-            .child(div().text_color(p.accent_soft).child(tr("settings-option-auto")));
-        self.body(17.).child(toolbar).child(graph).child(fields).child(limiter)
+        let mono = self.view.settings.mono;
+        let output = row(9.)
+            .justify_between()
+            .child(self.note(tr("sound-mono-info")).min_w_0().truncate())
+            .child(self.toggle("sound-mono", Command(SoundCommand::Mono(!mono)), tr("sound-mono"), mono));
+        self.body(17.).child(toolbar).child(graph).child(fields).child(output)
     }
 }
 
@@ -438,6 +530,34 @@ mod tests {
         let full = order(&settings, MAX_BANDS - 1, SoundPage::Equalizer);
         assert!(full.contains(&Field(Parameter::Gain)));
         assert!(!full.contains(&Command(SoundCommand::Add(None))));
+    }
+
+    #[test]
+    fn spatial_navigation_visits_all_compressor_fields_and_tracks_the_wrapped_layout() {
+        let settings = SoundSettings::default();
+        for width in [700., 480.] {
+            let grid = rows(&settings, 0, SoundPage::Dynamics, width);
+            let mut current = Field(Parameter::Threshold);
+            for (index, p) in DYNAMICS.iter().enumerate().skip(1) {
+                if width < 590. && index == 2 {
+                    current = neighbor(&grid, &current, Key::Char('h'), 10).unwrap();
+                    current = neighbor(&grid, &current, Key::Char('j'), 10).unwrap();
+                } else {
+                    current = neighbor(&grid, &current, Key::Char('l'), 10).unwrap();
+                }
+                assert_eq!(current, Field(*p));
+            }
+            assert_eq!(neighbor(&grid, &current, Key::Down, 10), Some(Command(SoundCommand::Mono(true))));
+        }
+    }
+
+    #[test]
+    fn reentering_the_band_strip_keeps_the_selected_filter() {
+        let settings = SoundSettings { mode: EqMode::Parametric, ..Default::default() };
+        let grid = rows(&settings, 2, SoundPage::Equalizer, 700.);
+        assert_eq!(neighbor(&grid, &Control::Band(2), Key::Right, 5), Some(Control::Band(3)));
+        assert_eq!(neighbor(&grid, &Field(Parameter::Q), Key::Up, 5), Some(Control::Band(2)));
+        assert_eq!(neighbor(&grid, &Control::Band(2), Key::End, 5), Some(Control::Band(4)));
     }
 
     #[test]

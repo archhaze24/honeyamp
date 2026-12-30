@@ -1,6 +1,7 @@
 //! Edits made in the window, in Settings and through the command dispatcher share one history.
 
 use honeyamp_core::{
+    audio::{PlaybackSpeed, dsp::DspProfiles},
     command::sound::SoundCommand,
     sound::{Preset, PresetScope, SoundLibrary, SoundSettings, built_in_presets},
 };
@@ -12,11 +13,34 @@ const MAX_HISTORY: usize = 96;
 pub(super) struct Snapshot {
     pub settings: SoundSettings,
     pub selected: usize,
+    /// Repeating a speed effect restores both independent controls.
+    before_effect: Option<(PlaybackSpeed, bool)>,
+}
+
+impl Snapshot {
+    fn effect(&self) -> bool {
+        self.settings.linked && matches!(self.settings.speed.tempo, 1.25 | 0.8)
+    }
+
+    fn toggle_effect(&mut self, rate: f32) {
+        if self.settings.linked && self.settings.speed.tempo == rate {
+            (self.settings.speed, self.settings.linked) = self.before_effect.take().unwrap_or_default();
+        } else {
+            if !self.effect() {
+                self.before_effect = Some((self.settings.speed, self.settings.linked));
+            }
+            self.settings.linked = true;
+            self.settings.speed = PlaybackSpeed::linked(rate);
+        }
+    }
 }
 
 pub(super) struct Session {
     pub library: Arc<SoundLibrary>,
     pub now: Snapshot,
+    /// Pending key edits and comparison are audible but never written to disk.
+    preview: Option<Snapshot>,
+    pub comparing: bool,
     pub output: Option<String>,
     pub rate: u32,
     // Preserve the unassigned sound when the user binds the changes made since connecting.
@@ -31,10 +55,12 @@ pub(super) struct Session {
 impl Session {
     pub fn new(library: SoundLibrary) -> Self {
         let original = library.settings.clone();
-        let now = Snapshot { settings: original.clone(), selected: 0 };
+        let now = Snapshot { settings: original.clone(), selected: 0, before_effect: None };
         Self {
             library: Arc::new(library),
             now,
+            preview: None,
+            comparing: false,
             original,
             output: None,
             rate: 48000,
@@ -45,12 +71,59 @@ impl Session {
         }
     }
 
+    pub fn audible(&self) -> &Snapshot {
+        self.preview.as_ref().unwrap_or(&self.now)
+    }
+
+    pub fn profiles(&self) -> DspProfiles {
+        let mut profiles = self.library.dsp_profiles();
+        let current =
+            self.output.as_ref().and_then(|id| profiles.outputs.get_mut(id)).unwrap_or(&mut profiles.fallback);
+        if let Some(preview) = &self.preview {
+            current.settings = preview.settings.dsp();
+            current.auto_preamp = preview.settings.eq().auto_preamp;
+        }
+        if self.comparing {
+            current.settings.eq_enabled = false;
+            current.settings.compressor.enabled = false;
+        }
+        profiles
+    }
+
+    pub fn previewing(&self) -> bool {
+        self.preview.is_some()
+    }
+
+    pub fn begin(&mut self) {
+        self.end_drag();
+        self.preview = Some(self.now.clone());
+    }
+
+    pub fn adjust(&mut self, command: &SoundCommand) -> Result<(), &'static str> {
+        let Some(draft) = &mut self.preview else { return Ok(()) };
+        let mut next = draft.clone();
+        command.edit(&mut next.settings, &mut next.selected)?;
+        next.settings.update_preamp(self.rate)?;
+        *draft = next;
+        Ok(())
+    }
+
+    pub fn take_preview(&mut self) -> Option<Snapshot> {
+        self.preview.take()
+    }
+
+    pub fn clear_temporary(&mut self) -> bool {
+        let comparing = std::mem::take(&mut self.comparing);
+        self.preview.take().is_some() || comparing
+    }
+
     pub fn assigned(&self) -> bool {
         self.library.assigned(self.output.as_deref())
     }
 
     pub fn connect(&mut self, output: Option<String>, rate: u32) {
         self.end_drag();
+        self.clear_temporary();
         self.rate = if rate == 0 { 48000 } else { rate };
         if self.output != output {
             self.original = self.library.settings.clone();
@@ -71,6 +144,7 @@ impl Session {
                 && (p.eq.auto_preamp || p.eq.preamp_db == settings.eq().preamp_db)
                 && p.chain.is_none_or(|chain| {
                     chain.eq_enabled == settings.eq_enabled
+                        && chain.mono == settings.mono
                         && chain.compressor == settings.compressor
                         && chain.speed == settings.speed
                         && chain.linked == settings.linked
@@ -145,6 +219,10 @@ impl Session {
     pub fn command(&mut self, command: &SoundCommand) -> Result<bool, &'static str> {
         use SoundCommand::*;
         match command {
+            Nightcore | Daycore => self.edit(|s| {
+                s.toggle_effect(if matches!(command, Nightcore) { 1.25 } else { 0.8 });
+                Ok(())
+            }),
             Assign(enabled) => self.assign(*enabled),
             Preset(name) => self.apply(&self.library.named(name).ok_or("Unknown sound preset")?),
             Save(scope, name) => self.save(name, *scope).map(|_| true),
@@ -183,6 +261,9 @@ impl Session {
         action(&mut next)?;
         next.settings.validate()?;
         next.settings.update_preamp(self.rate)?;
+        if !next.effect() {
+            next.before_effect = None;
+        }
         let changed = next.settings != self.now.settings;
         if changed {
             if !self.dragging {
@@ -208,6 +289,58 @@ mod tests {
     fn command(session: &mut Session, text: &str) {
         let (name, args) = text.split_once(' ').unwrap();
         session.command(&SoundCommand::parse(name, args).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn changing_effects_retains_the_original_speed_including_after_undo() {
+        let mut s = Session::new(SoundLibrary::default());
+        command(&mut s, "tempo 1.15");
+        command(&mut s, "pitch -2");
+        let before = s.now.settings.speed;
+        command(&mut s, "speed nightcore");
+        assert_eq!(s.now.settings.speed, PlaybackSpeed::linked(1.25));
+        command(&mut s, "speed daycore");
+        assert_eq!(s.now.settings.speed, PlaybackSpeed::linked(0.8));
+        command(&mut s, "dsp mono on");
+        command(&mut s, "speed daycore");
+        assert_eq!(s.now.settings.speed, before);
+        assert!(s.now.settings.mono && !s.now.settings.linked);
+        command(&mut s, "eq undo");
+        command(&mut s, "speed nightcore");
+        command(&mut s, "speed nightcore");
+        assert_eq!(s.now.settings.speed, before);
+        command(&mut s, "rate 1.1");
+        command(&mut s, "speed daycore");
+        command(&mut s, "speed daycore");
+        assert!(s.now.settings.linked);
+        assert_eq!(s.now.settings.speed, PlaybackSpeed::linked(1.1));
+    }
+
+    #[test]
+    fn audition_is_local_to_the_connected_output_and_leaves_history_and_storage_untouched() {
+        let mut s = Session::new(SoundLibrary::default());
+        s.connect(Some("headphones".into()), 48000);
+        for line in ["eq on", "dsp mono on", "compressor on", "eq assign on", "eq gain 4", "eq undo"] {
+            command(&mut s, line);
+        }
+        let saved = s.library.clone();
+        s.begin();
+        for gain in [1., 2., 3.] {
+            s.adjust(&Parameter::Gain.set(gain).unwrap()).unwrap();
+        }
+        assert_eq!(s.profiles().outputs["headphones"].settings.bands[0].gain_db, 3.);
+        assert_eq!(s.profiles().fallback.settings.bands[0].gain_db, 0.);
+        assert!(Arc::ptr_eq(&saved, &s.library));
+        s.comparing = true;
+        let profiles = s.profiles();
+        let out = &profiles.outputs["headphones"].settings;
+        assert!(out.mono && !out.eq_enabled && !out.compressor.enabled);
+        assert!(profiles.fallback.settings.compressor.enabled);
+        assert!(s.clear_temporary());
+        assert_eq!(s.profiles(), saved.dsp_profiles());
+        assert!(s.can_redo());
+        command(&mut s, "eq redo");
+        assert_eq!(s.now.settings.eq().bands[0].gain_db, 4.);
     }
 
     #[test]

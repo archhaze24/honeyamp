@@ -31,7 +31,10 @@ pub(super) fn quit_instead_of_close(button: bool, cx: &mut App) -> bool {
 
 /// The close preference only applies to the main window.
 pub(crate) fn close_window(button: bool, cx: &mut App) -> Outcome {
-    let floating = [app::popup_window(cx), app::panel_window(cx), crate::sound::handle(cx)];
+    if crate::sound::handle(cx).is_some_and(|window| is_active(window, cx)) && crate::sound::close(cx) {
+        return Ok(None);
+    }
+    let floating = [app::popup_window(cx), app::panel_window(cx)];
     for window in floating.into_iter().flatten() {
         if is_active(window, cx) && window.update(cx, |_, window, _| window.remove_window()).is_ok() {
             return Ok(None);

@@ -1,8 +1,6 @@
 use super::{
-    Sound, SoundWindow,
-    dialogs::Edit,
-    external,
-    pages::Control,
+    Sound, SoundWindow, external,
+    pages::{self, Control},
     view::{Modal, Show},
 };
 use crate::{
@@ -33,6 +31,7 @@ pub(super) struct WindowKeys {
 #[derive(Debug, PartialEq, Eq)]
 enum WindowKey {
     Handled,
+    AutoEq,
     Close,
     Quit,
 }
@@ -46,6 +45,7 @@ impl WindowKey {
             match resolved.command {
                 Command::Quit => return Some(Self::Quit),
                 Command::CloseWindow => action = Some(Self::Close),
+                Command::PREVIEW_AUTOEQ if action.is_none() => action = Some(Self::AutoEq),
                 _ => {}
             }
         }
@@ -56,7 +56,7 @@ impl WindowKey {
     fn pending(map: &Keymap, prefix: &[KeyStroke]) -> bool {
         map.bindings(KeyContext::Global).any(|(keys, command)| {
             let keys = keys.strokes();
-            matches!(command, Command::CloseWindow | Command::Quit)
+            matches!(command, Command::CloseWindow | Command::Quit | &Command::PREVIEW_AUTOEQ)
                 && (keys.starts_with(prefix) || prefix.starts_with(keys))
         })
     }
@@ -94,10 +94,14 @@ impl WindowKeys {
     fn run(&mut self, action: WindowKey, window: &mut Window, cx: &mut Context<SoundWindow>) {
         match action {
             WindowKey::Handled => {}
+            WindowKey::AutoEq => super::view::show(Show::AutoEq, cx),
             WindowKey::Close => {
                 // A held shortcut must not close the player when it regains focus.
                 *cx.default_global::<keyseq::ShortcutPress>() = std::mem::take(&mut self.press);
-                window.remove_window();
+                let view = cx.entity().downgrade();
+                window.defer(cx, move |window, cx| {
+                    let _ = view.update(cx, |view, cx| view.close(window, cx));
+                });
             }
             WindowKey::Quit => dispatch::post(Action::Command(Command::Quit), Origin::Keymap, cx),
         }
@@ -143,7 +147,10 @@ impl SoundWindow {
             move |_, _, window, _| {
                 window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture {
-                        let _ = view.update(cx, |view, _| view.keys = WindowKeys::default());
+                        let _ = view.update(cx, |view, cx| {
+                            view.keys = WindowKeys::default();
+                            view.finish_adjustment(false, cx);
+                        });
                     }
                 });
             },
@@ -153,6 +160,10 @@ impl SoundWindow {
     }
 
     pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closing.is_some() {
+            cx.stop_propagation();
+            return;
+        }
         if keyseq::pass_native_close(event, cx) {
             if !event.is_held
                 && let Some(stroke) = keyseq::key_stroke(&event.keystroke)
@@ -177,10 +188,15 @@ impl SoundWindow {
         }
         let key = stroke.key;
         let mods = stroke.modifiers;
+        // Holding Esc must not dismiss the next level after cancelling an edit.
+        if key == Key::Escape && event.is_held {
+            cx.stop_propagation();
+            return;
+        }
         if external(cx) {
             if key == Key::Escape {
                 cx.stop_propagation();
-                window.remove_window();
+                self.close(window, cx);
             }
             return;
         }
@@ -199,38 +215,41 @@ impl SoundWindow {
             match key {
                 Key::Escape => self.close_sheet(window, cx),
                 Key::Enter | Key::Space if !event.is_held => self.choose(self.index, window, cx),
-                _ if matches!(modal, Modal::Help) => scroll(&self.help, key),
                 Key::Tab | Key::Up | Key::Left | Key::Down | Key::Right | Key::Char('j' | 'k') => {
                     let back = matches!(key, Key::Up | Key::Left | Key::Char('k')) || (key == Key::Tab && mods.shift);
                     self.index = (self.index + if back { count - 1 } else { 1 }) % count;
                 }
                 _ => {}
             }
+        } else if self.adjusting {
+            if key == Key::Char('b') && mods.shift && !(mods.alt || mods.cmd || mods.ctrl) {
+                if !event.is_held {
+                    self.compare(cx);
+                }
+            } else {
+                self.adjust_key(stroke, event.is_held, cx);
+            }
         } else if key == Key::Escape {
             if self.download.is_some() || self.message.is_some() {
                 self.dismiss(window, cx);
             } else if self.page == SoundPage::Info {
-                self.page(SoundPage::Equalizer, cx);
+                self.toggle_info(cx);
             } else {
-                window.remove_window();
+                self.close(window, cx);
             }
         } else if mods.ctrl || mods.cmd {
             match key {
                 Key::Char('z') => self.command(if mods.shift { SoundCommand::Redo } else { SoundCommand::Undo }, cx),
                 Key::Char('y') => self.command(SoundCommand::Redo, cx),
                 Key::Char('s') if !event.is_held => self.modal(Modal::Save, window, cx),
-                Key::Tab => self.step_page(mods.shift, cx),
                 _ => return,
             }
         } else if mods.alt {
             return;
-        } else if key == Key::Char('?') || (key == Key::Char('/') && mods.shift) {
-            self.modal(Modal::Help, window, cx);
-        } else if key == Key::Char(':') || (key == Key::Char(';') && mods.shift) {
-            self.commands(window, cx);
         } else {
             let eq = self.page == SoundPage::Equalizer;
             let speed = self.page == SoundPage::Speed;
+            let parametric = eq && self.settings.mode == EqMode::Parametric;
             self.message = None;
             if matches!(
                 key,
@@ -243,7 +262,7 @@ impl SoundWindow {
                     | Key::Right
                     | Key::Home
                     | Key::End
-                    | Key::Char('h' | 'j' | 'k' | 'l')
+                    | Key::Char('h' | 'j' | 'k' | 'l' | '0'..='9' | '-' | '.' | ',')
             ) {
                 // Wheel scrolling can hide a selected field. Bring it back before
                 // moving focus, changing its value or opening an editor.
@@ -254,61 +273,75 @@ impl SoundWindow {
                 }
             }
             match key {
-                Key::Char('1') => self.page(SoundPage::Equalizer, cx),
-                Key::Char('2') => self.page(SoundPage::Dynamics, cx),
-                Key::Char('3') => self.page(SoundPage::Speed, cx),
-                Key::Char('4' | 'i') => self.page(SoundPage::Info, cx),
-                Key::Char('p') => self.present(Show::Browse, window, cx),
-                Key::Char('s') => self.modal(Modal::Save, window, cx),
-                Key::Char('b') if !event.is_held => self.command(SoundCommand::Eq(!self.settings.eq_enabled), cx),
-                Key::Char('d') if !event.is_held => {
-                    let assigned = cx.global::<Sound>().session.assigned();
-                    self.command(SoundCommand::Assign(!assigned), cx);
-                }
-                Key::Char('a') if eq && self.settings.mode == EqMode::Parametric && !event.is_held => {
-                    self.command(SoundCommand::Add(None), cx)
-                }
-                Key::Delete | Key::Backspace if eq && !event.is_held => self.command(SoundCommand::Remove, cx),
-                Key::Char('r') if speed => self.command(SoundCommand::ResetSpeed, cx),
-                Key::Char('n') if speed => self.activate(Control::Nightcore, window, cx),
+                Key::Char('[' | ']') if !event.is_held => self.step_page(key == Key::Char('['), cx),
                 Key::Tab => self.next_focus(mods.shift),
                 Key::Char('k' | 'j') | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown
                     if self.page == SoundPage::Info =>
                 {
                     scroll(&self.scroll.handle, key);
                 }
-                Key::PageDown | Key::Char(']') => self.step_page(false, cx),
-                Key::PageUp | Key::Char('[') => self.step_page(true, cx),
-                Key::Enter | Key::Space if !event.is_held => {
-                    if self.page == SoundPage::Info {
-                        self.page(SoundPage::Equalizer, cx);
-                    } else if let Some(control) = self.focus.clone().filter(|c| !matches!(c, Control::Band(_))) {
-                        self.activate(control, window, cx);
-                    } else {
-                        self.edit(Edit::Exact(self.default_field()), window, cx);
-                    }
-                }
-                Key::Left | Key::Right | Key::Char('h' | 'l')
-                    if eq && (matches!(key, Key::Char(_)) || matches!(self.focus, None | Some(Control::Band(_)))) =>
-                {
-                    self.select_band(if matches!(key, Key::Left | Key::Char('h')) { -1 } else { 1 }, cx);
-                }
-                Key::Char('k' | 'j') | Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End
+                Key::Char('h' | 'j' | 'k' | 'l')
+                | Key::Up
+                | Key::Down
+                | Key::Left
+                | Key::Right
+                | Key::Home
+                | Key::End
                     if self.page != SoundPage::Info =>
                 {
-                    let parameter = match (&self.focus, key) {
-                        (Some(Control::Field(p)), k) if !matches!(k, Key::Char(_)) => *p,
-                        _ => self.default_field(),
-                    };
-                    let value = parameter.value(&self.settings, self.selected);
-                    let value = nudge(parameter, value, key, mods.shift);
-                    if let Some(cmd) = self.field(parameter, value) {
-                        if !eq || matches!(self.focus, Some(Control::Field(_))) {
-                            self.focus = Some(Control::Field(parameter));
-                        } else {
-                            self.focus = Some(Control::Band(self.selected));
-                        }
-                        self.command(cmd, cx);
+                    self.navigate(key, window, cx)
+                }
+                _ if event.is_held => return,
+                Key::Char('i') => self.toggle_info(cx),
+                Key::Char('p') => self.present(Show::Browse, window, cx),
+                Key::Char('s') => self.modal(Modal::Save, window, cx),
+                Key::Char('b') if mods.shift => self.compare(cx),
+                Key::Char('b') => self.command(SoundCommand::Eq(!self.settings.eq_enabled), cx),
+                Key::Char('c') => self.command(SoundCommand::Compressor(!self.settings.compressor.enabled), cx),
+                Key::Char('o') => self.command(SoundCommand::Mono(!self.settings.mono), cx),
+                Key::Char('n') => self.command(SoundCommand::Nightcore, cx),
+                Key::Char('d') if mods.shift => self.command(SoundCommand::Daycore, cx),
+                Key::Char('d') => {
+                    let assigned = cx.global::<Sound>().session.assigned();
+                    self.command(SoundCommand::Assign(!assigned), cx);
+                }
+                Key::Char('m') if eq => {
+                    let mode = if parametric { SoundCommand::Graphic(None) } else { SoundCommand::Parametric };
+                    self.command(mode, cx);
+                    self.focus = Some(Control::Band(self.selected));
+                }
+                Key::Char('t') if eq => {
+                    self.command(SoundCommand::Band(!self.settings.eq().bands[self.selected].enabled), cx);
+                }
+                Key::Char('a') if eq && mods.shift => self.activate(pages::preamp_toggle(&self.settings), window, cx),
+                Key::Char('a') if parametric => self.command(SoundCommand::Add(None), cx),
+                Key::Char('f') if parametric => self.activate(Control::Kind, window, cx),
+                Key::Delete | Key::Backspace if parametric && self.settings.parametric.bands.len() > 1 => {
+                    self.command(SoundCommand::Remove, cx)
+                }
+                Key::Char('x') if speed => self.command(SoundCommand::Link(!self.settings.linked), cx),
+                Key::Char('r') if speed && mods.shift => {
+                    self.command(SoundCommand::Remember(!self.settings.remember_speed), cx)
+                }
+                Key::Char('r') if speed => self.command(SoundCommand::ResetSpeed, cx),
+                Key::Char('r') if eq => self.command(SoundCommand::Flatten, cx),
+                Key::Char('r') if self.page == SoundPage::Dynamics => self.activate(Control::ResetDynamics, window, cx),
+                Key::Enter | Key::Space if self.page == SoundPage::Info => self.toggle_info(cx),
+                Key::Enter | Key::Space => {
+                    let target = self.keyboard_target();
+                    if matches!(target, Control::Field(_) | Control::Band(_)) {
+                        self.begin_adjustment(target, cx);
+                    } else {
+                        self.activate(target, window, cx);
+                    }
+                }
+                Key::Char('0'..='9' | '-' | '+' | '.' | ',') if self.page != SoundPage::Info => {
+                    let target = self.keyboard_target();
+                    if matches!(target, Control::Field(_)) {
+                        self.begin_adjustment(target, cx);
+                        self.adjust_key(stroke, false, cx);
+                    } else if target == Control::Count {
+                        self.edit_count(key, window, cx);
                     }
                 }
                 _ => return,
@@ -322,6 +355,7 @@ impl SoundWindow {
         let pages = [SoundPage::Equalizer, SoundPage::Dynamics, SoundPage::Speed];
         let index = pages.iter().position(|page| self.page == *page).unwrap_or(if back { 0 } else { 2 });
         self.page(pages[(index + if back { 2 } else { 1 }) % 3], cx);
+        self.focus = Some(self.keyboard_target());
     }
 }
 
@@ -341,7 +375,7 @@ fn scroll(handle: &ScrollHandle, key: Key) {
     handle.set_offset(point(at.x, y.clamp(-limit, px(0.))));
 }
 
-fn nudge(p: Parameter, value: f32, key: Key, coarse: bool) -> f32 {
+pub(super) fn nudge(p: Parameter, value: f32, key: Key, coarse: bool) -> f32 {
     use Parameter::*;
     let (lo, hi) = p.range();
     let step = match p {
@@ -369,6 +403,16 @@ mod tests {
 
     fn press(keys: &mut WindowKeys, map: &Keymap, key: &str, sheet: bool) -> Option<WindowKey> {
         keys.feed(map, (key.parse().unwrap(), None), sheet)
+    }
+
+    #[test]
+    fn preview_uses_the_mapped_sequence_outside_text_fields() {
+        let map = Keymap::default();
+        let mut keys = WindowKeys::default();
+        assert_eq!(press(&mut keys, &map, "g", false), Some(WindowKey::Handled));
+        assert_eq!(press(&mut keys, &map, "E", false), Some(WindowKey::AutoEq));
+        assert_eq!(press(&mut keys, &map, "g", true), None);
+        assert_eq!(press(&mut keys, &map, "E", true), None);
     }
 
     #[test]
@@ -435,12 +479,12 @@ mod tests {
     fn sheets_keep_text_and_navigation_even_if_rebound_globally() {
         let map = map("[keymap.global]\nq = 'quit'\nW = 'close-window'\nj = 'quit'\n'<Enter>' = 'close-window'\n");
         let mut keys = WindowKeys::default();
-        for key in ["q", "W", "j", "<Enter>"] {
+        for key in ["q", "W", "j", "g", "<Enter>"] {
             assert_eq!(press(&mut keys, &map, key, true), None, "{key}");
         }
         assert_eq!(press(&mut keys, &map, "q", false), Some(WindowKey::Quit));
         assert_eq!(press(&mut keys, &map, "W", false), Some(WindowKey::Close));
-        for key in ["1", "3", "p", "<Space>", "<C-z>", "<Tab>", "g", ",", "<Esc>"] {
+        for key in ["1", "3", "p", "<Space>", "<C-z>", "<Tab>", ",", "<Esc>"] {
             assert_eq!(press(&mut keys, &map, key, false), None, "{key}");
         }
     }

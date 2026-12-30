@@ -196,12 +196,15 @@
       "title": "Window menu",
       "trigger": "The user clicks ⋯ to the right of the tabs.",
       "state": "Main window.",
-      "response": "The menu offers search, settings, files and help.",
-      "check": "Home and End highlight the first and last items. Esc closes the menu.",
+      "response": "The menu offers search, Sound, settings, files and help.",
+      "check": "Select Sound and close it with Esc. Reopen the menu. Home and End highlight the first and last items. Esc closes the menu.",
       "keys": "⋯ · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
       "clips": [
         "window-menu.gif"
+      ],
+      "commands": [
+        "eq"
       ]
     },
     {
@@ -231,9 +234,9 @@
       "title": "Shortcut hints",
       "trigger": "Press `g` or comma and pause.",
       "state": "Keyboard navigation.",
-      "response": "Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.",
+      "response": "Hints for the next key fade in at the bottom. After g, e opens Sound and E previews AutoEq. Holding a key cannot complete a sequence.",
       "check": "Press `g` twice for the top. Esc cancels. A command bound to `g` runs after one second. In Gamepad, set RB to Shortcut 1 and Shortcut 1 to `g`. Press RB, then keyboard `a`. The album joins the queue.",
-      "keys": "g · ,",
+      "keys": "g · , · ge · gE",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences",
       "clips": [
         "window-prefix.gif"
@@ -427,10 +430,11 @@
       "title": "macOS menu commands",
       "trigger": "The user chooses an item in File, Edit, View, Controls, Window or Help.",
       "state": "macOS.",
-      "response": "A service hides folder actions and the random album command. Search, filter and Play Next stay available.",
+      "response": "The app menu opens Sound. A service hides folder actions and the random album command. Search, filter and Play Next stay available.",
       "check": "Does the menu change when the user switches sources? After `reload-config`, do the new shortcuts appear and does the selected command run once?",
       "commands": [
-        "reload-config"
+        "reload-config",
+        "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts"
     },
@@ -490,7 +494,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3229",
       "see": [
         "yandex"
       ],
@@ -512,7 +516,7 @@
         "crash-logs"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L144"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L147"
     },
     {
       "id": "window-motion",

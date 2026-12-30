@@ -1050,7 +1050,6 @@ impl Gallery {
             PlayerBarEvent::ShowTrack
             | PlayerBarEvent::TrackMenu(_)
             | PlayerBarEvent::ShowScreen
-            | PlayerBarEvent::ShowSound
             | PlayerBarEvent::StopExternal
             | PlayerBarEvent::Shuffle
             | PlayerBarEvent::Repeat => {}

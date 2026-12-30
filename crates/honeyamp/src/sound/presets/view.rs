@@ -60,15 +60,6 @@ impl Browser {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("sound-presets")),
             )
-            .child(
-                div()
-                    .px(px(7.))
-                    .rounded_full()
-                    .bg(p.white(0.06))
-                    .text_color(p.text_2)
-                    .text_size(px(11.))
-                    .child(count.to_string()),
-            )
             .child(div().flex_1())
             .child(
                 self.button("preset-close", Focus::Close, p, window, cx)

@@ -14,7 +14,7 @@ use honeyamp_core::{
 };
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
-    controls::{button_surface, palette},
+    controls::{Kbd, button_surface, palette},
     icon::{Icon, icon},
     motion::{Clock, Motion, Time, Tween},
     theme, tint,
@@ -74,6 +74,11 @@ fn hardware(cx: &App) -> Option<&OutputInfo> {
 
 fn eligible(cx: &App) -> Option<&OutputInfo> {
     hardware(cx).filter(|_| !cx.global::<Sound>().session.assigned() && !super::external(cx))
+}
+
+pub(super) fn current_match(cx: &App) -> Option<Model> {
+    let index = &cx.global::<Sound>().catalogue;
+    if same_output(index.matched_output.as_ref()?, hardware(cx)) { index.matched.clone() } else { None }
 }
 
 pub(super) fn output_changed(cx: &mut App) {
@@ -249,7 +254,12 @@ fn progress(fade: &mut Tween, active: bool, clock: &Clock, now: Time) -> (f32, f
     (shown, lift)
 }
 
-pub(crate) fn suggestion(bottom: f32, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub(crate) fn suggestion(
+    bottom: f32,
+    context: honeyamp_core::keymap::Context,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let index = &cx.try_global::<Sound>()?.catalogue;
     let offer = index.offer.clone().filter(|offer| same_output(&offer.output, eligible(cx)));
     // Modals may delay the first paint. Start the countdown only here.
@@ -275,6 +285,7 @@ pub(crate) fn suggestion(bottom: f32, window: &mut Window, cx: &mut App) -> Opti
         (visible.clone(), shown, lift)
     });
     let offer = offer?;
+    let hint = crate::main_window::mouse::shortcut_hint(cx, context, &honeyamp_core::command::Command::PREVIEW_AUTOEQ);
     let p = palette(window, cx);
     let fill = Rgba { a: 0.97, ..p.overlay };
     let card = button_surface("autoeq-preview", fill, tint::mix(fill, p.accent, 0.12), window, cx)
@@ -307,6 +318,7 @@ pub(crate) fn suggestion(bottom: f32, window: &mut Window, cx: &mut App) -> Opti
                 ),
         )
         .child(div().flex_none().text_color(p.accent_soft).child(tr("sound-preview")))
+        .when_some(hint, |d, keys| d.child(Kbd::new(keys)))
         .child(icon(Icon::ChevronRight, 15., p.accent_soft))
         .when(active && shown > 0., |card| {
             card.occlude().on_click(move |_, _, cx| {

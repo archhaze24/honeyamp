@@ -278,17 +278,17 @@ const SOUND_VALUE: ArgSpec = ArgSpec { name: "setting", forms: "VALUE", optional
 const EQ_ARGS: &[ArgSpec] = &[
     ArgSpec {
         name: "action",
-        forms: "on|off|graphic|parametric|preamp|band|gain|freq|q|filter|add|remove|reset|undo|redo|preset|save|assign|import|export",
+        forms: "on|off|graphic|parametric|preamp|band|gain|freq|q|filter|add|remove|reset|undo|redo|preset|autoeq|save|assign|import|export",
         optional: true,
     },
     SOUND_VALUE,
 ];
 const DSP_ARGS: &[ArgSpec] = &[
-    ArgSpec { name: "action", forms: "equalizer|dynamics|speed|info|save|export", optional: true },
+    ArgSpec { name: "action", forms: "equalizer|dynamics|speed|info|mono|save|export", optional: true },
     ArgSpec { name: "setting", forms: "NAME", optional: true },
 ];
 const SPEED_ARGS: &[ArgSpec] = &[
-    ArgSpec { name: "action", forms: "link|remember|reset", optional: true },
+    ArgSpec { name: "action", forms: "link|remember|nightcore|daycore|reset", optional: true },
     ArgSpec { name: "switch", forms: "on|off", optional: true },
 ];
 const RATE_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "0.5-2", optional: false }];

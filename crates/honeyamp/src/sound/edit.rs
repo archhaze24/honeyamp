@@ -10,10 +10,7 @@ use super::{
 };
 use gpui::{Context, Window};
 use honeyamp_core::{
-    command::{
-        self, Command,
-        sound::{FILTERS, Parameter, SoundCommand, SoundPage},
-    },
+    command::sound::{FILTERS, Parameter, SoundCommand, SoundPage},
     sound::{EqMode, Preset, PresetScope},
 };
 use honeyamp_i18n::tr;
@@ -41,6 +38,7 @@ impl SoundWindow {
     }
 
     pub fn present(&mut self, request: Show, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_adjustment(false, cx);
         self.dismiss(window, cx);
         if external(cx) {
             return;
@@ -55,6 +53,16 @@ impl SoundWindow {
             Show::Name(scope) => self.edit(Edit::Name(scope), window, cx),
             Show::Import => self.import(cx),
             Show::Export(scope) => self.export(scope, cx),
+            Show::AutoEq => {
+                self.page(SoundPage::Equalizer, cx);
+                if let Some(model) = super::catalogue::current_match(cx) {
+                    cx.global_mut::<Sound>().catalogue.dismiss();
+                    self.download(model, cx);
+                } else {
+                    self.browser = Some(Browser::autoeq(window, cx));
+                    self.enter(cx);
+                }
+            }
             Show::Model(model) => {
                 self.page(SoundPage::Equalizer, cx);
                 self.download(model, cx);
@@ -112,19 +120,14 @@ impl SoundWindow {
             Modal::Delete(_) => 1,
             _ => 0,
         };
-        self.help.set_offset(Default::default());
         self.modal = Some(modal);
         self.enter(cx);
-    }
-
-    pub fn commands(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.edit(Edit::Commands, window, cx);
     }
 
     pub fn edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss(window, cx);
         let text = match edit {
-            Edit::Name(_) | Edit::Commands => String::new(),
+            Edit::Name(_) => String::new(),
             Edit::Count => self.settings.graphic.bands.len().to_string(),
             Edit::Exact(p) => p.value(&self.settings, self.selected).to_string(),
         };
@@ -151,7 +154,6 @@ impl SoundWindow {
             Control::Save => self.modal(Modal::Save, window, cx),
             Control::Count => self.edit(Edit::Count, window, cx),
             Control::Kind => self.modal(Modal::Kind, window, cx),
-            Control::Nightcore => self.command(Parameter::Rate.set(1.25).unwrap(), cx),
             Control::ResetDynamics => {
                 self.message = edit_session(cx, |session| {
                     session.edit(|s| {
@@ -201,11 +203,10 @@ impl SoundWindow {
         }
     }
 
-    fn entered(&self, mode: Edit, value: &str) -> Result<Command, String> {
+    fn entered(&self, mode: Edit, value: &str) -> Result<SoundCommand, String> {
         let value = value.trim();
         let range = || tr("sound-range-error").to_owned();
         let command = match mode {
-            Edit::Commands => return command::parse(value.trim_start_matches(':').trim()).map_err(|e| e.to_string()),
             Edit::Name(scope) => {
                 if !Preset::valid_name(value) {
                     return Err(tr("sound-name-error").into());
@@ -219,7 +220,7 @@ impl SoundWindow {
                 self.field(parameter, value.replace(',', ".").parse().map_err(|_| range())?).ok_or_else(range)?
             }
         };
-        Ok(Command::Sound(command))
+        Ok(command)
     }
 
     pub fn submit(&mut self, value: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -231,19 +232,11 @@ impl SoundWindow {
             return;
         };
         match self.entered(editor.mode, &value) {
-            Ok(Command::Sound(cmd)) => {
+            Ok(cmd) => {
                 self.command(cmd, cx);
                 if self.message.is_none() {
                     self.close_sheet(window, cx);
                 }
-            }
-            Ok(command) => {
-                self.dismiss(window, cx);
-                crate::dispatch::post(
-                    crate::dispatch::Action::Command(command),
-                    crate::dispatch::Origin::CommandLine,
-                    cx,
-                );
             }
             Err(error) => {
                 self.message = Some(error);
@@ -308,7 +301,7 @@ impl SoundWindow {
                 });
                 self.message = result.err().map(str::to_owned);
             }
-            Modal::Preview(_) | Modal::Help => {}
+            Modal::Preview(_) => {}
         }
         cx.notify();
     }
@@ -325,12 +318,6 @@ impl SoundWindow {
             current.map_or(0, |i| (i + 1) % list.len())
         };
         self.focus = Some(list[next].clone());
-    }
-
-    pub fn select_band(&mut self, step: isize, cx: &mut Context<Self>) {
-        let index = self.selected.saturating_add_signed(step).min(self.settings.eq().bands.len() - 1);
-        self.focus = Some(Control::Band(index));
-        self.command(SoundCommand::Select(index), cx);
     }
 
     pub fn default_field(&self) -> Parameter {

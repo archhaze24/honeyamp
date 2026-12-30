@@ -166,6 +166,7 @@ impl<'a> Chart<'a> {
         selected: usize,
         parametric: bool,
         rate: u32,
+        grabbed: f32,
     ) -> Vec<Handle> {
         let p = self.palette;
         for db in [-12, -6, 0, 6, 12] {
@@ -212,20 +213,26 @@ impl<'a> Chart<'a> {
                 3.6
             };
             if hot {
-                self.dot(handle.center, 12., tint.opacity(0.16), tint.opacity(0.4), 1.);
+                self.dot(
+                    handle.center,
+                    12. + 2. * grabbed,
+                    tint.opacity(0.16 + 0.06 * grabbed),
+                    tint.opacity(0.4 + 0.5 * grabbed),
+                    1. + 0.5 * grabbed,
+                );
             }
             self.dot(handle.center, radius, color, outline, 1.8);
             if hot {
                 self.dot(handle.center, 2.2, if enabled { p.ground } else { tint }, p.ground, 0.);
                 if parametric && self.width > 270. {
-                    self.band_label(handle);
+                    self.band_label(handle, grabbed);
                 }
             }
         }
         handles
     }
 
-    fn band_label(&mut self, handle: Handle) {
+    fn band_label(&mut self, handle: Handle, grabbed: f32) {
         let Some(y) = band_label_y(f32::from(handle.center.y), self.top, self.height) else { return };
         let color = band_color(handle.index, self.palette);
         let hz = handle.band.frequency_hz;
@@ -235,15 +242,18 @@ impl<'a> Chart<'a> {
         } else {
             format!("Q {:.2}", handle.band.q)
         };
-        let x = f32::from(handle.center.x).clamp(self.left + 68., self.x(1.) - 68.);
-        let bounds = Bounds::centered_at(at(x, y), size(px(136.), px(22.)));
+        let expand = if handle.band.kind.uses_gain() { grabbed } else { 0. };
+        let half = 68. + 31. * expand;
+        let x = f32::from(handle.center.x).clamp(self.left + half, self.x(1.) - half);
+        let bounds = Bounds::centered_at(at(x, y), size(px(2. * half), px(22.)));
         self.window.paint_quad(
             fill(bounds, honeyamp_ui::tint::mix(gpui::rgb(0x1e1e23), color, 0.026))
                 .corner_radii(px(6.))
                 .border_color(color.opacity(0.34))
                 .border_widths(px(1.)),
         );
-        self.label(format!("{frequency}  ·  {value}"), x, y, TextAlign::Center, color);
+        let q = if expand > 0.85 { format!("  ·  Q {:.2}", handle.band.q) } else { String::new() };
+        self.label(format!("{frequency}  ·  {value}{q}"), x, y, TextAlign::Center, color);
     }
 
     pub fn dynamics(&mut self, comp: Compressor) {
