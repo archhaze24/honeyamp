@@ -37,9 +37,20 @@ const WHEEL_LINE: f32 = 44.0;
 /// group near the screen, and of the tiles of the row at the top.
 type Ranges = (Range<usize>, Range<usize>, Range<usize>, Range<usize>);
 
+#[derive(Clone, Copy)]
+struct ThumbnailColors {
+    measured: CoverColors,
+    /// Lets a metadata refresh distinguish a repeated placeholder from an
+    /// explicit change of colour in an otherwise unchanged listing.
+    listed: Option<CoverColors>,
+}
+
 #[derive(Clone)]
 pub(super) struct Cover {
     pub image: Arc<RenderImage>,
+    /// Measured from this thumbnail. A fresh library listing only has a
+    /// single placeholder colour, even when we still hold the pixels.
+    colors: Option<ThumbnailColors>,
     /// When the cover began fading in, if it arrived after its tile.
     since: Option<Time>,
     /// The tile and panel can still draw this image while the provider loads the next one.
@@ -47,6 +58,16 @@ pub(super) struct Cover {
 }
 
 impl Cover {
+    fn restore_colors(&mut self, album: &mut GridAlbum) {
+        if let Some(colors) = &mut self.colors
+            && !self.reloading
+            && !album.missing_cover
+        {
+            colors.listed = Some(album.colors);
+            album.colors = colors.measured;
+        }
+    }
+
     pub fn opacity(&self, now: Time) -> f32 {
         self.since.map_or(1.0, |since| (now.since(since) / Motion::COVER.seconds).min(1.0))
     }
@@ -88,7 +109,7 @@ struct Remembered {
     scroll: f32,
     anchor: Option<(AlbumKey, f32)>,
     /// The images of the tiles on screen, then of those nearby, and of their collages.
-    covers: Vec<(AlbumKey, Arc<RenderImage>)>,
+    covers: Vec<(AlbumKey, Cover)>,
     /// How many of `covers` are of the tiles that were on screen.
     on_screen: usize,
 }
@@ -709,6 +730,9 @@ pub(super) struct Model {
     /// Colours of titles still highlighted or on their way back to plain.
     playing_titles: HashMap<AlbumKey, ColorFade>,
     pub covers: HashMap<AlbumKey, Cover>,
+    /// Visible keys in order of last use. The images stay in `covers`, so
+    /// invalidating a cover never leaves a second copy to restore.
+    recent_covers: Vec<AlbumKey>,
     pub outgoing: HashMap<AlbumKey, OutgoingPicture>,
     pub large_cover: Option<(AlbumKey, Arc<RenderImage>)>,
     /// The view whose tiles these are (lower case; empty when it is not told) and what
@@ -811,6 +835,7 @@ impl Model {
             playing_group: None,
             playing_titles: HashMap::new(),
             covers: HashMap::new(),
+            recent_covers: Vec::new(),
             outgoing: HashMap::new(),
             large_cover: None,
             view: String::new(),
@@ -1008,12 +1033,26 @@ impl Model {
         self.albums.len() == albums.len() && self.albums.iter().zip(albums).all(|(old, new)| old.key == new.key)
     }
 
-    pub(super) fn replace_albums(&mut self, albums: Vec<GridAlbum>, target: Option<AlbumKey>, now: Time) {
+    pub(super) fn replace_albums(&mut self, mut albums: Vec<GridAlbum>, target: Option<AlbumKey>, now: Time) {
         self.outgoing.clear();
         // The same albums in the same order with new titles or colours: nothing moves,
         // not even a scroll that is under way.
         if self.same_order(&albums) {
             self.collage_keys = collage_keys(&albums);
+            // If only the caption changed, keep the measured tint. An update
+            // to the colours alone still replaces it, as before.
+            for (key, cover) in &self.covers {
+                let Some(&index) = self.index.get(key) else { continue };
+                let (old, new) = (&self.albums[index], &mut albums[index]);
+                if (old.title != new.title || old.artist != new.artist)
+                    && !cover.reloading
+                    && !new.missing_cover
+                    && let Some(colors) = cover.colors
+                    && colors.listed == Some(new.colors)
+                {
+                    new.colors = old.colors;
+                }
+            }
             self.albums = albums;
             self.follow_notes();
             return;
@@ -1049,6 +1088,11 @@ impl Model {
         self.events.extend(closed.into_iter().map(GridEvent::Closed));
         let covers = std::mem::take(&mut self.covers);
         self.covers = covers.into_iter().filter(|(key, _)| self.wants_cover(*key)).collect();
+        for (key, cover) in &mut self.covers {
+            if let Some(&index) = self.index.get(key) {
+                cover.restore_colors(&mut self.albums[index]);
+            }
+        }
         if self.large_cover.as_ref().is_some_and(|(key, _)| !self.accepts_large_cover(*key)) {
             self.large_cover = None;
         }
@@ -1126,6 +1170,7 @@ impl Model {
             return;
         }
         let left = std::mem::replace(&mut self.view, view);
+        self.recent_covers.clear();
         self.departing = TileSnapshot::default();
         self.reflow_from.clear();
         self.reflow = Tween::fixed(1.0);
@@ -1216,7 +1261,7 @@ impl Model {
                     break 'tiles;
                 }
                 room -= bytes;
-                covers.push((key, cover.image.clone()));
+                covers.push((key, Cover { since: None, ..cover.clone() }));
             }
         }
         // No tile nearby was reached: all of them were on screen.
@@ -1256,7 +1301,8 @@ impl Model {
         }
         let mut saved = HashSet::new();
         for remembered in self.remembered.iter().map(|(_, view)| view).chain(&self.before_filter) {
-            for (_, image) in &remembered.covers {
+            for (_, cover) in &remembered.covers {
+                let image = &cover.image;
                 let id = Arc::as_ptr(image);
                 if saved.insert(id) {
                     let bytes = image_bytes(image);
@@ -1278,7 +1324,8 @@ impl Model {
         let mut holders: HashMap<*const RenderImage, usize> = HashMap::new();
         let mut total = 0;
         for remembered in self.remembered.iter().map(|(_, view)| view).chain(&self.before_filter) {
-            for (_, image) in &remembered.covers {
+            for (_, cover) in &remembered.covers {
+                let image = &cover.image;
                 let count = holders.entry(Arc::as_ptr(image)).or_default();
                 if *count == 0 {
                     total += image_bytes(image);
@@ -1290,7 +1337,8 @@ impl Model {
             for old in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
                 let keep = if nearby { old.on_screen } else { 0 };
                 while total > self.remembered_limit && old.covers.len() > keep {
-                    let Some((_, image)) = old.covers.pop() else { break };
+                    let Some((_, cover)) = old.covers.pop() else { break };
+                    let image = cover.image;
                     let count = holders.get_mut(&Arc::as_ptr(&image)).expect("counted above");
                     *count -= 1;
                     if *count == 0 {
@@ -1344,12 +1392,30 @@ impl Model {
         }
     }
 
-    fn restore_covers(&mut self, covers: &[(AlbumKey, Arc<RenderImage>)]) {
-        for &(key, ref image) in covers {
-            if self.wants_cover(key) {
-                self.covers.entry(key).or_insert_with(|| Cover { image: image.clone(), since: None, reloading: false });
+    fn restore_covers(&mut self, covers: &[(AlbumKey, Cover)]) {
+        for (key, saved) in covers {
+            if self.wants_cover(*key)
+                && let std::collections::hash_map::Entry::Vacant(slot) = self.covers.entry(*key)
+            {
+                let cover = slot.insert(saved.clone());
+                if let Some(&index) = self.index.get(key) {
+                    cover.restore_colors(&mut self.albums[index]);
+                }
             }
         }
+    }
+
+    fn group_colors(&self, mut details: GroupDetails) -> GroupDetails {
+        for album in &mut details.albums {
+            if !album.missing_cover
+                && let Some(cover) = self.covers.get(&album.key)
+                && !cover.reloading
+                && let Some(colors) = cover.colors
+            {
+                album.colors = colors.measured;
+            }
+        }
+        details
     }
 
     /// A rescan can change an image without moving the tile. Also drop copies
@@ -1367,7 +1433,7 @@ impl Model {
             match change(key) {
                 CoverChange::Keep => self.large_cover = Some((key, image)),
                 CoverChange::Reload => {
-                    self.covers.entry(key).or_insert(Cover { image, since: None, reloading: true });
+                    self.covers.entry(key).or_insert(Cover { image, colors: None, since: None, reloading: true });
                 }
                 CoverChange::Remove => {}
             }
@@ -1492,23 +1558,43 @@ impl Model {
     /// Gives an album its cover. The same image again changes nothing; a new one
     /// replaces the old, which is freed once nothing else holds it.
     pub fn set_cover(&mut self, key: AlbumKey, image: Arc<RenderImage>, since: Option<Time>) -> bool {
+        self.set_thumbnail(key, image, since, None)
+    }
+
+    pub fn set_thumbnail(
+        &mut self,
+        key: AlbumKey,
+        image: Arc<RenderImage>,
+        since: Option<Time>,
+        colors: Option<CoverColors>,
+    ) -> bool {
         if !self.wants_cover(key) {
             return false;
         }
+        let colors = colors.map(|measured| ThumbnailColors {
+            measured,
+            listed: self.index_of(key).map(|index| self.albums[index].colors),
+        });
+        let recolored = colors.is_some_and(|colors| self.set_colors(key, colors.measured));
         // A cover already shown is only swapped: it does not fade in again.
-        let since = match self.covers.get(&key) {
-            Some(cover) if !cover.reloading && Arc::ptr_eq(&cover.image, &image) => return false,
+        let since = match self.covers.get_mut(&key) {
+            Some(cover) if !cover.reloading && Arc::ptr_eq(&cover.image, &image) => {
+                if cover.colors.is_none() || recolored {
+                    cover.colors = colors;
+                }
+                return recolored;
+            }
             Some(cover) => cover.since,
             None => since,
         };
         self.outgoing.remove(&key);
-        self.covers.insert(key, Cover { image, since, reloading: false });
+        self.covers.insert(key, Cover { image, colors, since, reloading: false });
         true
     }
 
-    /// Keep a small reserve for reversing direction, independent of how many
-    /// tiles fit at the previous zoom. Evict in batches to avoid churning a row
-    /// at a time. Closing panels and moving tiles still draw their old covers.
+    /// Keep the last few screens ready when scrolling back. Bound the reserve
+    /// by pixel bytes as portraits can be much larger than album thumbnails.
+    /// Closing panels and moving tiles still draw their old covers.
     pub fn trim_covers(&mut self, nearby: &[AlbumKey], playing: Option<AlbumKey>) -> bool {
         const SPARE: usize = 32;
         if self.covers.len() <= SPARE
@@ -1517,12 +1603,28 @@ impl Model {
         {
             return false;
         }
-        let keep: HashSet<_> = nearby.iter().copied().chain(playing).collect();
+        let mut keep: HashSet<_> = nearby.iter().copied().chain(playing).collect();
         if self.covers.keys().filter(|key| !keep.contains(key)).nth(SPARE).is_none() {
             return false;
         }
+        // Only reuse images that made it onto the screen. A large prefetch
+        // or a change of zoom should not displace the most recent rows.
+        let mut bytes = self.remembered_limit.saturating_mul(3).min(64 << 20);
+        for key in self.recent_covers.iter().rev() {
+            if keep.contains(key) {
+                continue;
+            }
+            if let Some(cover) = self.covers.get(key)
+                && !cover.reloading
+                && let Some(left) = bytes.checked_sub(image_bytes(&cover.image))
+            {
+                bytes = left;
+                keep.insert(*key);
+            }
+        }
+        let count = self.covers.len();
         self.covers.retain(|key, _| keep.contains(key));
-        true
+        count != self.covers.len()
     }
 
     pub fn release_cover(&mut self, key: AlbumKey) -> bool {
@@ -2574,7 +2676,7 @@ impl Model {
 
     /// Opens the panel of a group with its albums.
     pub fn open_group(&mut self, key: AlbumKey, details: GroupDetails, clock: &Clock, now: Time) -> bool {
-        let content = Content::Group(GroupBody::new(details, self.metrics.cover));
+        let content = Content::Group(GroupBody::new(self.group_colors(details), self.metrics.cover));
         self.open_content(key, content, clock, now)
     }
 
@@ -2659,6 +2761,7 @@ impl Model {
     /// Keep the cursor and the nested card attached to their albums when a
     /// scan or filter changes the contents of the group under the same key.
     pub fn refresh_group(&mut self, key: AlbumKey, details: GroupDetails, clock: &Clock, now: Time) -> bool {
+        let details = self.group_colors(details);
         let (width, row_gap, viewport) = (self.panel_width(), self.metrics.row_gap, self.viewport.1);
         let Some(panel) = self.open_panel_mut().filter(|panel| panel.key == key) else { return false };
         let height = panel.heights(now, width, row_gap, viewport).0;
@@ -3027,7 +3130,7 @@ impl Model {
         if let Some((key, image)) = &self.large_cover
             && panel.album_body().is_some_and(|body| body.key == *key)
         {
-            art.insert(*key, Cover { image: image.clone(), since: None, reloading: false });
+            art.insert(*key, Cover { image: image.clone(), colors: None, since: None, reloading: false });
         }
         panel.closing = true;
         Some(Box::new(FadingPanel { panel, tile, top, shown, art, opacity: 1.0 }))
@@ -3294,14 +3397,26 @@ impl Model {
                 .iter()
                 .filter_map(|row| row.cover)
                 .collect();
-            let keys = self
+            let mut keys: Vec<_> = self
                 .cover_keys(on_screen.clone(), now)
                 .chain(strip_keys)
                 .chain(self.requested_track_art.iter().copied())
-                .chain(self.cover_keys(around.start..on_screen.start, now))
-                .chain(self.cover_keys(on_screen.end.max(around.start)..around.end, now))
                 .filter(|key| seen.insert(*key))
                 .collect();
+            // Only named library views use stable album keys. Service pages
+            // can reuse row numbers for different pictures after a refresh.
+            if !self.view.is_empty() {
+                // Bound the history even for tiny covers and large collages.
+                const HISTORY: usize = 256;
+                self.recent_covers.retain(|key| !seen.contains(key) && self.covers.contains_key(key));
+                self.recent_covers.extend(keys.iter().copied().take(HISTORY));
+                self.recent_covers.drain(..self.recent_covers.len().saturating_sub(HISTORY));
+            }
+            keys.extend(
+                self.cover_keys(around.start..on_screen.start, now)
+                    .chain(self.cover_keys(on_screen.end.max(around.start)..around.end, now))
+                    .filter(|key| seen.insert(*key)),
+            );
             self.events.push(GridEvent::RangeChanged { visible: on_screen.clone(), top: top.clone(), nearby: keys });
             self.ranges = Some(ranges.clone());
         }
@@ -3412,6 +3527,7 @@ impl Model {
         self.viewport_left = left;
         self.cols = cols;
         if first_layout || reflowed || resized {
+            self.recent_covers.clear();
             let pitch = self.metrics.cover_for(width, cols) + self.metrics.caption + self.metrics.row_gap;
             let limit = hidden_budget(cols, height, pitch);
             let previous = std::mem::replace(&mut self.remembered_limit, limit);
@@ -6469,6 +6585,116 @@ mod tests {
         assert_eq!(hidden_budget(1, 200.0, 200.0), 16 << 20);
         assert_eq!(hidden_budget(8, 601.0, 200.0), 32 << 20);
         assert_eq!(hidden_budget(40, 2160.0, 120.0), REMEMBERED_BYTES);
+    }
+
+    #[test]
+    fn library_thumbnails_restore_their_own_palette_until_a_rescan_replaces_them() {
+        let clock = Clock::new();
+        let mut model = Model::new(Vec::new());
+        model.set_view_albums("Albums", albums(0..50), Time(0.0));
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        let key = AlbumKey(0);
+        let measured = CoverColors::single(Rgb::hex(0x20a080));
+        let placeholder = model.albums[0].colors;
+        assert_ne!(measured, placeholder);
+        assert!(model.set_thumbnail(key, image(), None, Some(measured)));
+
+        model.set_view_albums("Artists", albums(100..110), Time(1.0));
+        assert!(!model.has_cover(key));
+        model.set_view_albums("Albums", albums(0..50), Time(2.0));
+        assert!(model.has_cover(key));
+        assert_eq!(model.albums[0].colors, measured);
+        model.set_albums(albums((0..50).rev()), Time(3.0));
+        assert_eq!(model.albums[49].colors, measured);
+
+        model.retain_covers(|_| CoverChange::Reload);
+        model.set_albums(albums(0..50), Time(4.0));
+        assert_eq!(model.albums[0].colors, placeholder);
+        let replacement = CoverColors::single(Rgb::hex(0x884433));
+        assert!(model.set_thumbnail(key, image(), None, Some(replacement)));
+        model.set_albums(albums((0..50).rev()), Time(5.0));
+        assert_eq!(model.albums[49].colors, replacement);
+        let mut renamed = albums((0..50).rev());
+        renamed[49].title = "Renamed".into();
+        model.set_albums(renamed.clone(), Time(6.0));
+        assert_eq!(model.albums[49].colors, replacement);
+        // With the caption unchanged this is a colour-only refresh.
+        model.set_albums(renamed.clone(), Time(6.5));
+        assert_eq!(model.albums[49].colors, placeholder);
+        let explicit = CoverColors::single(Rgb::hex(0x413141));
+        renamed[49].colors = explicit;
+        model.set_albums(renamed, Time(7.0));
+        assert_eq!(model.albums[49].colors, explicit);
+    }
+
+    #[test]
+    fn a_collage_keeps_the_measured_album_colors_when_opened_and_refreshed() {
+        let clock = Clock::new();
+        let mut model = Model::new(Vec::new());
+        model.set_view_albums("Albums", albums(100..110), Time(0.0));
+        let measured = CoverColors::single(Rgb::hex(0x413141));
+        assert!(model.set_thumbnail(AlbumKey(100), image(), None, Some(measured)));
+        model.set_view_albums("Artists", groups(), Time(1.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.open_group(AlbumKey(1000), group(100..104), &clock, Time(2.0)));
+        let colors = |m: &Model| m.open_panel().unwrap().group().unwrap().details.albums[0].colors;
+        assert_eq!(colors(&model), measured);
+        assert!(model.refresh_group(AlbumKey(1000), group(100..105), &clock, Time(3.0)));
+        assert_eq!(colors(&model), measured);
+        model.retain_covers(|_| CoverChange::Reload);
+        assert!(model.refresh_group(AlbumKey(1000), group(100..104), &clock, Time(4.0)));
+        assert_ne!(colors(&model), measured);
+    }
+
+    #[test]
+    fn restoring_a_filter_does_not_overwrite_new_colors_on_an_existing_tile() {
+        let (mut model, clock) = albums_view();
+        let measured = CoverColors::single(Rgb::hex(0x413141));
+        assert!(model.set_thumbnail(AlbumKey(0), image(), None, Some(measured)));
+        model.update_tiles("albums", albums(0..10), 1, true, &clock, Time(1.0));
+        let mut filtered = albums(0..10);
+        let explicit = CoverColors::single(Rgb::hex(0x314131));
+        filtered[0].colors = explicit;
+        model.update_tiles("albums", filtered, 1, true, &clock, Time(2.0));
+        assert_eq!(model.albums[0].colors, explicit);
+    }
+
+    #[test]
+    fn positional_keys_do_not_get_a_scroll_history() {
+        let (mut model, _) = grid();
+        for key in 0..50 {
+            model.set_cover(AlbumKey(key), image(), None);
+        }
+        assert!(model.trim_covers(&[AlbumKey(49)], None));
+        assert_eq!(model.covers.len(), 1);
+        assert!(model.has_cover(AlbumKey(49)));
+    }
+
+    #[test]
+    fn reversing_scroll_reuses_the_most_recent_visible_covers_within_budget() {
+        let clock = Clock::new();
+        let mut model = Model::new(Vec::new());
+        model.set_view_albums("Albums", albums(0..50), Time(0.0));
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        for key in 0..50 {
+            model.set_cover(AlbumKey(key), image(), None);
+        }
+        let visible = model.ranges.as_ref().unwrap().0.clone();
+        let latest = AlbumKey(visible.end as u64 - 1);
+        let previous = AlbumKey(latest.0 - 1);
+        model.retain_covers(|key| if key == previous { CoverChange::Reload } else { CoverChange::Keep });
+        model.remembered_limit = image_bytes(&image());
+        assert!(model.trim_covers(&[AlbumKey(49)], Some(AlbumKey(48))));
+        assert_eq!(model.covers.len(), 5);
+        for key in [latest, AlbumKey(latest.0 - 2), AlbumKey(latest.0 - 3), AlbumKey(48), AlbumKey(49)] {
+            assert!(model.covers.contains_key(&key));
+        }
+        // Retaining the key never restores the pixels after invalidation.
+        assert!(model.release_cover(latest));
+        model.report_range_again();
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(requested_covers(&mut model).contains(&latest));
+        assert!(!model.covers.contains_key(&latest));
     }
 
     #[test]

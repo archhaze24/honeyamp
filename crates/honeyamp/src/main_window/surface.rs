@@ -357,10 +357,7 @@ impl MainWindow {
     /// with it. Usually called by a [`CoverSink`](crate::covers::CoverSink).
     pub fn set_cover(&mut self, album: AlbumKey, cover: Cover, cx: &mut Context<Self>) {
         self.grid.update(cx, |grid, cx| {
-            if let Some(colors) = cover.colors {
-                grid.set_colors(album, colors, cx);
-            }
-            grid.set_cover(album, cover.image, cx);
+            grid.set_thumbnail(album, cover.image, cover.colors, cx);
         });
     }
 

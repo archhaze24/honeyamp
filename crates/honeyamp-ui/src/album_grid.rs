@@ -1347,6 +1347,18 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.set_cover(album, image, Some(clock.now())));
     }
 
+    /// Keep a library thumbnail and its measured palette together across view changes.
+    pub fn set_thumbnail(
+        &mut self,
+        album: AlbumKey,
+        image: Arc<RenderImage>,
+        colors: Option<CoverColors>,
+        cx: &mut Context<Self>,
+    ) {
+        ImageStore::track(cx, &image);
+        self.apply(cx, |model, clock| model.set_thumbnail(album, image, Some(clock.now()), colors));
+    }
+
     /// Gives a tile its cached cover at full opacity.
     pub fn set_cached_cover(&mut self, album: AlbumKey, image: Arc<RenderImage>, cx: &mut Context<Self>) {
         ImageStore::track(cx, &image);
