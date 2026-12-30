@@ -5,6 +5,7 @@ use cpal::{ErrorKind, FromSample, OutputCallbackInfo, SampleFormat, SizedSample,
 
 use super::{Output, OutputEvents, OutputInfo, Renderer};
 use crate::error::OutputError;
+use crate::limiter::PeakEnvelope;
 use crate::pipeline::CHANNELS;
 
 /// Frames rendered per step inside one device callback. A callback that asks for more is
@@ -14,42 +15,33 @@ const SCRATCH_FRAMES: usize = 4096;
 /// How long building a stream may take before it counts as failed.
 const BUILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// How long the [`Limiter`] takes to give back most of what it took: the time constant of
-/// its recovery, in seconds.
-const LIMITER_RELEASE_SECONDS: f64 = 0.1;
-
-/// Keeps the stream within full scale, where every device's sample range ends.
-///
-/// Within full scale it does nothing: its gain stays exactly 1 and every sample passes bit
-/// for bit. A frame that would go over lowers the gain at once to exactly what fits, and the
-/// gain then recovers smoothly over about [`LIMITER_RELEASE_SECONDS`]. Clipping instead
-/// squares off every peak above full scale, which is harsh; this only turns a loud moment
-/// down. Both channels share the gain, so the stereo image stays put.
-///
-/// Peaks above full scale come from a loudness gain raised before the peak of a track is
-/// known (see [`loudness`](crate::loudness)), from resampling, and from files mastered
-/// above full scale. The limiter runs across track boundaries like the stream itself, so
-/// gapless playback stays gapless.
+/// Keeps both channels within full scale after loudness adjustment, resampling, DSP and
+/// volume control. The envelope runs across track boundaries like the stream itself.
 #[derive(Clone, Copy, Debug)]
 struct Limiter {
-    /// How far the gain is below 1. Kept instead of the gain, whose last digits `f32`
-    /// cannot hold close to 1.
-    reduction: f32,
-    /// What is left of the reduction after one frame.
-    decay: f32,
+    envelope: PeakEnvelope,
+}
+
+fn device_sample<T: SizedSample + FromSample<f32>>(value: f32) -> T {
+    // The 24-bit converters multiply by 2^23 and store the result in a wider integer.
+    // +1.0 would set the sign bit when the driver packs the low 24 bits.
+    let sample = match T::FORMAT {
+        SampleFormat::I24 | SampleFormat::U24 => value.min(8_388_607.0 / 8_388_608.0),
+        _ => value,
+    };
+    T::from_sample(sample)
 }
 
 impl Limiter {
     fn new(rate: f64) -> Self {
-        let decay = (-1.0 / (LIMITER_RELEASE_SECONDS * rate.max(1.0))).exp();
-        Self { reduction: 0.0, decay: decay as f32 }
+        Self { envelope: PeakEnvelope::new(rate) }
     }
 
     fn passes_unchanged(&self, stereo: &[f32]) -> bool {
         // With unity gain and no peaks the whole stereo block passes unchanged. Check every
         // sample so the compiler can vectorize the scan. A single peak needs the normal
         // frame order for both the attack and the release.
-        self.reduction == 0.0 && stereo.iter().fold(true, |ok, s| ok & (s.abs() <= 1.0))
+        self.envelope.at_unity() && stereo.iter().fold(true, |ok, s| ok & (s.abs() <= 1.0))
     }
 
     fn limit_stereo(&mut self, stereo: &mut [f32]) {
@@ -63,7 +55,7 @@ impl Limiter {
     fn write<T: SizedSample + FromSample<f32>>(&mut self, stereo: &[f32], part: &mut [T], channels: usize) {
         if channels == CHANNELS && self.passes_unchanged(stereo) {
             for (out, &sample) in part.iter_mut().zip(stereo) {
-                *out = T::from_sample(sample);
+                *out = device_sample(sample);
             }
             return;
         }
@@ -71,10 +63,10 @@ impl Limiter {
         for (frame, pair) in part.chunks_exact_mut(channels).zip(stereo.as_chunks::<CHANNELS>().0) {
             let (left, right) = self.limited(pair[0], pair[1]);
             match frame {
-                [mono] => *mono = T::from_sample((left + right) * 0.5),
+                [mono] => *mono = device_sample((left + right) * 0.5),
                 [first, second, rest @ ..] => {
-                    *first = T::from_sample(left);
-                    *second = T::from_sample(right);
+                    *first = device_sample(left);
+                    *second = device_sample(right);
                     rest.fill(T::EQUILIBRIUM);
                 }
                 [] => {}
@@ -90,22 +82,10 @@ impl Limiter {
 
     /// One stereo frame through the limiter.
     fn apply(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let peak = left.abs().max(right.abs());
-        let mut gain = 1.0 - self.reduction;
-        if peak * gain > 1.0 {
-            gain = 1.0 / peak;
-            self.reduction = 1.0 - gain;
-        }
-        let frame = (left * gain, right * gain);
-        if self.reduction > 0.0 {
-            self.reduction *= self.decay;
-            // The last ten-thousandth is a step nobody hears, and only an exact 1 lets the
-            // samples through untouched again.
-            if self.reduction < 1e-4 {
-                self.reduction = 0.0;
-            }
-        }
-        frame
+        // A bad float sample must not silence its neighbour or affect the gain of later frames.
+        let left = if left.is_finite() { left } else { 0.0 };
+        let right = if right.is_finite() { right } else { 0.0 };
+        self.envelope.apply([f64::from(left), f64::from(right)], 1.0).into()
     }
 }
 
@@ -302,6 +282,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn both_24_bit_formats_keep_positive_peaks_positive() {
+        use cpal::{I24, Sample, U24};
+        for channels in [1, 2, 6] {
+            for peak in [1.0, 2.0] {
+                for sign in [1.0, -1.0] {
+                    let mut signed = vec![I24::from_sample(0.0f32); channels];
+                    let mut unsigned = vec![U24::from_sample(0.0f32); channels];
+                    let stereo = [sign * peak; CHANNELS];
+                    Limiter::new(48_000.).write(&stereo, &mut signed, channels);
+                    Limiter::new(48_000.).write(&stereo, &mut unsigned, channels);
+                    for i in 0..channels {
+                        let value = if i >= CHANNELS {
+                            0
+                        } else if sign > 0. {
+                            8_388_607
+                        } else {
+                            -8_388_608
+                        };
+                        assert_eq!(signed[i].inner(), value);
+                        assert_eq!(unsigned[i].inner(), value + 8_388_608);
+                    }
+                }
+            }
+        }
+        let mut out = [I24::from_sample(0.0f32); 4];
+        Limiter::new(48_000.).write(&[0.5, -0.5, 1.0 / 8_388_608.0, 0.0], &mut out, CHANNELS);
+        assert_eq!(out.map(I24::inner), [4_194_304, -4_194_304, 1, 0]);
+    }
+
+    #[test]
+    fn malformed_samples_silence_only_the_bad_channel_without_triggering_release() {
+        let input = [f32::NAN, 0.6, -0.2, f32::INFINITY, f32::NEG_INFINITY, -0.9, 0.25, 0.25];
+        let expected = [0., 0.6, -0.2, 0., 0., -0.9, 0.25, 0.25];
+        let mut stereo = input;
+        Limiter::new(48_000.).limit_stereo(&mut stereo);
+        assert_eq!(stereo, expected);
+        let mut wide = [0f64; 8];
+        Limiter::new(48_000.).write(&input, &mut wide, CHANNELS);
+        assert_eq!(wide, expected.map(f64::from));
+    }
+
+    #[test]
     fn boosted_dsp_peaks_are_limited_together_across_blocks() {
         use crate::dsp::{DspSettings, Processor};
 
@@ -321,6 +343,27 @@ mod tests {
     }
 
     #[test]
+    fn steady_bass_keeps_its_shape_between_peaks_at_any_gain() {
+        for rate in [44_100, 48_000, 96_000] {
+            for hz in [20., 50., 100.] {
+                for boost in [2., 128., 1e15, f32::MAX] {
+                    let mut limiter = Limiter::new(f64::from(rate));
+                    let step = std::f64::consts::TAU * hz / f64::from(rate);
+                    for i in 0..rate / 5 {
+                        let sample = (step * f64::from(i)).cos() as f32;
+                        let (left, right) = limiter.limited(sample * boost, -0.25 * sample * boost);
+                        assert!(
+                            (sample - left).abs() < 1e-5,
+                            "{rate} Hz, {hz} Hz, {boost}x, frame {i}: {sample} vs {left}"
+                        );
+                        assert!((right + 0.25 * sample).abs() < 1e-5);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn stereo_blocks_match_frame_processing_across_peaks_and_release() {
         let mut limiter = Limiter::new(48_000.0);
         let mut direct = limiter;
@@ -333,14 +376,14 @@ mod tests {
             let mut in_place = input;
             direct.limit_stereo(&mut in_place);
             assert_eq!(in_place, output);
-            assert_eq!(direct.reduction, limiter.reduction);
+            assert_eq!(direct.envelope, limiter.envelope);
             for (pair, actual) in input.as_chunks::<2>().0.iter().zip(output.as_chunks::<2>().0) {
                 let (left, right) = reference.apply(pair[0], pair[1]);
                 assert_eq!(*actual, [left.clamp(-1.0, 1.0), right.clamp(-1.0, 1.0)]);
             }
-            assert_eq!(limiter.reduction, reference.reduction);
+            assert_eq!(limiter.envelope, reference.envelope);
         }
-        assert_eq!(limiter.reduction, 0.0);
+        assert!(limiter.envelope.at_unity());
     }
 
     #[test]
@@ -359,7 +402,10 @@ mod tests {
         // Twice full scale on the right: both channels are scaled alike, to exactly fit.
         let (left, right) = limiter.apply(0.5, -2.0);
         assert_eq!((left, right), (0.25, -1.0));
-        // What follows stays turned down for a moment, then comes back smoothly.
+        // Hold one half-cycle at 20 Hz, then come back smoothly.
+        for _ in 0..1_200 {
+            assert_eq!(limiter.apply(0.5, 0.5), (0.25, 0.25));
+        }
         let (left, _) = limiter.apply(0.5, 0.5);
         assert!(left > 0.25 && left < 0.26, "{left}");
         let mut last = left;

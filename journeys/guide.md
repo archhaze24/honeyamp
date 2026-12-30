@@ -320,7 +320,7 @@
 
 ### [playback / equalizer](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer)
 
-[R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R32 · Set compression](playback.md#r32)
+[R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R32 · Set compression](playback.md#r32) · [R39 · Limit peaks on both channels](playback.md#r39)
 
 ### [playback / frame rates and battery](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)
 

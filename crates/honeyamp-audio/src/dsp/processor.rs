@@ -1,4 +1,5 @@
 use super::{Compressor, DspPlan, MAX_BANDS, biquad::Delays};
+use crate::limiter::PeakEnvelope;
 use crate::loudness::db_to_linear;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,6 +80,7 @@ impl Chain {
 /// allocations in the callback. Keep it across consecutive blocks and gapless track boundaries.
 pub struct Processor {
     active: Chain,
+    overflow: PeakEnvelope,
     previous: Option<Chain>,
     pending: Option<DspPlan>,
     elapsed: u32,
@@ -88,7 +90,8 @@ pub struct Processor {
 impl Processor {
     /// Start with the requested response and no filter history.
     pub fn new(plan: DspPlan) -> Self {
-        Self { active: Chain::new(plan), previous: None, pending: None, elapsed: 0, started: false }
+        let overflow = PeakEnvelope::new(f64::from(plan.sample_rate));
+        Self { active: Chain::new(plan), overflow, previous: None, pending: None, elapsed: 0, started: false }
     }
 
     /// Crossfade over 10 ms. During a fade only the newest subsequent edit is kept. A new
@@ -149,13 +152,17 @@ impl Processor {
                         self.set_plan(plan);
                     } else if self.active.plan.is_bypassed() {
                         // The mix is fully dry. Leave this frame and the rest of the block untouched.
+                        self.overflow = PeakEnvelope::new(f64::from(self.active.plan.sample_rate));
                         return;
                     }
                 }
             }
-            // Only guard the f32 conversion against overflow under extreme stacked boosts.
-            // Samples above full scale still reach the output limiter.
-            *frame = output.map(|x| x.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32);
+            // Extreme stacks can exceed even the float range. Keep the ratio between
+            // channels, leaving ordinary peaks above full scale for the output limiter.
+            *frame = self
+                .overflow
+                .apply(output, f64::from(f32::MAX))
+                .map(|sample| if sample.is_subnormal() { 0.0 } else { sample });
         }
     }
 }

@@ -165,13 +165,18 @@ If you switch presets during a drag, the point stops moving. Press Ctrl+Z or Com
 to the previous EQ with the point where you left it.
 
 The preamp sets the level going into the EQ. **Auto** lowers it to leave room for boosts, so music
-can sound quieter. [ReplayGain](#loudness) works separately.
-Use the **EQ** switch to hear the difference without losing your edits. On **Dynamics**, turn
-on the compressor to reduce the difference between loud and quiet passages. A higher ratio makes
-loud passages quieter. At 3 to 1, every 3 dB above the threshold becomes 1 dB.
+can sound quieter. [ReplayGain](#loudness) adjusts track or album volume independently.
+Use the **EQ** switch to hear the difference without losing your edits. It leaves compression alone.
+On **Dynamics**, turn on the compressor to reduce the difference between loud and quiet passages.
+The **Threshold** sets the level where compression starts. Lower it until the loud passages sound comfortable.
+A higher **Ratio** reduces them more. At 3 to 1, every 3 dB above the threshold becomes 1 dB.
 A longer attack delays the reduction. A longer release brings the level back more slowly. Use **Makeup**
-to raise the level after compression. The output limiter protects both stereo channels from peaks above
-0 dBFS, the digital maximum.
+to raise the level after compression.
+
+The output limiter works even with the compressor off. If a peak would exceed the digital maximum
+of 0 dBFS, the limiter turns both channels down together to preserve the stereo balance.
+It holds the lower level for 25 milliseconds after a peak, then gradually returns to normal.
+This keeps a sustained bass note from changing volume between peaks.
 
 ### Presets and headphones
 

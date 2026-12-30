@@ -667,3 +667,17 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 **Check** Export EQ as .txt and import it. Check the active name in JSON. Try an invalid file. Switch outputs during preview. Check that the new output keeps its EQ.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
+
+### R39
+
+**Limit peaks on both channels**
+
+**Start** Play music through honeyamp, with or without compression.
+
+**Event** A peak would exceed the digital maximum.
+
+**Response** The limiter turns both channels down together. It holds the lower level for 25 ms before releasing it.
+
+**Check** Listen for steady bass at a comfortable volume. To verify limiting without speakers, run cargo test -p honeyamp-audio --lib output::device from the source folder.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/output/device.rs#L84)

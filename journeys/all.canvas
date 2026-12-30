@@ -2979,7 +2979,7 @@
       "type": "group",
       "x": 13417,
       "y": 8618,
-      "width": 3082,
+      "width": 3722,
       "height": 954,
       "label": "5   Sound"
     },
@@ -3072,6 +3072,15 @@
       "width": 452,
       "height": 358,
       "text": "### Exchange a preset\n\n`p · Tab · Enter`\n\nUse Import or Export in Presets.\n\n**Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.\n\n[[playback#R38|R38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49)"
+    },
+    {
+      "id": "R39",
+      "type": "text",
+      "x": 16652,
+      "y": 9186,
+      "width": 452,
+      "height": 358,
+      "text": "### Limit peaks on both channels\n\nA peak would exceed the digital maximum.\n\n**Response** The limiter turns both channels down together. It holds the lower level for 25 ms before releasing it.\n\n[[playback#R39|R39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/output/device.rs#L84)"
     },
     {
       "id": "lyrics-area-1",
@@ -10540,6 +10549,15 @@
       "toSide": "top",
       "color": "5",
       "label": "Import"
+    },
+    {
+      "id": "e-R37-R39",
+      "fromNode": "R37",
+      "toNode": "R39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Peaks"
     },
     {
       "id": "lyrics-enter",

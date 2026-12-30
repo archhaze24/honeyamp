@@ -24,6 +24,7 @@ pub mod dsp;
 mod engine;
 mod error;
 mod event;
+mod limiter;
 pub mod loudness;
 pub mod output;
 mod panel;

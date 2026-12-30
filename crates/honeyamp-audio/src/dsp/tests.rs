@@ -91,6 +91,32 @@ fn bypass_and_flat_controls_preserve_every_bit() {
 }
 
 #[test]
+fn the_float_ceiling_preserves_channel_balance_before_the_output_limiter() {
+    let shelf = Band { kind: FilterKind::LowShelf, frequency_hz: 1000., q: 12., gain_db: 12., ..Band::default() };
+    let mut settings = equalizer(vec![shelf; MAX_BANDS]);
+    settings.preamp_db = -18.;
+    let mut processor = Processor::new(settings.prepare(RATE).unwrap());
+    let mut last = 0.;
+    let mut loud = false;
+    for i in 0..RATE / 2 {
+        let sample = (TAU * 708. * f64::from(i) / f64::from(RATE)).sin() as f32 * 0.875;
+        let mut frame = [sample, -sample * 0.25];
+        processor.process(&mut frame);
+        assert!(frame[0].is_finite());
+        let normalized = frame[0] / f32::MAX;
+        loud |= normalized.abs() > 0.99;
+        // A 708 Hz sine advances by less than 0.1 per sample. Clamping a channel
+        // independently would introduce jumps close to 2 on every zero crossing.
+        if i >= RATE / 3 {
+            assert!((normalized - last).abs() < 0.1);
+        }
+        last = normalized;
+        assert_eq!(frame[1], -0.25 * frame[0]);
+    }
+    assert!(loud);
+}
+
+#[test]
 fn preamp_works_alone_and_leaves_peaks_for_the_output_limiter() {
     let plan = preamp(6.0, RATE);
     let mut audio = [1.0, -0.5, 0.25];
