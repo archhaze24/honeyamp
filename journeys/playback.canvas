@@ -489,7 +489,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Load and save presets\n\n`p · s · Enter · Esc`\n\nSearch for Warm bass and select it. Press s.\n\n**Response** Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.\n\n[[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L158) · [[settings.canvas|Settings]]"
+      "text": "### Load and save presets\n\n`p · s · Enter · Esc`\n\nSearch for Warm bass and select it. Press s.\n\n**Response** Save the EQ or all effects under a name of 1 to 128 characters. If the name is too long, shorten it in the same field. The name appears in Settings.\n\n[[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L158) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R35",

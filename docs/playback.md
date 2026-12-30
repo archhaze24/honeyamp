@@ -227,9 +227,12 @@ or quitting. The other unassigned outputs get the EQ you had when you switched t
 **Remove assignment** or `d` switches back to the shared EQ and discards edits for this output.
 Save a preset first to keep them. All outputs share the compressor, speed and pitch.
 
-Press `s` to save the **Equalizer only** or **All effects**. In the list opened with `p`, presets marked
+Press `s` and choose **Equalizer only** or **All effects**. Type a name of 1 to 128 characters
+on one line, without tabs, then press Enter.
+In the list opened with `p`, presets marked
 **All effects** also change the compressor, speed and pitch. Other presets leave those settings alone.
 If you save or import different settings under the same name, honeyamp adds a number, as in **Warm bass (2)**.
+It shortens long names to leave room for the number.
 Compare the small curves in the list. Press Enter to apply a preset and see each band's values
 below the [EQ graph](#equalizer). This changes the sound immediately. Undo with Ctrl+Z or Command+Z.
 To delete a preset, highlight it in **My presets** and choose **Delete preset**.
@@ -239,13 +242,44 @@ the sound. Undo restores the previous sound and keeps the saved preset.
 
 **Export** saves the active EQ mode, including its settings when switched off. Highlighting a different
 preset in the list does not change the export. To name the preset before sharing it, press `s` and save it.
-Choose a new filename outside honeyamp's data folder to keep your settings and earlier exports safe.
+JSON files keep that name. For text files, honeyamp takes the name from the filename without `.txt`.
+Keep the same 128-character limit for that name. Save to a new file in your Documents folder.
 
 - For the EQ alone, choose **Export → Equalizer only** and save a `.json` file. Applying it turns on the EQ.
 - To include the compressor, speed and pitch, choose **Export → All effects** and save a `.json` file.
   Applying it restores the on or off state of both the EQ and compressor. The output limiter always stays on.
 - To share the EQ with someone using Equalizer APO, choose **Export → Equalizer only** and end
   the filename with `.txt`. Honeyamp can also import stereo text files with `Preamp` and `Filter` lines.
+
+To fix a rejected file, open it in a text editor and check the line or setting in the message.
+For JSON, compare the field names, quotes and commas with a fresh honeyamp export of the same kind.
+For example, `eq.bands[0].gain_db` means the gain of the first band. In Graphic mode, only change
+the bands' gains and on or off states. If `chain.linked` is true, the pitch must follow the speed.
+Copy the pitch shown in the error message, or set `chain.linked` to `false` to choose the pitch independently.
+Choose UTF-8 as the text encoding when you save, keep the file within 65,536 bytes and choose **Import** again.
+
+This Equalizer APO example lowers the input by 3 dB and boosts a band around 250 Hz by 2 dB.
+
+```text
+Preamp: -3 dB
+Filter 1: ON PK Fc 250 Hz Gain 2 dB Q 1
+```
+
+Use `ON` or `OFF` for each filter. Set `Fc` to 20 through 20000 Hz and `Q` to 0.1 through 12.
+Equalizer APO text accepts a decimal point or comma. Write frequencies without thousands separators.
+For cuts and notches, omit `Gain`, as in `Filter 2: ON NO Fc 800 Hz Q 6`.
+For a shelf, a steeper slope makes the transition sharper. Put the slope before `Fc` and omit `Q`, as in
+`Filter 2: ON LSC 6 dB Fc 100 Hz Gain 2 dB`.
+The combined preamp can range from −18 to +6 dB. Use `Gain` only for bells and shelves, from −12 to +12 dB.
+
+| Filter in Sound | Equalizer APO codes |
+| --- | --- |
+| Bell | `PK`, `PEQ`, `MODAL` |
+| Low shelf | `LSC`, `LS` |
+| High shelf | `HSC`, `HS` |
+| Low cut | `HPQ`, `HP` |
+| High cut | `LPQ`, `LP` |
+| Notch | `NO` |
 
 ### Speed and pitch
 

@@ -2,6 +2,27 @@ use super::*;
 use FilterKind::*;
 
 #[test]
+fn preset_names_use_one_limit_for_the_editor_and_file_exchange() {
+    let mut preset = built_in_presets()[0].clone();
+    let name = "音".repeat(128);
+    for (name, valid) in [
+        (name.as_str(), true),
+        (&format!("{name}a"), false),
+        ("  ", false),
+        ("one\ntwo", false),
+        ("Café e\u{301}", true),
+    ] {
+        assert_eq!(Preset::valid_name(name), valid);
+        preset.name = name.to_owned();
+        if valid {
+            preset.validate().unwrap();
+        } else {
+            assert_eq!(preset.validate(), Err(honeyamp_i18n::tr("sound-name-error")));
+        }
+    }
+}
+
+#[test]
 fn switching_equalizers_keeps_each_curve_and_preamp() {
     let mut settings = SoundSettings::default();
     assert!(settings.dsp().prepare(48_000).unwrap().is_bypassed());
@@ -146,6 +167,33 @@ fn preset_scope_survives_json_and_preserves_the_other_equalizer_and_preferences(
 }
 
 #[test]
+fn json_errors_identify_the_setting_and_limits_even_when_disabled() {
+    let mut preset = Preset::capture("Sample", &SoundSettings::default(), PresetScope::Chain);
+    let error = |preset: &Preset| Preset::from_json(&serde_json::to_string(preset).unwrap()).unwrap_err();
+    preset.chain.as_mut().unwrap().compressor.attack_ms = 250.0;
+    let message = error(&preset);
+    assert!(
+        message.contains("chain.compressor.attack_ms") && message.contains("0.1") && message.contains("200"),
+        "{message}"
+    );
+    preset.chain.as_mut().unwrap().compressor.attack_ms = 30.0;
+    let chain = preset.chain.as_mut().unwrap();
+    chain.linked = true;
+    chain.speed.tempo = 2.0;
+    assert!(error(&preset).contains("chain.speed.pitch_semitones = 12"));
+    preset.chain = None;
+    preset.eq.bands[1].q = 6.0;
+    assert_eq!(error(&preset), honeyamp_i18n::tr("sound-file-graphic"));
+    preset.eq.bands[1].gain_db = -20.0;
+    let message = error(&preset);
+    assert!(message.contains("eq.bands[1].gain_db") && message.contains("-12"), "{message}");
+    preset.eq.bands.clear();
+    assert!(error(&preset).contains("eq.bands"));
+    preset.name.clear();
+    assert_eq!(error(&preset), honeyamp_i18n::tr("sound-name-error"));
+}
+
+#[test]
 fn invalid_presets_cannot_partially_replace_a_chain() {
     let mut settings = SoundSettings::default();
     let mut preset = Preset::capture("Night", &settings, PresetScope::Chain);
@@ -219,6 +267,25 @@ fn apo_shelf_slopes_and_corner_frequencies_convert_to_center_and_q() {
     assert!((bands[2].frequency_hz - 794.3282).abs() < 0.001);
     assert_eq!(bands[3].frequency_hz, 200.0);
     assert!((0.66..0.68).contains(&bands[3].q));
+}
+
+#[test]
+fn apo_range_errors_point_to_the_line_that_needs_editing() {
+    use honeyamp_i18n::tr;
+    let valid = "Preamp: -3 dB\nFilter 1: ON PK Fc 250 Hz Gain 2 dB Q 1\n";
+    assert!(Preset::from_apo("Example", valid).is_ok());
+    for (line, reason) in [
+        ("Preamp: -16 dB", "sound-apo-preamp"),
+        ("Filter: ON HP Fc 10 Hz", "sound-apo-frequency"),
+        ("Filter: ON NO Fc 100 Hz Q 30", "sound-apo-q"),
+        ("Filter: OFF LS Fc 80 Hz Gain 15 dB Q 1", "sound-apo-gain"),
+        ("Filter: ON HS Fc 80 Hz Gain 1 dB Q 0", "sound-apo-q"),
+    ] {
+        let error = Preset::from_apo("Bad", &format!("{valid}\n{line}")).unwrap_err();
+        assert!(error.contains('4') && error.contains(tr(reason)), "{error}");
+    }
+    let combined = Preset::from_apo("Sum", "Preamp: -20 dB\nPreamp: 2 dB").unwrap();
+    assert_eq!(combined.eq.preamp_db, -18.0);
 }
 
 #[test]

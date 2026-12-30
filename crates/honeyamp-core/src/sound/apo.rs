@@ -1,55 +1,68 @@
 //! Equalizer APO's stereo Preamp and Filter commands. Reject commands we cannot
 //! reproduce rather than importing only part of a profile.
 
+use honeyamp_i18n::tr;
 use std::fmt::Write;
 use std::str::SplitWhitespace;
 
 use super::preset::preset_text;
 use super::{Band, EqBank, EqMode, FilterKind, MAX_BANDS, Preset};
+use crate::command::sound::Parameter;
+
+fn line_error(line: usize, key: &'static str) -> String {
+    honeyamp_i18n::format("sound-apo-line", &[("line", line.to_string().into()), ("reason", tr(key).into())])
+}
 
 impl Preset {
     pub fn from_apo(name: impl Into<String>, text: &str) -> Result<Self, String> {
         let mut bands = Vec::new();
-        let mut preamp = None;
+        let mut preamp_db = 0.0;
+        let mut last_preamp = None;
         for (index, line) in preset_text(text)?.lines().enumerate() {
             let line = line.split('#').next().unwrap_or_default().trim();
             if line.is_empty() {
                 continue;
             }
-            let error = |message: &str| format!("Line {}: {message}", index + 1);
+            let error = |key| line_error(index + 1, key);
             let line = line.to_ascii_lowercase().replace(',', ".");
-            let (command, args) = line.split_once(':').ok_or_else(|| error("Expected Preamp or Filter"))?;
+            let (command, args) = line.split_once(':').ok_or_else(|| error("sound-apo-command"))?;
             let mut command = command.split_whitespace();
             let mut args = args.split_whitespace();
             match (command.next(), command.next(), command.next()) {
                 (Some("preamp"), None, None) => {
                     let gain = quantity(&mut args, "db").map_err(error)?;
                     // APO adds all preamps for the selected channels.
-                    *preamp.get_or_insert(0.0) += gain;
+                    preamp_db += gain;
+                    last_preamp = Some(index + 1);
                 }
                 (Some("filter"), number, None) if number.is_none_or(|n| n.bytes().all(|b| b.is_ascii_digit())) => {
                     if args.clone().eq(["off", "none"]) {
                         continue;
                     }
                     if bands.len() == MAX_BANDS {
-                        return Err(error("The equalizer supports up to 32 bands"));
+                        return Err(error("sound-apo-count"));
                     }
                     bands.push(filter(&mut args).map_err(error)?);
                 }
-                _ => return Err(error("Only Preamp and Filter commands are supported")),
+                _ => return Err(error("sound-apo-command")),
             }
             if args.next().is_some() {
-                return Err(error("Unexpected filter or preamp parameters"));
+                return Err(error("sound-apo-extra"));
             }
         }
+        if let Some(line) = last_preamp
+            && !Parameter::Preamp.accepts(preamp_db)
+        {
+            return Err(line_error(line, "sound-apo-preamp"));
+        }
         if bands.is_empty() {
-            if preamp.is_none() {
-                return Err("No preamp or filters found".into());
+            if last_preamp.is_none() {
+                return Err(tr("sound-apo-none").into());
             }
             // Keep a flat band available for editing a preamp-only preset.
             bands.push(Band::default());
         }
-        let eq = EqBank { bands, preamp_db: preamp.unwrap_or(0.0), auto_preamp: false };
+        let eq = EqBank { bands, preamp_db, auto_preamp: false };
         let preset = Self { name: name.into(), mode: EqMode::Parametric, eq, chain: None };
         preset.validate()?;
         Ok(preset)
@@ -60,7 +73,7 @@ impl Preset {
     pub fn to_apo(&self) -> Result<String, String> {
         self.validate()?;
         if self.chain.is_some() {
-            return Err("Use JSON to export a full sound chain".into());
+            return Err(tr("sound-file-all-effects").into());
         }
         let mut text = format!("Preamp: {} dB\n", self.eq.preamp_db);
         for (index, band) in self.eq.bands.iter().enumerate() {
@@ -88,7 +101,7 @@ impl Preset {
 }
 
 fn number(value: &str) -> Result<f32, &'static str> {
-    value.parse::<f32>().ok().filter(|v| v.is_finite()).ok_or("Expected a finite number")
+    value.parse::<f32>().ok().filter(|v| v.is_finite()).ok_or("sound-apo-value")
 }
 
 // Equalizer APO reads "1.250 Hz" as 1250 Hz in Room EQ Wizard exports.
@@ -99,13 +112,13 @@ fn thousands_separator(value: &str) -> bool {
 }
 
 fn quantity(args: &mut SplitWhitespace<'_>, unit: &str) -> Result<f32, &'static str> {
-    let value = args.next().ok_or("Missing value")?;
+    let value = args.next().ok_or("sound-apo-value")?;
     let value = if let Some(value) = value.strip_suffix(unit) {
         value
     } else if args.next() == Some(unit) {
         value
     } else {
-        return Err("Expected a value in Hz or dB");
+        return Err("sound-apo-unit");
     };
     let scale = if unit == "hz" && thousands_separator(value) { 1000.0 } else { 1.0 };
     Ok(number(value)? * scale)
@@ -116,9 +129,9 @@ fn filter(args: &mut SplitWhitespace<'_>) -> Result<Band, &'static str> {
     let enabled = match args.next() {
         Some("on") => true,
         Some("off") => false,
-        _ => return Err("Expected ON or OFF"),
+        _ => return Err("sound-apo-state"),
     };
-    let code = args.next().ok_or("Missing filter type")?;
+    let code = args.next().ok_or("sound-apo-type")?;
     let kind = match code {
         "pk" | "peq" | "modal" => Peak,
         "ls" | "lsc" => LowShelf,
@@ -126,36 +139,45 @@ fn filter(args: &mut SplitWhitespace<'_>) -> Result<Band, &'static str> {
         "hp" | "hpq" => LowCut,
         "lp" | "lpq" => HighCut,
         "no" => Notch,
-        _ => return Err("Unsupported Equalizer APO filter type"),
+        _ => return Err("sound-apo-type"),
     };
     let shelf = matches!(kind, LowShelf | HighShelf);
     let slope = if shelf && args.clone().next() != Some("fc") { Some(quantity(args, "db")?) } else { None };
     if args.next() != Some("fc") {
-        return Err("Expected Fc followed by a frequency in Hz");
+        return Err("sound-apo-frequency");
     }
     let mut frequency_hz = quantity(args, "hz")?;
     let gain_db = if kind.uses_gain() {
         if args.next() != Some("gain") {
-            return Err("Expected Gain followed by a value in dB");
+            return Err("sound-apo-gain");
         }
         quantity(args, "db")?
     } else {
         0.0
     };
+    if !Parameter::Gain.accepts(gain_db) {
+        return Err("sound-apo-gain");
+    }
     let q = match args.next() {
-        Some("q") if slope.is_none() => Some(number(args.next().ok_or("Missing Q value")?)?),
+        Some("q") if slope.is_none() => Some(number(args.next().ok_or("sound-apo-q")?)?),
         None => None,
-        _ => return Err("Expected Q or the end of the filter"),
+        _ => return Err("sound-apo-q"),
     };
     let q = match kind {
-        Peak => q.ok_or("Peak filters require Q")?,
-        Notch => q.ok_or("Set notch Q between 0.1 and 12. Equalizer APO defaults to 30")?,
+        Peak => q.ok_or("sound-apo-q")?,
+        Notch => q.ok_or("sound-apo-notch")?,
         LowCut | HighCut => q.unwrap_or(std::f32::consts::FRAC_1_SQRT_2),
         LowShelf | HighShelf => {
             let corner = !code.ends_with('c') && (slope.is_some() || q.is_some());
             shelf_q(&mut frequency_hz, gain_db, kind, corner, q, slope)?
         }
     };
+    if !Parameter::Q.accepts(q) {
+        return Err("sound-apo-q");
+    }
+    if !Parameter::Frequency.accepts(frequency_hz) {
+        return Err("sound-apo-frequency");
+    }
     Ok(Band { enabled, kind, frequency_hz, gain_db, q })
 }
 
@@ -176,7 +198,7 @@ fn shelf_q(
     } else {
         let slope = slope.unwrap_or(10.8);
         if !(0.0 < slope && slope <= 12.0) {
-            return Err("Shelf slope must be greater than 0 and at most 12 dB per octave");
+            return Err("sound-apo-slope");
         }
         let inverse_slope = 12.0 / slope;
         ((2.0 + scale * (inverse_slope - 1.0)).sqrt().recip(), inverse_slope)

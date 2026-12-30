@@ -50,12 +50,18 @@ impl Equalizer {
 }
 
 fn bounded_text(path: &Path, limit: usize) -> io::Result<String> {
-    let mut result = String::new();
-    std::fs::File::open(path)?.take(limit as u64 + 1).read_to_string(&mut result)?;
+    let mut result = Vec::new();
+    std::fs::File::open(path)?.take(limit as u64 + 1).read_to_end(&mut result)?;
     if result.len() > limit {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "Sound file exceeds the size limit"));
+        let message = if limit == MAX_PRESET_BYTES {
+            honeyamp_i18n::tr("sound-file-too-large")
+        } else {
+            "Sound file exceeds the size limit"
+        };
+        return Err(io::Error::new(io::ErrorKind::InvalidData, message));
     }
-    Ok(result)
+    String::from_utf8(result)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, honeyamp_i18n::tr("sound-file-encoding")))
 }
 
 impl SoundLibrary {
@@ -169,7 +175,7 @@ impl SoundLibrary {
         let mut suffix = 2;
         while self.named(&preset.name).is_some() {
             let end = format!(" ({suffix})");
-            let stem: String = original.chars().take(128 - end.len()).collect();
+            let stem: String = original.chars().take(Preset::MAX_NAME_CHARS - end.len()).collect();
             preset.name = format!("{stem}{end}");
             if self.presets.contains(&preset) {
                 return Ok(preset.name);
@@ -185,8 +191,8 @@ impl SoundLibrary {
 impl Preset {
     pub fn read(path: &Path) -> Result<Self, String> {
         let text = bounded_text(path, MAX_PRESET_BYTES).map_err(|e| e.to_string())?;
-        let text = text.trim_start_matches('\u{feff}').trim_start();
-        if text.starts_with('{') {
+        let text = text.trim_start_matches('\u{feff}');
+        if text.trim_start().starts_with('{') {
             return Self::from_json(text);
         }
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("Imported");
@@ -306,6 +312,22 @@ mod tests {
         assert_eq!(SoundLibrary::load(&path).unwrap(), library);
         std::fs::write(&path, "broken").unwrap();
         assert!(SoundLibrary::load(&path).is_err());
+    }
+
+    #[test]
+    fn file_errors_count_blank_lines_and_check_the_size_before_decoding() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preset.txt");
+        for text in ["\n\n# Comment\nFilter: ON PK Fc 250 Hz Gain 2 dB", "\n\n{\n!}"] {
+            std::fs::write(&path, format!("\u{feff}{text}")).unwrap();
+            let error = Preset::read(&path).unwrap_err();
+            assert!(error.contains('4'), "{error}");
+            assert!(!error.contains("sound-"), "{error}");
+        }
+        std::fs::write(&path, [0xff]).unwrap();
+        assert_eq!(Preset::read(&path).unwrap_err(), honeyamp_i18n::tr("sound-file-encoding"));
+        std::fs::write(&path, format!("{}音", " ".repeat(MAX_PRESET_BYTES))).unwrap();
+        assert_eq!(Preset::read(&path).unwrap_err(), honeyamp_i18n::tr("sound-file-too-large"));
     }
 
     #[test]

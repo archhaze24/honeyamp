@@ -14,7 +14,7 @@ use honeyamp_core::{
         self, Command,
         sound::{FILTERS, Parameter, SoundCommand, SoundPage},
     },
-    sound::{EqMode, PresetScope},
+    sound::{EqMode, Preset, PresetScope},
 };
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion};
@@ -207,8 +207,8 @@ impl SoundWindow {
         let command = match mode {
             Edit::Commands => return command::parse(value.trim_start_matches(':').trim()).map_err(|e| e.to_string()),
             Edit::Name(scope) => {
-                if value.is_empty() || value.chars().count() > 128 || value.chars().any(char::is_control) {
-                    return Err(tr("sound-name").into());
+                if !Preset::valid_name(value) {
+                    return Err(tr("sound-name-error").into());
                 }
                 SoundCommand::Save(scope, value.to_owned())
             }

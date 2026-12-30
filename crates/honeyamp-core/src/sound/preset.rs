@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use super::{
     Band, Compressor, EqBank, EqMode, FilterKind, PlaybackSpeed, SoundSettings, graphic_bands, validate_speed,
 };
+use honeyamp_i18n::tr;
 use serde::{Deserialize, Serialize};
 
 /// Read at most one byte past this limit to detect an oversized file.
@@ -36,6 +37,12 @@ pub struct Preset {
 }
 
 impl Preset {
+    pub(crate) const MAX_NAME_CHARS: usize = 128;
+
+    pub fn valid_name(name: &str) -> bool {
+        !name.trim().is_empty() && !name.chars().any(char::is_control) && name.chars().count() <= Self::MAX_NAME_CHARS
+    }
+
     pub fn capture(name: impl Into<String>, settings: &SoundSettings, scope: PresetScope) -> Self {
         let chain = (scope == PresetScope::Chain).then_some(Chain {
             eq_enabled: settings.eq_enabled,
@@ -47,8 +54,8 @@ impl Preset {
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.name.trim().is_empty() || self.name.chars().any(char::is_control) || self.name.chars().count() > 128 {
-            return Err("Use a preset name of 1 to 128 characters without control characters");
+        if !Self::valid_name(&self.name) {
+            return Err(tr("sound-name-error"));
         }
         let compressor = if let Some(chain) = self.chain {
             validate_speed(chain.speed, chain.linked)?;
@@ -78,10 +85,69 @@ impl Preset {
     }
 
     pub fn from_json(text: &str) -> Result<Self, String> {
-        let preset: Self = serde_json::from_str(preset_text(text)?)
-            .map_err(|e| format!("Invalid preset JSON at line {}, column {}", e.line(), e.column()))?;
-        preset.validate()?;
+        let preset: Self = serde_json::from_str(preset_text(text)?).map_err(|e| {
+            honeyamp_i18n::format(
+                if e.is_data() { "sound-file-fields" } else { "sound-file-json" },
+                &[("line", e.line().to_string().into()), ("column", e.column().to_string().into())],
+            )
+        })?;
+        preset.validate().map_err(|_| preset.json_error())?;
         Ok(preset)
+    }
+
+    // Only diagnose a rejected file. Never use a more permissive check on import.
+    fn json_error(&self) -> String {
+        use crate::command::sound::Parameter::*;
+
+        let range = |field: &str, min: f32, max: f32| {
+            honeyamp_i18n::format(
+                "sound-file-range",
+                &[("field", field.into()), ("min", min.to_string().into()), ("max", max.to_string().into())],
+            )
+        };
+        if !Self::valid_name(&self.name) {
+            return tr("sound-name-error").to_owned();
+        }
+        let mut values = vec![("eq.preamp_db", Preamp, self.eq.preamp_db)];
+        if let Some(chain) = self.chain {
+            let compressor = chain.compressor;
+            values.extend([
+                ("chain.speed.tempo", Tempo, chain.speed.tempo),
+                ("chain.speed.pitch_semitones", Pitch, chain.speed.pitch_semitones),
+                ("chain.compressor.threshold_db", Threshold, compressor.threshold_db),
+                ("chain.compressor.ratio", Ratio, compressor.ratio),
+                ("chain.compressor.attack_ms", Attack, compressor.attack_ms),
+                ("chain.compressor.release_ms", Release, compressor.release_ms),
+                ("chain.compressor.makeup_db", Makeup, compressor.makeup_db),
+            ]);
+        }
+        for (field, parameter, value) in values {
+            if !parameter.accepts(value) {
+                let (min, max) = parameter.range();
+                return range(field, min, max);
+            }
+        }
+        if let Some(chain) = self.chain
+            && validate_speed(chain.speed, chain.linked).is_err()
+        {
+            let pitch = PlaybackSpeed::linked(chain.speed.tempo).pitch_semitones;
+            return format!("{} chain.speed.pitch_semitones = {pitch}", tr("sound-linked-info"));
+        }
+        let min = if self.mode == EqMode::Graphic { 3 } else { 1 };
+        if !(min..=super::MAX_BANDS).contains(&self.eq.bands.len()) {
+            return range("eq.bands", min as f32, super::MAX_BANDS as f32);
+        }
+        for (index, band) in self.eq.bands.iter().enumerate() {
+            for (field, parameter, value) in
+                [("frequency_hz", Frequency, band.frequency_hz), ("gain_db", Gain, band.gain_db), ("q", Q, band.q)]
+            {
+                if !parameter.accepts(value) {
+                    let (min, max) = parameter.range();
+                    return range(&format!("eq.bands[{index}].{field}"), min, max);
+                }
+            }
+        }
+        tr("sound-file-graphic").to_owned()
     }
 
     pub fn to_json(&self) -> Result<String, String> {
@@ -92,7 +158,7 @@ impl Preset {
 
 pub(super) fn preset_text(text: &str) -> Result<&str, &'static str> {
     if text.len() > MAX_PRESET_BYTES {
-        return Err("Preset files must be 64 KiB or smaller");
+        return Err(tr("sound-file-too-large"));
     }
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }

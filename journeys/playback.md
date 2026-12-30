@@ -594,7 +594,7 @@ Motion without a recording · Change speed and watch the duration preview. Rever
 
 **Event** Search for Warm bass and select it. Press s.
 
-**Response** Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.
+**Response** Save the EQ or all effects under a name of 1 to 128 characters. If the name is too long, shorten it in the same field. The name appears in Settings.
 
 **Check** Give one EQ two names. Select the first, restart and verify its name. Cancel deletion. While naming a copy, change the curve in the player. The copy stays unsaved. Increase the interface size. The highlighted preset stays visible.
 
@@ -664,7 +664,7 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.
 
-**Check** Import an exported .txt. Check the name in JSON. Try an invalid import. In a test profile, exporting to the active sound.json must leave saved presets intact. Change outputs during preview. The new output keeps its EQ.
+**Check** Import an exported .txt. Check the name in JSON. Put a bad filter after blank lines and verify the line number. In a test profile, exporting to sound.json must preserve presets. Switching outputs during preview keeps the new EQ.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 

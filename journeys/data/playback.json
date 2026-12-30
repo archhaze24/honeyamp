@@ -748,7 +748,7 @@
       "title": "Load and save presets",
       "trigger": "Search for Warm bass and select it. Press s.",
       "state": "Sound, Presets.",
-      "response": "Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.",
+      "response": "Save the EQ or all effects under a name of 1 to 128 characters. If the name is too long, shorten it in the same field. The name appears in Settings.",
       "check": "Give one EQ two names. Select the first, restart and verify its name. Cancel deletion. While naming a copy, change the curve in the player. The copy stays unsaved. Increase the interface size. The highlighted preset stays visible.",
       "keys": "p · s · Enter · Esc",
       "commands": [
@@ -818,7 +818,7 @@
       "trigger": "Use Import or Export in Presets.",
       "state": "Sound, Presets.",
       "response": "Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.",
-      "check": "Import an exported .txt. Check the name in JSON. Try an invalid import. In a test profile, exporting to the active sound.json must leave saved presets intact. Change outputs during preview. The new output keeps its EQ.",
+      "check": "Import an exported .txt. Check the name in JSON. Put a bad filter after blank lines and verify the line number. In a test profile, exporting to sound.json must preserve presets. Switching outputs during preview keeps the new EQ.",
       "keys": "p · Tab · Enter",
       "commands": [
         "eq",

@@ -24,7 +24,7 @@ use honeyamp_ui::{
     icon::{Icon, icon},
     motion::{Clock, Motion, Tween},
     shell,
-    theme::{Frame, radius},
+    theme::{Frame, radius, text},
     tint::mix,
 };
 use std::time::Duration;
@@ -777,7 +777,9 @@ impl Render for SoundWindow {
                     .absolute()
                     .bottom(px(44.))
                     .left(px(18.))
-                    .max_w(px(565.))
+                    .max_w((card_size(window).width - px(36.)).min(px(565.)))
+                    .text_size(px(text::SMALL.size))
+                    .line_height(px(text::SMALL.line))
                     .rounded(px(10.))
                     .bg(gpui::Rgba { a: 1., ..p.overlay })
                     .border_1()

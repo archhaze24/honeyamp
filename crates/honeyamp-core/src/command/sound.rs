@@ -95,9 +95,13 @@ impl Parameter {
         }
     }
 
-    pub fn set(self, value: f32) -> Option<SoundCommand> {
+    pub(crate) fn accepts(self, value: f32) -> bool {
         let (min, max) = self.range();
-        (min..=max).contains(&value).then(|| SoundCommand::Set(self, Amount(value.to_bits())))
+        (min..=max).contains(&value)
+    }
+
+    pub fn set(self, value: f32) -> Option<SoundCommand> {
+        self.accepts(value).then(|| SoundCommand::Set(self, Amount(value.to_bits())))
     }
 
     fn apply(self, value: f32, settings: &mut SoundSettings, band: usize) -> Result<(), &'static str> {
@@ -253,7 +257,7 @@ impl SoundCommand {
         let numeric = |p: Parameter, s: &str| p.set(s.parse().ok()?);
         let scope = if name == "eq" { PresetScope::Eq } else { PresetScope::Chain };
         if matches!(name, "eq" | "dsp") {
-            if verb == "save" && arg.chars().count() <= 128 && !arg.chars().any(char::is_control) {
+            if verb == "save" && (arg.is_empty() || crate::sound::Preset::valid_name(arg)) {
                 return Some(Save(scope, arg.to_string()));
             }
             if text == "export" {
