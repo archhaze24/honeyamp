@@ -35,7 +35,7 @@ use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
-use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, ImageReader, RgbImage};
+use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, RgbImage};
 
 use crate::model::{AlbumId, CoverKey, FileFormat, Library, Rgb};
 use crate::snapshot::write_atomic;
@@ -249,7 +249,12 @@ impl CoverCache {
     fn read_cached(&self, key: CoverKey, variant: Variant) -> Option<RgbImage> {
         let file = fs::File::open(self.cached_path(key, variant)).ok()?;
         let limit = self.encoded_limit(variant);
-        let mut bytes = Vec::new();
+        let size = file.metadata().ok()?.len();
+        if size > limit {
+            return None;
+        }
+        // Leave room for read_to_end to check for EOF without growing the buffer.
+        let mut bytes = Vec::with_capacity(size.min(128 * 1024) as usize + 1);
         file.take(limit.saturating_add(1)).read_to_end(&mut bytes).ok()?;
         if bytes.len() as u64 > limit {
             return None;
@@ -259,11 +264,17 @@ impl CoverCache {
         if reader.format() != Some(format) {
             return None;
         }
-        let (width, height) = reader.into_dimensions().ok()?;
+        let mut decoder = reader.into_decoder().ok()?;
+        let (width, height) = decoder.dimensions();
         if width != height || width == 0 || width > self.edge(variant) {
             return None;
         }
-        Some(image::load_from_memory_with_format(&bytes, format).ok()?.into_rgb8())
+        // Keep ImageReader's allocation limit while using the decoder whose
+        // dimensions were checked above.
+        let mut limits = image::Limits::default();
+        limits.reserve(decoder.total_bytes()).ok()?;
+        decoder.set_limits(limits).ok()?;
+        Some(DynamicImage::from_decoder(decoder).ok()?.into_rgb8())
     }
 
     /// Read only from the cache. A missing or damaged file never sends
@@ -390,14 +401,12 @@ impl CoverCache {
 
     fn pixels(&self, image: &RgbImage) -> CoverImage {
         let format = self.options.pixel_format;
-        let mut pixels = Vec::with_capacity(image.as_raw().len() / 3 * 4);
-        for [r, g, b] in image.as_raw().as_chunks::<3>().0 {
-            match format {
-                PixelFormat::Rgba8 => pixels.extend_from_slice(&[*r, *g, *b, 255]),
-                PixelFormat::Bgra8 => pixels.extend_from_slice(&[*b, *g, *r, 255]),
-            }
-        }
-        CoverImage { width: image.width(), height: image.height(), format, pixels }
+        let rgb = image.as_raw().as_chunks::<3>().0;
+        let pixels: Vec<[u8; 4]> = match format {
+            PixelFormat::Rgba8 => rgb.iter().map(|&[r, g, b]| [r, g, b, 255]).collect(),
+            PixelFormat::Bgra8 => rgb.iter().map(|&[r, g, b]| [b, g, r, 255]).collect(),
+        };
+        CoverImage { width: image.width(), height: image.height(), format, pixels: pixels.into_flattened() }
     }
 }
 
