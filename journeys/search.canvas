@@ -123,7 +123,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search by text\n\nThe user types a title, artist or lyrics.\n\n**Response** Matches appear in groups of up to 20 rows each.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif) · [[search#F05|F05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]]"
+      "text": "### Search by text\n\nThe user types a title, artist or lyrics.\n\n**Response** Matches appear in groups of up to 20 rows each. With no matches in the library, quick edits keep the same footer until the results change.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif) · [[search#F05|F05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F06",

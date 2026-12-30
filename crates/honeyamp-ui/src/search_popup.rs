@@ -1538,16 +1538,16 @@ impl Render for SearchPopup {
         }
         let command = self.command.clone();
         let command_mode = command.is_some();
+        let show_searching = self.row_opacity.target() < 1.0;
         if !command_mode {
-            let summary =
-                if self.row_opacity.target() < 1.0 { tr("ui-searching").into() } else { self.summary.clone() };
+            let summary = if show_searching { tr("ui-searching").into() } else { self.summary.clone() };
             self.summary_label.set(summary, Clock::global(cx));
             if self.summary_label.is_animating(frame.now) {
                 crate::debug::animate(window, cx, "popup summary");
             }
         }
         let hints = if self.has_pending_results() {
-            FooterHints { hints: self.shortcuts.field.close_hint(0).into_iter().collect(), name_rank: 8 }
+            pending_hints(&self.shortcuts, &self.related, self.held, self.layout.rows, &self.summary, show_searching)
         } else {
             let mut shortcuts = std::borrow::Cow::Borrowed(&self.shortcuts);
             let mut visible = 0;
@@ -1800,6 +1800,22 @@ fn row_shortcut(
 
 fn row_action_label(shortcuts: &SearchShortcutHints) -> &'static str {
     tr(if shortcuts.service { "ui-pick-keys" } else { "ui-play-keys" })
+}
+
+fn pending_hints(
+    shortcuts: &SearchShortcutHints,
+    related: &[RelatedHint],
+    held: Modifiers,
+    rows: usize,
+    summary: &str,
+    show_searching: bool,
+) -> FooterHints {
+    // While the library still shows "no matches", keep its footer in place.
+    // Dropping Open for a frame restarts the label fade on every keystroke.
+    if !shortcuts.service && rows == 0 && !summary.is_empty() && !show_searching {
+        return search_hints(shortcuts, related, held, 0, None, false);
+    }
+    FooterHints { hints: shortcuts.field.close_hint(0).into_iter().collect(), name_rank: 8 }
 }
 
 /// Keep direct row shortcuts available, but don't promise playback or
@@ -2932,6 +2948,28 @@ mod tests {
     fn empty_search_does_not_offer_selection_or_playback() {
         let hints = search_hints(&selected_shortcuts(), &[], Modifiers::default(), 0, None, false);
         assert_eq!(hints.hints.iter().map(|hint| hint.label.as_ref()).collect::<Vec<_>>(), ["Open in window", "Close"]);
+    }
+
+    #[test]
+    fn quick_edits_keep_the_no_matches_footer() {
+        let shortcuts = selected_shortcuts();
+        let related = related([false; 4]);
+        for held in [Modifiers::default(), Modifiers { platform: true, ..Default::default() }] {
+            let empty = search_hints(&shortcuts, &related, held, 0, None, false);
+            assert_eq!(pending_hints(&shortcuts, &related, held, 0, "no matches", false), empty);
+        }
+    }
+
+    #[test]
+    fn loading_and_stale_results_only_offer_close() {
+        let mut shortcuts = selected_shortcuts();
+        let held = Modifiers::default();
+        let close = FooterHints { hints: vec![shortcuts.field.close_hint(0).unwrap()], name_rank: 8 };
+        assert_eq!(pending_hints(&shortcuts, &[], held, 0, "", false), close);
+        assert_eq!(pending_hints(&shortcuts, &[], held, 0, "no matches", true), close);
+        assert_eq!(pending_hints(&shortcuts, &[], held, 1, "1 match", false), close);
+        shortcuts.service = true;
+        assert_eq!(pending_hints(&shortcuts, &[], held, 0, "no matches", false), close);
     }
 
     #[test]

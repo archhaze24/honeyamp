@@ -28,6 +28,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
+- The [search popup](docs/search.md#the-popup) keeps its shortcuts visible when you keep typing with no matches.
 - A controller shortcut interrupted by a disconnect no longer changes what the [next key](docs/keyboard.md#counts-and-sequences) on your keyboard does.
 - With the Gamepad plugin 0.5.3, the default Start action stays inactive in search and its hint disappears. [Assign Shift+Enter](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad#type-with-the-controller) to Start or another button to use it for **Add to queue**.
 - When you switch audio outputs, honeyamp keeps your place in a [buffered song](docs/playback.md#the-seek-bar-and-the-spectrum) that still supports seeking. Seeking and switching outputs keep the next song's buffered audio too.

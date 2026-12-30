@@ -55,7 +55,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Search fades in above the desktop. Type when the field has focus. Press Esc to close it.
 
-**Check** Use the shortcut while search is closing to reopen it. On Wayland the desktop chooses the screen. If typing stays in the other app, open the player and press comma then f. In demo mode use comma then f.
+**Check** Type an unmatched word and keep typing. The bottom shortcuts stay still. Reopen while closing. On Wayland the desktop chooses the screen. If focus stays behind, open the player and press comma then f. In demo mode use comma then f.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1323) · [search-popup](commands.md#search-popup) · [Window and focus](window.md) · [First launch](start.md)
 
@@ -85,7 +85,7 @@ Search results, the command palette and the desktop popup.
 
 **Event** The user types a title, artist or lyrics.
 
-**Response** Matches appear in groups of up to 20 rows each.
+**Response** Matches appear in groups of up to 20 rows each. With no matches in the library, quick edits keep the same footer until the results change.
 
 **Check** For local tracks, search includes cached LRCLIB lines selected for playback. Synced lyrics only hides untimed hits. Try the title or artist instead.
 

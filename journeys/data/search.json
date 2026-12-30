@@ -79,7 +79,7 @@
       "trigger": "Use the global shortcut or run `honeyamp search-popup`.",
       "state": "Honeyamp is running with Local library selected. Another app has focus.",
       "response": "Search fades in above the desktop. Type when the field has focus. Press Esc to close it.",
-      "check": "Use the shortcut while search is closing to reopen it. On Wayland the desktop chooses the screen. If typing stays in the other app, open the player and press comma then f. In demo mode use comma then f.",
+      "check": "Type an unmatched word and keep typing. The bottom shortcuts stay still. Reopen while closing. On Wayland the desktop chooses the screen. If focus stays behind, open the player and press comma then f. In demo mode use comma then f.",
       "keys": "⌥+Space / Ctrl+Alt+Space",
       "commands": [
         "search-popup"
@@ -126,12 +126,13 @@
       "title": "Search by text",
       "trigger": "The user types a title, artist or lyrics.",
       "state": "Search field.",
-      "response": "Matches appear in groups of up to 20 rows each.",
+      "response": "Matches appear in groups of up to 20 rows each. With no matches in the library, quick edits keep the same footer until the results change.",
       "check": "For local tracks, search includes cached LRCLIB lines selected for playback. Synced lyrics only hides untimed hits. Try the title or artist instead.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "clips": [
         "search-open.gif"
-      ]
+      ],
+      "motion": "Add and delete letters with no matches. Open in window and Close stay visible. Match an album to see playback hints."
     },
     {
       "id": "F06",

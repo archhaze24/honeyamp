@@ -111,6 +111,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [F02 · Search over the player](search.md#f02)
 - [After scrolling, Enter reveals the selected song and a second press plays it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [F07 · Select a result](search.md#f07)
 - [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif) · [A01 · First launch](start.md#a01) · [F17 · Open the command palette](search.md#f17) · [F21 · Find a shortcut](search.md#f21)
+- No clip · Add and delete letters with no matches. Open in window and Close stay visible. Match an album to see playback hints. · [F05 · Search by text](search.md#f05)
 
 ## Selections and playlists
 
