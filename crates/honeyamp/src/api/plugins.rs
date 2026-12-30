@@ -94,14 +94,19 @@ impl PlayerHost {
     }
 
     fn new(cx: &App) -> Self {
+        let scope = cx
+            .try_global::<Directory>()
+            .map(|d| d.changes.revisions.scope.lock().expect("library scope").clone())
+            .unwrap_or_default();
+        Self::with_scope(cx, scope)
+    }
+
+    fn with_scope(cx: &App, scope: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
         Self {
             page_failure: None,
             prefetch: false,
             locale: honeyamp_i18n::locale(),
-            scope: cx
-                .try_global::<Directory>()
-                .map(|d| d.changes.revisions.scope.lock().expect("library scope").clone())
-                .unwrap_or_default(),
+            scope,
             online: crate::main_window::setup::plugin_network(cx),
             events: app::state(cx).events.clone(),
             started: Instant::now(),
@@ -429,6 +434,9 @@ struct Directory {
     loaded: bool,
     changes: rules::Changes,
     search_revision: u64,
+    // A rescan invalidates edits based on old track IDs, but a notification
+    // can still read the current playlists until the selected source changes.
+    listener_scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
     rules: Option<SourceId>,
     local: bool,
     background: background::Actions,
@@ -454,6 +462,11 @@ struct Directory {
 type Approved = BTreeMap<String, ([u8; 32], u64)>;
 
 impl Directory {
+    fn invalidate_source(&mut self) {
+        self.search_revision = self.search_revision.wrapping_add(1);
+        std::mem::take(&mut self.listener_scope).store(true, std::sync::atomic::Ordering::Release);
+    }
+
     fn session(&self, id: &str, digest: [u8; 32]) -> Option<u64> {
         let &(build, session) = self.approved.get(id)?;
         (build == digest).then_some(session)
@@ -583,7 +596,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let account_changed = !source_changed && previous_session != session;
     let settings_changed = directory.source_settings != previous_settings;
     if source_changed || settings_changed || account_changed {
-        directory.search_revision = directory.search_revision.wrapping_add(1);
+        directory.invalidate_source();
         directory.external_service = Default::default();
         directory.track_radio = Default::default();
     }
@@ -789,6 +802,21 @@ impl Directory {
 }
 
 #[test]
+fn rescanning_keeps_playlist_listeners_live_but_switching_sources_cancels_them() {
+    use std::sync::atomic::Ordering;
+    let mut directory = Directory::default();
+    let reader = directory.listener_scope.clone();
+    let writer = directory.changes.revisions.scope.lock().unwrap().clone();
+    directory.changes.invalidate();
+    assert!(writer.load(Ordering::Acquire));
+    assert!(!reader.load(Ordering::Acquire));
+    directory.invalidate_source();
+    assert!(reader.load(Ordering::Acquire));
+    assert!(!directory.listener_scope.load(Ordering::Acquire));
+    assert_eq!(directory.search_revision, 1);
+}
+
+#[test]
 fn selecting_the_playback_service_again_leaves_local_browsing() {
     let mut directory = Directory { local: true, source: Some(("music".into(), [1; 32])), ..Default::default() };
     assert!(directory.returning_to_service(Some("music")));
@@ -863,7 +891,7 @@ pub(crate) fn browse_local(local: bool, cx: &mut App) {
     if directory.local != local {
         directory.invalidate_pages();
         directory.local = local;
-        directory.search_revision = directory.search_revision.wrapping_add(1);
+        directory.invalidate_source();
         directory.changes.invalidate();
         super::interrupt_playlists(true, cx);
         super::queries::playlists_changed(cx);

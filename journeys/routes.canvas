@@ -1538,7 +1538,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L804) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L832) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r10-b-0-P28",
@@ -1716,7 +1716,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L804) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L832) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r11-a-8-Y17",
@@ -1824,7 +1824,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L804) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L832) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r12-a-2-U02",
@@ -2662,7 +2662,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L804) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L832) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r18-a-1-U11",

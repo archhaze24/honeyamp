@@ -172,7 +172,7 @@
       "trigger": "Call `events.read` with the last `cursor` for that topic in `after`.",
       "state": "Watch player, library and playlists.",
       "response": "Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.",
-      "check": "Editing a playlist leaves the player cursor alone. On a gap or new session, reload the data for that topic.",
+      "check": "Playlist edits leave the player cursor alone. Rescan while a plugin reads playlists. The read should succeed. After a gap or restart, reload that topic.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes",
       "see": [
         "queue",

@@ -383,7 +383,7 @@ Saving a service playlist for offline use does not count as a local playlist edi
 
 ```json
 {
-  "permissions": ["player_events", "player_read", "library_read", "playlist_read"],
+  "permissions": ["player_events", "library_read", "playlist_read"],
   "subscriptions": ["library", "playlists"]
 }
 ```
@@ -395,12 +395,23 @@ restrictions. To poll a topic without subscribing, request only its read permiss
 The player sends one call at a time per plugin. Within each topic it preserves the event order and
 keeps up to 32 pending events. After an overflow the next event for that topic includes `missed_after`.
 Pass that value as `after` and the topic name as `topic` in `events.read`. Process missed events
-with a lower `seq` than the current one. After a gap or a restart, reload the data for that topic.
+with a lower `seq` than the current one. Save the [`session` and `cursor`](api.md#watch-for-changes)
+from each reply. If `gap` is true or the session differs from the previous reply, fetch the
+current data for that topic instead of replaying events.
 Delivery starts with the next change. Failed calls are logged to stderr and aren't retried.
 Disabling the plugin discards pending events.
 
+The player sends `library.changed` when it loads the scan results. Fetch the full
+[`library.tracks`](api.md#playback-and-library) list on the first event and compare later lists
+by `id`. A changed ID appears as a removal and an addition.
+
+Other notifications can arrive during a scan. With `playlist_read`, handlers can call
+[`playlists.list` and `playlists.get`](api.md#playlists) even if the scan finishes between calls.
+Each call reads the current data. Check the playlist revision before combining pages.
+If the user switches music sources while the handler runs, its next playlist request fails.
+
 Notification handlers can use their own [plugin storage](#plugin-data) without extra permissions.
-To test delivery, save the latest sequence number under each event name with `storage.set`.
+To test delivery, use `storage.set` to save the last `seq` for `library.changed` and `playlists.changed`.
 Add an [action](#actions-and-shortcuts) named `counts` that reads both keys with `storage.get`
 and returns the numbers in `message`, using zero for missing keys. Run `:plugin example.music counts`
 with your plugin ID. Add a file to a Local folder, run `:rescan-library` and create a local playlist.

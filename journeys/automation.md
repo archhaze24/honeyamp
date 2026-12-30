@@ -142,7 +142,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** Each topic keeps a separate cursor. Player events include tempo and pitch. Library and playlist changes include only the event name and sequence number.
 
-**Check** Editing a playlist leaves the player cursor alone. On a gap or new session, reload the data for that topic.
+**Check** Playlist edits leave the player cursor alone. Rescan while a plugin reads playlists. The read should succeed. After a gap or restart, reload that topic.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/queries.rs#L251) · [Queue](queue.md) · [Library](library.md) · [Selections and playlists](playlists.md) · [Plugins](plugins.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
 
