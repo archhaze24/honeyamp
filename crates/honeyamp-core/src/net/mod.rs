@@ -23,6 +23,7 @@ pub(crate) mod pictures;
 pub mod playback;
 pub mod plugin_http;
 mod providers;
+pub mod releases;
 pub mod stream;
 pub use providers::{LookupIssue, compatible_lookup, lookup_issue};
 
@@ -130,7 +131,11 @@ fn tls_config() -> ureq::tls::TlsConfig {
 /// The HTTP client of the player: HTTPS through rustls with the Mozilla roots, gzip,
 /// redirects restricted to Commons image delivery, the player's [`USER_AGENT`], a timeout per request.
 pub fn default_client() -> Arc<dyn Http> {
-    let agent = ureq::Agent::config_builder()
+    Arc::new(UreqClient(https_agent()))
+}
+
+fn https_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .tls_config(tls_config())
         .user_agent(USER_AGENT)
         .https_only(true)
@@ -138,8 +143,7 @@ pub fn default_client() -> Arc<dyn Http> {
         .timeout_global(Some(REQUEST_TIMEOUT))
         .http_status_as_error(false)
         .build()
-        .new_agent();
-    Arc::new(UreqClient(agent))
+        .new_agent()
 }
 
 struct UreqClient(ureq::Agent);
