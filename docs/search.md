@@ -59,11 +59,17 @@ To [start a station from a track](browsing.md#track-radio), select it and press 
 or right-click it and choose **Start track radio**. These controls appear only in services that
 support track radio.
 
-In a service that supports [offline playback](browsing.md#listen-offline), click **Available offline**
-or press Tab to search only complete local copies. In a narrow window, the switch says **Offline**.
-It starts on when network access is off. Type a title, artist or album. Enter plays the selected
-recording on this computer. Press Tab again to return to the service. A custom search shortcut
-on Tab takes precedence.
+In a service that supports [offline playback](browsing.md#listen-offline), press `,` then `f`
+in the player or use the [desktop shortcut](#search). Click **Available offline** or press Tab
+to search complete local copies. In a narrow window, the switch says **Offline**. It starts on
+when you turn off network access in honeyamp. Type a title, artist or album. Enter replaces
+the service queue with just the selected copy on this computer. Press Tab again to search the
+service. If you assigned Tab to another action, click the switch.
+
+If a copy expires or you clear the music cache, the results update without clearing your search.
+If a track you selected disappears, the first remaining result takes its place. Check the title
+before pressing Enter. To play offline copies, disconnect any [other device](playback.md#playback-on-another-device)
+with the × button in the playback bar first.
 
 Type `:source` in the empty popup. A check mark shows which source you're searching.
 To switch, close any dialog or plugin panel in the main window first.
@@ -77,7 +83,7 @@ Check the labels at the bottom or right-click the result. Clicking a result or u
 its number does the same as Enter. Your bindings stay the same in both popups.
 Some services offer a link to a song in the browser. Opening it leaves playback in honeyamp unchanged.
 
-By default, when honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
+In online search, when honeyamp plays the music, Enter normally replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,
 press Shift+Enter to append the track or Ctrl+Enter to play it next. Both shortcuts add to the active
 queue, even if you're browsing a different service.

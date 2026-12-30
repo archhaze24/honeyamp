@@ -255,6 +255,17 @@ fn distinguish(label: &str, choices: &[SharedString]) -> Option<SharedString> {
     Some(format!("{head}…{tail}").into())
 }
 
+/// Identifies an open menu without retaining its actions or their targets.
+#[derive(Default)]
+pub struct MenuHandle(std::rc::Weak<OnceCell<Time>>);
+
+impl MenuHandle {
+    /// Returns true for the original menu and its view clones.
+    pub fn matches(&self, menu: &ContextMenu) -> bool {
+        self.0.ptr_eq(&Rc::downgrade(&menu.first_frame))
+    }
+}
+
 /// A focus-free menu rendered over the window content.
 ///
 /// Keep one menu in the window view, render a clone as the last child of its
@@ -333,6 +344,11 @@ impl ContextMenu {
     /// The kind of target this menu acts on, when the host supplied one.
     pub fn target_kind(&self) -> Option<&'static str> {
         self.title.as_ref().map(|(_, kind)| *kind)
+    }
+
+    /// Tracks this menu so its owner can dismiss it if its choices change.
+    pub fn handle(&self) -> MenuHandle {
+        MenuHandle(Rc::downgrade(&self.first_frame))
     }
 
     /// Only live menus own input. A fading menu is purely visual.
@@ -666,6 +682,9 @@ mod tests {
             assert_eq!(extent == 1., reduced);
             let mut next = menu();
             next.resume(&first, &clock, turn);
+            let handle = first.handle();
+            assert!(handle.matches(&first.clone()));
+            assert!(!handle.matches(&next));
             assert_eq!(next.appearance(&clock, turn), frame);
             assert_eq!(next.navigation.index.get(), None);
             assert_eq!(next.appearance(&clock, Time(1.)), (1., 1.));

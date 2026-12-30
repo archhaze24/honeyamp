@@ -77,29 +77,36 @@ pub(in crate::net) struct Recording {
 impl Offline<'_> {
     /// One row per available track, including complete, unexpired ordinary cache hits.
     pub fn available(&mut self) -> Result<Vec<Remote>> {
+        self.available_until().map(|(tracks, _)| tracks)
+    }
+
+    /// The first Unix second when the account or any displayed copy needs a new check.
+    pub fn available_until(&mut self) -> Result<(Vec<Remote>, u64)> {
         let cache = self.cache;
         let generation = cache.generation();
         self.run(false, |db, grant| {
             let mut query = db.prepare(
-                "SELECT id,metadata FROM offline_tracks JOIN offline_audio USING(ticket)
+                "SELECT id,metadata,expires FROM offline_tracks JOIN offline_audio USING(ticket)
                  WHERE ?1 AND scope=?2 AND expires>?3 AND size>0 AND size=length(data) AND length(checksum)=32
                  UNION ALL
-                 SELECT id,metadata FROM offline_complete WHERE ?4 AND scope=?2 AND expires>?3",
+                 SELECT id,metadata,expires FROM offline_complete WHERE ?4 AND scope=?2 AND expires>?3",
             )?;
             let include_cache = grant.rights.cache && cache.readable();
             let mut rows = query.query(params![grant.rights.pin, grant.scope, unix_now() as i64, include_cache])?;
             let mut seen = HashSet::new();
+            let mut valid_until = grant.rights.expires;
             let mut tracks = Vec::new();
             while let Some(row) = rows.next()? {
                 let id: String = row.get(0)?;
                 if seen.insert(id.clone()) {
+                    valid_until = valid_until.min(row.get::<_, i64>(2)? as u64);
                     tracks.push(grant.restore(&id, &row.get::<_, Vec<u8>>(1)?)?);
                 }
             }
             if include_cache && generation != cache.generation() {
                 return Err(Error::Stale);
             }
-            Ok(tracks)
+            Ok((tracks, valid_until))
         })
     }
 

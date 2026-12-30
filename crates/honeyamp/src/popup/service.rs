@@ -688,7 +688,7 @@ impl PopupWindow {
         let unavailable = service.ready.is_closed() && !service.searchable;
         let pending = !unavailable && sections.is_empty() && (service.indexing || !service.catalog_done);
         let summary = if unavailable && service.offline {
-            tr("offline-retry")
+            if setup::plugin_network(cx).allowed() { tr("offline-unavailable") } else { tr("offline-retry") }
         } else if service.offline && !service.playback.resolver {
             tr("offline-unavailable")
         } else if unavailable {

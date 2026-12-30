@@ -1454,7 +1454,10 @@ impl MainWindow {
                         this.source.preview.take()
                     };
                     if describe || offline::local(&req) {
-                        this.source.offline.set(library);
+                        this.source.offline.set(library, cx);
+                        if describe && api::offline::supported(&id, cx) {
+                            cx.set_global(api::offline::Changed(id.clone()));
+                        }
                     }
                     if offline::local(&req) && result.is_err() {
                         this.source.forget_offline_page();
@@ -2336,7 +2339,9 @@ impl MainWindow {
             items.extend(plugin_actions);
             items.extend(shortcuts::export_menu(&source, item, cx));
         }
-        items.extend(self.offline_menu(item, cx));
+        let offline = self.offline_menu(item, cx);
+        let tracks_offline = !offline.is_empty() || self.source.showing_offline();
+        items.extend(offline);
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {
             let owner = cx.weak_entity();
@@ -2355,7 +2360,11 @@ impl MainWindow {
             return;
         }
         self.focus_grid(window, cx);
-        ContextMenu::new(position, items).present(&mut self.context_menu, cx);
+        let menu = ContextMenu::new(position, items);
+        if tracks_offline {
+            self.source.offline.menu = menu.handle();
+        }
+        menu.present(&mut self.context_menu, cx);
         self.center.update(cx, |_, cx| cx.notify());
         cx.notify();
     }

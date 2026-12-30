@@ -409,6 +409,31 @@ fn a_cold_read_only_session_restores_display_fields_without_service_actions_or_l
 }
 
 #[test]
+fn the_next_library_change_follows_the_earliest_live_copy_or_grant() {
+    let mut f = Fixture::new();
+    let deadline = f.grant.rights().expires;
+    assert_eq!(f.open().available_until().unwrap().1, deadline);
+    let tracks = f.tracks(&["a", "b", "c"]);
+    f.open().pin(Kind::Album, "disc", "Blue", &tracks).unwrap();
+    let jobs = f.open().pending().unwrap();
+    for (job, until) in jobs.iter().zip([deadline, deadline - 120, deadline - 60]) {
+        f.open().save(job, b"abc", 3, until).unwrap();
+    }
+    for (remaining, expires) in [(3, deadline - 120), (2, deadline - 60), (1, deadline)] {
+        let (rows, at) = f.open().available_until().unwrap();
+        assert_eq!((rows.len(), at), (remaining, expires));
+        f.db.execute("UPDATE offline_audio SET expires=0 WHERE expires=?1", [at as i64]).unwrap();
+    }
+    let slot = f.ordinary(&tracks[0]);
+    let part = Part { version: [1; 32], size: 3, block: 3, expires: deadline - 30 };
+    let entry = key(&[&part.version, &0u64.to_le_bytes()]);
+    assert!(slot.put_audio(&entry, b"abc", part, || true));
+    assert_eq!(f.open().available_until().unwrap().1, part.expires);
+    f.cache.clear(CacheKind::Audio).unwrap();
+    assert_eq!(f.open().available_until().unwrap().1, deadline);
+}
+
+#[test]
 fn the_session_change_is_the_deadline_for_keep_copies() {
     for before_expiry in [true, false] {
         let mut f = Fixture::new();

@@ -333,7 +333,10 @@ For these services, play a song through while connected, then look for it in **O
    Shift+F10. Choose **Keep offline** if available.
 2. Open **Offline** to check how many tracks are ready. Each album and playlist includes its full
    track list. If only some tracks are ready, choose **Play** and confirm the number available.
-   Esc cancels and leaves the queue alone. Missing tracks stay visible.
+   Esc cancels and leaves the queue alone. If you select a missing song and confirm, playback
+   starts at the next available one or wraps to the first.
+   If a copy expires, the count updates and the confirmation closes. Choose **Play** again
+   to check the new count.
 3. To retry an interrupted download, choose **Update offline music** in **Offline**.
    To stop one in progress, open the item menu and choose **Stop downloading**.
    If a track stays missing after a successful update, play it online. The player cannot
@@ -343,10 +346,14 @@ The player checks saved playlists when you reconnect. If the connection drops du
 the previous list stays available. With **Data Saver** on, choose **Update offline music**
 yourself to fetch changes.
 
-If the service denies access, **Unavailable offline** replaces the list. While connected,
-press F5 or click **Try again** to check access. Once the service approves, your lists return.
-Unexpired copies play immediately. For expired **Keep offline** copies, choose
-**Update offline music**. For cached songs, play them through online again.
+The service sets time limits for your account and individual recordings. The player shows
+**Unavailable offline** beside expired and incomplete tracks, without a date or a reason.
+If the copy playing now expires, playback pauses. Press `]` for the next available song.
+The player never switches an offline copy to streaming.
+If account access expires or the service denies it, **Unavailable offline** replaces the list.
+Connect and press F5 or click **Try again**. Once the service approves, your lists return.
+Choose **Update offline music** for tracks, albums and playlists you saved with **Keep offline**.
+For a song you only played online, play it through online again to refill the cache.
 [Offline search](search.md#music-service-results) shows only complete tracks you can still play.
 
 To like a song or add it to a playlist, connect and open the song in another tab of the service.

@@ -3,7 +3,7 @@
 
 use super::{Browser, Command, Context, MainWindow, Window, api, player, tr};
 use crate::api::offline::{Change, Library, Worker};
-use gpui::{App, AppContext};
+use gpui::{App, AppContext, Task};
 use honeyamp_core::{
     net::{offline::Pin, playback::Remote},
     player::Request as PlayerRequest,
@@ -11,13 +11,14 @@ use honeyamp_core::{
     store::PlaylistTrack,
 };
 use honeyamp_plugins::source::{Heading, Item, Kind, Page, Reply, Request, Tab};
-use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
+use honeyamp_ui::context_menu::{ContextMenu, MenuHandle, MenuItem};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 // Control characters cannot occur in a provider's validated tab or item IDs.
@@ -27,6 +28,8 @@ const UPDATE: &str = "\u{1f}update";
 #[derive(Default)]
 pub(super) struct State {
     library: Option<Library>,
+    expiry: Option<Task<()>>,
+    pub(super) menu: MenuHandle,
     pub(super) describing: bool,
     job: Option<Arc<AtomicBool>>,
     queued: VecDeque<Change>,
@@ -72,7 +75,40 @@ impl State {
         }
     }
 
-    pub(super) fn set(&mut self, snapshot: Option<Library>) {
+    pub(super) fn set(&mut self, snapshot: Option<Library>, cx: &mut Context<MainWindow>) {
+        self.expiry = snapshot.as_ref().map(|library| {
+            let at = Duration::from_secs(library.valid_until);
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+                    if now >= at {
+                        break;
+                    }
+                    // Bound very long grants and recheck the wall clock on wake.
+                    cx.background_executor().timer((at - now).min(Duration::from_secs(86400))).await;
+                }
+                let Ok(Some((source, refresh))) = this.update(cx, |this, cx| {
+                    let source = this.source.selected.clone()?;
+                    if this.source.showing_offline() {
+                        // Reloading the visible page replaces this timer and rereads the library.
+                        this.reload_offline(&source, cx);
+                        return None;
+                    }
+                    let read = api::offline::read(&source, cx);
+                    Some((source, cx.background_spawn(async move { read() })))
+                }) else {
+                    return;
+                };
+                // Another tab can still have an offline search or a track menu open.
+                let snapshot = refresh.await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.source.selected.as_ref() == Some(&source) {
+                        this.source.offline.set(snapshot, cx);
+                        this.reload_offline(&source, cx);
+                    }
+                });
+            })
+        });
         self.library = snapshot;
     }
 }
@@ -329,7 +365,7 @@ impl MainWindow {
                     return;
                 }
                 if let Some(Ok(result)) = outcome {
-                    this.source.offline.set(Some(result.library));
+                    this.source.offline.set(Some(result.library), cx);
                     if result.offer {
                         this.notify_plugin(tr("offline-offer").into(), false, cx);
                     } else if result.failed {
@@ -339,7 +375,7 @@ impl MainWindow {
                     }
                 } else if matches!(outcome, Some(Err(honeyamp_core::net::offline::Error::Denied))) {
                     this.source.offline.queued.retain(|change| matches!(change, Change::Reconnect));
-                    this.source.offline.set(None);
+                    this.source.offline.set(None, cx);
                     if this.source.showing_offline() {
                         this.source.forget_offline_page();
                     } else if !this.source.offline_retry() {
@@ -367,7 +403,12 @@ impl MainWindow {
     }
 
     pub(super) fn reload_offline(&mut self, source: &api::SourceId, cx: &mut Context<Self>) {
+        // A saved count or row action can become obsolete while its menu is open.
+        if self.context_menu.as_ref().is_some_and(|menu| self.source.offline.menu.matches(menu)) {
+            self.dismiss_menu(cx);
+        }
         self.source.invalidate_tabs(source, &[TAB]);
+        cx.set_global(api::offline::Changed(source.clone()));
         if self.source.active
             && self.source.offline.library.is_some()
             && let Some((req, _)) = self.source.retry.as_ref().filter(|(req, _)| local(req))
@@ -552,6 +593,7 @@ impl MainWindow {
                 let _ = owner.update(cx, |this, cx| this.enqueue_offline(selection.clone(), ready.clone(), cx));
             });
             let menu = ContextMenu::new(anchor, vec![confirm]);
+            self.source.offline.menu = menu.handle();
             menu.navigate_edge(true);
             menu.present(&mut self.context_menu, cx);
             cx.notify();
@@ -644,7 +686,7 @@ mod tests {
 
     #[test]
     fn selections_keep_occurrences_and_skip_missing_ids() {
-        let mut library = Library { available: vec![], lists: vec![], can_pin: true, pending: 0 };
+        let mut library = Library { available: vec![], lists: vec![], can_pin: true, pending: 0, valid_until: 1 };
         let selection = Selection {
             source: ("demo".into(), [1; 32]),
             session: 3,
@@ -697,7 +739,7 @@ mod tests {
     fn a_cache_only_service_never_suggests_unavailable_pin_actions() {
         let mut b = super::super::tests::browser();
         for can_pin in [true, false] {
-            b.offline.set(Some(Library { lists: vec![], available: vec![], can_pin, pending: 0 }));
+            b.offline.library = Some(Library { lists: vec![], available: vec![], can_pin, pending: 0, valid_until: 1 });
             let message = if can_pin { "offline-empty" } else { "offline-cache-empty" };
             assert_eq!(b.offline_empty(), tr(message));
         }

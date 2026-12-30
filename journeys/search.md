@@ -57,7 +57,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Use the shortcut while search is closing to reopen it. On Wayland the desktop chooses the screen. If typing stays in the other app, open the player and press comma then f. In demo mode use comma then f.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1299) · [search-popup](commands.md#search-popup) · [Window and focus](window.md) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1300) · [search-popup](commands.md#search-popup) · [Window and focus](window.md) · [First launch](start.md)
 
 - GIF · [Open desktop search, find Blue in the local library and press Esc](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/search-desktop.gif)
 
@@ -228,7 +228,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Use gb to return. On PC with Ctrl selected, Ctrl+O opens the result and Alt+1 through 4 open related views. With Super selected use Super for both.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L789) · [open-in-window](commands.md#open-in-window) · [back](commands.md#back) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L790) · [open-in-window](commands.md#open-in-window) · [back](commands.md#back) · [Library](library.md)
 
 ### F14
 
@@ -276,7 +276,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Click the heading to copy the result. Reopen the menu during the fade. Its bottom rows stay visible. If a dialog blocks Open, the results stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L682) · [context-menu](commands.md#context-menu) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L683) · [context-menu](commands.md#context-menu) · [Music services](service.md)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
 - GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
@@ -355,7 +355,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Switch twice during the transition. Open commands on a service result and return to search. Before setup, `:network on` cannot enable access.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L280) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
 
 - GIF · [Backspace returns to the recent song from keyboard help and commands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif)
 - GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)

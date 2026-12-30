@@ -25,11 +25,17 @@ pub(crate) struct LogoutChoice {
     pub(crate) reply: std::sync::mpsc::Sender<bool>,
 }
 
+/// Wake both search windows when a download, cache trim or access check finishes.
+pub(crate) struct Changed(pub(crate) SourceId);
+
+impl gpui::Global for Changed {}
+
 pub(crate) struct Library {
     pub(crate) lists: Vec<(Pin, Vec<Remote>)>,
     pub(crate) available: Vec<Remote>,
     pub(crate) can_pin: bool,
     pub(crate) pending: usize,
+    pub(crate) valid_until: u64,
 }
 
 pub(crate) enum Change {
@@ -110,13 +116,13 @@ impl Worker {
 
     fn snapshot(&self, db: &Registry, grant: &Grant) -> Result<Library> {
         self.media.offline(db, grant, |store| {
-            let available = store.available()?;
+            let (available, valid_until) = store.available_until()?;
             let mut lists = Vec::new();
             for pin in store.pins()? {
                 let tracks = store.tracks(&pin)?;
                 lists.push((pin, tracks));
             }
-            Ok(Library { lists, available, can_pin: grant.rights().pin, pending: store.pending()?.len() })
+            Ok(Library { lists, available, can_pin: grant.rights().pin, pending: store.pending()?.len(), valid_until })
         })
     }
 

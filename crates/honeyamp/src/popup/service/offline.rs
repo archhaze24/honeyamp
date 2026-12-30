@@ -3,6 +3,7 @@
 
 use super::*;
 use honeyamp_core::{net::playback::Remote, player::Request as PlayerRequest, store::PlaylistTrack};
+use std::collections::HashMap;
 
 pub(in crate::popup) fn offline_shortcut(stroke: KeyStroke, keys: &Keymap) -> bool {
     let modifiers = stroke.modifiers;
@@ -20,6 +21,23 @@ impl PopupWindow {
             active: service.offline,
             tab: offline_shortcut(KeyStroke::plain(Key::Tab), &app::state(cx).config.keymap),
         })
+    }
+
+    pub(in crate::popup) fn refresh_offline(&mut self, cx: &mut Context<Self>) {
+        if self.is_hiding() {
+            return;
+        }
+        let source = &cx.global::<api::offline::Changed>().0;
+        let Some(service) = self.current_service(cx).filter(|s| s.offline && &s.source == source) else {
+            return;
+        };
+        // Replacing the task cancels a read that began before this change.
+        // Leave the query, scroll position and current results intact until it finishes.
+        let job = load(service.source.clone(), service.session, cx);
+        if let Some(service) = &mut self.service {
+            service.indexing = true;
+            service.index_job = Some(job);
+        }
     }
 
     pub(in crate::popup) fn toggle_offline_filter(&mut self, cx: &mut Context<Self>) -> bool {
@@ -62,6 +80,25 @@ fn index(tracks: Vec<Remote>, source: &SourceId, session: Option<u64>) -> Vec<In
         .collect()
 }
 
+// A row can move when another recording is saved or evicted. Retain its ID
+// only while the same action still identifies the same recording.
+fn row_ids(old: &[Indexed], ids: &[u64], rows: &[Indexed], next: &mut u64) -> Vec<u64> {
+    let previous: HashMap<_, _> =
+        old.iter().zip(ids).map(|(row, id)| (row.item.id.as_str(), (&row.item, *id))).collect();
+    rows.iter()
+        .map(|row| {
+            if let Some((item, id)) = previous.get(row.item.id.as_str())
+                && *item == &row.item
+            {
+                return *id;
+            }
+            let id = *next;
+            *next += 1;
+            id
+        })
+        .collect()
+}
+
 pub(super) fn load(source: SourceId, session: Option<u64>, cx: &mut Context<PopupWindow>) -> Task<()> {
     let scope = SearchScope::current(cx);
     let read = api::offline::read(&source, cx);
@@ -80,10 +117,23 @@ pub(super) fn load(source: SourceId, session: Option<u64>, cx: &mut Context<Popu
             let Some(service) = &mut this.service else { return };
             service.indexing = false;
             service.searchable = result.is_some();
-            service.index = result.unwrap_or_default();
-            service.ids = (service.next_id..).take(service.index.len()).collect();
-            service.next_id += service.ids.len() as u64;
-            this.publish_service(Update::Collection, cx);
+            let rows = result.unwrap_or_default();
+            let ids = row_ids(&service.index, &service.ids, &rows, &mut service.next_id);
+            let changed = ids != service.ids;
+            service.index = rows;
+            service.ids = ids;
+            service.groups.clear();
+            service.scanned = 0;
+            if changed {
+                this.dismiss_context_menu(cx);
+            }
+            if let Some(mut palette) = this.palette.take() {
+                this.configure_service_palette(&mut palette, cx);
+                this.palette = Some(palette);
+                this.show_palette(cx);
+            } else {
+                this.publish_service(Update::Collection, cx);
+            }
         });
     })
 }
@@ -195,6 +245,23 @@ mod tests {
         assert!(item.play && !item.open && item.liked.is_none() && item.artwork.is_none());
         assert!(item.album_id.is_none() && item.artist_id.is_none());
         assert!(!item.allows_action("like"));
+    }
+
+    #[test]
+    fn refresh_tracks_the_same_recording_across_moves_but_never_reuses_a_stale_row() {
+        let rows =
+            |names: &[&str]| names.iter().map(|id| Indexed::new(api::offline::item(&track(id)))).collect::<Vec<_>>();
+        let mut next = 11;
+        let first = rows(&["a", "b", "c"]);
+        let ids = row_ids(&[], &[], &first, &mut next);
+        assert_eq!(ids, [11, 12, 13]);
+        let mut updated = rows(&["c", "a", "d"]);
+        updated[1].item.title = "Another recording".into();
+        let moved = row_ids(&first, &ids, &updated, &mut next);
+        assert_eq!(moved, [13, 14, 15]);
+        assert_eq!(row_ids(&updated, &moved, &updated, &mut next), moved);
+        assert!(row_ids(&updated, &moved, &[], &mut next).is_empty());
+        assert_eq!(row_ids(&[], &[], &first, &mut next), [16, 17, 18]);
     }
 
     #[test]

@@ -73,7 +73,7 @@ pub struct PopupWindow {
     context_menu: Option<ContextMenu>,
     menu_result: Option<u64>,
     toast: Option<ToastSlot>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 pub(crate) struct SearchClosed;
@@ -135,6 +135,7 @@ impl PopupWindow {
                     }
                 }
             }),
+            cx.observe_global::<crate::api::offline::Changed>(Self::refresh_offline),
             // The current values in the palette follow the player.
             cx.observe_global::<palette::LiveState>(|this, cx| {
                 this.refresh_service_playback(cx);
