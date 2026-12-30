@@ -736,6 +736,7 @@ pub struct AlbumGrid {
     model: Model,
     portraits: bool,
     shadow: shadow::Shadow,
+    panel_shadow: theme::SoftShadow,
     album_play: bool,
     album_queue_actions: bool,
     cursor_enabled: bool,
@@ -868,6 +869,7 @@ impl AlbumGrid {
             model: Model::new(albums),
             portraits: false,
             shadow: Default::default(),
+            panel_shadow: Default::default(),
             album_play: true,
             album_queue_actions: true,
             loading: Default::default(),
@@ -2633,6 +2635,9 @@ impl AlbumGrid {
         .top_0()
         .size_full();
 
+        // Use the ordinary shadow while the panel is changing shape. At rest
+        // the cached image can follow the panel through scrolling and playback.
+        let fixed = panel.progress.done(frame.now) && !panel.closing && !settling;
         let element = div()
             .absolute()
             .left(px(left))
@@ -2640,6 +2645,7 @@ impl AlbumGrid {
             .w(px(width))
             .h(px(shown))
             .child(notch)
+            .when(fixed, |panel| panel.child(self.panel_shadow.drop_layer(radius::CARD, 24., 50., -24., 0.8)))
             .child(
                 div()
                     .size_full()
@@ -2648,7 +2654,7 @@ impl AlbumGrid {
                     .bg(background)
                     .border_1()
                     .border_color(palette.white(0.14))
-                    .shadow(theme::drop_shadow(24.0, 50.0, -24.0, 0.8))
+                    .when(!fixed, |card| card.shadow(theme::drop_shadow(24., 50., -24., 0.8)))
                     // Clicks on the panel do not reach the grid below it; the wheel
                     // and the trackpad scroll the grid as anywhere else.
                     .block_mouse_except_scroll()

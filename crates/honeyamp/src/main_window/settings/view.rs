@@ -1710,7 +1710,14 @@ impl MainWindow {
                 window,
                 cx,
             ));
-        let card = preferences::card().top(px(top)).opacity(fade.surface).w(px(width)).h(px(height)).child(content);
+        let card = div()
+            .relative()
+            .top(px(top))
+            .opacity(fade.surface)
+            .w(px(width))
+            .h(px(height))
+            .child(state.shadow.drop_layer(theme::radius::CARD, 12., 50., 0., 0.72))
+            .child(preferences::card().size_full().child(content));
         row()
             .absolute()
             .inset_0()

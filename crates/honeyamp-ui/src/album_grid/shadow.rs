@@ -7,6 +7,7 @@ use gpui::{App, Bounds, ContentMask, Corners, Pixels, RenderImage, Window, point
 
 use super::{COVER_SHADOW_BLUR as BLUR, COVER_SHADOW_Y, radius};
 use crate::images::{ImageStore, render_image};
+use crate::soft_shadow::erf;
 
 pub(super) const INSET: f32 = 12.;
 pub(super) const ALPHA: f32 = 0.75;
@@ -88,13 +89,6 @@ fn rasterize(side: u32) -> Option<Arc<RenderImage>> {
         }
     }
     render_image(width as u32, width as u32, rgba)
-}
-
-fn erf(x: f32) -> f32 {
-    let x = x * std::f32::consts::FRAC_2_SQRT_PI;
-    let t = x * x;
-    let p = x * (1. + t * (0.24295 + t * (0.03395 + t * 0.0104)));
-    p / (1. + p * p).sqrt()
 }
 
 #[cfg(test)]

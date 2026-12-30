@@ -6,6 +6,8 @@
 
 use std::sync::{Arc, LazyLock};
 
+pub use crate::soft_shadow::SoftShadow;
+
 use gpui::{App, BorrowAppContext, BoxShadow, FontFeatures, Global, Rgba, SharedString, Window, point, px};
 
 use crate::{

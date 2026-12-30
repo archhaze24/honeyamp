@@ -23,7 +23,6 @@ pub(crate) fn card() -> Div {
         .border_1()
         .border_color(white(0.19))
         .bg(rgb(0x1b1b1d))
-        .shadow(theme::drop_shadow(12.0, 50.0, 0.0, 0.72))
 }
 
 pub(crate) fn header() -> Div {
