@@ -1,12 +1,18 @@
 //! Keyboard edits are audible until accepted, cancelled or superseded by another source.
-use super::{Sound, SoundWindow, dialogs::Editor, edit_session, keys::nudge, pages::Control, send};
+use super::{
+    Sound, SoundWindow,
+    dialogs::{Edit, Editor},
+    edit_session,
+    keys::nudge,
+    pages::Control,
+    send,
+};
 use gpui::{Context, Window};
 use honeyamp_core::{
     command::sound::Parameter,
     keys::{Key, KeyStroke},
     sound::EqMode,
 };
-use honeyamp_i18n::tr;
 
 impl SoundWindow {
     pub(super) fn compare(&mut self, cx: &mut Context<Self>) {
@@ -75,7 +81,7 @@ impl SoundWindow {
                     && !self.digits.is_empty()
                     && self.digits.parse().ok().and_then(|v| self.field(p, v)).is_none()
                 {
-                    self.message = Some(tr("sound-range-error").into());
+                    self.message = Some(Edit::Exact(p).range_error());
                     return;
                 }
                 self.finish_adjustment(true, cx);
@@ -96,12 +102,8 @@ impl SoundWindow {
                     _ => return,
                 };
                 let value = p.value(&self.settings, self.selected);
-                let next = if p == Parameter::Frequency {
-                    move_frequency(value, matches!(key, Key::Left | Key::Char('h')), mods.shift)
-                } else {
-                    nudge(p, value, key, false)
-                };
-                (p, next)
+                // J/K adjust Q on the plot. H/L take a larger frequency step.
+                (p, nudge(p, value, key, held, mods.shift && p == Parameter::Frequency))
             }
             Some(Control::Field(p)) => {
                 self.message = None;
@@ -114,7 +116,7 @@ impl SoundWindow {
                     | Key::Home
                     | Key::End => {
                         self.digits.clear();
-                        (p, nudge(p, p.value(&self.settings, self.selected), key, mods.shift))
+                        (p, nudge(p, p.value(&self.settings, self.selected), key, held, mods.shift))
                     }
                     Key::Backspace | Key::Char('0'..='9' | '+' | '-' | '.' | ',') => {
                         type_number(&mut self.digits, key);
@@ -153,25 +155,9 @@ fn type_number(text: &mut String, key: Key) {
     }
 }
 
-fn move_frequency(hz: f32, left: bool, coarse: bool) -> f32 {
-    let (min, max) = Parameter::Frequency.range();
-    let step = if coarse { 1. / 12. } else { 1. / 96. };
-    (hz * f32::exp2(if left { -step } else { step })).clamp(min, max)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn frequency_motion_has_a_constant_ratio_across_the_plot() {
-        let lo = move_frequency(30., false, false) / 30.;
-        let hi = move_frequency(10000., false, false) / 10000.;
-        assert!((lo - hi).abs() < 1e-6);
-        assert_eq!(move_frequency(20., true, true), 20.);
-        assert_eq!(move_frequency(20000., false, true), 20000.);
-        let octave = (0..12).fold(440., |f, _| move_frequency(f, false, true));
-        assert!((octave - 880.).abs() < 0.001);
-    }
 
     #[test]
     fn decimal_input_supports_a_sign_and_either_decimal_separator() {

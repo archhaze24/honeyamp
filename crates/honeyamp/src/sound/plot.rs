@@ -197,8 +197,8 @@ pub(super) fn equalizer(
         }
         curves
     });
-    let [height, opacity, grabbed] =
-        follow("eq-plot-size", [curve, if active { 1. } else { 0.58 }, f32::from(grab)], window, cx);
+    let [height, dry, grabbed] = follow("eq-plot-size", [curve, f32::from(!active), f32::from(grab)], window, cx);
+    let opacity = 1. - 0.42 * dry;
     let graph = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
@@ -208,7 +208,7 @@ pub(super) fn equalizer(
             input.graph(hitbox, handles, surface, window);
         },
     );
-    panel(height, palette).child(div().size_full().opacity(opacity).child(graph.size_full())).when(!active, |panel| {
+    panel(height, palette).child(div().size_full().opacity(opacity).child(graph.size_full())).when(dry > 0., |panel| {
         panel.child(
             div()
                 .absolute()
@@ -220,6 +220,7 @@ pub(super) fn equalizer(
                 .bg(palette.overlay)
                 .rounded(px(5.))
                 .px(px(6.))
+                .opacity(dry)
                 .child(tr("sound-bypassed")),
         )
     })

@@ -320,12 +320,14 @@ impl SoundWindow {
                     self.command(SoundCommand::Remove, cx)
                 }
                 Key::Char('x') if speed => self.command(SoundCommand::Link(!self.settings.linked), cx),
-                Key::Char('r') if speed && mods.shift => {
+                Key::Char('m') if speed && mods.shift => {
                     self.command(SoundCommand::Remember(!self.settings.remember_speed), cx)
                 }
-                Key::Char('r') if speed => self.command(SoundCommand::ResetSpeed, cx),
-                Key::Char('r') if eq => self.command(SoundCommand::Flatten, cx),
-                Key::Char('r') if self.page == SoundPage::Dynamics => self.activate(Control::ResetDynamics, window, cx),
+                Key::Char('r') if mods.shift && speed => self.command(SoundCommand::ResetSpeed, cx),
+                Key::Char('r') if mods.shift && eq => self.command(SoundCommand::Flatten, cx),
+                Key::Char('r') if mods.shift && self.page == SoundPage::Dynamics => {
+                    self.activate(Control::ResetDynamics, window, cx)
+                }
                 Key::Enter | Key::Space if self.page == SoundPage::Info => self.toggle_info(cx),
                 Key::Enter | Key::Space => {
                     let target = self.keyboard_target();
@@ -375,21 +377,47 @@ fn scroll(handle: &ScrollHandle, key: Key) {
     handle.set_offset(point(at.x, y.clamp(-limit, px(0.))));
 }
 
-pub(super) fn nudge(p: Parameter, value: f32, key: Key, coarse: bool) -> f32 {
+/// Field and plot edits share the same steps. Use the platform's repeat events
+/// so a single tap stays precise and releasing a key stops the edit immediately.
+pub(super) fn nudge(p: Parameter, value: f32, key: Key, held: bool, coarse: bool) -> f32 {
     use Parameter::*;
     let (lo, hi) = p.range();
-    let step = match p {
-        Rate | Tempo | Q => 0.01,
-        Frequency | Release => 1.,
-        _ => 0.1,
-    } * if coarse { 10. } else { 1. };
-    let adjusted = match key {
-        Key::Home => lo,
-        Key::End => hi,
-        Key::Left | Key::Down | Key::Char('j') => value - step,
-        _ => value + step,
+    let down = match key {
+        Key::Home => return lo,
+        Key::End => return hi,
+        Key::Left | Key::Down | Key::Char('h' | 'j') => true,
+        Key::Right | Key::Up | Key::Char('l' | 'k') => false,
+        _ => return value,
     };
-    ((adjusted * 100.).round() / 100.).clamp(lo, hi)
+    let step = |tap, repeat, large| {
+        if coarse {
+            large
+        } else if held {
+            repeat
+        } else {
+            tap
+        }
+    };
+    let sign = if down { -1. } else { 1. };
+    // An equal distance on the frequency axis spans more Hz at the treble end.
+    // The time controls likewise cover several orders of magnitude.
+    let scale = |octaves: f32, minimum: f32| (value * (f32::exp2(sign * octaves) - 1.)).abs().max(minimum);
+    let delta = match p {
+        Frequency => scale(step(1. / 24., 1. / 12., 1. / 6.), 1.),
+        Attack | Release => scale(step(1. / 12., 1. / 6., 1. / 3.), if p == Attack { 0.1 } else { 1. }),
+        Rate | Tempo => step(0.02, 0.04, 0.1),
+        Q => step(0.05, 0.15, 0.25),
+        Ratio => step(0.1, 0.3, 1.),
+        Pitch => step(0.25, 0.5, 1.),
+        Threshold => step(0.5, 1., 2.),
+        Preamp | Gain | Makeup => step(0.2, 0.5, 1.),
+    };
+    let precision = match p {
+        Frequency | Release => 1.,
+        Attack => 10.,
+        _ => 100.,
+    };
+    (((value + sign * delta) * precision).round() / precision).clamp(lo, hi)
 }
 
 #[cfg(test)]
@@ -530,10 +558,43 @@ mod tests {
     }
 
     #[test]
+    fn field_and_plot_keys_follow_the_same_log_frequency_axis() {
+        let hz = |value, key| nudge(Parameter::Frequency, value, key, false, false);
+        assert_eq!(hz(20., Key::Char('k')), 21.);
+        assert_eq!(hz(30., Key::Char('h')), 29.);
+        assert_eq!(hz(1660., Key::Char('k')), 1709.);
+        assert_eq!(hz(1660., Key::Char('l')), 1709.);
+        assert_eq!(hz(1660., Key::Char('j')), 1613.);
+        let low = hz(500., Key::Right) / 500.;
+        let high = hz(10000., Key::Right) / 10000.;
+        assert!((low - high).abs() < 0.001);
+        assert_eq!(hz(20., Key::Left), 20.);
+        assert_eq!(hz(20000., Key::Right), 20000.);
+    }
+
+    #[test]
     fn arrows_hit_exact_steps_and_stay_within_limits() {
-        assert_eq!(nudge(Parameter::Gain, 3.8, Key::Down, true), 2.8);
-        assert_eq!(nudge(Parameter::Gain, 11.9, Key::Up, true), 12.);
-        assert_eq!(nudge(Parameter::Tempo, 1.25, Key::Char('j'), false), 1.24);
-        assert_eq!(nudge(Parameter::Frequency, 32., Key::Home, false), 20.);
+        assert_eq!(nudge(Parameter::Gain, 3.8, Key::Down, false, true), 2.8);
+        assert_eq!(nudge(Parameter::Gain, 11.9, Key::Up, true, false), 12.);
+        assert_eq!(nudge(Parameter::Tempo, 1.25, Key::Char('j'), false, false), 1.23);
+        assert_eq!(nudge(Parameter::Frequency, 32., Key::Home, false, false), 20.);
+    }
+
+    #[test]
+    fn holds_accelerate_all_fields_and_reach_both_ends() {
+        use Parameter::*;
+        for p in [Preamp, Gain, Frequency, Q, Threshold, Ratio, Attack, Release, Makeup, Tempo, Pitch, Rate] {
+            let (lo, hi) = p.range();
+            let start = (lo + hi) / 2.;
+            for (key, end) in [(Key::Char('j'), lo), (Key::Char('k'), hi)] {
+                let one = nudge(p, start, key, false, false);
+                let held = nudge(p, start, key, true, false);
+                assert!((held - end).abs() < (one - end).abs(), "{p:?}");
+                let opposite = if end == lo { hi } else { lo };
+                let limit = (0..128).fold(opposite, |v, _| nudge(p, v, key, true, false));
+                assert_eq!(limit, end, "{p:?}");
+                assert_eq!(nudge(p, start, key, false, false), one);
+            }
+        }
     }
 }

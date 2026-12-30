@@ -16,6 +16,9 @@ use crate::loudness::{db_to_linear, linear_to_db};
 use biquad::Biquad;
 use processor::Dynamics;
 
+/// Smallest graphic layout, with low, middle and high frequency sliders.
+pub const MIN_GRAPHIC_BANDS: usize = 3;
+
 /// Maximum number of bands in either equalizer.
 pub const MAX_BANDS: usize = 32;
 
@@ -70,7 +73,7 @@ impl Default for Band {
 /// Flat graphic equalizer with 3 to 32 sliders. Ten sliders use the usual octave centers.
 pub fn graphic_bands(count: usize) -> Vec<Band> {
     const OCTAVES: [f32; 10] = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
-    let count = count.clamp(3, MAX_BANDS);
+    let count = count.clamp(MIN_GRAPHIC_BANDS, MAX_BANDS);
     let q = (count as f32 / 8.0).max(0.5);
     (0..count)
         .map(|index| {
@@ -88,7 +91,7 @@ pub fn graphic_bands(count: usize) -> Vec<Band> {
 /// Resample graphic slider gains on a logarithmic frequency scale. The input must be in
 /// ascending frequency order. Disabled sliders contribute zero gain.
 pub fn resize_graphic(bands: &[Band], count: usize) -> Vec<Band> {
-    let count = count.clamp(3, MAX_BANDS);
+    let count = count.clamp(MIN_GRAPHIC_BANDS, MAX_BANDS);
     if count == bands.len() {
         return bands.to_vec();
     }

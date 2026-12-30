@@ -401,7 +401,7 @@ impl Page<'_, '_> {
             Control::Save => "s",
             Command(SoundCommand::Band(_)) => "t",
             Command(SoundCommand::Remove) => "del",
-            _ => "r",
+            _ => "R",
         };
         self.button(id, control, active)
             .px(px(5.))
@@ -414,7 +414,7 @@ impl Page<'_, '_> {
     fn toggle(&mut self, id: &'static str, control: Control, label: &'static str, on: bool) -> Stateful<Div> {
         let p = self.palette;
         let focused = self.view.focus.as_ref() == Some(&control);
-        let amount = focus_fade(id, on, self.window, self.cx);
+        let [amount] = plot::follow(id, [f32::from(on)], self.window, self.cx);
         button_surface(id, p.white(0.), p.white(0.06), self.window, self.cx)
             .flex()
             .items_center()
@@ -428,7 +428,7 @@ impl Page<'_, '_> {
             .cursor_pointer()
             .when(focused && self.current, |d| d.child(self.view.scroll.marker(false)))
             .child(label)
-            .child(Kbd::new(if matches!(control, Command(SoundCommand::Mono(_))) { "o" } else { "R" }))
+            .child(Kbd::new(if matches!(control, Command(SoundCommand::Mono(_))) { "o" } else { "M" }))
             .child(crate::preferences::toggle(div().id("sound-switch"), p, amount))
             .on_click(self.cx.listener(move |view, _, window, cx| view.activate(control.clone(), window, cx)))
     }
@@ -496,10 +496,12 @@ impl Page<'_, '_> {
             fields(&DYNAMICS)
         };
         let mono = self.view.settings.mono;
-        let output = row(9.)
-            .justify_between()
-            .child(self.note(tr("sound-mono-info")).min_w_0().truncate())
-            .child(self.toggle("sound-mono", Command(SoundCommand::Mono(!mono)), tr("sound-mono"), mono));
+        let output = row(0.).justify_end().child(self.toggle(
+            "sound-mono",
+            Command(SoundCommand::Mono(!mono)),
+            tr("sound-mono"),
+            mono,
+        ));
         self.body(17.).child(toolbar).child(graph).child(fields).child(output)
     }
 }

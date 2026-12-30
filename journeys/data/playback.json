@@ -680,8 +680,8 @@
       "trigger": "Press m for Graphic. Select Bands to set the count. Drag a slider or choose it with h or l. Press Enter, change gain with j or k, then press Enter again.",
       "state": "Sound, Equalizer.",
       "response": "The curve follows the gain. Auto sets the preamp from the combined curve, down to −18 dB.",
-      "check": "Try 3 and 32 bands. Undo a drag. Type a gain and cancel with Esc. Press A to adjust the preamp manually. At 150%, scroll sideways with Shift and the wheel. Use h and l to bring the selection back.",
-      "keys": "m · h l · Enter · j k · Esc · A · b",
+      "check": "Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R and check that all sliders read zero and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l.",
+      "keys": "m · h l · Enter · j k · Esc · A · b · R",
       "commands": [
         "eq"
       ],
@@ -696,13 +696,13 @@
       "trigger": "Press m for Parametric. Add a band with a. Press Enter on the point.",
       "state": "Sound, Equalizer.",
       "response": "Use h and l for frequency, j and k for gain and J and K for Q. Hear the changes as the point moves. Press Esc to restore the starting values or Enter to keep all changes in one undo step.",
-      "check": "Try a filter without gain. Toggle the band with t. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact.",
-      "keys": "m · a · Enter · h j k l · J K · f · t · Del · Esc",
+      "check": "Compare a tap and a hold near 80 Hz and 8 kHz. Try a filter without gain. Toggle it with t. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact.",
+      "keys": "m · a · Enter · h j k l · J K · f · t · Del · Esc · R",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L62",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L68",
       "motion": "Follow the selected point and its label as the curve changes. Check the same controls with Reduce Motion."
     },
     {
@@ -712,15 +712,16 @@
       "trigger": "Press ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.",
       "state": "Play a song with steady bass. Press ge. Turn on EQ and start with compression off.",
       "response": "Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.",
-      "check": "Type 4 for Ratio. Check that Threshold stays put. Try Esc on an unfinished edit. Compare twice. Mono and speed stay the same. With a field off screen, the first arrow key brings it back. Pause, toggle EQ and resume without a jump in volume.",
-      "keys": "] · h j k l · Enter · Esc · b · c · B · o",
+      "check": "Enter 4 for Ratio. Threshold stays put. Try Esc during an edit. Press B and check the comparison status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. When a field is off screen the first arrow reveals it.",
+      "keys": "] · h j k l · Enter · Esc · b · c · B · o · R",
       "commands": [
         "compressor",
         "eq",
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L481"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L481",
+      "motion": "Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately."
     },
     {
       "id": "R33",
@@ -729,8 +730,8 @@
       "trigger": "Press n for Nightcore, then D for Daycore. Press D again.",
       "state": "Play a track with timed lyrics. Press ge and select Speed & pitch with [.",
       "response": "The effects link speed and pitch at 1.25× and 0.8×. Toggling the active effect restores the speed, pitch and link setting from before the first effect.",
-      "check": "Try :tempo 0.5 and :pitch +5 in the player before toggling. Check the time and lyrics after seeking, pausing and skipping. Try Nightcore as a song ends. Restart with Remember speed and pitch off, then on. Press r for normal speed and pitch.",
-      "keys": "[ · n · D · r · x · R",
+      "check": "Try :tempo 0.5 and :pitch +5 in the player before toggling. Check the time and lyrics after seeking, pausing and skipping. Try Nightcore as a song ends. Use M to toggle Remember speed and pitch. Restart with it off, then on. Press r and check nothing changes. Press R for normal speed and pitch.",
+      "keys": "[ · n · D · R · x · M",
       "commands": [
         "speed",
         "rate",
@@ -815,7 +816,7 @@
         "rescan-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L606"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L621"
     },
     {
       "id": "R38",
@@ -870,7 +871,7 @@
         "ui-scale"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L670",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L685",
       "see": [
         "settings"
       ],

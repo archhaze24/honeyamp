@@ -2999,7 +2999,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Set graphic bands\n\n`m · h l · Enter · j k · Esc · A · b`\n\nPress m for Graphic. Select Bands to set the count. Drag a slider or choose it with h or l. Press Enter, change gain with j or k, then press Enter again.\n\n**Response** The curve follows the gain. Auto sets the preamp from the combined curve, down to −18 dB.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L26)"
+      "text": "### Set graphic bands\n\n`m · h l · Enter · j k · Esc · A · b · R`\n\nPress m for Graphic. Select Bands to set the count. Drag a slider or choose it with h or l. Press Enter, change gain with j or k, then press Enter again.\n\n**Response** The curve follows the gain. Auto sets the preamp from the combined curve, down to −18 dB.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L26)"
     },
     {
       "id": "R31",
@@ -3008,7 +3008,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Edit a filter\n\n`m · a · Enter · h j k l · J K · f · t · Del · Esc`\n\nPress m for Parametric. Add a band with a. Press Enter on the point.\n\n**Response** Use h and l for frequency, j and k for gain and J and K for Q. Hear the changes as the point moves. Press Esc to restore the starting values or Enter to keep all changes in one undo step.\n\n◌ Follow the selected point and its label as the curve changes. Check the same controls with Reduce Motion. · [[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L62)"
+      "text": "### Edit a filter\n\n`m · a · Enter · h j k l · J K · f · t · Del · Esc · R`\n\nPress m for Parametric. Add a band with a. Press Enter on the point.\n\n**Response** Use h and l for frequency, j and k for gain and J and K for Q. Hear the changes as the point moves. Press Esc to restore the starting values or Enter to keep all changes in one undo step.\n\n◌ Follow the selected point and its label as the curve changes. Check the same controls with Reduce Motion. · [[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L68)"
     },
     {
       "id": "R32",
@@ -3017,7 +3017,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Adjust compression and Mono\n\n`] · h j k l · Enter · Esc · b · c · B · o`\n\nPress ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.\n\n**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L481)"
+      "text": "### Adjust compression and Mono\n\n`] · h j k l · Enter · Esc · b · c · B · o · R`\n\nPress ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.\n\n**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.\n\n◌ Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L481)"
     },
     {
       "id": "R33",
@@ -3026,7 +3026,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Change speed and pitch\n\n`[ · n · D · r · x · R`\n\nPress n for Nightcore, then D for Daycore. Press D again.\n\n**Response** The effects link speed and pitch at 1.25× and 0.8×. Toggling the active effect restores the speed, pitch and link setting from before the first effect.\n\n◌ Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [[playback#R33|R33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [[lyrics.canvas|Lyrics and Now Playing]] · [[automation.canvas|CLI and API]]"
+      "text": "### Change speed and pitch\n\n`[ · n · D · R · x · M`\n\nPress n for Nightcore, then D for Daycore. Press D again.\n\n**Response** The effects link speed and pitch at 1.25× and 0.8×. Toggling the active effect restores the speed, pitch and link setting from before the first effect.\n\n◌ Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [[playback#R33|R33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [[lyrics.canvas|Lyrics and Now Playing]] · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "R34",
@@ -3062,7 +3062,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`i · j k · Home · End · Esc`\n\nPress ge in the player. Press i or click the output name in Sound.\n\n**Response** Check the format, effects, automatic limiter, output rate, channels and delay. Press Esc to return to the last tab.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L606)"
+      "text": "### Check the signal path\n\n`i · j k · Home · End · Esc`\n\nPress ge in the player. Press i or click the output name in Sound.\n\n**Response** Check the format, effects, automatic limiter, output rate, channels and delay. Press Esc to return to the last tab.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L621)"
     },
     {
       "id": "R38",
@@ -3099,7 +3099,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L670) · [[settings.canvas|Settings]]"
+      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L685) · [[settings.canvas|Settings]]"
     },
     {
       "id": "lyrics-area-1",

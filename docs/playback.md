@@ -140,9 +140,12 @@ or type `:eq` and press Enter. Hold Shift for a capital letter.
 Use `[` and `]` to switch tabs. Move left and right with `h` and `l`, down and up with `j` and `k`.
 The arrow keys work too. Moving between controls leaves the sound alone.
 
-Press Enter on a number. Use `j` to lower it or `k` to raise it. You can also start typing the value directly.
-Listen as you adjust it. Press Enter to keep the change or Esc to cancel.
-Closing Sound discards an unfinished edit and keeps the track playing. Your EQ carries over to the next track.
+Press Enter on a number to see its limits at the bottom of Sound.
+Use `h` or `j` to lower it and `k` or `l` to raise it. Hold a key to move faster.
+To enter a value directly, start typing on the number without pressing Enter first.
+If it falls outside the limits, use Backspace to correct it.
+Press Enter to keep the change or Esc to cancel.
+Closing Sound discards an unfinished edit and keeps the track playing. Your equalizer (EQ) settings carry over to the next track.
 
 To switch presets without opening Sound, use **Settings → Audio → Preset**.
 Press `s` in Sound to save your edits before choosing another preset.
@@ -150,11 +153,9 @@ Press `s` in Sound to save your edits before choosing another preset.
 Sound affects only audio that honeyamp plays. If you [control Spotify](#playback-on-another-device),
 use Spotify's own sound settings, even when both apps use the same headphones.
 
-When Spotify's track appears in the main playback bar, Sound closes unfinished edits.
 Before choosing **Use player controls**, press Enter to confirm a number or choose **Apply**
 in a preview. Switching to Spotify cancels unfinished keyboard edits. Dragging a slider with the mouse
 applies the change immediately.
-Sound shows the service name and instructions for disconnecting.
 
 To disconnect, run `:stop` in the main window or click × in its playback bar. The controls in Sound return automatically.
 Press Space in the main window to resume your local queue.
@@ -176,7 +177,7 @@ to change **Q**. A higher Q narrows the affected range. Click a number to enter 
 To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
 by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
 for hiss or **Notch** to remove a single ringing frequency.
-Switching between Graphic and Parametric preserves both sets of edits. [Assigning headphones](#presets-and-headphones)
+Only the selected mode affects the sound. Switching modes preserves both sets of edits. [Assigning headphones](#presets-and-headphones)
 keeps both sets for that output. An EQ preset saves one mode and leaves the other untouched.
 To include the compressor, press `s` and choose **All effects**.
 
@@ -184,7 +185,12 @@ On the band row, select a point with `h` or `l`. Press `f` for the filter menu. 
 Press Enter on the point to move it on the graph. Use `h` and `l` for frequency, `j` and `k` for gain
 and `J` and `K` to widen or narrow the affected range. Press Enter to keep the whole move as one edit
 or Esc to put the point back.
-For exact values, move down to the fields under the graph.
+Each horizontal step covers more Hz at higher frequencies.
+For an exact value, move down to the field under the graph. Type `5000` in **Frequency** for 5 kHz.
+
+On the **Equalizer** tab, press `R` to reset the current EQ. Parametric returns to its five original filters.
+Graphic keeps your slider count and sets each gain to zero. Both restore automatic preamp.
+Undo the reset with Ctrl+Z or Command+Z before making another edit.
 
 Changing bands, applying a preset or switching outputs discards an unfinished entry.
 Switching outputs also cancels a preset preview.
@@ -196,16 +202,20 @@ If the highest peak is +4 dB, Auto lowers the preamp to −4 dB. It lowers it by
 This leaves room for boosts and can make music sound quieter. Press `A` to switch to manual gain.
 [ReplayGain](#loudness) adjusts track or album volume independently.
 
-Press `b` to toggle EQ, including its preamp. The volume can change when you do this.
-Even while adjusting a band, press `B` to hear the track without EQ or compression.
-Enter keeps your edit. To end comparison, press `B` again or close Sound. Mono, speed and pitch stay as you set them.
+After accepting or cancelling an edit, press `b` to toggle EQ, including its preamp. The button next to the reset arrow shows **EQ On** or **EQ Off**.
+The volume can change when you do this.
+Press `B` to compare with EQ and compression off, even while adjusting a band.
+**EQ and compressor off** appears at the top of Sound during comparison.
+Press `B` again to hear your settings, including the value you are trying out. Mono, speed and pitch stay as you set them.
+Press Enter to keep the edit. Closing Sound ends comparison and discards any unfinished edit.
 
-To compare with the previous curve and keep compression on, accept the edit first.
+To compare with your previous EQ settings and keep compression on, accept the edit first.
 Undo one edit at a time with Ctrl+Z or Command+Z, then redo with Ctrl+Y or Command+Shift+Z.
 
 ### Dynamics
 
-Press `c` to turn compression on or off. On **Dynamics**, move across the controls with `h` and `l`.
+Compression makes loud passages quieter. Press `c` to turn it on or off.
+On **Dynamics**, move across the controls with `h` and `l`.
 Press Enter before adjusting a value. The **Threshold** sets the level where compression starts. Lower it until the loud passages sound comfortable.
 A higher **Ratio** reduces them more. At 3 to 1, every 3 dB above the threshold becomes 1 dB.
 A longer attack delays the reduction. A longer release brings the level back more slowly. Use **Makeup**
@@ -343,16 +353,16 @@ in the original track.
 | `B` | Compare with EQ and compression off. Press again to restore them |
 | `p`, `s`, `d` | Find a preset, save one or toggle [EQ for this output](#presets-and-headphones) |
 | Ctrl+Z or Command+Z | Undo. Redo with Ctrl+Y or Command+Shift+Z |
-| `n`, `D` | Toggle Nightcore or Daycore |
-| `x`, `R` | In Speed & pitch, toggle linked controls or remember the settings after quitting |
-| `r` | Reset the current tab's EQ, compressor or speed and pitch |
-| `i` | Show or hide Signal path. Scroll with `j` and `k` |
+| `n`, `D` | Toggle Nightcore at 1.25× or Daycore at 0.8× |
+| `x`, `M` | In Speed & pitch, toggle linked controls or remember the settings after quitting |
+| `R` | Reset the current tab's EQ, compressor or speed and pitch |
+| `i` | Check the audio output and active effects in Signal path. Scroll with `j` and `k` |
 | Tab, Shift+Tab | Next or previous control |
 | Esc | Cancel the current edit, dismiss a panel or close Sound |
 
 Sound follows your [close and quit shortcuts](configuration.md#close-and-quit-shortcuts).
-While typing a preset name,
-use a function key like F9 or a shortcut with Ctrl, Alt or Command.
+To use a custom close shortcut while typing a preset name, bind it to a function key
+or a combination with Ctrl, Alt or Command.
 
 Scroll between controls to move up or down. Scrolling over a graphic slider leaves its gain
 unchanged. To see more bands, hold Shift and turn the wheel over the sliders or band numbers.

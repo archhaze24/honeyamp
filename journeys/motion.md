@@ -219,6 +219,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - No clip · Reverse a tab change. The underline follows the tab and the panel slides without clipped edges. Close and reopen during the fade. Reduce Motion keeps the fade and skips the slide. · [R29 · Open Sound](playback.md#r29)
 - No clip · Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [R30 · Set graphic bands](playback.md#r30)
 - No clip · Follow the selected point and its label as the curve changes. Check the same controls with Reduce Motion. · [R31 · Edit a filter](playback.md#r31)
+- No clip · Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [R32 · Adjust compression and Mono](playback.md#r32)
 - No clip · Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [R33 · Change speed and pitch](playback.md#r33)
 - No clip · The suggestion rises above the player bar and fades. With Reduce Motion it only fades. · [R35 · Preview a headphone profile](playback.md#r35)
 - No clip · Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately. · [R36 · Remember an output](playback.md#r36)

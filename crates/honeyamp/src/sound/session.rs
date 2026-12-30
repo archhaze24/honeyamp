@@ -292,6 +292,35 @@ mod tests {
     }
 
     #[test]
+    fn resetting_the_active_bank_is_one_undo_step() {
+        let mut s = Session::new(SoundLibrary::default());
+        command(&mut s, "eq graphic 16");
+        command(&mut s, "eq gain 4");
+        command(&mut s, "eq parametric");
+        command(&mut s, "eq add 6400");
+        command(&mut s, "eq gain -3");
+        command(&mut s, "eq preamp -8");
+        command(&mut s, "dsp mono on");
+        let before = s.now.clone();
+        command(&mut s, "eq reset");
+        assert_eq!(s.now.settings.parametric, SoundSettings::default().parametric);
+        assert!(s.now.selected < s.now.settings.parametric.bands.len());
+        assert_eq!(s.now.settings.graphic, before.settings.graphic);
+        assert!(s.now.settings.mono);
+        command(&mut s, "eq undo");
+        assert_eq!(s.now.settings, before.settings);
+        assert_eq!(s.now.selected, before.selected);
+
+        command(&mut s, "eq graphic");
+        command(&mut s, "eq reset");
+        assert_eq!(s.now.settings.graphic.bands.len(), 16);
+        assert!(s.now.settings.graphic.bands.iter().all(|band| band.gain_db == 0.));
+        assert_eq!(s.now.settings.parametric, before.settings.parametric);
+        command(&mut s, "eq undo");
+        assert_eq!(s.now.settings.graphic, before.settings.graphic);
+    }
+
+    #[test]
     fn changing_effects_retains_the_original_speed_including_after_undo() {
         let mut s = Session::new(SoundLibrary::default());
         command(&mut s, "tempo 1.15");

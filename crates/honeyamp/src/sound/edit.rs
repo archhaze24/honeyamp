@@ -173,22 +173,27 @@ impl SoundWindow {
         if self.editor.is_some() || self.browser.is_some() || self.modal.is_some() || external(cx) {
             return;
         }
+        let mut invalid = None;
         let result = edit_session(cx, |session| {
             session.drag(!finished, |s| {
+                // A preset change can remove the point before the final pointer event.
                 if selected >= s.settings.eq().bands.len() {
-                    return Err(tr("sound-range-error"));
+                    return Ok(());
                 }
                 s.selected = selected;
                 for &(parameter, value) in changes {
                     parameter
                         .set(value)
-                        .ok_or_else(|| tr("sound-range-error"))?
+                        .ok_or_else(|| {
+                            invalid = Some(Edit::Exact(parameter).range_error());
+                            tr("sound-write-error")
+                        })?
                         .edit(&mut s.settings, &mut s.selected)?;
                 }
                 Ok(())
             })
         });
-        self.message = result.err().map(str::to_owned);
+        self.message = invalid.or_else(|| result.err().map(str::to_owned));
         self.sync(cx);
         self.focus = None;
         cx.notify();
@@ -205,7 +210,7 @@ impl SoundWindow {
 
     fn entered(&self, mode: Edit, value: &str) -> Result<SoundCommand, String> {
         let value = value.trim();
-        let range = || tr("sound-range-error").to_owned();
+        let range = || mode.range_error();
         let command = match mode {
             Edit::Name(scope) => {
                 if !Preset::valid_name(value) {

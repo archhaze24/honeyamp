@@ -107,7 +107,8 @@ You can also [bind them to keys](configuration.md#keymap). Values are absolute, 
 | Command | What it does |
 |---|---|
 | `eq`, `dsp` | Open Sound at the equalizer |
-| `eq on`, `eq off`, `eq reset` | Enable, bypass or flatten the current EQ |
+| `eq on`, `eq off` | Enable or bypass the current EQ |
+| `eq reset` | Restore the five original filters in Parametric or zero the existing sliders in Graphic. Both restore automatic preamp |
 | `eq graphic 15`, `eq parametric` | Choose 3 to 32 sliders or switch to individual filters |
 | `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable or enable it |
 | `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Frequency and Q need Parametric |

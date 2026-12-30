@@ -1,7 +1,7 @@
 //! Sound commands use absolute values, including signed gains and semitone offsets.
 
 use honeyamp_audio::PlaybackSpeed;
-use honeyamp_audio::dsp::{FilterKind, MAX_BANDS};
+use honeyamp_audio::dsp::{FilterKind, MAX_BANDS, MIN_GRAPHIC_BANDS};
 use std::fmt;
 
 use super::ArgSpec;
@@ -298,7 +298,7 @@ impl SoundCommand {
             ("eq", "add") => Add(None),
             ("eq", _) => match verb {
                 "preamp" if arg == "auto" => AutoPreamp,
-                "graphic" => Graphic(Some(arg.parse().ok().filter(|n| (3..=MAX_BANDS).contains(n))?)),
+                "graphic" => Graphic(Some(arg.parse().ok().filter(|n| (MIN_GRAPHIC_BANDS..=MAX_BANDS).contains(n))?)),
                 "band" if toggle(arg).is_some() => Band(toggle(arg)?),
                 "band" => Select(arg.parse::<usize>().ok().filter(|n| (1..=MAX_BANDS).contains(n))? - 1),
                 "add" => {

@@ -2,7 +2,7 @@
 
 use super::{
     Sound, app,
-    dialogs::Editor,
+    dialogs::{Edit, Editor},
     external,
     keys::WindowKeys,
     pages::{self, Control, Glyph},
@@ -322,8 +322,33 @@ impl SoundWindow {
         cx.notify();
     }
 
-    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn header(&self, compare: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = palette(window, cx);
+        let compact = page_width(window) < 565.;
+        let title = preferences::title(tr("sound-title")).text_size(px(19.)).line_height(px(25.));
+        let status = div()
+            .min_w_0()
+            .flex_1()
+            .whitespace_normal()
+            .line_clamp(2)
+            .text_size(px(12.))
+            .line_height(px(15.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.accent_soft)
+            .child(tr("sound-dry"));
+        // In a narrow window the comparison status takes the title's place.
+        // Leave the device and its shortcuts in reach even with long translations.
+        let width = 82. + compare * if compact { 56. } else { 158. };
+        let heading = shell::drag_area().flex().items_center().flex_1().min_w(px(width)).overflow_hidden();
+        let heading = if compact {
+            if compare < 0.5 {
+                heading.child(title.opacity(1. - 2. * compare))
+            } else {
+                heading.child(status.opacity(2. * compare - 1.))
+            }
+        } else {
+            heading.gap(px(12.)).child(title.flex_none()).when(compare > 0., |d| d.child(status.opacity(compare)))
+        };
         preferences::header()
             .h(px(53.))
             .pt(px(4.))
@@ -331,14 +356,7 @@ impl SoundWindow {
             .border_color(p.white(0.))
             .pr(px(13.))
             .gap(px(4.))
-            .child(
-                shell::drag_area()
-                    .flex()
-                    .items_center()
-                    .flex_1()
-                    .min_w(px(82.))
-                    .child(preferences::title(tr("sound-title")).text_size(px(19.)).line_height(px(25.))),
-            )
+            .child(heading)
             .when(!external(cx), |header| self.output_controls(header, window, cx))
             .child(
                 button_surface("sound-close", p.white(0.), p.white(0.09), window, cx)
@@ -447,7 +465,7 @@ impl SoundWindow {
             })
     }
 
-    fn navigation(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn navigation(&self, on: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         use honeyamp_ui::controls::label_width;
         let p = palette(window, cx);
         let available = page_width(window);
@@ -510,32 +528,29 @@ impl SoundWindow {
             .shadow(honeyamp_ui::theme::glow(p.accent_wash(0.20), 8., 0.));
         let session = &cx.global::<Sound>().session;
         let (undo, redo) = (session.can_undo(), session.can_redo());
-        let bypass = self.comparing;
-        let compare = if bypass { tr("sound-bypassed") } else { tr("sound-compare") };
+        let compare = tr("sound-compare");
         let compare_width = label_width(&compare.into(), FontWeight::NORMAL, 12., window, cx);
-        let show_label = room - gap * 2. > compare_width + 52.;
-        let show_keys = room - gap * 2. > compare_width + 188.;
+        let space = room - gap * 2.;
+        let show_label = space > compare_width + 92.;
+        let show_switch = space > 78.;
+        let show_keys = space > compare_width + 228.;
+        let tooltip = if self.comparing { "sound-restore" } else { "sound-listen-dry" };
         let mut actions = row(3.).flex_none().child(
-            button_surface(
-                "sound-compare",
-                p.accent_wash(if bypass { 0.18 } else { 0. }),
-                p.accent_wash(0.13),
-                window,
-                cx,
-            )
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .h(px(28.))
-            .px(px(6.))
-            .rounded(px(radius::ROW))
-            .cursor_pointer()
-            .text_size(px(12.))
-            .text_color(if bypass { p.accent_soft } else { p.text_2 })
-            .when(show_label, |d| d.child(compare))
-            .child(Kbd::new("B"))
-            .when(!self.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-dry"), cx)))
-            .on_click(cx.listener(|view, _, _, cx| view.compare(cx))),
+            button_surface("sound-compare", p.accent_wash(0.13 * on), p.accent_wash(0.13), window, cx)
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(28.))
+                .px(px(6.))
+                .rounded(px(radius::ROW))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(mix(p.text_2, p.accent_soft, on))
+                .when(show_label, |d| d.child(compare))
+                .child(Kbd::new("B"))
+                .when(show_switch, |d| d.child(preferences::toggle(div().id("sound-compare-state"), p, on)))
+                .when(!self.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(tr(tooltip), cx)))
+                .on_click(cx.listener(|view, _, _, cx| view.compare(cx))),
         );
         for (key, glyph, enabled, command) in
             [("sound-undo", "↶", undo, super::SoundCommand::Undo), ("sound-redo", "↷", redo, super::SoundCommand::Redo)]
@@ -674,6 +689,21 @@ impl SoundWindow {
         let active = message.is_some();
         let shown = focus_fade("sound-message", active, window, cx);
         let opacity = 1. - 0.45 * (f32::from(active) - shown).abs();
+        if self.adjusting
+            && let Some(Control::Field(parameter)) = self.focus
+        {
+            let note = message.cloned().unwrap_or_else(|| Edit::Exact(parameter).hint());
+            let room = page_width(window);
+            let keys = row(5.)
+                .flex_none()
+                .children(["h", "j", "k", "l"].map(Kbd::new))
+                .when(room >= 600., |d| d.child(tr("sound-adjust")))
+                .child(
+                    row(5.).ml(px(8.)).child(Kbd::icon(Icon::Enter)).when(room >= 520., |d| d.child(tr("sound-apply"))),
+                )
+                .child(row(5.).ml(px(8.)).child(Kbd::new("esc")).when(room >= 440., |d| d.child(tr("ui-cancel"))));
+            return honeyamp_ui::search_popup::message_footer(note, keys, p).opacity(opacity);
+        }
         if let Some(message) = message {
             let action = if self.download.is_some() { tr("ui-cancel") } else { tr("card-dismiss") };
             let dismiss = button_surface("sound-dismiss", p.white(0.), p.white(0.08), window, cx)
@@ -740,6 +770,7 @@ impl Render for SoundWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let p = frame.palette;
+        let [compare] = super::plot::follow("sound-comparing", [f32::from(self.comparing)], window, cx);
         let device = crate::api::external::provider(cx);
         let remote = device.is_some();
         if self.dismissing && self.sheet.done(frame.now) {
@@ -764,17 +795,22 @@ impl Render for SoundWindow {
                 .child(div().max_w(px(365.)).text_center().text_color(p.text_2).child(tr("sound-external")))
         } else {
             let page = self.panels(&frame, window, cx);
-            column(0.).flex_1().min_h_0().w_full().child(div().px(px(20.)).child(self.navigation(window, cx))).child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .id("sound-scroll")
-                    .track_scroll(&self.scroll.handle)
-                    .restrict_scroll_to_axis()
-                    .overflow_y_scroll()
-                    // Leave the slide and each panel's shadow inside the scroll viewport.
-                    .child(div().py(px(15.)).px(px(20.)).w_full().child(page)),
-            )
+            column(0.)
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(div().px(px(20.)).child(self.navigation(compare, window, cx)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .id("sound-scroll")
+                        .track_scroll(&self.scroll.handle)
+                        .restrict_scroll_to_axis()
+                        .overflow_y_scroll()
+                        // Leave the slide and each panel's shadow inside the scroll viewport.
+                        .child(div().py(px(15.)).px(px(20.)).w_full().child(page)),
+                )
         };
         if !self.fade.done(frame.now) || !self.transition.done(frame.now) || (modal && !self.sheet.done(frame.now)) {
             honeyamp_ui::debug::animate(window, cx, "sound window");
@@ -783,7 +819,7 @@ impl Render for SoundWindow {
         let body = body.opacity(if remote { connection } else { 1. - connection });
         let content = column(0.)
             .size_full()
-            .child(self.header(window, cx))
+            .child(self.header(compare, window, cx))
             .child(row(0.).flex_1().min_h_0().items_stretch().justify_center().child(body))
             .when(cx.global::<Sound>().storage.error.is_some(), |d| {
                 d.child(div().text_center().text_color(p.accent_soft).py(px(6.)).child(tr("sound-write-error")))

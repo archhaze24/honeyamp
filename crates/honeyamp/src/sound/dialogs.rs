@@ -2,7 +2,7 @@
 
 use gpui::{App, Context, Div, Entity, Focusable, FontWeight, Window, div, prelude::*, px};
 use honeyamp_core::{
-    audio::dsp::MAX_BANDS,
+    audio::dsp::{MAX_BANDS, MIN_GRAPHIC_BANDS},
     command::sound::{Parameter, SoundPage},
     sound::{PresetScope, SoundSettings},
 };
@@ -24,6 +24,36 @@ pub(super) enum Edit {
 }
 
 impl Edit {
+    /// Show the same endpoints for direct typing, the mouse editor and validation.
+    pub(super) fn limits(self) -> (String, String) {
+        let p = match self {
+            Self::Count => return (MIN_GRAPHIC_BANDS.to_string(), MAX_BANDS.to_string()),
+            Self::Exact(parameter) => parameter,
+            Self::Name(_) => unreachable!("a name is not a numeric field"),
+        };
+        let (low, high) = p.range();
+        let endpoint = |n: f32| {
+            let number = if low < 0. && n > 0. { format!("+{n}") } else { n.to_string() };
+            match pages::unit(p) {
+                "" => number,
+                ": 1" => format!("{number}:1"),
+                "×" => format!("{number}×"),
+                unit => format!("{number} {unit}"),
+            }
+        };
+        (endpoint(low), endpoint(high))
+    }
+
+    pub(super) fn hint(self) -> String {
+        let (low, high) = self.limits();
+        format!("{low} … {high}")
+    }
+
+    pub(super) fn range_error(self) -> String {
+        let (low, high) = self.limits();
+        honeyamp_i18n::format("sound-range-error", &[("min", low.into()), ("max", high.into())])
+    }
+
     pub(super) fn interrupted(self, old: &SoundSettings, new: &SoundSettings, band_changed: bool) -> bool {
         let eq_changed = || old.mode != new.mode || old.eq() != new.eq() || old.preset_name != new.preset_name;
         match self {
@@ -79,11 +109,8 @@ impl Editor {
                 let scope = if scope == PresetScope::Eq { tr("sound-eq-only") } else { tr("sound-chain") };
                 (tr("sound-save"), scope.to_owned(), "")
             }
-            Edit::Count => (tr("sound-bands"), format!("3 … {MAX_BANDS}"), ""),
-            Edit::Exact(parameter) => {
-                let (low, high) = parameter.range();
-                (pages::label(parameter), format!("{low} … {high}"), pages::unit(parameter))
-            }
+            Edit::Count => (tr("sound-bands"), self.mode.hint(), ""),
+            Edit::Exact(parameter) => (pages::label(parameter), self.mode.hint(), pages::unit(parameter)),
         };
         let header = div()
             .flex()
@@ -153,6 +180,26 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numeric_prompts_show_the_limits_in_the_fields_units() {
+        use Parameter::*;
+        assert_eq!(Edit::Exact(Gain).hint(), "-12 dB … +12 dB");
+        assert_eq!(Edit::Exact(Frequency).hint(), "20 Hz … 20000 Hz");
+        assert_eq!(Edit::Exact(Q).hint(), "0.1 … 12");
+        assert_eq!(Edit::Exact(Threshold).hint(), "-48 dB … 0 dB");
+        assert_eq!(Edit::Exact(Attack).hint(), "0.1 ms … 200 ms");
+        assert_eq!(Edit::Exact(Ratio).hint(), "1:1 … 20:1");
+        assert_eq!(Edit::Exact(Tempo).hint(), "0.5× … 2×");
+        assert_eq!(Edit::Exact(Rate).hint(), Edit::Exact(Tempo).hint());
+        assert_eq!(Edit::Exact(Pitch).hint(), "-12 st … +12 st");
+        assert_eq!(Edit::Count.hint(), format!("3 … {MAX_BANDS}"));
+        for edit in [Edit::Count, Edit::Exact(Gain), Edit::Exact(Preamp), Edit::Exact(Release)] {
+            let (lo, hi) = edit.limits();
+            let error = edit.range_error();
+            assert!(error.contains(&lo) && error.contains(&hi), "{error}");
+        }
+    }
 
     #[test]
     fn exact_entry_depends_only_on_the_values_it_would_edit() {

@@ -9,7 +9,9 @@ mod preset;
 mod tests;
 
 use honeyamp_audio::PlaybackSpeed;
-use honeyamp_audio::dsp::{Band, Compressor, DspSettings, FilterKind, MAX_BANDS, graphic_bands, resize_graphic};
+use honeyamp_audio::dsp::{
+    Band, Compressor, DspSettings, FilterKind, MAX_BANDS, MIN_GRAPHIC_BANDS, graphic_bands, resize_graphic,
+};
 use serde::{Deserialize, Serialize};
 
 pub use preset::{Chain, MAX_PRESET_BYTES, Preset, PresetScope, built_in_presets};
@@ -36,6 +38,14 @@ impl EqBank {
         Self { bands, preamp_db: 0.0, auto_preamp: true }
     }
 
+    fn default_parametric() -> Self {
+        let bands = [80.0, 250.0, 1000.0, 4000.0, 10000.0]
+            .into_iter()
+            .map(|frequency_hz| Band { frequency_hz, ..Band::default() })
+            .collect();
+        Self::flat(bands)
+    }
+
     fn dsp(&self, eq_enabled: bool, compressor: Compressor, mono: bool) -> DspSettings {
         DspSettings { eq_enabled, preamp_db: self.preamp_db, bands: self.bands.clone(), compressor, mono }
     }
@@ -44,7 +54,7 @@ impl EqBank {
         let count = self.bands.len();
         match mode {
             EqMode::Graphic => {
-                if !(3..=MAX_BANDS).contains(&count) {
+                if !(MIN_GRAPHIC_BANDS..=MAX_BANDS).contains(&count) {
                     return Err("Graphic EQ needs 3 to 32 bands");
                 }
                 for (band, slider) in self.bands.iter().zip(graphic_bands(count)) {
@@ -81,16 +91,12 @@ pub struct SoundSettings {
 
 impl Default for SoundSettings {
     fn default() -> Self {
-        let bands = [80.0, 250.0, 1000.0, 4000.0, 10000.0]
-            .into_iter()
-            .map(|frequency_hz| Band { frequency_hz, ..Band::default() })
-            .collect();
         Self {
             preset_name: None,
             eq_enabled: false,
             mode: EqMode::Graphic,
             graphic: EqBank::flat(graphic_bands(10)),
-            parametric: EqBank::flat(bands),
+            parametric: EqBank::default_parametric(),
             compressor: Compressor::default(),
             mono: false,
             speed: PlaybackSpeed::default(),
@@ -137,7 +143,7 @@ impl SoundSettings {
 
     /// Resample the graphic sliders without changing the selected equalizer.
     pub fn resize_graphic(&mut self, count: usize) -> Result<(), &'static str> {
-        if !(3..=MAX_BANDS).contains(&count) {
+        if !(MIN_GRAPHIC_BANDS..=MAX_BANDS).contains(&count) {
             return Err("Graphic EQ needs 3 to 32 bands");
         }
         self.graphic.bands = resize_graphic(&self.graphic.bands, count);
@@ -166,16 +172,12 @@ impl SoundSettings {
         Ok(())
     }
 
-    /// Disable cuts and notches because they still affect sound at zero gain.
+    /// Graphic EQ keeps its slider count. Resetting parametric EQ also restores
+    /// the original filter types, frequencies, widths and number of points.
     pub fn flatten(&mut self) {
-        let eq = self.eq_mut();
-        eq.auto_preamp = true;
-        eq.preamp_db = 0.0;
-        for band in &mut eq.bands {
-            band.gain_db = 0.0;
-            if !band.kind.uses_gain() {
-                band.enabled = false;
-            }
+        match self.mode {
+            EqMode::Graphic => self.graphic = EqBank::flat(graphic_bands(self.graphic.bands.len())),
+            EqMode::Parametric => self.parametric = EqBank::default_parametric(),
         }
     }
 
