@@ -2948,7 +2948,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Save data\n\n`:data-saver on`\n\nRun `:data-saver on` or turn on Data Saver in Settings → Network.\n\n**Response** The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L591) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Save data\n\n`:data-saver on`\n\nRun `:data-saver on` or turn on Data Saver in Settings → Network.\n\n**Response** The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r20-b-1-U76",

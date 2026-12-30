@@ -59,7 +59,7 @@ impl Collection {
                 break;
             }
             self.advance(&page);
-            batch.extend(page.items.into_iter().filter(accessible).map(Indexed::new));
+            batch.extend(page.items.into_iter().map(Indexed::new));
         }
         batch
     }
@@ -155,8 +155,20 @@ fn request(source: &SourceId, req: Request, cx: &mut App) -> Task<Option<Reply>>
     cx.background_spawn(async move { job().ok() })
 }
 
-fn accessible(item: &Item) -> bool {
-    item.open || (item.play && item.kind == Kind::Track)
+fn permits_action(item: &Item, action: &str) -> bool {
+    item.allows_action(action) && (!matches!(action, "like" | "unlike") || like_action(item) == Some(action))
+}
+
+// A catalog can offer an item action without a detail page or a playback provider.
+// The descriptor has already dropped actions missing from the source manifest.
+fn accessible(item: &Item, rules: &search_actions::Overrides) -> bool {
+    if item.open || item.play {
+        return item.open || item.kind == Kind::Track;
+    }
+    matches!(
+        rules.get(item.kind).and_then(|rule| rule.primary.as_ref()),
+        Some(search_actions::Action::Item(id)) if permits_action(item, id)
+    )
 }
 
 fn like_action(item: &Item) -> Option<&'static str> {
@@ -197,9 +209,13 @@ fn kind_label(kind: Kind) -> &'static str {
     })
 }
 
-fn append_catalog(hits: &mut Vec<Item>, items: impl IntoIterator<Item = Item>) -> Vec<usize> {
+fn append_catalog(
+    hits: &mut Vec<Item>,
+    items: impl IntoIterator<Item = Item>,
+    rules: &search_actions::Overrides,
+) -> Vec<usize> {
     let mut catalog = Vec::new();
-    for item in items.into_iter().filter(accessible) {
+    for item in items.into_iter().filter(|item| accessible(item, rules)) {
         let index = if let Some(index) = hits.iter().position(|old| old.kind == item.kind && old.id == item.id) {
             // The on-disk liked index deliberately omits artwork URLs.
             if hits[index].artwork.is_none() {
@@ -351,7 +367,7 @@ impl Service {
                         if read.is_some() && !page.queue_ids.is_empty() {
                             scan.liked = Some(page.clone());
                         }
-                        this.extend_collection(page.items.into_iter().filter(accessible).map(Indexed::new), cx);
+                        this.extend_collection(page.items.into_iter().map(Indexed::new), cx);
                         Some(read)
                     }) else {
                         return;
@@ -550,7 +566,7 @@ impl Service {
 impl PopupWindow {
     fn extend_collection(&mut self, batch: impl IntoIterator<Item = Indexed>, cx: &mut Context<Self>) {
         let Some(service) = self.service.as_mut() else { return };
-        service.index.extend(batch);
+        service.index.extend(batch.into_iter().filter(|row| accessible(&row.item, &service.search_actions)));
         self.publish_service(Update::Collection, cx);
     }
 
@@ -642,7 +658,7 @@ impl PopupWindow {
                     let Some(service) = this.service.as_mut() else { return };
                     service.catalog_done = true;
                     if let Some(Reply::Page(page)) = result {
-                        service.catalog = append_catalog(&mut service.hits, page.items);
+                        service.catalog = append_catalog(&mut service.hits, page.items, &service.search_actions);
                     } else {
                         service.catalog_error = true;
                     }
@@ -1437,9 +1453,41 @@ mod tests {
         let mut item = hits[0].clone();
         item.title = "Catalog".into();
         item.artwork = Some(serde_json::from_value(json!("https://example.org/a")).unwrap());
-        assert_eq!(append_catalog(&mut hits, [item]), [0]);
+        assert_eq!(append_catalog(&mut hits, [item], &Default::default()), [0]);
         assert_eq!(hits[0].title, track("one").title);
         assert!(hits[0].artwork.is_some());
+    }
+
+    #[test]
+    fn catalog_can_offer_a_primary_action_without_playback_or_a_detail_page() {
+        let rules = serde_json::from_value(json!([{"kind":"track","primary":{"item":"visit"},
+            "secondary":{"item":"save"}}]))
+        .unwrap();
+        let mut actions = Actions {
+            rules: &rules,
+            declared: vec![("visit".into(), "Visit".into()), ("save".into(), "Save".into())],
+            ..actions(ServicePlayback::default())
+        };
+        let mut link = track("one");
+        link.play = false;
+        let mut locked = link.clone();
+        locked.id = "two".into();
+        locked.actions = Some(vec!["save".into()]);
+        let mut hits = Vec::new();
+        assert_eq!(append_catalog(&mut hits, [link.clone(), locked.clone()], &rules), [0]);
+        assert_eq!(hits, [link.clone()]);
+        assert_eq!(actions.command(&link, &Command::Activate), Some(ResultAction::Item("visit", "Visit")));
+        assert_eq!(actions.alternate(&link), Some(ResultAction::Item("save", "Save")));
+        for command in [Command::QueueAdd, Command::PlayNext, Command::ShowInWindow(None)] {
+            assert_eq!(actions.command(&link, &command), None);
+        }
+        assert_eq!(actions.command(&locked, &Command::Activate), None);
+        assert_eq!(actions.alternate(&locked), None);
+        actions.declared.clear();
+        assert_eq!(actions.command(&link, &Command::Activate), None);
+        assert!(!accessible(&link, &Default::default()));
+        link.actions = Some(vec![]);
+        assert!(!accessible(&link, &rules));
     }
 
     #[test]
@@ -1450,7 +1498,7 @@ mod tests {
         duplicate.title = "Another edition".into();
         let mut disabled = track("unavailable");
         disabled.play = false;
-        append_catalog(&mut hits, [duplicate, disabled, track("three"), track("three")]);
+        append_catalog(&mut hits, [duplicate, disabled, track("three"), track("three")], &Default::default());
         assert_eq!(hits.len(), 3);
         assert_eq!(hits[1], selected);
         assert_eq!(hits[2].id, "three");
@@ -1501,7 +1549,7 @@ mod tests {
         let favorites: Vec<_> = (0..100).map(|id| track(&id.to_string())).collect();
         include_personal(&mut hits, &mut Vec::new(), favorites.iter(), false);
         assert_eq!(hits.len(), COLLECTION_LIMIT);
-        append_catalog(&mut hits, [track("catalog")]);
+        append_catalog(&mut hits, [track("catalog")], &Default::default());
         assert_eq!(hits[COLLECTION_LIMIT].id, "catalog");
     }
 }

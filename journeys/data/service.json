@@ -1177,7 +1177,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L591",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1197,7 +1197,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L591",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607",
       "see": [
         "settings"
       ],
@@ -1252,14 +1252,14 @@
       "title": "Use the primary action",
       "trigger": "Select a service result and press Enter or click it.",
       "state": "Music service selected.",
-      "response": "By default the playlist plays, or opens if playback is unavailable. A service can choose a different action for each result type.",
-      "check": "Try an artist whose Enter action opens the profile. The queue stays intact. A stale result cannot run after an account switch.",
+      "response": "A playlist normally plays or opens. Enter can also run a service action, such as opening a song in a browser.",
+      "check": "Open a song link. The queue stays intact. Disable the only action on the song and search again. The song disappears. Switching accounts invalidates old results.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L983",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L999",
       "see": [
         "playback"
       ],
@@ -1303,7 +1303,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L879",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L895",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1566,14 +1566,14 @@
       "trigger": "Right-click a result or press Shift+F10. Choose the service action.",
       "state": "Search popup or separate window.",
       "response": "The action receives the chosen result. The service can limit actions on each row.",
-      "check": "Select a different row, press Command+Shift+P on Mac or Alt+Shift+P elsewhere and run the same action. It receives the new row.",
+      "check": "Find two songs with links. Select the second. Open commands with Command+Shift+P on Mac or Alt+Shift+P elsewhere. Run the link action. It receives the second song.",
       "keys": "Shift+F10 · Enter · Esc",
       "commands": [
         "plugin",
         "command-palette"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L832",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L848",
       "see": [
         "plugins"
       ],

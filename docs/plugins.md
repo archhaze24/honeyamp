@@ -731,15 +731,45 @@ shortcut plays every track with `play: true` on the first `detail` page, in orde
 Include those tracks in `items`. An external player cannot play an artist, so only Open appears.
 On a track the alternate shortcut runs the [bookmark action](#handle-an-action-on-a-track-or-album).
 Both search popups use the listener's [bindings](keyboard.md#the-search-popup).
-A click or a numbered shortcut runs the primary action.
+A click or a numbered shortcut runs the primary action. Hold Option on Mac or Ctrl on Windows and Linux and press a digit.
 
 Use one rule per kind. Set either action or give both distinct values.
 Choose `"open"`, `"play"` or an item action declared by this plugin.
 An omitted or unavailable action keeps the [default for that result](search.md#music-service-results).
 If both shortcuts resolve to Open, both open the page and the footer shows Open once.
 A rule never changes the separate queue or open shortcuts.
-The SDK's `search_actions::Overrides::apply` checks the flag and adds the rules.
-To test the fallback when `params.item_actions` is true, return one track with
+
+For a track with only [a browser link](#open-a-link), add `visit` alongside your other manifest actions.
+
+```json
+{
+  "actions": {
+    "visit": {"label":"Visit","description":"Open the track in your browser.","targets":["item"]}
+  }
+}
+```
+
+Allow the host in `permissions`. Return `open_url` when the listener runs `visit`.
+Set `{"kind":"track","primary":{"item":"visit"}}` in `search_actions` and omit `open` and `play` on the track.
+Both popups show the label for `visit` on Enter. The alternate shortcut has no action.
+Players without `search_actions` skip this result. The link still works in a tab's item menu.
+
+If the search request includes `params.item_actions: true`, try this reply.
+
+```json
+{"items":[
+  {"kind":"track","id":"a","title":"Rain","actions":["visit"]},
+  {"kind":"track","id":"b","title":"Rainbow","actions":["visit"]},
+  {"kind":"track","id":"c","title":"Rainfall","actions":[]}
+]}
+```
+
+[Build and install](#build-the-shelf-example) your plugin and search for `rain`.
+Only the first two tracks appear. A secondary action alone cannot make a track appear.
+If the flag is absent, omit `actions` and check access in `action.run`.
+
+The SDK's `search_actions::Overrides::apply` checks `params.search_actions` and adds the rules.
+To test the fallback, restore the `bookmark` rule above. When `params.item_actions` is true, return one track with
 `"actions":["bookmark"]` and another with `"actions":[]`. Set `open` and `play` to true on both.
 [Build and install](#build-the-shelf-example) your updated package. Compare the tracks' [search menus](search.md#music-service-results).
 The second offers Open track instead of Bookmark when honeyamp handles playback.

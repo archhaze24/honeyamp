@@ -75,6 +75,7 @@ A service can choose what Enter and the alternate shortcut do for each result ty
 For example, Enter may open an artist's profile and Alt+Enter may play their songs.
 Check the labels at the bottom or right-click the result. Clicking a result or using
 its number does the same as Enter. Your bindings stay the same in both popups.
+Some services offer a link to a song in the browser. Opening it leaves playback in honeyamp unchanged.
 
 By default, when honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,

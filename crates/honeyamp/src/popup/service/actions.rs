@@ -55,7 +55,7 @@ impl Actions<'_> {
     }
 
     pub fn item<'a>(&'a self, item: &Item, action: &str) -> Option<ResultAction<'a>> {
-        if !item.allows_action(action) || matches!(action, "like" | "unlike") && like_action(item) != Some(action) {
+        if !permits_action(item, action) {
             return None;
         }
         let (id, label) = self.declared.iter().find(|(id, _)| id == action)?;
@@ -63,7 +63,7 @@ impl Actions<'_> {
     }
 
     pub fn command<'a>(&'a self, item: &'a Item, command: &Command) -> Option<ResultAction<'a>> {
-        if !accessible(item) {
+        if !accessible(item, self.rules) {
             return None;
         }
         let open = open_id(item).map(ResultAction::Open);
@@ -104,9 +104,7 @@ impl Actions<'_> {
         match command {
             Command::TrackWave => {
                 self.track_radio
-                    && item.is_some_and(|item| {
-                        item.kind == Kind::Track && item.play && item.radio_cursor.is_none() && accessible(item)
-                    })
+                    && item.is_some_and(|item| item.kind == Kind::Track && item.play && item.radio_cursor.is_none())
             }
             Command::OpenFolder | Command::CopyOriginal => false,
             Command::Download | Command::CopyFile => item.is_some_and(exportable),
