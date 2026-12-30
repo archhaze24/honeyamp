@@ -7213,7 +7213,7 @@
       "width": 900,
       "height": 270,
       "color": "6",
-      "text": "# Yandex Music\n\nSign-in, Home, library sync, likes, My Wave and saving tracks.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [Events](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[keys|Keys]] · [[motion|Motion]]"
+      "text": "# Yandex Music\n\nSign-in, Home, library sync, likes, My Wave, downloads and offline listening.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [Events](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[keys|Keys]] · [[motion|Motion]]"
     },
     {
       "id": "automation-area-1",

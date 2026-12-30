@@ -50,7 +50,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### context-menu
 
-[B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70) · [U72 · Keep music offline](service.md#u72) · [U77 · Remove an offline copy](service.md#u77) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58) · [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
+[B16 · Open the context menu](library.md#b16) · [F16 · Open a result menu](search.md#f16) · [L08 · Open the selection menu](playlists.md#l08) · [L37 · Open a track menu](playlists.md#l37) · [L42 · Choose a custom cover](playlists.md#l42) · [L43 · Restore the original cover](playlists.md#l43) · [P58 · Act on music](plugins.md#p58) · [Q14 · Open a selection menu](queue.md#q14) · [U16 · Open an item menu](service.md#u16) · [U65 · Open the artist menu](service.md#u65) · [U67 · Choose a track view](service.md#u67) · [U68 · Play an artist from a list](service.md#u68) · [U69 · Add to a service playlist](service.md#u69) · [U70 · Remove from a service playlist](service.md#u70) · [U72 · Keep music offline](service.md#u72) · [U77 · Remove an offline copy](service.md#u77) · [W08 · Context menu](window.md#w08) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58) · [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59) · [Y61 · Keep offline](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y61)
 
 ### copy-file
 
@@ -70,7 +70,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### data-saver
 
-[S50 · Data saver](settings.md#s50) · [U46 · Save data](service.md#u46) · [U76 · Update a saved playlist](service.md#u76)
+[S50 · Data saver](settings.md#s50) · [U46 · Save data](service.md#u46) · [U76 · Update a saved playlist](service.md#u76) · [Y63 · Refresh the list](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y63)
 
 ### debug
 
@@ -238,7 +238,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### network
 
-[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [U73 · Open Offline](service.md#u73) · [U76 · Update a saved playlist](service.md#u76) · [U79 · Retry an edit after connecting](service.md#u79) · [U82 · Retry offline access](service.md#u82) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
+[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [U73 · Open Offline](service.md#u73) · [U76 · Update a saved playlist](service.md#u76) · [U79 · Retry an edit after connecting](service.md#u79) · [U82 · Retry offline access](service.md#u82) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01) · [Y63 · Refresh the list](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y63) · [Y64 · Check offline access again](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y64)
 
 ### new-playlist
 

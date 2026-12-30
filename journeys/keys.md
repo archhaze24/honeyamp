@@ -516,6 +516,11 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+P · Shift+M · Enter · Esc`   [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58)
 - `Shift+M · Esc · → · Enter`   [Y59 · Remove a specific copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y59)
 - `Shift+W · Ctrl+Shift+Enter`   [Y60 · Start My Wave from a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y60)
+- `Shift+F10 · Enter`   [Y61 · Keep offline](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y61)
+- `Enter · Esc`   [Y62 · Play part of a playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y62)
+- `:network on`   [Y63 · Refresh the list](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y63)
+- `F5 · Enter`   [Y64 · Check offline access again](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y64)
+- `, f · Tab · Enter`   [Y65 · Search saved music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y65)
 
 ## Default bindings
 

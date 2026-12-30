@@ -1,6 +1,6 @@
 {
   "title": "Yandex Music",
-  "summary": "Sign-in, Home, library sync, likes, My Wave and saving tracks.",
+  "summary": "Sign-in, Home, library sync, likes, My Wave, downloads and offline listening.",
   "nodes": [
     {
       "id": "yandex",
@@ -532,6 +532,41 @@
       "commands": [
         "track-wave"
       ]
+    },
+    {
+      "id": "Y61",
+      "title": "Keep offline",
+      "keys": "Shift+F10 · Enter",
+      "commands": [
+        "context-menu"
+      ]
+    },
+    {
+      "id": "Y62",
+      "title": "Play part of a playlist",
+      "keys": "Enter · Esc"
+    },
+    {
+      "id": "Y63",
+      "title": "Refresh the list",
+      "keys": ":network on",
+      "commands": [
+        "network",
+        "data-saver"
+      ]
+    },
+    {
+      "id": "Y64",
+      "title": "Check offline access again",
+      "keys": "F5 · Enter",
+      "commands": [
+        "network"
+      ]
+    },
+    {
+      "id": "Y65",
+      "title": "Search saved music",
+      "keys": ", f · Tab · Enter"
     }
   ]
 }
