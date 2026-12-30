@@ -14,6 +14,9 @@ pub(super) const ALPHA: f32 = 0.75;
 // Keep a transparent texel outside the mask so linear filtering never
 // samples a neighbouring cover in the atlas.
 const GUTTER: f32 = 3.;
+// The outer 12 px of the sampled shadow have at most 1/255 opacity.
+// Keep the full texture for filtering, but don't shade those pixels.
+const CLIP: f32 = GUTTER + 12.;
 const TAIL: f32 = 3. * BLUR + GUTTER;
 
 #[derive(Default)]
@@ -48,7 +51,7 @@ pub(super) fn paint(window: &mut Window, bounds: Bounds<Pixels>, image: &Arc<Ren
         point(start(shape.left()), start(shape.top())),
         point(end(shape.right()), end(shape.bottom())),
     );
-    let clip = ContentMask { bounds: area.dilate(px(-GUTTER)) };
+    let clip = ContentMask { bounds: area.dilate(px(-CLIP)) };
     window.with_content_mask(Some(clip), |window| {
         window.paint_image(area, area, Corners::default(), image.clone(), 0, false).is_ok()
     })
@@ -113,6 +116,21 @@ mod tests {
         }
         assert!(rasterize(1).is_none());
         assert!(rasterize(u32::MAX).is_none());
+    }
+
+    #[test]
+    fn clipped_texels_are_within_one_alpha_level_of_transparent() {
+        for side in [64, 65, 103, 134, 144, 185, 301, 511, 512] {
+            let image = rasterize(side).unwrap();
+            let width = image.size(0).width.0 as usize;
+            let rgba = image.as_bytes(0).unwrap();
+            let stride = (side as f32 - 2. * INSET + 2. * TAIL) / width as f32;
+            // Include the adjacent texel used by the bilinear filter.
+            let rows = (CLIP / stride + 0.5).ceil() as usize;
+            for pixel in &rgba.as_chunks::<4>().0[..width * rows] {
+                assert!(pixel[3] <= 1, "side {side}, alpha {}", pixel[3]);
+            }
+        }
     }
 
     #[test]
