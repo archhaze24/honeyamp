@@ -910,6 +910,7 @@ sound-redo = Wiederholen
 sound-apply = Anwenden
 sound-commands = Befehle
 sound-unassigned = Keine Zuweisung
+sound-output-changing = Die Audioausgabe hat mehrmals gewechselt. Wähle einen Ausgang in den Systemeinstellungen und setze die Wiedergabe fort.
 sound-no-match = Keine passenden Presets
 sound-external = Ein anderes Gerät ist verbunden. Klicke in der Wiedergabeleiste auf ×, um die Verbindung zu trennen und den Klang hier anzupassen.
 sound-unknown = Unbekannter Ausgang

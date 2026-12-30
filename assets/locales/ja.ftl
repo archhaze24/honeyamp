@@ -907,6 +907,7 @@ sound-redo = やり直す
 sound-apply = 適用
 sound-commands = コマンド
 sound-unassigned = 割り当てなし
+sound-output-changing = 音声出力が何度も切り替わりました。システム設定で出力先を選び、再生を再開してください。
 sound-no-match = 一致するプリセットはありません
 sound-external = ほかのデバイスが接続されています。ここで音を調整するには、再生バーの × をクリックして接続を解除してください。
 sound-unknown = 不明な出力

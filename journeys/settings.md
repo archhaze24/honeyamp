@@ -613,7 +613,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2882) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2886) · [Playback and audio](playback.md)
 
 - GIF · [Turn on Pause at zero volume and reset it with r](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif)
 
@@ -1194,7 +1194,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** At startup, an invalid file keeps cached folders, disables network and pauses history sync. A missing or empty file uses the defaults, including network on after setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3832) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3836) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
 
 ### S71
 
@@ -1260,7 +1260,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Press `,o` to open the file. Fix the line and save. Here, delete `[unfinished`. In honeyamp, repeat `:network off`, then `,o`. Check for `enabled = false` under `[network]`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3068) · [network](commands.md#network)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3072) · [network](commands.md#network)
 
 - GIF · [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif)
 

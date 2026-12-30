@@ -1,10 +1,16 @@
 //! Pull at known frame positions to change controls while all remaining audio is buffered.
 
-use crate::common::{self, harness::pull_engine, pcm_to_f32, write_wav_pcm};
-use honeyamp_audio::Track;
+use std::time::Duration;
+
+use crate::common::{
+    self,
+    harness::{drain, pull_engine, pull_engine_with, started},
+    pcm_to_f32, write_wav_pcm,
+};
 use honeyamp_audio::dsp::{Band, Compressor, DspProfile, DspProfiles, DspSettings, FilterKind, Processor};
 use honeyamp_audio::loudness::db_to_linear;
 use honeyamp_audio::output::StreamState;
+use honeyamp_audio::{EngineConfig, Event, OutputError, PlaybackState, Track};
 
 const RATE: u32 = 48_000;
 
@@ -56,12 +62,7 @@ fn live_edits_affect_buffered_audio_and_the_latest_edit_wins_during_pause() {
 #[test]
 fn assigned_eq_is_active_on_the_first_frame_even_for_identically_named_devices() {
     let (engine, _, mut output) = pull_engine(RATE);
-    let at = |preamp_db| DspProfile {
-        settings: DspSettings { eq_enabled: true, preamp_db, ..DspSettings::default() },
-        auto_preamp: false,
-    };
-    let mut profiles =
-        DspProfiles { fallback: at(-3.0), outputs: [("usb:a".into(), at(6.0)), ("usb:b".into(), at(-18.0))].into() };
+    let mut profiles = route_profiles();
     engine.set_dsp_profiles(profiles.clone()).unwrap();
     output.set_device(Some("usb:a"));
     engine.play(vec![track("assigned", 1, &[16_384, -8192].repeat(24_000))]);
@@ -78,7 +79,7 @@ fn assigned_eq_is_active_on_the_first_frame_even_for_identically_named_devices()
         let sample = output.pull_exact(1);
         assert_eq!(sample, [expected, -expected * 0.5], "{device:?}");
     }
-    profiles.outputs.insert("usb:a".into(), at(7.0));
+    profiles.outputs.get_mut("usb:a").unwrap().settings.preamp_db = 7.0;
     profiles.outputs.remove("usb:b");
     assert!(engine.set_dsp_profiles(profiles.clone()).is_err());
     let expected = 0.5 * db_to_linear(-18.) as f32;
@@ -88,6 +89,114 @@ fn assigned_eq_is_active_on_the_first_frame_even_for_identically_named_devices()
     output.pull_exact(480);
     let expected = 0.5 * db_to_linear(-3.) as f32;
     assert_eq!(output.pull_exact(1), [expected, -0.5 * expected]);
+}
+
+fn route_profiles() -> DspProfiles {
+    let at = |preamp_db| DspProfile {
+        settings: DspSettings { eq_enabled: true, preamp_db, ..DspSettings::default() },
+        auto_preamp: false,
+    };
+    DspProfiles { fallback: at(-3.0), outputs: [("usb:a".into(), at(6.0)), ("usb:b".into(), at(-18.0))].into() }
+}
+
+#[test]
+fn a_change_while_opening_discards_the_old_profile_before_the_first_frame() {
+    let (engine, events, mut output) = pull_engine(RATE);
+    engine.set_dsp_profiles(route_profiles()).unwrap();
+    output.set_device(Some("usb:a"));
+    output.switch_before_play(Some("usb:b"), RATE);
+    engine.play(vec![track("building", 1, &[16384, -8192].repeat(24_000))]);
+    engine.sync();
+    let seen = drain(&events);
+    assert_eq!(started(&seen), [1]);
+    let opened: Vec<_> = seen
+        .iter()
+        .filter_map(|event| match event {
+            Event::OutputOpened { info } => Some(info.device_id.as_deref()),
+            Event::DeviceLost { .. } | Event::DeviceChanged { .. } => panic!("{event:?}"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(opened, [Some("usb:b")]);
+    let expected = 0.5 * db_to_linear(-18.) as f32;
+    assert_eq!(output.pull_exact(1), [expected, -expected * 0.5]);
+
+    output.set_device(Some("usb:a"));
+    output.switch_before_play(Some("usb:b"), 96_000);
+    output.switch_before_play(None, RATE);
+    output.device_changed();
+    engine.sync();
+    let seen = drain(&events);
+    assert!(
+        matches!(seen.as_slice(), [Event::DeviceChanged { info }] if info.device_id.is_none() && info.sample_rate == RATE),
+        "{seen:?}"
+    );
+    let expected = 0.5 * db_to_linear(-3.) as f32;
+    assert_eq!(output.pull_exact(1), [expected, -expected * 0.5]);
+    assert_eq!(engine.position().unwrap().frame, 2);
+    assert_eq!(output.opened(), 2);
+}
+
+#[test]
+fn a_flapping_output_pauses_then_resumes_at_the_first_unheard_frame() {
+    let (engine, events, mut output) = pull_engine(RATE);
+    let pcm: Vec<i32> = (0..32_000).collect();
+    engine.play(vec![track("flapping", 1, &pcm)]);
+    engine.sync();
+    drain(&events);
+    let mut heard = output.pull_exact(1792);
+    for id in ["usb:b", "usb:a", "usb:b", "usb:a"] {
+        output.switch_before_play(Some(id), RATE);
+    }
+    output.device_changed();
+    engine.sync();
+    assert_eq!(engine.state(), PlaybackState::Paused);
+    let seen = drain(&events);
+    assert!(
+        matches!(seen.as_slice(), [Event::Paused, Event::DeviceLost { error: OutputError::DeviceChanged }]),
+        "{seen:?}"
+    );
+    assert_eq!(engine.position().unwrap().frame, 1792);
+    assert_eq!(output.opened(), 1);
+    engine.resume();
+    engine.sync();
+    assert_eq!(output.opened(), 2);
+    assert!(started(&drain(&events)).is_empty());
+    heard.extend(output.pull_to_end());
+    assert!(heard == pcm_to_f32(&pcm, 16));
+}
+
+#[test]
+fn an_output_changed_while_suspended_resumes_with_its_own_eq() {
+    let config = EngineConfig {
+        idle_suspend: Duration::ZERO,
+        ramp: Duration::ZERO,
+        volume_ramp: Duration::ZERO,
+        ..EngineConfig::default()
+    };
+    let (engine, events, mut output) = pull_engine_with(RATE, config);
+    engine.set_dsp_profiles(route_profiles()).unwrap();
+    output.set_device(Some("usb:a"));
+    engine.play(vec![track("standby", 1, &[16384, -8192].repeat(24_000))]);
+    engine.sync();
+    output.pull_exact(503);
+    for (device, gain) in [("usb:b", -18.), ("usb:a", 6.)].into_iter().cycle().take(6) {
+        engine.pause();
+        engine.sync();
+        output.wait_suspended();
+        drain(&events);
+        output.switch_before_play(Some(device), RATE);
+        engine.resume();
+        engine.sync();
+        let seen = drain(&events);
+        assert!(
+            matches!(seen.as_slice(), [Event::DeviceChanged { info }, Event::Resumed] if info.device_id.as_deref() == Some(device)),
+            "{seen:?}"
+        );
+        let expected = 0.5 * db_to_linear(gain) as f32;
+        assert_eq!(output.pull_exact(1), [expected, -expected * 0.5]);
+    }
+    assert_eq!(engine.position().unwrap().frame, 509);
 }
 
 #[test]

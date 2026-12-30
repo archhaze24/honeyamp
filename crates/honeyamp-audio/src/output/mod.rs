@@ -46,7 +46,8 @@ pub trait Output: Send {
     fn prepare(&mut self) -> Result<OutputInfo, OutputError>;
 
     /// Start pulling audio from `renderer`, whose stream has the sample rate that the last
-    /// `prepare` reported. Problems that come up later are reported through `events`.
+    /// `prepare` reported. If the device changed in the meantime, return
+    /// [`OutputError::DeviceChanged`] before pulling any audio. Report later problems through `events`.
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError>;
 
     /// Stop pulling until [`resume`](Self::resume), keeping the device. Called when playback
@@ -139,6 +140,11 @@ impl OutputEvents {
     pub fn error(&self, error: OutputError) {
         *self.notices.error.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
         self.raise(FAILED);
+    }
+
+    /// A native listener can report a change while the backend is building a stream.
+    fn route_invalidated(&self) -> bool {
+        self.notices.flags.load(Ordering::Acquire) & (DEVICE_CHANGED | DEVICE_LOST) != 0
     }
 
     /// Take what was reported since the last call.

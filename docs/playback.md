@@ -216,11 +216,19 @@ Outputs without an assignment share one EQ. In your system sound settings, check
 select headphones and speakers separately. If both use the same output or the assignment button
 is missing in Sound, switch presets manually with `p`.
 
-For separate outputs, select your headphones in system settings. Check the name at the top
-of Sound. Choose **Use for this output** or press `d`, then apply a preset. Later edits stay
-with the headphones across restarts. Switch to your speakers to edit the shared EQ, or repeat the steps to give
-them their own EQ. When you switch outputs during a seekable song, playback resumes
-automatically with the right EQ, even with Sound closed.
+For separate outputs, select your headphones in system settings and check their name at the top
+of Sound. If you see **Use for this output**, the headphones still use the shared EQ.
+Click that button or press `d` to assign the EQ. If you see **Remove assignment**, leave
+the assignment in place. Press `p` to apply a preset. Later edits stay
+with the headphones across restarts. Switch to your speakers to edit the shared EQ, or repeat
+these steps to give them their own EQ. Press `4` in Sound to check the **Equalizer** row.
+It shows the preset and number of bands, or **Bypassed** when the EQ is off. Press Esc to return.
+
+When you switch outputs, honeyamp checks the EQ again, even with Sound closed. If you can
+[seek in the song](#the-seek-bar-and-the-spectrum), it keeps your place. Otherwise the song may restart.
+A paused song stays paused.
+If the output keeps changing while playback starts, honeyamp pauses the song. Choose the output
+in system settings. Click the main window and press Space to resume.
 
 If you changed the shared EQ for your headphones, assign it to them before switching outputs
 or quitting. The other unassigned outputs get the EQ you had when you switched to the headphones.

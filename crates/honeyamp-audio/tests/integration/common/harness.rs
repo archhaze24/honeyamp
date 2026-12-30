@@ -99,6 +99,7 @@ struct PullShared {
     rate: AtomicU32,
     device: Mutex<Option<String>>,
     fail_prepare: AtomicU32,
+    next_routes: Mutex<std::collections::VecDeque<(Option<String>, u32)>>,
     opened: AtomicUsize,
     slot: Mutex<Slot>,
     ready: Condvar,
@@ -122,11 +123,23 @@ impl PullSink {
             rate: AtomicU32::new(rate),
             device: Mutex::default(),
             fail_prepare: AtomicU32::new(0),
+            next_routes: Mutex::default(),
             opened: AtomicUsize::new(0),
             slot: Mutex::new(Slot { renderer: None, events: None, suspended: false }),
             ready: Condvar::new(),
         });
         (Self { shared: Arc::clone(&shared) }, PullHandle { shared, renderer: None })
+    }
+}
+
+impl PullSink {
+    fn check_route(&self) -> Result<(), OutputError> {
+        if let Some((device, rate)) = self.shared.next_routes.lock().unwrap().pop_front() {
+            *self.shared.device.lock().unwrap() = device;
+            self.shared.rate.store(rate, Ordering::Release);
+            return Err(OutputError::DeviceChanged);
+        }
+        Ok(())
     }
 }
 
@@ -141,6 +154,7 @@ impl Output for PullSink {
     }
 
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
+        self.check_route()?;
         let mut slot = self.shared.slot.lock().unwrap();
         slot.suspended = false;
         slot.renderer = Some(renderer);
@@ -157,6 +171,7 @@ impl Output for PullSink {
     }
 
     fn resume(&mut self) -> Result<(), OutputError> {
+        self.check_route()?;
         self.prepare()?;
         self.shared.slot.lock().unwrap().suspended = false;
         Ok(())
@@ -183,6 +198,11 @@ impl PullHandle {
 
     pub fn set_device(&self, device: Option<&str>) {
         *self.shared.device.lock().unwrap() = device.map(str::to_owned);
+    }
+
+    /// Change the default between preparation and the next start or resume.
+    pub fn switch_before_play(&self, device: Option<&str>, rate: u32) {
+        self.shared.next_routes.lock().unwrap().push_back((device.map(str::to_owned), rate));
     }
 
     /// The sample rate the next `prepare` reports.

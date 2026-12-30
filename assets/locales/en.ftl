@@ -910,6 +910,7 @@ sound-redo = Redo
 sound-apply = Apply
 sound-commands = Commands
 sound-unassigned = No assignment
+sound-output-changing = The audio output kept changing. Choose an output in system settings, then resume playback.
 sound-no-match = No matching presets
 sound-external = Another device is connected. Click × in the playback bar to disconnect it and adjust the sound here.
 sound-unknown = Unknown output

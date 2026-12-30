@@ -87,6 +87,9 @@ pub enum OutputError {
     /// The system has no default output device.
     #[error("no output device")]
     NoDevice,
+    /// The default output changed during startup or while the stream was suspended.
+    #[error("the audio output changed before playback could start")]
+    DeviceChanged,
     /// The device was unplugged or switched off.
     #[error("the output device is gone: {0}")]
     DeviceLost(String),

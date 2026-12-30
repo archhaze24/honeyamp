@@ -910,6 +910,7 @@ sound-redo = Do It Again!
 sound-apply = Apply
 sound-commands = Orders
 sound-unassigned = No assignment
+sound-output-changing = The audio output kept changing. Pick one in yer system settings, then resume playback.
 sound-no-match = No matching presets
 sound-external = Another ship is alongside. Click × in the playback bar to cast off and tune the sound here.
 sound-unknown = Unknown output

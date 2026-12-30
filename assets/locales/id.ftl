@@ -907,6 +907,7 @@ sound-redo = Ulangi
 sound-apply = Terapkan
 sound-commands = Perintah
 sound-unassigned = Belum ditautkan
+sound-output-changing = Output audio berubah beberapa kali. Pilih output di pengaturan sistem, lalu lanjutkan pemutaran.
 sound-no-match = Tidak ada preset yang cocok
 sound-external = Perangkat lain terhubung. Klik × di bilah pemutaran untuk memutuskan koneksi dan mengatur suara di sini.
 sound-unknown = Keluaran tidak dikenal

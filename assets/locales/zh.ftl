@@ -907,6 +907,7 @@ sound-redo = 重做
 sound-apply = 应用
 sound-commands = 命令
 sound-unassigned = 未分配
+sound-output-changing = 音频输出多次切换。请在系统设置中选择输出设备，然后继续播放。
 sound-no-match = 没有匹配的预设
 sound-external = 已连接到另一台设备。点击播放栏中的 × 断开连接，即可在此调整音效。
 sound-unknown = 未知输出设备

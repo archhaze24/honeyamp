@@ -910,6 +910,7 @@ sound-redo = Yinele
 sound-apply = Uygula
 sound-commands = Komutlar
 sound-unassigned = Atama yok
+sound-output-changing = Ses çıkışı birkaç kez değişti. Sistem ayarlarından bir çıkış seçip çalmaya devam edin.
 sound-no-match = Eşleşen ön ayar yok
 sound-external = Başka bir cihaz bağlı. Bağlantıyı kesip sesi burada ayarlamak için oynatma çubuğundaki × düğmesine tıkla.
 sound-unknown = Bilinmeyen çıkış

@@ -509,7 +509,7 @@ impl Core {
         if stream.suspended {
             stream.suspended = false;
             if let Err(error) = self.output.resume() {
-                self.reopen_output(Some(error));
+                self.reopen_output((error != OutputError::DeviceChanged).then_some(error));
                 return self.stream.is_some();
             }
         }
@@ -524,6 +524,18 @@ impl Core {
     // -----------------------------------------------------------------------------------------
 
     fn open_stream(&mut self) -> Result<OutputInfo, OutputError> {
+        // A new default needs its own format, EQ and filter history. No samples
+        // or queue entries have been consumed by a rejected renderer.
+        let mut retries = MAX_OUTPUT_FAILURES;
+        loop {
+            match self.try_open_stream() {
+                Err(OutputError::DeviceChanged) if retries > 0 => retries -= 1,
+                result => return result,
+            }
+        }
+    }
+
+    fn try_open_stream(&mut self) -> Result<OutputInfo, OutputError> {
         let info = self.output.prepare()?;
         let rate = info.sample_rate;
         let frames = |time: Duration| (time.as_secs_f64() * f64::from(rate)).round();

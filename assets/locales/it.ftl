@@ -913,6 +913,7 @@ sound-redo = Ripristina
 sound-apply = Applica
 sound-commands = Comandi
 sound-unassigned = Nessuna assegnazione
+sound-output-changing = L'uscita audio è cambiata più volte. Scegli un'uscita nelle impostazioni di sistema e riprendi la riproduzione.
 sound-no-match = Nessun preset corrispondente
 sound-external = È collegato un altro dispositivo. Fai clic su × nella barra di riproduzione per scollegarlo e regolare il suono qui.
 sound-unknown = Uscita sconosciuta

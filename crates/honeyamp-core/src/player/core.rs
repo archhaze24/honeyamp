@@ -2032,7 +2032,11 @@ impl Core {
                 self.reported_latency = None;
                 // The device error says what is wrong, and a resume tries again.
                 self.start_deadline = None;
-                self.error(format!("the output device is gone: {error}"));
+                if error == honeyamp_audio::OutputError::DeviceChanged {
+                    self.error(tr("sound-output-changing").into());
+                } else {
+                    self.error(format!("the output device is gone: {error}"));
+                }
             }
             _ => {}
         }

@@ -913,6 +913,7 @@ sound-redo = Refazer
 sound-apply = Aplicar
 sound-commands = Comandos
 sound-unassigned = Sem vínculo
+sound-output-changing = A saída de áudio mudou várias vezes. Escolha uma saída nas configurações do sistema e retome a reprodução.
 sound-no-match = Nenhuma predefinição encontrada
 sound-external = Outro dispositivo está conectado. Clique em × na barra de reprodução para desconectá-lo e ajustar o som aqui.
 sound-unknown = Saída desconhecida

@@ -125,8 +125,39 @@ fn extra_latency_frames() -> u32 {
 /// Linux the delay ALSA reports.
 #[derive(Default)]
 pub struct DeviceOutput {
-    prepared: Option<(StreamConfig, SampleFormat)>,
-    stream: Option<cpal::Stream>,
+    prepared: Option<Prepared>,
+    stream: Option<(cpal::Stream, OutputEvents)>,
+}
+
+struct Prepared {
+    config: StreamConfig,
+    format: SampleFormat,
+    device_id: Option<String>,
+}
+
+fn is_endpoint(id: &str) -> bool {
+    // These names follow the default route, even when the headphones change.
+    !id.trim().is_empty() && !id.eq_ignore_ascii_case("default") && !id.eq_ignore_ascii_case("output_default")
+}
+
+fn device_id(device: &cpal::Device) -> Option<String> {
+    device.id().ok().filter(|id| is_endpoint(id.id())).map(|id| id.to_string())
+}
+
+fn check_route(prepared: Option<&str>, current: Option<&str>, events: &OutputEvents) -> Result<(), OutputError> {
+    if prepared != current || events.route_invalidated() {
+        return Err(OutputError::DeviceChanged);
+    }
+    Ok(())
+}
+
+impl Prepared {
+    fn play(&self, stream: &cpal::Stream, events: &OutputEvents) -> Result<(), OutputError> {
+        // Some backends can follow the system default while the stream is being built.
+        // Query on the engine thread, before the first callback or resuming from idle.
+        check_route(self.device_id.as_deref(), device_id(&default_device()?).as_deref(), events)?;
+        stream.play().map_err(backend_error)
+    }
 }
 
 impl DeviceOutput {
@@ -138,6 +169,7 @@ impl DeviceOutput {
 
 fn backend_error(error: cpal::Error) -> OutputError {
     match error.kind() {
+        ErrorKind::DeviceChanged | ErrorKind::StreamInvalidated => OutputError::DeviceChanged,
         ErrorKind::DeviceNotAvailable | ErrorKind::HostUnavailable => OutputError::DeviceLost(error.to_string()),
         ErrorKind::UnsupportedConfig => OutputError::UnsupportedConfig(error.to_string()),
         _ => OutputError::Backend(error.to_string()),
@@ -162,24 +194,20 @@ impl Output for DeviceOutput {
                 config.channels, config.sample_rate
             )));
         }
-        // ALSA's "default" follows the system route. An EQ assigned to that
-        // alias would follow headphones onto the speakers as well.
-        let device_id = device
-            .id()
-            .ok()
-            .filter(|id| !id.id().trim().is_empty() && !id.id().eq_ignore_ascii_case("default"))
-            .map(|id| id.to_string());
+        let device_id = device_id(&device);
         let info = OutputInfo { name, device_id, sample_rate: config.sample_rate, channels: config.channels };
-        self.prepared = Some((config, format));
+        self.prepared = Some(Prepared { config, format, device_id: info.device_id.clone() });
         Ok(info)
     }
 
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
         self.stream = None;
-        let (config, format) = self.prepared.ok_or(OutputError::NotOpen)?;
-        // Looked up again instead of kept: the handle must not outlive a device change.
+        let prepared = self.prepared.as_ref().ok_or(OutputError::NotOpen)?;
         let device = default_device()?;
-        let stream = match format {
+        check_route(prepared.device_id.as_deref(), device_id(&device).as_deref(), &events)?;
+        let config = prepared.config;
+        let notices = events.clone();
+        let stream = match prepared.format {
             SampleFormat::F32 if usize::from(config.channels) == CHANNELS => {
                 build_with(&device, config, renderer, events, |renderer, limiter, part| {
                     renderer.render(part);
@@ -200,17 +228,19 @@ impl Output for DeviceOutput {
             SampleFormat::U64 => build::<u64>(&device, config, renderer, events),
             other => return Err(OutputError::UnsupportedConfig(format!("sample format {other}"))),
         }?;
-        stream.play().map_err(backend_error)?;
-        self.stream = Some(stream);
+        prepared.play(&stream, &notices)?;
+        self.stream = Some((stream, notices));
         Ok(())
     }
 
     fn pause(&mut self) -> Result<(), OutputError> {
-        self.stream.as_ref().ok_or(OutputError::NotOpen)?.pause().map_err(backend_error)
+        let (stream, _) = self.stream.as_ref().ok_or(OutputError::NotOpen)?;
+        stream.pause().map_err(backend_error)
     }
 
     fn resume(&mut self) -> Result<(), OutputError> {
-        self.stream.as_ref().ok_or(OutputError::NotOpen)?.play().map_err(backend_error)
+        let (stream, events) = self.stream.as_ref().ok_or(OutputError::NotOpen)?;
+        self.prepared.as_ref().ok_or(OutputError::NotOpen)?.play(stream, events)
     }
 
     fn close(&mut self) {
@@ -280,6 +310,29 @@ fn build_with<T: SizedSample>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_profile_requires_a_stable_output_even_during_stream_construction() {
+        for alias in ["", " ", "default", "Default", "output_default"] {
+            assert!(!is_endpoint(alias));
+        }
+        assert!(is_endpoint("default-speaker"));
+        let events = OutputEvents::new(std::thread::current());
+        let a = Some("usb:a");
+        let b = Some("usb:b");
+        assert_eq!(check_route(a, a, &events), Ok(()));
+        assert_eq!(check_route(None, None, &events), Ok(()));
+        for (old, new) in [(a, b), (a, None), (None, b)] {
+            assert_eq!(check_route(old, new, &events), Err(OutputError::DeviceChanged));
+        }
+        events.xrun();
+        assert_eq!(check_route(a, a, &events), Ok(()));
+        events.device_changed();
+        assert_eq!(check_route(a, a, &events), Err(OutputError::DeviceChanged));
+        assert!(events.take().device_changed);
+        events.device_lost();
+        assert_eq!(check_route(None, None, &events), Err(OutputError::DeviceChanged));
+    }
 
     #[test]
     fn both_24_bit_formats_keep_positive_peaks_positive() {
