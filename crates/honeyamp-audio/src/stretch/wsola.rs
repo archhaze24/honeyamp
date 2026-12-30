@@ -179,39 +179,64 @@ fn best_match(tail: &[Frame], input: &[Frame], desired: usize) -> usize {
     }
     let stride = (last / 320).max(1);
     let sample_step = (tail.len() / 96).max(1);
-    let score = |start: usize, step: usize| {
-        let mut dot = 0.0;
-        let mut energy = 0.0;
-        let candidate = &input[start..start + tail.len()];
-        for (&[l, r], &[x, y]) in tail.iter().zip(candidate).step_by(step) {
-            // A stereo dot product also works for a signal with opposite channel polarities.
-            dot += l * x + r * y;
-            energy += l * l + r * r + x * x + y * y;
+    let scan = |mut start: usize, end: usize, stride: usize, step, mut best, mut highest| {
+        let mut consider = |start, value| {
+            if value > highest {
+                best = start;
+                highest = value;
+            }
+        };
+        while start + 3 * stride <= end {
+            let starts = [0, 1, 2, 3].map(|i| start + i * stride);
+            let scores = match_scores(tail, input, desired, starts, step);
+            // Visit lags in order so the first of two equal scores still wins.
+            for (lag, value) in starts.into_iter().zip(scores) {
+                consider(lag, value);
+            }
+            start += 4 * stride;
         }
-        let similarity = if energy > 0.0 { 2.0 * dot / energy } else { 0.0 };
-        let distance = start.abs_diff(desired) as f32 / last as f32;
-        similarity - 0.04 * distance * distance
+        while start <= end {
+            consider(start, match_scores(tail, input, desired, [start], step)[0]);
+            start += stride;
+        }
+        best
     };
-    let mut best = desired;
-    let mut highest = score(best, sample_step);
-    for start in (0..=last).step_by(stride) {
-        let value = score(start, sample_step);
-        if value > highest {
-            best = start;
-            highest = value;
-        }
-    }
-    let nearby = best.saturating_sub(stride)..=(best + stride).min(last);
+    let [initial] = match_scores(tail, input, desired, [desired], sample_step);
+    let best = scan(0, last, stride, sample_step, desired, initial);
     let fine_step = (tail.len() / 480).max(1);
-    highest = f32::NEG_INFINITY;
-    for start in nearby {
-        let value = score(start, fine_step);
-        if value > highest {
-            best = start;
-            highest = value;
+    scan(best.saturating_sub(stride), (best + stride).min(last), 1, fine_step, best, f32::NEG_INFINITY)
+}
+
+/// Score independent lags together. Each lag sums stereo frames in playback order
+/// so rounding cannot change which grain wins a close match.
+fn match_scores<const N: usize>(
+    tail: &[Frame],
+    input: &[Frame],
+    desired: usize,
+    starts: [usize; N],
+    step: usize,
+) -> [f32; N] {
+    let candidates = starts.map(|start| &input[start..start + tail.len()]);
+    let mut dot = [0.0; N];
+    let mut energy = [0.0; N];
+    let mut i = 0;
+    while i < tail.len() {
+        let [l, r] = tail[i];
+        let power = l * l + r * r;
+        for lane in 0..N {
+            let [x, y] = candidates[lane][i];
+            // A stereo dot product also works for a signal with opposite channel polarities.
+            dot[lane] += l * x + r * y;
+            energy[lane] += power + x * x + y * y;
         }
+        i += step;
     }
-    best
+    let last = (input.len() - tail.len()) as f32;
+    std::array::from_fn(|lane| {
+        let similarity = if energy[lane] > 0.0 { 2.0 * dot[lane] / energy[lane] } else { 0.0 };
+        let distance = starts[lane].abs_diff(desired) as f32 / last;
+        similarity - 0.04 * distance * distance
+    })
 }
 
 fn splice(tail: &[Frame], grain: &[Frame], out: &mut Vec<f32>) {
@@ -232,4 +257,91 @@ fn splice(tail: &[Frame], grain: &[Frame], out: &mut Vec<f32>) {
         out.extend_from_slice(&[(l + mix * (x - l)) * gain, (r + mix * (y - r)) * gain]);
     }
     out.extend_from_slice(grain[tail.len()..].as_flattened());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scalar_score(tail: &[Frame], input: &[Frame], desired: usize, start: usize, step: usize) -> f32 {
+        let mut dot = 0.0;
+        let mut energy = 0.0;
+        for (&[l, r], &[x, y]) in tail.iter().zip(&input[start..]).step_by(step) {
+            dot += l * x + r * y;
+            energy += l * l + r * r + x * x + y * y;
+        }
+        let similarity = if energy > 0.0 { 2.0 * dot / energy } else { 0.0 };
+        let distance = start.abs_diff(desired) as f32 / (input.len() - tail.len()) as f32;
+        similarity - 0.04 * distance * distance
+    }
+
+    #[test]
+    fn scores_and_winning_lags_match_the_scalar_search() {
+        let mut state = 0x7af72100_u32;
+        let mut sample = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state as f32 / u32::MAX as f32 - 0.5
+        };
+        let cases = [(7, 1), (80, 2), (191, 3), (192, 318), (441, 1764), (480, 1921), (961, 3845), (3840, 30_720)];
+        for (len, last) in cases {
+            let frames: Vec<_> = (0..2 * len + last).map(|_| [sample(), sample()]).collect();
+            let (tail, input) = frames.split_at(len);
+            let stride = (last / 320).max(1);
+            let coarse = (len / 96).max(1);
+            let fine = (len / 480).max(1);
+            for desired in [0, last / 2, last] {
+                let score = |start, step| scalar_score(tail, input, desired, start, step);
+                for step in [coarse, fine] {
+                    let starts = [0, desired, last / 3, last];
+                    let expected = starts.map(|start| score(start, step).to_bits());
+                    assert_eq!(match_scores(tail, input, desired, starts, step).map(f32::to_bits), expected);
+                }
+                let mut best = desired;
+                let mut highest = score(best, coarse);
+                for start in (0..=last).step_by(stride) {
+                    let value = score(start, coarse);
+                    if value > highest {
+                        best = start;
+                        highest = value;
+                    }
+                }
+                highest = f32::NEG_INFINITY;
+                for start in best.saturating_sub(stride)..=(best + stride).min(last) {
+                    let value = score(start, fine);
+                    if value > highest {
+                        best = start;
+                        highest = value;
+                    }
+                }
+                assert_eq!(best_match(tail, input, desired), best, "{len}, {last}, {desired}");
+            }
+        }
+    }
+
+    #[test]
+    fn ties_keep_the_first_lag_in_each_pass() {
+        let tail = [[1.0, -1.0]];
+        let mut input = [[0.0; 2]; 641];
+        input[3] = tail[0];
+        input[5] = tail[0];
+        // At stride one the tied lags fall in different batches. At stride two
+        // both are off the coarse grid and only compete in the fine pass.
+        assert_eq!(best_match(&tail, &input[..9], 4), 3);
+        assert_eq!(best_match(&tail, &input, 4), 3);
+    }
+
+    #[test]
+    fn silent_and_nonfinite_matches_preserve_the_scalar_fallbacks() {
+        let tail = [[1.0, 0.0]];
+        assert_eq!(best_match(&tail, &tail, 0), 0);
+        assert_eq!(best_match(&[[-0.0, 0.0]], &[[1.0; 2]; 9], 5), 5);
+        assert_eq!(best_match(&tail, &[[f32::NAN, 0.0]; 9], 5), 5);
+        assert_eq!(best_match(&tail, &[[f32::INFINITY, 0.0]; 9], 5), 5);
+        // A NaN initial score keeps the coarse search at the desired lag.
+        // The fine pass skips it and picks the earlier of two equal neighbors.
+        let mut input = [[-1.0, 0.0]; 9];
+        input[0] = tail[0];
+        input[4] = [f32::INFINITY, 0.0];
+        assert_eq!(best_match(&tail, &input, 4), 3);
+    }
 }
