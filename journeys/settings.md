@@ -274,7 +274,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Esc closes the menu. On Language, r restores the system language. With a plugin page open, run `honeyamp cmd language ru` in a terminal. If signed in, Sign out changes to Выйти.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L708) · [language](commands.md#language)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L714) · [language](commands.md#language)
 
 - GIF · [Backspace restores the language list for another selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-language.gif)
 
@@ -304,7 +304,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Event** Select Reopen setup.
 
-**Response** The first step replaces Settings. It shows saved folders and your current language.
+**Response** The first step replaces Settings. It restores saved folders, language and background choices.
 
 **Check** Try ? then Esc. Close discards the new language and permission choices, even after a failed save. Folder changes take effect immediately.
 
@@ -434,7 +434,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Esc cancels. Pressing `r` restores `relevance`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L82) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
 
 - GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
 
@@ -468,7 +468,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Set `:ui-scale 123` and confirm 123% with Enter. Open Sound with `:eq` and Tab to a field. Set `:ui-scale 150`. The field stays visible. Close Sound. In a short player window, press `f`. The current line stays visible. Even without lyrics, clicking the waveform only seeks. Press `r` in the scale menu to restore 100%.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L657) · [ui-scale](commands.md#ui-scale)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L663) · [ui-scale](commands.md#ui-scale)
 
 ### S27
 
@@ -484,7 +484,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** The player rejects an empty name. Pressing `r` restores Inter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L166)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L168)
 
 ### S28
 
@@ -683,7 +683,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Pressing `r` restores the stop action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L82) · [Queue](queue.md)
 
 ### S40
 
@@ -855,11 +855,11 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Event** The user enables data saver.
 
-**Response** The player skips preloading album track lists, paused tracks and upcoming music. It waits longer to search while you type.
+**Response** The player pauses daily update checks and preloads fewer tracks and lists. It waits longer to search while you type.
 
 **Check** Playlist pages and likes load as you scroll. Search waits 550 ms. AutoEq skips background downloads. Try Find headphones manually. Disable Analyse full streamed tracks to stop waveform downloads while paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [data-saver](commands.md#data-saver) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [data-saver](commands.md#data-saver) · [Playback and audio](playback.md) · [Window and focus](window.md)
 
 ### S51
 
@@ -1093,7 +1093,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Choosing `full` restores the configured rates without power saving. Pressing `r` restores `auto`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [power-mode](commands.md#power-mode)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L82) · [power-mode](commands.md#power-mode)
 
 ### S65
 
@@ -1125,7 +1125,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Change Previous restarts after. Reset preferences appears above the list. If only plugin options differ, the button stays hidden.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L748) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L754) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
 
 - GIF · [Cancel closes the reset prompt and preserves all settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-modified.gif)
 - GIF · [Resetting one setting removes its row from the modified list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-reset-one.gif)
@@ -1281,3 +1281,19 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 **Check** Save a copy of a built-in preset. Switch between them and check the name in Sound. Cancel with Esc. Playback elsewhere disables the picker.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L902) · [eq](commands.md#eq) · [Playback and audio](playback.md)
+
+### S76
+
+**Check for updates daily**
+
+`Enter · r`
+
+**Start** Settings → Network.
+
+**Event** Select Check for updates daily and press Enter.
+
+**Response** With network access on, honeyamp checks GitHub for a stable release at most once in 24 hours. Data Saver pauses automatic checks.
+
+**Check** Restart within a day. No second request. Press r on the enabled switch. It stays off after restart. You can still check in About.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L79) · [Window and focus](window.md) · [First launch](start.md)

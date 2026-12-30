@@ -176,7 +176,11 @@
 
 ### [configuration / upgrading honeyamp](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp)
 
-[A11 · Upgrade the app](start.md#a11)
+[A11 · Upgrade the app](start.md#a11) · [A12 · Upgrade an existing profile](start.md#a12)
+
+### [getting started / check for updates](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates)
+
+[S76 · Check for updates daily](settings.md#s76) · [W26 · Check for updates](window.md#w26)
 
 ### [getting started / connect a music service](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#connect-a-music-service)
 
@@ -200,7 +204,7 @@
 
 ### [getting started / where honeyamp keeps its files](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)
 
-[A12 · Upgrade an existing profile](start.md#a12) · [D21 · Merge history](files.md#d21)
+[D21 · Merge history](files.md#d21)
 
 ### [getting started / windows](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows)
 

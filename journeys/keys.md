@@ -8,6 +8,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 
 - `g → / → ↑ ↓ → Enter`   [A02 · Choose a language](start.md#a02)
 - `:library-add ~/Music`   [A07 · Empty library](start.md#a07)
+- `a · u · Enter · Esc`   [A12 · Upgrade an existing profile](start.md#a12)
 - `./honeyamp --demo`   [A13 · Demo mode](start.md#a13)
 - `↓ · Enter`   [A14 · Music services](start.md#a14)
 
@@ -254,6 +255,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `honeyamp show`   [W23 · Return from the background](window.md#w23)
 - `:crash-logs`   [W24 · Local crash reports](window.md#w24)
 - `gv · ↑ ↓ · Enter · Esc`   [W25 · Choose from all tabs](window.md#w25)
+- `:check-updates · :about · j · Enter`   [W26 · Check for updates](window.md#w26)
 
 ## Settings
 
@@ -329,6 +331,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter · r`   [S73 · Show synced lyrics only](settings.md#s73)
 - `:network off`   [S74 · A temporary network change](settings.md#s74)
 - `Enter · / · p · Esc`   [S75 · Choose a sound preset](settings.md#s75)
+- `Enter · r`   [S76 · Check for updates daily](settings.md#s76)
 
 ## Plugins
 

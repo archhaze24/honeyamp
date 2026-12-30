@@ -179,6 +179,12 @@ impl Field {
 
     pub fn change(&self, value: Option<String>) -> Result<Action, String> {
         match self.item {
+            // An absent key means setup has not asked yet. Reset is an explicit choice.
+            Item::Scalar(pref @ (Preference::BuildCachesAutomatically | Preference::CheckForUpdates))
+                if value.is_none() =>
+            {
+                pref.edit(SettingValue::Bool(false)).map(Action::Edit)
+            }
             Item::Scalar(pref) => value.map_or_else(|| Ok(pref.reset()), |text| pref.parse(&text)).map(Action::Edit),
             Item::Extra(_) => Ok(Action::Extra(self.key.clone(), value)),
             _ => unreachable!("only scalar and extra fields accept direct edits"),
@@ -873,6 +879,20 @@ mod tests {
             assert!(values.windows(2).all(|pair| pair[0] < pair[1]));
             assert!(values.contains(&percent));
             assert!(presets.iter().all(|p| choices.iter().any(|choice| choice == p)));
+        }
+    }
+
+    #[test]
+    fn resetting_a_background_task_does_not_repeat_the_upgrade_prompt() {
+        let mut config = Config::default();
+        config.network.check_for_updates = Some(true);
+        config.library.build_caches_automatically = Some(true);
+        let rows = Rows::new(&config, Some([false; 2]), vec![]);
+        for pref in [Preference::BuildCachesAutomatically, Preference::CheckForUpdates] {
+            let field = rows.get(Item::Scalar(pref)).unwrap();
+            assert!(field.checked() && field.resettable());
+            let Action::Edit(edit) = field.change(None).unwrap() else { panic!("expected an edit") };
+            assert_eq!(edit.value, Some(SettingValue::Bool(false)));
         }
     }
 

@@ -175,6 +175,7 @@ pub fn route(command: &Command) -> Route {
         | Command::TagNotes
         // A card over the window.
         | Command::About
+        | Command::CheckUpdates
         | Command::Settings
         | Command::Sync
         | Command::LikePlaying
@@ -437,6 +438,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         Command::CommandLine
         | Command::Help(_)
         | Command::About
+        | Command::CheckUpdates
         | Command::Settings
         | Command::Close
         | Command::ToggleLyricsFullscreen
@@ -1310,6 +1312,7 @@ mod tests {
             Command::RevealCursor,
             Command::PlayFromLine,
             Command::About,
+            Command::CheckUpdates,
             Command::Settings,
             Command::SeekLine(command::LineStep::Previous),
         ];

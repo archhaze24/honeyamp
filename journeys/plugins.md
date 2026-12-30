@@ -20,7 +20,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** The sidebar has one Plugins entry. Each plugin opens in the same pane. Switch tabs, leave the section and return. The same tab should still be selected.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L748) · [settings](commands.md#settings) · [Settings](settings.md) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L754) · [settings](commands.md#settings) · [Settings](settings.md) · [Route 10](routes.md#route-10)
 
 ### P02
 
@@ -90,7 +90,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Disable a music source you found by author. Esc restores the query and result. Press Esc again. The original plugin keeps focus even if a provider row disappeared.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L748) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L754) · [Settings](settings.md)
 
 - GIF · [Searching for Echo finds the sample package and its setting](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-plugin-search.gif)
 
@@ -145,7 +145,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Check that MusicBrainz gets artist names, Wikidata gets artist IDs from MusicBrainz and Wikimedia Commons gets image filenames. Esc preserves access. Press `p` on the tile for the same review.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L748)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L754)
 
 - GIF · [The player asks about LRCLIB and Artist Pictures without granting access](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-permission.gif)
 
@@ -301,7 +301,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** For the official catalog, Find plugins focuses Connect official catalog. For a custom catalog, Catalogs focuses Add catalog… Reuse the original URL and key, then enable the plugin again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L731)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L737)
 
 ### P18
 
@@ -741,7 +741,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** A row appears for a compatible enabled plugin or a saved choice. Check the plugin page for the reason a provider is missing. Audio, playback events and radio always use the track's service.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L490) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L496) · [Route 14](routes.md#route-14)
 
 - GIF · [Next and Previous switch to Echo and back to the default provider](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-provider.gif)
 
@@ -759,7 +759,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Esc cancels. Disabling a provider shows its status in the row. For Next and previous, press Stop while a skip is pending. Neither a late reply nor the 350 ms timeout should move the queue to another song.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L681) · [Music services](service.md) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L687) · [Music services](service.md) · [Route 12](routes.md#route-12)
 
 - GIF · [Next and Previous switch to Echo and back to the default provider](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-provider.gif)
 
@@ -777,7 +777,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Reset also works for an unavailable provider. Reopen the menu to choose another compatible plugin, if installed.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L321) · [Library](library.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L327) · [Library](library.md) · [Route 14](routes.md#route-14)
 
 - GIF · [Next and Previous switch to Echo and back to the default provider](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-provider.gif)
 
@@ -813,7 +813,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** In the Counter example, turning off Watch the library at startup stops the monitor. Turn it back on, close Settings and type :plugin example.counter in the player. Look for one Stop Watch the library command. Press r on the switch to reset it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L490)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L496)
 
 ### P47
 
@@ -829,7 +829,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** A translated choice saves its original value. Esc cancels. A package change prevents the save.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L657)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L663)
 
 - GIF · [The sample Echo setting changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-plugin-field.gif)
 
@@ -847,7 +847,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** The user corrects the number or presses Esc.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L681)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L687)
 
 ### P49
 
@@ -863,7 +863,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Esc cancels input. The r key removes the override and restores the default.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L681)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L687)
 
 ### P50
 

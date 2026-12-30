@@ -247,7 +247,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Change language\n\n`↑ ↓ → Enter`\n\nSelect a language and press Enter.\n\n**Response** Labels change immediately. The `system` option follows the system language.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-language.gif) · [[settings#S15|S15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L708)"
+      "text": "### Change language\n\n`↑ ↓ → Enter`\n\nSelect a language and press Enter.\n\n**Response** Labels change immediately. The `system` option follows the system language.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-language.gif) · [[settings#S15|S15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L714)"
     },
     {
       "id": "S16",
@@ -266,7 +266,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Repeat setup\n\n`Enter`\n\nSelect Reopen setup.\n\n**Response** The first step replaces Settings. It shows saved folders and your current language.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-repeat.gif) · [[settings#S17|S17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L123) · [[start.canvas|First launch]]"
+      "text": "### Repeat setup\n\n`Enter`\n\nSelect Reopen setup.\n\n**Response** The first step replaces Settings. It restores saved folders, language and background choices.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-repeat.gif) · [[settings#S17|S17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L123) · [[start.canvas|First launch]]"
     },
     {
       "id": "S18",
@@ -335,7 +335,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [[search.canvas|Search and commands]]"
+      "text": "### Match order\n\n`Enter`\n\nThe user selects `view` in the filter order menu.\n\n**Response** The button changes width over 240 ms. Matches follow the tab's order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S24|S24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L82) · [[search.canvas|Search and commands]]"
     },
     {
       "id": "settings-lib",
@@ -363,7 +363,7 @@
       "y": 2700,
       "width": 452,
       "height": 358,
-      "text": "### Interface scale\n\n`Enter`\n\nThe user chooses a scale between 75% and 150%.\n\n**Response** The interface resizes. The selected row stays visible.\n\n[[settings#S26|S26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L657)"
+      "text": "### Interface scale\n\n`Enter`\n\nThe user chooses a scale between 75% and 150%.\n\n**Response** The interface resizes. The selected row stays visible.\n\n[[settings#S26|S26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L663)"
     },
     {
       "id": "S27",
@@ -372,7 +372,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L166)"
+      "text": "### Interface font\n\n`Enter → Tab`\n\nThe user types a font family name and presses Tab.\n\n**Response** The interface font changes immediately.\n\n[[settings#S27|S27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L168)"
     },
     {
       "id": "S28",
@@ -505,7 +505,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81) · [[queue.canvas|Queue]]"
+      "text": "### End of queue\n\n`Enter`\n\nThe user chooses what happens after the last track.\n\n**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.\n\n[[settings#S39|S39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L82) · [[queue.canvas|Queue]]"
     },
     {
       "id": "S40",
@@ -594,6 +594,16 @@
       "text": "### Network access\n\n`Enter`\n\nToggle Network access.\n\n**Response** Turning off Network access pauses online streams and stops new requests in honeyamp and sandboxed plugins. Offline copies keep playing. External plugins can still connect.\n\n[[settings#S47|S47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [[plugins.canvas|Plugins]] · [[routes#Route 07|↗07]] · [[routes#Route 10|↗10]] · [[routes#Route 20|↗20]]"
     },
     {
+      "id": "S76",
+      "type": "text",
+      "x": -640,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Check for updates daily\n\n`Enter · r`\n\nSelect Check for updates daily and press Enter.\n\n**Response** With network access on, honeyamp checks GitHub for a stable release at most once in 24 hours. Data Saver pauses automatic checks.\n\n[[settings#S76|S76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L79) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
+    },
+    {
       "id": "S48",
       "type": "text",
       "x": -1280,
@@ -618,7 +628,7 @@
       "y": 5400,
       "width": 452,
       "height": 358,
-      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player skips preloading album track lists, paused tracks and upcoming music. It waits longer to search while you type.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [[playback.canvas|Playback and audio]]"
+      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player pauses daily update checks and preloads fewer tracks and lists. It waits longer to search while you type.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [[playback.canvas|Playback and audio]] · [[window.canvas|Window and focus]]"
     },
     {
       "id": "S51",
@@ -764,7 +774,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L81)"
+      "text": "### Power mode\n\n`Enter`\n\nThe user selects `auto`, `full` or `saver`.\n\n**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.\n\n[[settings#S64|S64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L82)"
     },
     {
       "id": "S65",
@@ -784,7 +794,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Modified settings\n\n`↑ ↓`\n\nThe user opens Modified.\n\n**Response** The list includes changed plugin settings, provider choices and built-in permissions. If all values match their defaults, focus stays in the sections.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-modified.gif) · [[settings#S66|S66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L748) · [[plugins.canvas|Plugins]] · [[routes#Route 08|↗08]]"
+      "text": "### Modified settings\n\n`↑ ↓`\n\nThe user opens Modified.\n\n**Response** The list includes changed plugin settings, provider choices and built-in permissions. If all values match their defaults, focus stays in the sections.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-modified.gif) · [[settings#S66|S66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L754) · [[plugins.canvas|Plugins]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "S67",
@@ -883,7 +893,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Network and keyboard\n\nThe user selects network or keyboard settings.\n\n**Response**　The page shows download settings or shortcuts for the selected section."
+      "text": "### Network and keyboard\n\nSelect Network or Keyboard.\n\n**Response**　Choose when to check for updates, adjust downloads or edit shortcuts."
     },
     {
       "id": "settings-more",
@@ -1582,6 +1592,15 @@
       "toSide": "right",
       "color": "5",
       "label": "Enter"
+    },
+    {
+      "id": "e-S47-S76",
+      "fromNode": "S47",
+      "toNode": "S76",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "j"
     },
     {
       "id": "e-S47-S48",

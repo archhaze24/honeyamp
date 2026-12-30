@@ -18,7 +18,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Check the glow during entry, scrolling and a quick step back. Tab reaches Build caches automatically, checked by default.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L935) · [Search and commands](search.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L934) · [Search and commands](search.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
 - GIF · [The setup wizard opens and the logo starts to glow](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif)
 - GIF · [The logo brightens and dims over eight seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-glow.gif)
@@ -38,7 +38,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Scroll past the highlighted language. Tab shows it again. Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L573) · [language](commands.md#language) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L586) · [language](commands.md#language) · [Route 01](routes.md#route-01)
 
 - GIF · [The language menu resizes as a search by code narrows the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-language.gif)
 - GIF · [The welcome message changes language without a restart](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-preview.gif)
@@ -55,7 +55,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Cancel keeps the list. Removing a folder leaves files on disk. After picking with a mouse, Enter still activates Continue. Try ? and Esc first.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L357) · [Files and history](files.md) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L358) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 
 - GIF · [Picking two music folders brings up the folder list and starts a scan](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-library.gif)
 - GIF · [Adding a third folder expands the list and moves focus to Continue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-added.gif)
@@ -70,11 +70,11 @@ Installation, setup, permissions and the first track.
 
 **Event** Choose whether to allow network access.
 
-**Response** The switch unlocks separate choices for lyrics and photos. Enabled plugins may look up the whole library during automatic builds. Nothing goes online until confirmation.
+**Response** Allow network access to see the daily update check start checked. Lyrics and photos each need separate permission. Nothing connects until confirmation.
 
-**Check** Try :network on. It leaves the switch alone. Going back keeps choices on screen. If you turn off network access elsewhere, finishing setup keeps it off and grants no new access. Both catalog options save your choices.
+**Check** Turn checks off. Go back and return. The choice stays off. Try :network on. It leaves setup alone. A later refusal elsewhere wins. Both catalog options save your choices.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L483) · [Settings](settings.md) · [Plugins](plugins.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L496) · [Settings](settings.md) · [Plugins](plugins.md) · [Window and focus](window.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
 - GIF · [Focus moves to Continue and the step indicator advances](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-network.gif)
 - GIF · [The network switch enables or disables two permission controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-grants.gif)
@@ -90,7 +90,7 @@ Installation, setup, permissions and the first track.
 
 **Response** Setup closes. Albums appear as the player reads files. With automatic builds on, the player prepares missing items after the scan.
 
-**Check** Change Network access in Settings. For lyrics or photos, open Plugins, choose Installed and select LRCLIB or Artist Pictures under Built in.
+**Check** Change daily checks in Settings → Network. For lyrics or photos, open Plugins, choose Installed and select LRCLIB or Artist Pictures under Built in.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Settings](settings.md) · [Plugins](plugins.md) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 
@@ -105,11 +105,11 @@ Installation, setup, permissions and the first track.
 
 **Event** Choose Skip setup.
 
-**Response** The library opens with the selected language and folders. Network access and automatic builds stay off.
+**Response** The library opens with your language and folders. Network access, update checks and automatic cache builds stay off.
 
 **Check** Trying a switch before skipping grants no access. If config.toml needs repair, fix it and restart. Turning on a lyrics plugin cannot finish setup for you.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L418) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L454) · [Route 01](routes.md#route-01)
 
 - GIF · [Focus moves to Skip and setup closes without granting permissions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif)
 
@@ -191,15 +191,17 @@ Installation, setup, permissions and the first track.
 
 **Upgrade an existing profile**
 
+`a · u · Enter · Esc`
+
 **Start** Back up your profile. Queue two tracks. Pause the second at 0:12 and quit.
 
 **Event** Start with a profile from 0.5.0. Try an older profile separately.
 
-**Response** An existing setup asks once about automatic builds. Older profiles without a network decision first ask about permissions.
+**Response** Background tasks asks once about choices you have not made. Automatic builds start off. Daily checks start on only with network access. Older profiles first ask about permissions.
 
-**Check** Enter accepts automatic builds. Esc declines. Restart and check the saved choice, track, time and volume. The network stays off if you left it off.
+**Check** Toggle builds with a and checks with u. Enter saves. Esc declines the offers. Restart. Check both choices, the track, position and volume.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L228) · [Queue](queue.md) · [Files and history](files.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L260) · [Settings](settings.md) · [Queue](queue.md) · [Files and history](files.md)
 
 ### A13
 

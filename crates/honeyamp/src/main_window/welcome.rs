@@ -51,6 +51,7 @@ enum Control {
     AutomaticCaches,
     Network,
     Plugin(usize),
+    CheckForUpdates,
     CustomCatalog,
     Back,
     Skip,
@@ -222,6 +223,8 @@ pub(super) struct Welcome {
     pub(super) language: Language,
     pub(super) folders: Vec<PathBuf>,
     pub(super) network: bool,
+    pub(super) check_for_updates: bool,
+    pub(super) updates_edited: bool,
     pub(super) automatic_caches: bool,
     pub(super) caches_edited: bool,
     network_edited: bool,
@@ -276,6 +279,8 @@ impl Welcome {
             folders,
             network,
             network_edited: false,
+            check_for_updates: true,
+            updates_edited: false,
             automatic_caches: !permissions_only,
             caches_edited: false,
             grants,
@@ -310,11 +315,7 @@ impl Welcome {
         }
         self.network = enabled;
         self.network_edited = false;
-        if !enabled
-            && self.page == Page::Network
-            && (matches!(self.cursor, Control::Plugin(_) | Control::CustomCatalog)
-                || self.services && self.cursor == Control::Primary)
-        {
+        if !enabled && self.page == Page::Network && !self.control_enabled(self.cursor) {
             self.cursor = Control::Network;
             self.focus.follow();
         }
@@ -412,6 +413,22 @@ impl Welcome {
         self.page == Page::Library || !self.services || self.network
     }
 
+    fn updates_checked(&self) -> bool {
+        self.network && self.check_for_updates
+    }
+
+    fn control_enabled(&self, control: Control) -> bool {
+        use Control::*;
+        match control {
+            Add | Services | AutomaticCaches | Remove(_) => self.page == Page::Library,
+            Network => self.page == Page::Network,
+            Plugin(_) | CheckForUpdates => self.page == Page::Network && self.network,
+            CustomCatalog => self.page == Page::Network && self.network && self.services,
+            Primary => self.can_continue(),
+            Language | Back | Skip => true,
+        }
+    }
+
     fn navigate(&mut self, key: Key, shift: bool) {
         use Control::*;
         let mut controls = vec![Language];
@@ -422,12 +439,8 @@ impl Welcome {
             }
             Page::Network => {
                 controls.push(Network);
-                if self.network {
-                    controls.extend([Plugin(0), Plugin(1)]);
-                    if self.services {
-                        controls.push(CustomCatalog);
-                    }
-                }
+                let choices = [CheckForUpdates, Plugin(0), Plugin(1), CustomCatalog];
+                controls.extend(choices.into_iter().filter(|&control| self.control_enabled(control)));
             }
         }
         let footer = controls.len();
@@ -481,7 +494,7 @@ impl Welcome {
     }
 
     fn activate(&mut self, control: Control) -> Option<Action> {
-        if self.closing.is_some() || self.picker.is_some() || control == Control::Primary && !self.can_continue() {
+        if self.closing.is_some() || self.picker.is_some() || !self.control_enabled(control) {
             return None;
         }
         self.error = None;
@@ -506,12 +519,12 @@ impl Welcome {
                 self.network = !self.network;
                 self.network_edited = true;
             }
-            Control::Plugin(index) if self.network => self.grants[index] ^= true,
-            Control::Plugin(_) => {}
-            Control::CustomCatalog if self.services && self.page == Page::Network && self.network => {
-                return Some(Action::Finish(Some(Catalog::Custom)));
+            Control::Plugin(index) => self.grants[index] ^= true,
+            Control::CheckForUpdates => {
+                self.check_for_updates ^= true;
+                self.updates_edited = true;
             }
-            Control::CustomCatalog => {}
+            Control::CustomCatalog => return Some(Action::Finish(Some(Catalog::Custom))),
             Control::Skip if matches!(self.entrance, Entrance::Reopen(_)) => return Some(Action::Close),
             Control::Skip => return Some(Action::Skip),
             Control::Back => {
@@ -874,6 +887,8 @@ mod tests {
         assert!(state.network);
         assert_eq!(state.grants, [false; 2]);
         press(&mut state, Key::Down);
+        assert_eq!(state.cursor, Control::CheckForUpdates);
+        press(&mut state, Key::Down);
         press(&mut state, Key::Enter);
         assert_eq!(state.grants, [true, false]);
         press(&mut state, Key::Down);
@@ -890,6 +905,51 @@ mod tests {
         assert_eq!(state.page, Page::Library);
         press(&mut state, Key::Char('h'));
         assert_eq!(press(&mut state, Key::Enter), Some(Action::Skip));
+    }
+
+    #[test]
+    fn daily_checks_default_on_when_online_and_ignore_offline_clicks() {
+        let mut state = setup();
+        state.enter(Page::Network);
+        assert!(!state.updates_checked());
+        assert_eq!(state.activate(Control::CheckForUpdates), None);
+        assert_eq!(state.cursor, Control::Network);
+        press(&mut state, Key::Tab);
+        assert_eq!(state.cursor, Control::Back);
+        press(&mut state, Key::Up);
+        press(&mut state, Key::Enter);
+        assert!(state.updates_checked());
+        assert!(!state.updates_edited);
+        press(&mut state, Key::Tab);
+        assert_eq!(state.cursor, Control::CheckForUpdates);
+        assert_eq!(press(&mut state, Key::Enter), None);
+        assert!(state.updates_edited && !state.check_for_updates);
+        assert_eq!(state.grants, [false; 2]);
+        state.activate(Control::Network);
+        state.activate(Control::Network);
+        assert!(state.network && !state.updates_checked());
+    }
+
+    #[test]
+    fn a_saved_decline_and_an_explicit_opt_in_survive_network_changes() {
+        let mut state = setup();
+        state.check_for_updates = false;
+        state.activate(Control::Services);
+        state.activate(Control::Network);
+        assert!(!state.updates_checked() && !state.updates_edited);
+        state.pointer(Point::default(), true);
+        assert_eq!(state.activate(Control::CheckForUpdates), None);
+        assert!(state.focused(Control::CheckForUpdates));
+        assert!(state.updates_edited && state.updates_checked());
+        state.sync_network(false);
+        assert!(state.check_for_updates && !state.updates_checked());
+        assert_eq!(state.activate(Control::CheckForUpdates), None);
+        assert!(state.focused(Control::Network));
+        state.sync_network(true);
+        assert!(state.updates_checked() && state.updates_edited);
+        press(&mut state, Key::Escape);
+        state.activate(Control::Primary);
+        assert!(state.updates_checked());
     }
 
     #[test]
@@ -934,18 +994,19 @@ mod tests {
 
     #[test]
     fn going_offline_in_another_window_disables_the_current_setup_action() {
-        for control in [Control::Plugin(0), Control::Plugin(1), Control::CustomCatalog, Control::Primary] {
+        use Control::*;
+        for control in [Plugin(0), Plugin(1), CheckForUpdates, CustomCatalog, Primary] {
             let mut state = setup();
             state.reopen(Time(0.0));
-            state.activate(Control::Services);
-            state.activate(Control::Network);
+            state.activate(Services);
+            state.activate(Network);
             assert!(state.requested_network());
             state.cursor = control;
             state.sync_network(false);
             assert!(!state.network);
             assert!(!state.can_continue());
-            assert_eq!(state.cursor, Control::Network);
-            assert_eq!(state.activate(Control::Primary), None);
+            assert_eq!(state.cursor, Network);
+            assert_eq!(state.activate(Primary), None);
             state.sync_network(true);
             assert!(state.network && !state.requested_network());
             assert!(state.can_continue());

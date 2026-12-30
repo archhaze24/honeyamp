@@ -217,6 +217,24 @@ Copies compiled from this repository, including the Nix installation above, show
 If the build includes a short Git commit ID, hover over the badge, open About with `:about`, or run `honeyamp --version`
 to see which revision of the code you are running.
 
+### Check for updates
+
+When a newer version is available, click `update` in the title bar to open its page in your browser. To use the keyboard, type
+`:about`, press Enter and use `j` to select **Open release**. Press Enter to open the page.
+[Install the update](#install) the same way you installed honeyamp. The player never installs it for you.
+
+On the network screen in setup, **Check for updates daily** starts checked when you allow network access.
+Clear it before finishing setup to skip the checks. You can change this later in **Settings → Network**.
+With daily checks on, honeyamp asks GitHub for the latest stable version at most once every 24 hours.
+Network access must be on. Data Saver pauses daily checks.
+To keep update checks on without looking up track details or artist photos, open
+**Settings → Plugins → Installed** and disable **LRCLIB** and **Artist Pictures** under **Built in**.
+
+With network access on, run `:check-updates` or select **Check for updates** in About.
+Both work with daily checks off or Data Saver on. GitHub receives the player's base version and no library data.
+A [development build](#development-builds) compares its base version.
+For example, `0.5.0-dev` offers `0.6.0` when available and ignores `0.5.0`.
+
 ## First start
 
 Start honeyamp from the application menu or run `honeyamp`. Use Tab to move between controls and Enter
@@ -256,7 +274,7 @@ then choose **Connect catalog** to load the official plugin list from GitHub. Fo
 [check the publisher's URL and key](plugins.md#connect-a-plugin-catalog) and choose **Use another catalog…**.
 The other catalog receives a request only after **Trust and connect**.
 
-On the second setup screen, you can also allow lyrics and artist photos.
+On the second setup screen, choose whether to allow lyrics, artist photos and [daily update checks](#check-for-updates).
 **Open library**, **Connect catalog** and **Use another catalog…** save your network choices.
 Finishing offline turns off network access. Previously approved plugins keep their permissions unless
 you clear their checkboxes. Canceling the catalog form or a failed download leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.

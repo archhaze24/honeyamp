@@ -409,6 +409,7 @@ impl MainWindow {
         .detach();
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_global::<crate::sound::Sound>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<crate::updates::State>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
             crate::panels::focus(window.is_window_active(), cx);
@@ -1138,6 +1139,7 @@ impl MainWindow {
                     | Command::AddToPlaylist
                     | Command::CommandLine
                     | Command::About
+                    | Command::CheckUpdates
             )
         {
             if command == Command::Settings && self.settings.is_some() {
@@ -1403,6 +1405,7 @@ impl MainWindow {
             }
             Command::CommandLine => self.open_command_line(window, cx),
             Command::About => self.set_about(true, cx),
+            Command::CheckUpdates => crate::updates::manual(cx),
             Command::Settings => self.open_settings(window, cx),
             Command::Filter(query) => {
                 if self.source.active {
@@ -4109,7 +4112,7 @@ impl MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_external_playback(cx);
-        self.offer_automatic_caches(window, cx);
+        self.offer_upgrade_choices(window, cx);
         #[cfg(target_os = "macos")]
         {
             let notch = crate::platform::macos::chrome::notch(window);
@@ -4438,6 +4441,7 @@ fn navigates_cursor(command: &Command) -> bool {
             | Command::VisualRange
             | Command::Settings
             | Command::About
+            | Command::CheckUpdates
             | Command::NewPlaylist
             | Command::AddToPlaylist
     )

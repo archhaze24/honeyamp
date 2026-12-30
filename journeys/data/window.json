@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L846"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L847"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L897"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L898"
     },
     {
       "id": "W06",
@@ -157,7 +157,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L158",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L159",
       "clips": [
         "window-more.gif",
         "window-more-scroll.gif",
@@ -182,7 +182,7 @@
         "library",
         "service"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L138",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L139",
       "clips": [
         "window-tab-list.gif",
         "window-tab-wrap.gif",
@@ -262,13 +262,13 @@
       "box": [640, 540, 452, 358],
       "color": "4",
       "title": "About the player",
-      "trigger": "Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.",
+      "trigger": "Run `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.",
       "state": "Main window.",
-      "response": "Use j or ↓ for the next link and k or ↑ for the previous one. Home and End select the first and last. Enter opens the link in your browser. If you scrolled past it, press once to reveal it.",
+      "response": "In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.",
       "motion": "During a loud passage, scroll down in Thanks. The glow around the logo should have no sharp edge above the list. With Reduce motion on in Settings, the icon beside the author's name and the word \"you\" stay still. Thanks opens without a size animation.",
       "check": "The thank-you message stays below the list as you scroll. Press Esc to return to About with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.",
       "keys": ":about · Enter · h · Enter · Esc · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L639",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L664",
       "commands": [
         "about"
       ],
@@ -276,6 +276,9 @@
       "clips": [
         "window-about.gif",
         "window-thanks-scroll.gif"
+      ],
+      "see": [
+        "settings"
       ]
     },
     {
@@ -421,7 +424,7 @@
         "launch-at-login"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L930"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L931"
     },
     {
       "id": "W20",
@@ -494,7 +497,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3229",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3232",
       "see": [
         "yandex"
       ],
@@ -517,6 +520,27 @@
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L147"
+    },
+    {
+      "id": "W26",
+      "box": [640, 2160, 452, 358],
+      "color": "4",
+      "title": "Check for updates",
+      "trigger": "Run `:check-updates` or choose Check for updates in About.",
+      "state": "Network access on. Daily checks can be off.",
+      "response": "A newer stable version adds an update badge next to dev or early. Click it or select Open release in About to open that version on GitHub.",
+      "motion": "The title tabs make room. On narrow windows the two badges stack.",
+      "check": "A 0.5.0 dev build offers 0.6.0 and ignores 0.5.0. With network access off, check the message in About. Nothing installs.",
+      "keys": ":check-updates · :about · j · Enter",
+      "commands": [
+        "check-updates"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L104",
+      "see": [
+        "settings",
+        "start"
+      ]
     },
     {
       "id": "window-motion",
@@ -872,6 +896,15 @@
       "toSide": "right",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-window-show-W26",
+      "fromNode": "window-show",
+      "toNode": "W26",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Update"
     },
     {
       "id": "e-W12-W24",

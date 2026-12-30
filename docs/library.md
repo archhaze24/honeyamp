@@ -289,8 +289,11 @@ What honeyamp learns from the music folders is kept in its cache folder (`~/Libr
   artists without one.
 
 **Settings → Library → Build caches automatically** prepares missing items on startup and after
-changes to the music folders. When you upgrade from 0.5.0, choose **Enable** in the prompt above
-the player bar or press Esc to keep automatic builds off.
+changes to the music folders. When you upgrade from 0.5.0, press `a` or select this option in
+[Background tasks](configuration.md#upgrading-honeyamp), then press Enter.
+To build only waveforms and covers, turn off **Network access** in **Settings → Network**.
+With network access on, enabled plugins can send [track details and artist names](configuration.md#what-the-services-receive)
+to look up lyrics and photos.
 
 For a one-time build, run [`:build-caches`](commands.md#building-the-caches). It shows a time and space
 estimate and waits for you to press Enter. Press Esc to cancel. With network access, enabled plugins

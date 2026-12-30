@@ -1,9 +1,8 @@
 //! The About card and the Thanks card behind it.
 //!
-//! The About card is small and centred over the window: the icon, the name, the
-//! version and licence, what honeyamp is, and three links (GitHub, the licence,
-//! Thanks). Left and right (`h`, `l`, Tab) choose a
-//! link, Return opens it; the mouse works too. Thanks turns the card into the Thanks
+//! The About card shows the icon, the name, the version and licence, update
+//! actions and links. Left and right (`h`, `l`, Tab) choose an action and Return
+//! runs it. The mouse works too. Thanks turns the card into the Thanks
 //! card: the friends who tested honeyamp (from `assets/thanks.toml`), what inspired it
 //! and the main libraries it is built with, with a count of the other crates taken
 //! from `Cargo.lock` when it was built. There the keys walk the rows, each a link, and
@@ -36,7 +35,7 @@ use honeyamp_ui::tint::Palette;
 use serde::Deserialize;
 
 use super::MainWindow;
-use crate::{build_info, log};
+use crate::{build_info, log, updates};
 
 /// The app icon, as large as the card shows it at twice its size.
 const ICON: &[u8] =
@@ -66,9 +65,30 @@ fn row_visible(top: f32, bottom: f32, height: f32) -> bool {
 
 const GITHUB: &str = "https://github.com/archhaze24/honeyamp";
 const LICENSE: &str = "https://github.com/archhaze24/honeyamp/blob/main/LICENSE";
-/// The links of the About card, in the order the keys walk them.
-const LINKS: [&str; 3] = ["card-github", "card-license", "card-thanks"];
-const THANKS_LINK: usize = LINKS.len() - 1;
+
+/// Keep the same selection and fade for each action when a check adds a link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AboutLink {
+    Check,
+    Release,
+    GitHub,
+    License,
+    Thanks,
+}
+
+impl AboutLink {
+    const ALL: [Self; 5] = [Self::Check, Self::Release, Self::GitHub, Self::License, Self::Thanks];
+
+    fn step(current: Option<Self>, forward: bool, has_release: bool) -> Self {
+        let count = Self::ALL.len();
+        let advance = |at| (at + if forward { 1 } else { count - 1 }) % count;
+        let mut next = current.map_or(if forward { 0 } else { count - 1 }, |link| advance(link as usize));
+        if Self::ALL[next] == Self::Release && !has_release {
+            next = advance(next);
+        }
+        Self::ALL[next]
+    }
+}
 
 /// What inspired honeyamp: the name, what it is, its site.
 const INSPIRED: [(&str, &str, &str); 3] = [
@@ -249,8 +269,8 @@ pub(super) struct AboutState {
     position: Tween,
     /// Natural page heights at their own widths, including wrapped translations.
     heights: [Rc<Cell<f32>>; 2],
-    /// The link chosen on the About card (into [`LINKS`]); none until a key chooses one.
-    link: Option<usize>,
+    /// The action chosen on the About card, initially none.
+    link: Option<AboutLink>,
     /// The row chosen on the Thanks card (into [`ThanksRow::all`]).
     row: Option<usize>,
     /// For each row of the Thanks card, its place among the children of the list, to
@@ -381,7 +401,7 @@ impl AboutState {
         self.position = clock.tween_at(now, at, target, Motion { seconds, ..PAGE_SWAP });
         self.page = page;
         if page == Page::About {
-            self.link = Some(THANKS_LINK);
+            self.link = Some(AboutLink::Thanks);
         } else if at <= 0.5 {
             // A reversal while Thanks is still visible keeps its cursor and scroll.
             self.row = None;
@@ -566,18 +586,12 @@ impl MainWindow {
                 if plain(Key::Escape) {
                     self.set_about(false, cx);
                 } else if back || on {
-                    let last = LINKS.len() - 1;
-                    state.link = Some(match (state.link, on) {
-                        (None, true) => 0,
-                        (None, false) => last,
-                        (Some(at), true) => (at + 1) % LINKS.len(),
-                        (Some(at), false) => (at + last) % LINKS.len(),
-                    });
+                    state.link = Some(AboutLink::step(state.link, on, updates::available(cx).is_some()));
                 } else if plain(Key::Enter) {
                     if let Some(link) = state.link
-                        && (link == THANKS_LINK || state.accepts_links(Page::About, Clock::global(cx).now()))
+                        && (link == AboutLink::Thanks || state.accepts_links(Page::About, Clock::global(cx).now()))
                     {
-                        self.open_about_link(link, window, cx);
+                        self.open_about_link(link, cx);
                     }
                 } else {
                     return false;
@@ -625,12 +639,23 @@ impl MainWindow {
         true
     }
 
-    /// Opens a link of the About card: a page, or the Thanks card.
-    fn open_about_link(&mut self, link: usize, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn notify_update(&mut self, message: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.about {
+            self.notify_user(message.to_owned(), window, cx);
+        }
+    }
+
+    fn open_about_link(&mut self, link: AboutLink, cx: &mut Context<Self>) {
         match link {
-            0 => cx.open_url(GITHUB),
-            1 => cx.open_url(LICENSE),
-            _ => self.about_state.turn_to(Page::Thanks, cx),
+            AboutLink::Check => {
+                if !updates::checking(cx) {
+                    updates::manual(cx);
+                }
+            }
+            AboutLink::Release => updates::open(cx),
+            AboutLink::GitHub => cx.open_url(GITHUB),
+            AboutLink::License => cx.open_url(LICENSE),
+            AboutLink::Thanks => self.about_state.turn_to(Page::Thanks, cx),
         }
         cx.notify();
     }
@@ -730,12 +755,16 @@ impl MainWindow {
         // Lay out the destination under the visible page as soon as the turn starts.
         // Never rewrap text to fit an intermediate width.
         let show_cursor = keyboard_cursor::visible(window, cx);
+        let release = updates::available(cx);
+        if release.is_none() && state.link == Some(AboutLink::Release) {
+            state.link = None;
+        }
         for page in [other, visible] {
             if page != visible && (!turning || measured) {
                 continue;
             }
             let (fades, count, selected) = match page {
-                Page::About => (&mut state.link_fades, LINKS.len(), state.link),
+                Page::About => (&mut state.link_fades, AboutLink::ALL.len(), state.link.map(|link| link as usize)),
                 Page::Thanks => (&mut state.row_fades, ThanksRow::all().len(), state.row),
             };
             fades.resize(count, Tween::fixed(0.0));
@@ -759,7 +788,7 @@ impl MainWindow {
                     let above = if measured { (large - small).max(0.0) * amount * 0.5 } else { 0.0 };
                     about_card(
                         image.clone(),
-                        highlight,
+                        (highlight, updates::checking(cx), release.as_deref(), updates::feedback(cx)),
                         ambience,
                         &palette,
                         &frame.display_font,
@@ -1001,54 +1030,83 @@ fn chosen<T: Styled + FluentBuilder>(element: T, chosen: f32, palette: &Palette)
 /// The About card with the current highlight of each link.
 fn about_card(
     image: Option<Arc<RenderImage>>,
-    highlight: impl Fn(usize) -> f32,
+    links: (impl Fn(usize) -> f32, bool, Option<&str>, Option<&'static str>),
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
     (height, above): (f32, f32),
     entity: gpui::Entity<MainWindow>,
 ) -> gpui::Div {
+    let (highlight, checking, release, feedback) = links;
     let short = height < SHORT_HEIGHT;
     let inset = px(if short { 10.0 } else { 20.0 });
     let hover = palette.white(0.06);
+    let button = |&link: &AboutLink| {
+        let label: SharedString = match link {
+            AboutLink::Check => tr(if checking { "update-checking" } else { "update-check" }).into(),
+            AboutLink::Release => honeyamp_i18n::format("update-open", &[("version", release?.into())]).into(),
+            AboutLink::GitHub => tr("card-github").into(),
+            AboutLink::License => tr("card-license").into(),
+            AboutLink::Thanks => tr("card-thanks").into(),
+        };
+        let enabled = link != AboutLink::Check || !checking;
+        let index = link as usize;
+        let entity = entity.clone();
+        let ink = match link {
+            AboutLink::Check if checking => palette.text_3,
+            AboutLink::Release => palette.accent_soft,
+            _ => palette.text_2,
+        };
+        let button = chosen(
+            div()
+                .id(("about-link", index))
+                .min_h(px(28.0))
+                .max_w_full()
+                .px(px(if short { 7.0 } else { 10.0 }))
+                .flex()
+                .items_center()
+                .text_center()
+                .rounded(px(8.0))
+                .text_size(px(13.0))
+                .line_height(px(18.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(honeyamp_ui::tint::mix(ink, palette.text, highlight(index)))
+                .when(enabled, |button| {
+                    button.cursor_pointer().on_click(move |_, _, cx| {
+                        entity.update(cx, |this, cx| {
+                            if !this.about || !this.about_state.accepts_links(Page::About, Clock::global(cx).now()) {
+                                return;
+                            }
+                            this.about_state.link = Some(link);
+                            this.open_about_link(link, cx);
+                        });
+                    })
+                }),
+            highlight(index),
+            palette,
+        )
+        .child(label);
+        let rest = palette.white(0.0);
+        Some(honeyamp_ui::controls::HoverTint::new(button, rest, if enabled { hover } else { rest }))
+    };
+    let row = |items: &[AboutLink]| {
+        div().flex().flex_wrap().justify_center().gap(px(6.0)).children(items.iter().filter_map(button))
+    };
+    let (updates, pages) = AboutLink::ALL.split_at(AboutLink::GitHub as usize);
     let links = div()
         .px(inset)
         .mt(px(if short { 8.0 } else { 18.0 }))
         .flex()
         .flex_none()
-        .flex_wrap()
-        .justify_center()
+        .flex_col()
         .gap(px(6.0))
-        .children(LINKS.iter().enumerate().map(|(index, label)| {
-            let entity = entity.clone();
-            let button = chosen(
-                div()
-                    .id(("about-link", index))
-                    .h(px(28.0))
-                    .px(px(if short { 7.0 } else { 10.0 }))
-                    .flex()
-                    .items_center()
-                    .rounded(px(8.0))
-                    .cursor_pointer()
-                    .text_size(px(13.0))
-                    .line_height(px(18.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(honeyamp_ui::tint::mix(palette.text_2, palette.text, highlight(index)))
-                    .on_click(move |_, window, cx| {
-                        entity.update(cx, |this, cx| {
-                            if !this.about || !this.about_state.accepts_links(Page::About, Clock::global(cx).now()) {
-                                return;
-                            }
-                            this.about_state.link = Some(index);
-                            this.open_about_link(index, window, cx);
-                        });
-                    }),
-                highlight(index),
-                palette,
+        .child(row(updates))
+        .when_some(feedback.filter(|_| !checking), |links, message| {
+            links.child(
+                div().text_size(px(12.0)).line_height(px(16.0)).text_center().text_color(palette.text_2).child(message),
             )
-            .child(tr(label));
-            honeyamp_ui::controls::HoverTint::new(button, palette.white(0.0), hover)
-        }));
+        })
+        .child(row(pages));
     let icon = if short {
         let side = 60.0;
         div()
@@ -1425,6 +1483,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn about_checks_first_and_still_reaches_thanks_in_one_reverse_step() {
+        use AboutLink::*;
+        for has_release in [false, true] {
+            assert_eq!(AboutLink::step(None, true, has_release), Check);
+            assert_eq!(AboutLink::step(None, false, has_release), Thanks);
+            let mut selected = Some(Check);
+            let mut order = vec![GitHub, License, Thanks, Check];
+            if has_release {
+                order.insert(0, Release);
+            }
+            for next in order {
+                assert_eq!(AboutLink::step(selected, true, has_release), next);
+                assert_eq!(Some(AboutLink::step(Some(next), false, has_release)), selected);
+                selected = Some(next);
+            }
+        }
+    }
+
+    #[test]
     fn signature_keeps_the_frame_rate_and_loops_without_an_extra_frame() {
         let frames = Signature::decode().unwrap();
         assert_eq!(frames.0.len(), 15);
@@ -1449,6 +1526,7 @@ mod tests {
             assert!(about.1 > 0.0 && about.1 < 1.0);
             assert!(!state.accepts_links(Page::About, early));
             state.turn_at(Page::About, &clock, early);
+            assert_eq!(state.link, Some(AboutLink::Thanks));
             assert_eq!(state.visible_page(early), about);
             assert!(state.accepts_links(Page::About, early));
             assert_eq!(state.visible_page(Time(0.17)), (Page::About, 1.0));

@@ -49,6 +49,8 @@ musicbrainz_warnings = {musicbrainz_warnings}
 # It also gets the next track's details if that track is a local file.
 # With missing tags, song and album titles can come from file and folder names.
 enabled = {network_enabled}
+# Set this to true to check for honeyamp updates once a day when network access is on.
+# check_for_updates = false
 # Maximum disk space for streamed audio in GiB. Set 0 to clear the cache and stop storing audio.
 audio_cache_gib = {audio_cache_gib}
 # Load the current track for the waveform and spectrum if it fits in the cache, even on pause.

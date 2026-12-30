@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- [Check for updates](docs/getting-started.md#check-for-updates) daily or run `:check-updates`. Click `update` in the title bar to open the release in your browser.
 - [Start a radio station from a track](docs/browsing.md#track-radio) with Shift+W or Ctrl+Shift+Enter in search when the service supports it.
 - [Keep music offline](docs/browsing.md#listen-offline) in services that allow it. Use **Available offline** in search. Both the results and the track count update as copies expire. The track list flags files that exceed 256 MiB or cannot be saved. If the service denies access, press F5 in **Offline** to try again.
 - Plugins can subscribe to library and playlist changes and read playlists during a rescan. When you update a plugin, [check **New access**](docs/plugins.md#check-a-plugin-before-installing) to see which notifications it wants to add. The [local API](docs/api.md#watch-for-changes) keeps a separate event history for each topic.

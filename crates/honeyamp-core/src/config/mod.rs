@@ -85,6 +85,8 @@ pub struct NetworkConfig {
     /// Allow network requests from honeyamp and sandboxed plugins after setup.
     /// External plugins can make their own connections regardless of this switch.
     pub enabled: bool,
+    /// Check for honeyamp updates daily. None until the user makes a choice.
+    pub check_for_updates: Option<bool>,
     /// One music plugin may use its approved HTTPS domain at this private address.
     pub private_server: Option<crate::net::plugin_http::PrivateServer>,
 }
@@ -96,6 +98,7 @@ impl Default for NetworkConfig {
             stream_analysis: true,
             data_saver: false,
             enabled: true,
+            check_for_updates: None,
             private_server: None,
         }
     }
@@ -732,6 +735,16 @@ mod tests {
             assert!(config.warnings.is_empty());
             assert_eq!(config.config.library.musicbrainz_warnings, enabled);
         }
+    }
+
+    #[test]
+    fn update_checks_are_off_until_the_user_chooses() {
+        for text in ["", "[network]\nenabled = false", &default_config_text()] {
+            let config = load(text).config;
+            assert_eq!(config.network.check_for_updates, None);
+            assert_eq!(Preference::CheckForUpdates.value(&config), SettingValue::Bool(false));
+        }
+        assert!(Config::from_toml("[network]\ncheck_for_updates = \"true\"").is_err());
     }
 
     #[test]

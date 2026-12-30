@@ -54,6 +54,7 @@ mod preferences;
 mod profile;
 mod sound;
 mod tray;
+mod updates;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

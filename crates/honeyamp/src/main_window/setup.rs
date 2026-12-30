@@ -72,13 +72,14 @@ struct Setup {
     path: PathBuf,
     status: Option<SetupStatus>,
     preview: Option<honeyamp_i18n::Language>,
-    offer_caches: bool,
+    offer_choices: bool,
     last_caches: Option<(bool, bool, bool)>,
 }
 
 impl Global for Setup {}
 
 pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
+    crate::updates::initialize(&options.cache_dir, cx);
     let mut online = Online::default();
     online.configure(&options.config.network);
     cx.set_global(Setup {
@@ -86,7 +87,7 @@ pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
         path: options.user_store.clone(),
         status: None,
         preview: None,
-        offer_caches: false,
+        offer_choices: false,
         last_caches: None,
     });
     cx.observe_global::<honeyamp_ui::power::Power>(update_caches).detach();
@@ -109,23 +110,53 @@ pub(crate) fn update_caches(cx: &mut App) {
     }
 }
 
-pub(super) fn take_cache_offer(cx: &mut App) -> bool {
-    if !cx.try_global::<Setup>().is_some_and(|s| s.offer_caches) {
-        return false;
-    }
-    cx.global_mut::<Setup>().offer_caches = false;
-    app::state(cx).config.library.build_caches_automatically.is_none()
+/// Only show questions this profile has never answered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Choices {
+    pub(super) caches: Option<bool>,
+    pub(super) updates: Option<bool>,
 }
 
-pub(super) fn answer_cache_offer(enabled: bool, cx: &mut App) {
+impl Choices {
+    fn new(config: &honeyamp_core::config::Config) -> Option<Self> {
+        let caches = config.library.build_caches_automatically.is_none().then_some(false);
+        let updates = config.network.check_for_updates.is_none().then_some(config.network.enabled);
+        (caches.is_some() || updates.is_some()).then_some(Self { caches, updates })
+    }
+
+    fn save(self, path: &std::path::Path, accepted: bool) -> Result<(), String> {
+        let config = honeyamp_core::config::Config::load(path).map_err(|e| e.to_string())?.config;
+        let mut edits = Vec::new();
+        if let Some(on) = self.caches
+            && config.library.build_caches_automatically.is_none()
+        {
+            edits.push(Preference::BuildCachesAutomatically.edit(SettingValue::Bool(accepted && on))?);
+        }
+        if let Some(on) = self.updates
+            && config.network.check_for_updates.is_none()
+        {
+            edits.push(Preference::CheckForUpdates.edit(SettingValue::Bool(accepted && on && config.network.enabled))?);
+        }
+        if !edits.is_empty() {
+            edit_settings(path, &edits).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn take_offer(cx: &mut App) -> Option<Choices> {
+    if !cx.try_global::<Setup>().is_some_and(|s| s.offer_choices) {
+        return None;
+    }
+    cx.global_mut::<Setup>().offer_choices = false;
+    Choices::new(&app::state(cx).config)
+}
+
+pub(super) fn answer_offer(choices: Choices, accepted: bool, cx: &mut App) {
     cx.defer(move |cx| {
         let result = (|| {
             let path = app::config_path(cx).ok_or("No config path")?;
-            let config = honeyamp_core::config::Config::load(&path).map_err(|e| e.to_string())?.config;
-            if config.library.build_caches_automatically.is_none() {
-                let edit = Preference::BuildCachesAutomatically.edit(SettingValue::Bool(enabled))?;
-                edit_settings(&path, &[edit]).map_err(|e| e.to_string())?;
-            }
+            choices.save(&path, accepted)?;
             app::reload_config(true, cx).map_err(|e| e.to_string())
         })();
         if let Err(message) = result {
@@ -184,8 +215,12 @@ pub(crate) fn network_changed(network: &NetworkConfig, cx: &mut App) {
 
 fn set_online(enabled: bool, cx: &mut App) {
     let online = &mut cx.global_mut::<Setup>().online;
-    let reconnect = enabled && !online.allowed();
+    if enabled == online.allowed() {
+        return;
+    }
+    let reconnect = enabled;
     online.set(enabled);
+    cx.defer(crate::updates::sync);
     if reconnect {
         cx.defer(|cx| {
             if plugin_network(cx).allowed()
@@ -206,7 +241,7 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
     let became_ready = !matches!(setup.status, Some(SetupStatus::Complete { .. }))
         && matches!(state.setup, Some(SetupStatus::Complete { .. }));
     if first && became_ready {
-        setup.offer_caches = true;
+        setup.offer_choices = true;
     }
     if first || matches!(state.setup, Some(SetupStatus::Complete { .. })) {
         setup.status = state.setup;
@@ -254,6 +289,7 @@ impl MainWindow {
             permissions_only,
             Shortcuts::new(config),
         );
+        welcome.check_for_updates = config.network.check_for_updates.unwrap_or(true);
         welcome.automatic_caches =
             config.library.build_caches_automatically.unwrap_or(!permissions_only && pending(cx));
         Some(welcome)
@@ -451,6 +487,11 @@ fn save_setup_config(
         edits.push(Preference::Language.edit(SettingValue::Text(state.language.code().into()))?);
     }
     let network = !skip && state.network;
+    let config = honeyamp_core::config::Config::load(path).map_err(|e| e.to_string())?.config;
+    if config.network.check_for_updates.is_none() || state.updates_edited && !skip {
+        let checked = network && state.check_for_updates && (config.network.enabled || state.requested_network());
+        edits.push(Preference::CheckForUpdates.edit(SettingValue::Bool(checked))?);
+    }
     // Persist an offline choice even if the previous save failed. Only an explicit
     // request can override a refusal that arrived while setup was open.
     if !network || state.requested_network() {
@@ -508,6 +549,75 @@ mod tests {
         state.caches_edited = true;
         save_setup_config(&path, &state, false, language, false).unwrap();
         assert_eq!(read(), Some(true));
+    }
+
+    #[test]
+    fn setup_checks_for_updates_only_after_the_listener_accepts_network_access() {
+        let language = honeyamp_i18n::Language::default();
+        for (network, skip, enabled, expected) in [
+            (true, false, true, true),
+            (false, false, true, false),
+            (true, true, true, false),
+            (true, false, false, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("config.toml");
+            let mut state = Welcome::new(language, vec![], network, [false; 2], false, Shortcuts::default());
+            state.check_for_updates = enabled;
+            save_setup_config(&path, &state, skip, language, true).unwrap();
+            let read = || honeyamp_core::config::Config::load(&path).unwrap().config.network.check_for_updates;
+            assert_eq!(read(), Some(expected));
+            state.check_for_updates = !expected;
+            save_setup_config(&path, &state, false, language, false).unwrap();
+            assert_eq!(read(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn upgrade_offers_unanswered_choices_once_and_keeps_unrelated_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let read = || honeyamp_core::config::Config::load(&path).unwrap().config;
+        let edit = |pref: Preference, value| {
+            edit_settings(&path, &[pref.edit(SettingValue::Bool(value)).unwrap()]).unwrap();
+        };
+        edit(Preference::Network, true);
+        let mut choices = Choices::new(&read()).unwrap();
+        assert_eq!(choices, Choices { caches: Some(false), updates: Some(true) });
+        choices.caches = Some(true);
+        choices.updates = Some(false);
+        choices.save(&path, true).unwrap();
+        assert_eq!(read().library.build_caches_automatically, Some(true));
+        assert_eq!(read().network.check_for_updates, Some(false));
+        assert!(Choices::new(&read()).is_none());
+
+        edit_settings(&path, &[Preference::CheckForUpdates.reset()]).unwrap();
+        let updates_only = Choices::new(&read()).unwrap();
+        assert_eq!(updates_only, Choices { caches: None, updates: Some(true) });
+        edit(Preference::Network, false);
+        updates_only.save(&path, true).unwrap();
+        assert_eq!(read().network.check_for_updates, Some(false));
+        assert_eq!(read().library.build_caches_automatically, Some(true));
+        edit(Preference::CheckForUpdates, true);
+        updates_only.save(&path, false).unwrap();
+        assert_eq!(read().network.check_for_updates, Some(true));
+    }
+
+    #[test]
+    fn declining_an_upgrade_does_not_opt_in_on_a_later_reconnect() {
+        for online in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("config.toml");
+            let edit = Preference::Network.edit(SettingValue::Bool(online)).unwrap();
+            let config = edit_settings(&path, &[edit]).unwrap().config;
+            let offer = Choices::new(&config).unwrap();
+            assert_eq!(offer.updates, Some(online));
+            offer.save(&path, false).unwrap();
+            let config = honeyamp_core::config::Config::load(&path).unwrap().config;
+            assert_eq!(config.network.check_for_updates, Some(false));
+            assert_eq!(config.library.build_caches_automatically, Some(false));
+            assert!(Choices::new(&config).is_none());
+        }
     }
 
     #[test]

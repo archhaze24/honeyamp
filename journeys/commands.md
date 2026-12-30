@@ -32,6 +32,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [D13 · Estimate cache size](files.md#d13) · [D14 · Build caches in the background](files.md#d14) · [D15 · Stop a cache build](files.md#d15) · [D16 · Cache photos or lyrics](files.md#d16)
 
+### check-updates
+
+[W26 · Check for updates](window.md#w26)
+
 ### close
 
 [B09 · Switch albums](library.md#b09) · [B12 · Expand a group](library.md#b12) · [B26 · Clear the filter](library.md#b26) · [L03 · Open another album](playlists.md#l03) · [L09 · Clear marks](playlists.md#l09) · [L10 · Show selection order](playlists.md#l10) · [L27 · Expand a playlist](playlists.md#l27) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [U18 · Focus track controls](service.md#u18) · [U25 · Return to an item](service.md#u25) · [U83 · Check a missing download](service.md#u83) · [W04 · Panels in narrow windows](window.md#w04)

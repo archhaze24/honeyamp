@@ -865,6 +865,7 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::Plugin { id: a.required(args::plugin_identifier)?, action: a.required(args::plugin_identifier)? })
     }),
     spec("about", &[], App, NO_ARGS, "Show the app version, project links and credits", |_| Ok(Command::About)),
+    spec("check-updates", &[], App, NO_ARGS, "Check GitHub for a newer stable version", |_| Ok(Command::CheckUpdates)),
     spec("debug", &[], App, DEBUG_ARGS, "Show performance statistics or record a performance trace", |a| {
         let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
             "trace" => Some(None),
@@ -1194,6 +1195,7 @@ mod tests {
         assert_eq!(ok("launch-at-login off"), Command::LaunchAtLogin(Switch::Off));
         assert!(matches!(parse("launch-at-login maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
         assert_eq!(ok("about"), Command::About);
+        assert_eq!(ok("check-updates"), Command::CheckUpdates);
         assert_eq!(ok("network"), Command::Network(Switch::Toggle));
         assert_eq!(ok("network OFF"), Command::Network(Switch::Off));
         assert_eq!(ok("data-saver"), Command::DataSaver(Switch::Toggle));
@@ -1323,6 +1325,7 @@ mod tests {
             Command::LaunchAtLogin(Switch::On),
             Command::LaunchAtLogin(Switch::Toggle),
             Command::About,
+            Command::CheckUpdates,
             Command::Settings,
             Command::Debug(DebugAction::Overlay(Switch::On)),
             Command::Debug(DebugAction::Trace(30)),

@@ -244,6 +244,7 @@ struct Card<'a> {
     display_font: SharedString,
     narrow: bool,
     compact: bool,
+    compact_permissions: bool,
     short: bool,
     choices: bool,
     now: Time,
@@ -275,20 +276,13 @@ impl Card<'_> {
             Control::Remove(_)
                 | Control::Network
                 | Control::Plugin(_)
+                | Control::CheckForUpdates
                 | Control::Services
                 | Control::AutomaticCaches
                 | Control::Add
                 | Control::CustomCatalog
         );
-        let enabled = match control {
-            Control::Add | Control::Services | Control::AutomaticCaches | Control::Remove(_) => {
-                self.state.page == Page::Library
-            }
-            Control::Network | Control::Plugin(_) => self.state.page == Page::Network,
-            Control::CustomCatalog => self.state.page == Page::Network && self.state.network && self.state.services,
-            Control::Primary => self.state.can_continue(),
-            _ => true,
-        };
+        let enabled = self.state.control_enabled(control);
         let hover = if primary { rgb(0xffcb6a) } else { white(0.095) };
         let page = self.state.page;
         let folder = match control {
@@ -297,7 +291,7 @@ impl Card<'_> {
         };
         let radius = match control {
             Control::Add | Control::Services if self.choices => 13.0,
-            Control::Network | Control::Plugin(_) => 10.0,
+            Control::Network | Control::Plugin(_) | Control::CheckForUpdates => 10.0,
             _ => 8.0,
         };
         let button = row().id(SharedString::from(format!("setup-{control:?}")));
@@ -602,34 +596,30 @@ impl Card<'_> {
     }
 
     fn permission(&self, control: Control, title: &'static str, info: &'static str, indicator: Div) -> Div {
-        let enabled = control == Control::Network || self.state.network;
         let label = column()
             .flex_1()
             .min_w_0()
             .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
             .child(small().mt(px(3.0)).child(tr(info)));
         let children = if control == Control::Network { [label, indicator] } else { [indicator, label] };
-        let mut line = div().when(control != Control::Network, |line| line.border_t_1().border_color(white(0.085)));
-        if control != Control::Network {
-            line = line.opacity(0.64 + 0.36 * self.state.motion.value("network", enabled));
-        }
-        if enabled {
-            let focus = self.state.motion.value(format!("permission-{control:?}"), self.state.focused(control));
-            line = line.child(
+        let focus = self.state.motion.value(format!("permission-{control:?}"), self.state.focused(control));
+        div()
+            .when(control != Control::Network, |line| {
+                line.border_t_1()
+                    .border_color(white(0.085))
+                    .opacity(0.64 + 0.36 * self.state.motion.value("network", self.state.network))
+            })
+            .child(
                 self.button(control, white(0.02 * focus))
                     .rounded(px(0.0))
                     .when(control == Control::Network, |row| row.rounded_t(px(13.0)))
                     .when(control == Control::Plugin(self.state.grants.len() - 1), |row| row.rounded_b(px(13.0)))
                     .w_full()
                     .px(px(12.0))
-                    .py(px(10.0))
+                    .py(px(if self.compact_permissions { 5.0 } else { 7.0 }))
                     .gap(px(12.0))
                     .children(children),
-            );
-        } else {
-            line = line.child(row().px(px(13.0)).py(px(11.0)).gap(px(12.0)).children(children));
-        }
-        line
+            )
     }
 
     fn network(&self) -> Div {
@@ -649,6 +639,13 @@ impl Card<'_> {
             )));
         let mut permissions =
             group().child(self.permission(Control::Network, tr("welcome-allow"), "welcome-updates", switch));
+        let updates = self.state.motion.value("settings-check-for-updates", self.state.updates_checked());
+        permissions = permissions.child(self.permission(
+            Control::CheckForUpdates,
+            tr("settings-check-for-updates"),
+            "settings-check-for-updates-info",
+            Self::checkbox(updates),
+        ));
         for (index, (name, description)) in
             [("LRCLIB", "welcome-lyrics"), ("Artist Pictures", "welcome-pictures")].into_iter().enumerate()
         {
@@ -659,6 +656,8 @@ impl Card<'_> {
         }
         let intro = if self.state.services {
             self.intro("welcome-services", "welcome-catalog-info")
+        } else if self.compact_permissions {
+            column().child(self.title("welcome-network", 24.0).mb(px(10.0)))
         } else {
             self.intro("welcome-network", "welcome-network-info")
         };
@@ -675,7 +674,7 @@ impl Card<'_> {
                     .child(icon(Icon::ChevronRight, 14.0, rgb(DIM))),
             )
         } else {
-            body.child(small().mt(px(14.0)).child(tr("welcome-revoke")))
+            body.child(small().mt(px(9.0)).child(tr("welcome-revoke")))
         }
     }
 
@@ -1003,6 +1002,7 @@ impl MainWindow {
             display_font: frame.display_font,
             narrow: width < 500.0,
             compact: height < 540.0,
+            compact_permissions: height < 590.0 || width < 565.0,
             short,
             choices,
             now: frame.now,
@@ -1030,7 +1030,7 @@ impl MainWindow {
                             .min_h(gpui::relative(1.0))
                             .justify_center()
                             .px(px(width * 0.055))
-                            .py(px(if card.compact { 8.0 } else { 14.0 }))
+                            .py(px(if card.compact || page == Page::Network { 8.0 } else { 14.0 }))
                             .child(content.relative().left(px(direction * 28.0 * (1.0 - amount))).opacity(
                                 content_alpha(amount) * if page == Page::Library { library_alpha } else { 1.0 },
                             )),
@@ -1042,9 +1042,13 @@ impl MainWindow {
         let show_status = tips || !choices || state.permissions_only && scan.is_some();
         let scanning = scan.is_some();
         let tips_alpha = state.motion.value("setup-tips", !scanning) * (1.0 - step);
+        // The second page has no shortcut tips. Give idle space back to the permission rows.
+        let status_space =
+            state.motion.dimension("status-space".into(), f32::from(scanning || state.page == Page::Library));
         let status = row()
             .flex_none()
-            .h(px(if tips && card.narrow { 56.0 } else { 34.0 }))
+            .h(px(status_space * if tips && card.narrow { 56.0 } else { 34.0 }))
+            .overflow_hidden()
             .justify_center()
             .when_some(scan, |bar, scan| bar.px(px(width * 0.05)).child(scan))
             .when(tips && tips_alpha > 0.0 && !scanning, |bar| bar.child(card.tips().opacity(tips_alpha)));

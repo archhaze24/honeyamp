@@ -862,6 +862,8 @@ pub enum Command {
     LaunchAtLogin(Switch),
     /// Show the About card: the version, the thanks, the links.
     About,
+    /// Ask GitHub for the latest stable version without installing it.
+    CheckUpdates,
     /// Open settings inside the player.
     Settings,
     /// Run an action declared by an enabled plugin.
@@ -1002,6 +1004,7 @@ impl Command {
             Command::MergeData(_) => "merge-data",
             Command::LaunchAtLogin(_) => "launch-at-login",
             Command::About => "about",
+            Command::CheckUpdates => "check-updates",
             Command::Settings => "settings",
             Command::Debug(_) => "debug",
             Command::Plugin { .. } => "plugin",

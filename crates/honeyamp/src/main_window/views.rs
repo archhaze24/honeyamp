@@ -27,7 +27,7 @@ use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 
 use super::surface::LinkTags;
 use crate::dispatch::{self, Action, Origin};
-use crate::{app, build_info};
+use crate::{app, build_info, updates};
 
 mod selection;
 
@@ -95,6 +95,7 @@ impl EventEmitter<TitleMenu> for TitleView {}
 impl TitleView {
     pub(crate) fn new(filter: Entity<TextInput>, views: Vec<SharedString>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<updates::State>(|_, cx| cx.notify()).detach();
         // The key hint of the field depends on whether it is focused and empty.
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
         Self {
@@ -231,19 +232,18 @@ impl Render for TitleView {
         let entity = cx.entity();
         sized(move |bounds, window, cx| {
             let width = f32::from(bounds.size.width);
-            let mark = build_info::Mark::current().filter(|_| width >= 300.0);
-            let actions_width = title_actions_width(mark);
+            let back_width = if reserve_back { HEADER_BUTTON + TITLE_GAP } else { 0. };
+            let badges = TitleBadges::new(width, back_width, build_info::Mark::current(), updates::available(cx));
             // Keep a focused filter visible even in a narrow window.
             let field = if width >= 640.0 {
                 Some(200.0)
             } else if width >= 520.0 || count.is_some() || filter.read(cx).focus_handle(cx).is_focused(window) {
-                Some(140.0)
+                Some(NARROW_FILTER)
             } else {
                 None
             };
             let show_correction = width >= 900.0 && correction.is_some();
-            let back_width = if reserve_back { HEADER_BUTTON + TITLE_GAP } else { 0. };
-            let mut tabs_room = title_tabs_room(width - back_width, actions_width, field, show_correction);
+            let mut tabs_room = title_tabs_room(width - back_width, badges.actions_width(), field, show_correction);
             let bumpers = (crate::controller::active(cx) && tabs_room >= 400.0)
                 .then(|| {
                     let cap = |command| super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &command);
@@ -370,10 +370,7 @@ impl Render for TitleView {
                     })
                     .child("⋯"),
                 );
-            if let Some(mark) = mark {
-                actions = actions.child(build_badge(mark, window, cx));
-            }
-            let actions = actions.child(div().w(px(0.0)));
+            let actions = actions.children(badges.element(&palette)).child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
             row.gap(px(TITLE_GAP))
                 .when(reserve_back, |row| {
@@ -441,6 +438,7 @@ impl Render for TitleView {
 const TITLE_GAP: f32 = 12.0;
 const DRAG_MIN: f32 = 8.0;
 const HEADER_BUTTON: f32 = 28.0;
+const NARROW_FILTER: f32 = 140.0;
 /// The widest the filter correction and the gap beside it get in SearchField.
 const FILTER_CORRECTION: f32 = 230.0;
 
@@ -470,28 +468,84 @@ fn build_badge_width(mark: build_info::Mark) -> f32 {
     }
 }
 
-fn title_actions_width(mark: Option<build_info::Mark>) -> f32 {
-    2.0 * HEADER_BUTTON + 2.0 * TITLE_GAP + mark.map_or(0.0, |mark| build_badge_width(mark) + TITLE_GAP)
+const UPDATE_WIDTH: f32 = 54.0;
+const BADGE_GAP: f32 = 6.0;
+
+struct TitleBadges {
+    mark: Option<build_info::Mark>,
+    release: Option<String>,
+    stacked: bool,
 }
 
-/// The build's warning badge explains itself in its tooltip and opens the About card.
-fn build_badge(mark: build_info::Mark, window: &mut Window, cx: &App) -> impl IntoElement {
-    let palette = honeyamp_ui::controls::palette(window, cx);
-    let tooltip = SharedString::from(mark.explanation());
-    let hover = Rgba { a: 0.2, ..palette.accent_soft };
-    let badge = mark_pill(mark.badge_label(), &palette)
-        .id("dev-badge")
-        .w(px(build_badge_width(mark)))
-        .justify_center()
-        .cursor_pointer()
-        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
-        .on_click(|_, _, cx| dispatch::post(Action::Command(Command::About), Origin::Window, cx));
-    honeyamp_ui::controls::HoverTint::new(badge, Rgba { a: 0.12, ..palette.accent_soft }, hover)
+impl TitleBadges {
+    fn new(width: f32, back: f32, mark: Option<build_info::Mark>, release: Option<String>) -> Self {
+        if width < 300.0 {
+            return Self { mark: None, release: None, stacked: false };
+        }
+        let mut badges = Self { mark, release, stacked: false };
+        // Two 20 px pills fit vertically in the strip. Keep the space for the
+        // current tab and More, or the filter when it takes their place.
+        badges.stacked = badges.mark.is_some()
+            && badges.release.is_some()
+            && title_tabs_room(width - back, badges.actions_width(), None, false) < NARROW_FILTER;
+        badges
+    }
+
+    fn actions_width(&self) -> f32 {
+        let buttons = 2.0 * HEADER_BUTTON + 2.0 * TITLE_GAP;
+        let badges = match (self.mark, self.release.is_some()) {
+            (None, false) => return buttons,
+            (Some(mark), false) => build_badge_width(mark),
+            (None, true) => UPDATE_WIDTH,
+            (Some(mark), true) if self.stacked => build_badge_width(mark).max(UPDATE_WIDTH),
+            (Some(mark), true) => build_badge_width(mark) + BADGE_GAP + UPDATE_WIDTH,
+        };
+        buttons + TITLE_GAP + badges
+    }
+
+    fn element(self, palette: &Palette) -> Option<gpui::Div> {
+        if self.mark.is_none() && self.release.is_none() {
+            return None;
+        }
+        let badge = |pill: gpui::Stateful<gpui::Div>, width: f32, tooltip: String| {
+            let tooltip = SharedString::from(tooltip);
+            let pill = pill
+                .w(px(width))
+                .justify_center()
+                .cursor_pointer()
+                .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx));
+            honeyamp_ui::controls::HoverTint::new(
+                pill,
+                Rgba { a: 0.12, ..palette.accent_soft },
+                Rgba { a: 0.2, ..palette.accent_soft },
+            )
+        };
+        let mut group = div().flex().flex_none().items_center().gap(px(BADGE_GAP));
+        if self.stacked {
+            group = group.flex_col().gap(px(2.0));
+        }
+        if let Some(mark) = self.mark {
+            let pill = mark_pill(mark.badge_label(), palette)
+                .id("dev-badge")
+                .on_click(|_, _, cx| dispatch::post(Action::Command(Command::About), Origin::Window, cx));
+            group = group.child(badge(pill, build_badge_width(mark), mark.explanation()));
+        }
+        if let Some(version) = self.release {
+            let tooltip = honeyamp_i18n::format("update-open", &[("version", version.as_str().into())]);
+            let pill = accent_pill(palette).id("update-badge").child("update").on_click(|_, _, cx| updates::open(cx));
+            group = group.child(badge(pill, UPDATE_WIDTH, tooltip));
+        }
+        Some(group)
+    }
 }
 
 /// A small pill in the accent with a warning sign and `label`: how the interface marks
 /// a build that will still change, in the title strip and on the About card.
 pub(super) fn mark_pill(label: impl Into<SharedString>, palette: &Palette) -> gpui::Div {
+    accent_pill(palette).child(icon(Icon::Warning, 11.0, palette.accent_soft)).child(label.into())
+}
+
+fn accent_pill(palette: &Palette) -> gpui::Div {
     div()
         .h(px(20.0))
         .px(px(7.0))
@@ -507,8 +561,6 @@ pub(super) fn mark_pill(label: impl Into<SharedString>, palette: &Palette) -> gp
         .text_size(px(text::TINY.size))
         .line_height(px(text::TINY.line))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(icon(Icon::Warning, 11.0, palette.accent_soft))
-        .child(label.into())
 }
 
 // ---- centre -----------------------------------------------------------------------
@@ -1409,12 +1461,38 @@ mod tests {
 
     #[test]
     fn the_filter_correction_takes_room_from_the_tabs() {
-        let actions = title_actions_width(Some(build_info::Mark::Source(None)));
+        let actions = TitleBadges::new(944.0, 0.0, Some(build_info::Mark::Source(None)), None).actions_width();
         let normal = title_tabs_room(944.0, actions, Some(200.0), false);
         let corrected = title_tabs_room(944.0, actions, Some(200.0), true);
         assert_eq!(normal, 560.0);
         assert_eq!(corrected, 330.0);
         assert_eq!(title_tabs_room(334.0, actions, None, false), 162.0);
+    }
+
+    #[test]
+    fn an_update_reserves_one_pill_on_its_own_or_a_second_beside_the_build_mark() {
+        let actions =
+            |mark, release: bool| TitleBadges::new(944.0, 0.0, mark, release.then(|| "0.6.0".into())).actions_width();
+        assert_eq!(actions(None, true) - actions(None, false), TITLE_GAP + UPDATE_WIDTH);
+        for mark in [build_info::Mark::Source(None), build_info::Mark::EarlyRelease] {
+            assert_eq!(actions(Some(mark), true) - actions(Some(mark), false), BADGE_GAP + UPDATE_WIDTH);
+        }
+    }
+
+    #[test]
+    fn the_back_button_and_filter_keep_their_space_on_narrow_title_strips() {
+        let back = HEADER_BUTTON + TITLE_GAP;
+        let badges =
+            |width, back| TitleBadges::new(width, back, Some(build_info::Mark::EarlyRelease), Some("0.6.0".into()));
+        let narrow = badges(334.0, back);
+        assert!(narrow.stacked);
+        assert_eq!(title_tabs_room(334.0 - back, narrow.actions_width(), None, false), 116.0);
+        let room = title_tabs_room(334.0 - back, narrow.actions_width(), Some(NARROW_FILTER), false);
+        assert_eq!(NARROW_FILTER + room + TITLE_GAP, 116.0);
+        assert!(!badges(400.0, 0.0).stacked);
+        assert!(badges(400.0, back).stacked);
+        let scaled = badges(280.0, back);
+        assert!(scaled.mark.is_none() && scaled.release.is_none());
     }
 
     #[test]
@@ -1454,8 +1532,8 @@ mod tests {
 
     #[test]
     fn full_width_below_the_camera_fits_all_six_library_tabs() {
-        let room =
-            title_tabs_room(1260.0, title_actions_width(Some(build_info::Mark::EarlyRelease)), Some(200.0), false);
+        let actions = TitleBadges::new(1260.0, 0.0, Some(build_info::Mark::EarlyRelease), None).actions_width();
+        let room = title_tabs_room(1260.0, actions, Some(200.0), false);
         let widths = [76.0, 68.0, 61.0, 73.0, 128.0, 122.0];
         assert_eq!(honeyamp_ui::controls::tabs_that_fit(&widths, 0, room).len(), widths.len());
     }

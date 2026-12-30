@@ -41,9 +41,18 @@ To read the defaults without changing your file, run `honeyamp default-config` i
 
 ## Upgrading honeyamp
 
-**From 0.5.0**, quit honeyamp and [install the new version](getting-started.md#install) the same way.
+**From 0.5.0**, quit honeyamp and get the [latest release](https://github.com/archhaze24/honeyamp/releases/latest).
+Choose the download for [macOS](getting-started.md#macos), [Windows](getting-started.md#windows) or
+[Linux](getting-started.md#linux). If you used a package manager, update through it.
 The player keeps the MusicBrainz warning setting in `config.toml`. If the setting is missing, warnings
 are off. You can change this in **Settings → Library → Tag warnings**.
+
+On first launch, **Background tasks** asks about settings you haven't chosen yet.
+Press `a` to toggle [automatic cache builds](library.md#the-cache), initially off.
+With network access on, [daily update checks](getting-started.md#check-for-updates) start checked.
+Press `u` to toggle them. If you upgrade offline, turn checks on later in **Settings → Network**.
+Enter saves your choices. Esc turns off the tasks in this prompt.
+Other settings stay as they were.
 
 **From 0.4.0**, quit honeyamp. [Back up your data folder](getting-started.md#where-honeyamp-keeps-its-files)
 and, if it exists, your config file. [Install the new version](getting-started.md#install). The first launch
@@ -132,9 +141,10 @@ To remove the second folder, use `roots = ['~/Music']`. Save and run `:reload-co
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `enabled` | boolean | `true` if omitted | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
+| `check_for_updates` | boolean | Off until you confirm | [Check GitHub for a newer stable version](getting-started.md#check-for-updates) once a day when network access is on and Data Saver is off. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB for the ordinary music cache. Set it to `0` to clear and disable that cache. [Offline copies](browsing.md#listen-offline) have a separate size. |
 | `stream_analysis` | boolean | `true` | Load the current track in full to draw the waveform and scale the spectrum if the track fits in the audio cache. This can happen even on pause. |
-| `data_saver` | boolean | `false` | Pause online lookups for automatic cache builds. Wait for a manual update of offline playlists. Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
+| `data_saver` | boolean | `false` | Pause daily update checks and online lookups for automatic cache builds. Wait for a manual update of offline playlists. Skip preloading album track lists and upcoming music. Wait longer before searching a service as you type. Analysis can still download a paused track. |
 
 ### Reduce data use
 
@@ -232,6 +242,9 @@ Music plugins need separate permission to send search terms, page requests and t
 For an installed package, check the domains under **Permissions and details** on its [page](plugins.md#open-a-plugin).
 The built-in services send the following data.
 
+- **GitHub** (`github.com`) gets the player's base version when you
+  [check for updates](getting-started.md#check-for-updates). Honeyamp saves the release tag and check times in
+  `release-check.json` in [the cache](library.md#the-cache).
 - **LRCLIB** (`lrclib.net`) gets the artist, title, album and duration of the playing track,
   even if you have synced lyrics. It also gets these details for the next track in the queue
   if that track is a local file. If the file lacks a title or album tag, honeyamp can use
@@ -245,7 +258,7 @@ The built-in services send the following data.
 - **Wikimedia Commons** (`commons.wikimedia.org`, `upload.wikimedia.org`) gets the image filename from Wikidata.
 
 These built-in requests identify honeyamp, its version and its GitHub page.
-They omit local paths, account details and play history. The replies go into
+They omit local paths, account details and play history. Lyrics and artist photos go into
 [the cache](library.md#the-cache) under `lyrics-lrclib/` and `artist-pictures/`.
 See [when honeyamp checks for lyrics again](playback.md#lyrics-from-lrclib).
 

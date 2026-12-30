@@ -745,6 +745,7 @@ fn load_and_apply_config(cx: &mut App) -> Outcome {
     crate::main_window::setup::network_changed(&config.network, cx);
     cx.global_mut::<AppState>().config = config;
     crate::main_window::setup::update_caches(cx);
+    crate::updates::sync(cx);
     apply_appearance(cx);
     // The menus show the keymap's keys, the views and the library folders.
     menu::rebuild(cx);
@@ -897,7 +898,7 @@ pub(crate) fn with_main_window(restore_browse: bool, cx: &mut App, ready: impl F
 /// Commands that open a card or palette can bring back the closed window.
 /// Other window commands still require an existing selection.
 pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Started {
-    let can_open = matches!(command, Command::CommandLine | Command::About | Command::Settings);
+    let can_open = matches!(command, Command::CommandLine | Command::About | Command::CheckUpdates | Command::Settings);
     let run = move |main: WindowHandle<MainWindow>, cx: &mut App| {
         main.update(cx, |view, window, cx| view.run(command, window, cx)).unwrap_or(Err(DispatchError::NoWindow))
     };

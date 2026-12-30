@@ -69,6 +69,7 @@ preferences! {
     QueueEnd: queue, playback.queue_end;
     Playlists: queue, library.playlists;
     Network: network, network.enabled;
+    CheckForUpdates: network, network.check_for_updates;
     AudioCache: network, network.audio_cache_gib;
     StreamAnalysis: network, network.stream_analysis;
     DataSaver: network, network.data_saver;
@@ -136,6 +137,7 @@ impl Preference {
             Self::QueueEnd => Text(playback.queue_end.name().into()),
             Self::Playlists => Bool(config.library.playlists),
             Self::Network => Bool(config.network.enabled),
+            Self::CheckForUpdates => Bool(config.network.check_for_updates.unwrap_or(false)),
             Self::AudioCache => Integer(config.network.audio_cache_gib.into()),
             Self::StreamAnalysis => Bool(config.network.stream_analysis),
             Self::DataSaver => Bool(config.network.data_saver),
@@ -224,11 +226,41 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let loaded = edit_settings(&dir.path().join("config.toml"), &edits).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-        // Saving the off switch records a decision that an untouched config has yet to make.
+        // Saving these switches as off records explicit choices.
         assert_eq!(defaults.library.build_caches_automatically, None);
+        assert_eq!(defaults.network.check_for_updates, None);
         let mut explicit = defaults;
         explicit.library.build_caches_automatically = Some(false);
+        explicit.network.check_for_updates = Some(false);
         assert_eq!(loaded.config, explicit);
+    }
+
+    #[test]
+    fn network_access_and_update_checks_keep_separate_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let offline = [Preference::Network.edit(Bool(false)).unwrap()];
+        let loaded = edit_settings(&path, &offline).unwrap();
+        assert_eq!(loaded.config.network.check_for_updates, None);
+        assert_eq!(loaded, Config::load(&path).unwrap());
+
+        let text = |network, checks| {
+            format!("[network]\nenabled = {network}\n# Daily checks\ncheck_for_updates = {checks} # keep\n")
+        };
+        for checks in [false, true] {
+            std::fs::write(&path, text(true, checks)).unwrap();
+            let loaded = edit_settings(&path, &offline).unwrap();
+            assert_eq!(loaded.config.network.check_for_updates, Some(checks));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text(false, checks));
+            assert_eq!(loaded, Config::load(&path).unwrap());
+
+            let edit = Preference::CheckForUpdates.edit(Bool(!checks)).unwrap();
+            let loaded = edit_settings(&path, &[edit]).unwrap();
+            assert!(!loaded.config.network.enabled);
+            assert_eq!(loaded.config.network.check_for_updates, Some(!checks));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text(false, !checks));
+            assert_eq!(loaded, Config::load(&path).unwrap());
+        }
     }
 
     #[test]

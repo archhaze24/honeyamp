@@ -150,7 +150,7 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
 pub(super) struct CacheCard {
     /// Whether it is up (or coming up).
     open: bool,
-    automatic: bool,
+    choices: Option<super::setup::Choices>,
     /// Empty while the estimate is being calculated.
     estimate: Option<Arc<CacheEstimate>>,
     pub(super) shown: Tween,
@@ -160,7 +160,7 @@ pub(super) struct CacheCard {
 
 impl Default for CacheCard {
     fn default() -> Self {
-        Self { open: false, automatic: false, estimate: None, shown: Tween::fixed(0.0), facts: Tween::fixed(1.0) }
+        Self { open: false, choices: None, estimate: None, shown: Tween::fixed(0.0), facts: Tween::fixed(1.0) }
     }
 }
 
@@ -172,7 +172,7 @@ impl CacheCard {
 
     /// Whether it can be confirmed: something is missing.
     fn ready(&self) -> bool {
-        self.automatic || self.estimate.as_ref().is_some_and(|estimate| !estimate.is_complete())
+        self.choices.is_some() || self.estimate.as_ref().is_some_and(|estimate| !estimate.is_complete())
     }
 }
 
@@ -257,7 +257,7 @@ impl MainWindow {
         )
     }
 
-    pub(super) fn offer_automatic_caches(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn offer_upgrade_choices(&mut self, window: &Window, cx: &mut Context<Self>) {
         if window.is_window_active()
             && !self.dialog_open()
             && !self.confirming()
@@ -266,10 +266,10 @@ impl MainWindow {
             && !self.command_open
             && !self.about
             && !self.details.open()
-            && super::setup::take_cache_offer(cx)
+            && let Some(choices) = super::setup::take_offer(cx)
         {
             self.ask_cache_build(cx);
-            self.cache_card.automatic = true;
+            self.cache_card.choices = Some(choices);
         }
     }
 
@@ -280,7 +280,7 @@ impl MainWindow {
         self.set_about(false, cx);
         self.history_card = None;
         let card = &mut self.cache_card;
-        card.automatic = false;
+        card.choices = None;
         card.estimate = None;
         card.facts = Tween::fixed(1.0);
         if !card.open {
@@ -294,7 +294,7 @@ impl MainWindow {
 
     /// Only keep the card open if there is something to build.
     pub(crate) fn set_cache_estimate(&mut self, result: Result<Arc<CacheEstimate>, String>, cx: &mut Context<Self>) {
-        if !self.cache_card.open || self.cache_card.automatic {
+        if !self.cache_card.open || self.cache_card.choices.is_some() {
             return;
         }
         let estimate = match result {
@@ -332,8 +332,8 @@ impl MainWindow {
             return;
         }
         card.open = false;
-        if card.automatic {
-            super::setup::answer_cache_offer(enabled, cx);
+        if let Some(choices) = card.choices {
+            super::setup::answer_offer(choices, enabled, cx);
         }
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -346,7 +346,7 @@ impl MainWindow {
         if !self.cache_card.open || !self.cache_card.ready() {
             return;
         }
-        if self.cache_card.automatic {
+        if self.cache_card.choices.is_some() {
             self.answer_cache_card(true, cx);
             return;
         }
@@ -354,11 +354,100 @@ impl MainWindow {
         dispatch::post(Action::Command(Command::CacheBuild(CacheBuildAction::Start)), Origin::Window, cx);
     }
 
+    fn toggle_choice(&mut self, key: char, cx: &mut Context<Self>) -> bool {
+        if !self.cache_card.open {
+            return false;
+        }
+        let Some(choices) = self.cache_card.choices.as_mut() else { return false };
+        let option = match key {
+            'a' => &mut choices.caches,
+            'u' if super::setup::plugin_network(cx).allowed() => &mut choices.updates,
+            _ => return false,
+        };
+        let Some(on) = option else { return false };
+        *on ^= true;
+        cx.notify();
+        true
+    }
+
+    fn choice_rows(&self, choices: super::setup::Choices, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        use honeyamp_ui::controls::{Kbd, button_surface, palette};
+        let palette = palette(window, cx);
+        let online = super::setup::plugin_network(cx).allowed();
+        let mut rows = div().flex().flex_col().gap(px(5.0));
+        for (key, choice, title, info, enabled) in [
+            (
+                'a',
+                choices.caches,
+                "settings-build-caches-automatically",
+                "settings-build-caches-automatically-info",
+                true,
+            ),
+            ('u', choices.updates, "settings-check-for-updates", "settings-check-for-updates-info", online),
+        ] {
+            let Some(on) = choice else { continue };
+            let on = on && enabled;
+            let tick = div()
+                .size(px(17.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(if on { palette.accent } else { palette.white(0.42) })
+                .bg(if on { palette.accent } else { palette.white(0.06) })
+                .text_color(palette.black(0.9))
+                .when(on, |tick| tick.child("✓"));
+            let row = if enabled {
+                button_surface(title, palette.white(0.035), palette.white(0.09), window, cx).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.toggle_choice(key, cx);
+                    },
+                ))
+            } else {
+                div().id(title).opacity(0.65)
+            };
+            let label = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.0))
+                .child(div().text_color(palette.text).font_weight(gpui::FontWeight::MEDIUM).child(tr(title)))
+                .child(
+                    div().text_size(px(12.0)).line_height(px(16.0)).text_color(palette.text_2).child(tr(if enabled {
+                        info
+                    } else {
+                        "plugins-source-offline"
+                    })),
+                );
+            rows = rows.child(
+                row.w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .p(px(10.0))
+                    .rounded(px(8.0))
+                    .child(tick)
+                    .child(label)
+                    .when(enabled, |row| row.child(Kbd::new(key.to_string()))),
+            );
+        }
+        rows
+    }
+
     /// Takes the keys the card answers to while it is up: Return starts the build, Esc
     /// leaves it. Returns whether the key was taken; the window handles playback shortcuts.
     pub(super) fn cache_card_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
         if !self.cache_card.open {
             return false;
+        }
+        if let Key::Char(key) = stroke.key
+            && stroke == KeyStroke::plain(stroke.key)
+            && self.toggle_choice(key, cx)
+        {
+            return true;
         }
         if stroke == KeyStroke::plain(Key::Enter) {
             // Before the estimate is in, Return waits with the card rather than act.
@@ -401,16 +490,15 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "cache build card");
         }
         let (title, start) =
-            if card.automatic { ("cache-offer", "cache-enable") } else { ("card-build", "card-start") };
+            if card.choices.is_some() { ("update-choices", "settings-apply") } else { ("card-build", "card-start") };
         let mut element = ConfirmCard::new(tr(title), tr(start))
             .ready(card.ready())
             .shown(shown)
             .facts_shown(card.facts.value(now))
             .on_confirm(confirm)
             .on_cancel(cancel);
-        if card.automatic {
-            element =
-                element.line(tr("cache-offer-local")).line(tr("cache-offer-network")).note(tr("cache-offer-note"));
+        if let Some(choices) = card.choices {
+            element = element.body(self.choice_rows(choices, window, cx));
         } else {
             for line in card_lines(card.estimate.as_deref()) {
                 element = element.line(line);
