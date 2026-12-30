@@ -5,7 +5,7 @@ use super::{BrowseHost, Directory, PlayerHost, Remote, SourceId, active_session,
 use gpui::App;
 use honeyamp_core::{
     media_cache::MediaCache,
-    net::offline::{Error, Grant, Pin, Refresh, Result, Rights},
+    net::offline::{Error, Grant, Pin, Refresh, Result},
 };
 use honeyamp_plugins::{
     Registry,
@@ -92,8 +92,11 @@ impl Worker {
 
     pub(crate) fn discover(mut self, verify: bool) -> Option<Library> {
         let db = open_registry().ok()?;
-        let grant =
-            if verify && self.host.0.online.allowed() { self.access(&db).ok()? } else { self.resume(&db).ok()? };
+        let grant = if verify && self.host.0.online.allowed() {
+            self.access(&db, None).ok()?
+        } else {
+            self.resume(&db).ok()?
+        };
         self.snapshot(&db, &grant).ok()
     }
 
@@ -117,28 +120,19 @@ impl Worker {
         })
     }
 
-    fn access(&mut self, db: &Registry) -> Result<Grant> {
+    fn access(&mut self, db: &Registry, cancelled: Option<&AtomicBool>) -> Result<Grant> {
         let (id, digest) = &self.source;
-        if !self.host.0.online.allowed() || self.host.0.scope.load(Ordering::Acquire) {
-            return Err(Error::Denied);
-        }
-        self.host.0.started = Instant::now();
-        let reply = db.offline_access_at(id, *digest, self.session, &mut self.host);
-        if self.host.0.scope.load(Ordering::Acquire) || !self.host.0.online.allowed() {
-            return Err(Error::Stale);
-        }
-        let Ok(access) = reply else {
-            // A transport failure leaves the last grant usable until its deadline.
-            // A service must return a negative grant to explicitly withdraw it.
-            return self.resume(db);
+        let scope = self.host.0.scope.clone();
+        let network = self.host.0.online.clone();
+        let current = || {
+            !cancelled.is_some_and(|job| job.load(Ordering::Acquire))
+                && !scope.load(Ordering::Acquire)
+                && network.allowed()
         };
-        let rights = Rights {
-            expires: access.expires,
-            cache: access.cache,
-            pin: access.pin,
-            retain_on_logout: access.retain_on_logout,
-        };
-        self.media.authorize_offline(db, id, *digest, self.session, &access.account, rights)
+        self.media.verify_offline(db, id, *digest, self.session, current, || {
+            self.host.0.started = Instant::now();
+            db.offline_access_at(id, *digest, self.session, &mut self.host)
+        })
     }
 
     pub(crate) fn run(mut self, change: Change, cancelled: Arc<AtomicBool>) -> Result<Outcome> {
@@ -148,9 +142,9 @@ impl Worker {
         let grant = if matches!(change, Change::Remove(_)) || !network.allowed() {
             self.resume(&db)?
         } else if matches!(change, Change::Update | Change::Reconnect) {
-            self.access(&db)?
+            self.access(&db, Some(&cancelled))?
         } else {
-            self.resume(&db).or_else(|_| self.access(&db))?
+            self.resume(&db).or_else(|_| self.access(&db, Some(&cancelled)))?
         };
         let scope = self.host.0.scope.clone();
         let current = scope.clone();
@@ -171,7 +165,7 @@ impl Worker {
         let mut only = None;
         match change {
             Change::Remove(pin) => {
-                self.media.offline(&db, &grant, |store| store.unpin(&pin))?;
+                self.media.offline_if(&db, &grant, available, |store| store.unpin(&pin))?;
                 return Ok(Outcome { library: self.snapshot(&db, &grant)?, offer, failed });
             }
             Change::Keep(item) => {
@@ -193,7 +187,12 @@ impl Worker {
                 if !available() || !promote && !active() {
                     return Err(Error::Stale);
                 }
-                self.media.offline(&db, &grant, |store| store.pin(item.kind, &item.id, &item.title, &tracks))?;
+                self.media.offline_if(
+                    &db,
+                    &grant,
+                    || available() && (promote || active()),
+                    |store| store.pin(item.kind, &item.id, &item.title, &tracks),
+                )?;
                 only = Some(tracks.into_iter().map(|t| t.id).collect::<HashSet<_>>());
             }
             Change::Update | Change::Reconnect | Change::Resume => {
@@ -215,7 +214,8 @@ impl Worker {
                             if !active() {
                                 break;
                             }
-                            self.media.offline(&db, &grant, |store| store.refresh(&pin, &pin.title, &tracks))?;
+                            self.media
+                                .offline_if(&db, &grant, &active, |store| store.refresh(&pin, &pin.title, &tracks))?;
                         }
                     }
                 }
@@ -243,7 +243,8 @@ impl Worker {
                         failed = true;
                         continue;
                     };
-                    let Ok(updated) = self.media.offline(&db, &grant, |store| store.supply_metadata(&job, track))
+                    let Ok(updated) =
+                        self.media.offline_if(&db, &grant, &active, |store| store.supply_metadata(&job, track))
                     else {
                         failed = true;
                         continue;

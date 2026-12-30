@@ -104,11 +104,11 @@ impl Grant {
     pub(crate) fn authorize(
         db: &mut Connection,
         registry: &Registry,
-        provider: &str,
-        digest: [u8; 32],
+        (provider, digest): (&str, [u8; 32]),
         session: u64,
         account: &str,
         rights: Rights,
+        current: impl Fn() -> bool,
     ) -> Result<Self> {
         if !valid(account, 256)
             || account.trim() != account
@@ -121,6 +121,19 @@ impl Grant {
         }
         let scope = key(&[b"offline-v1", provider.as_bytes(), &digest, account.as_bytes()]);
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if !current() {
+            return Err(Error::Stale);
+        }
+        let commit = |tx: rusqlite::Transaction<'_>| -> Result<()> {
+            if registry.session_epoch(provider, digest).ok() != Some(session) {
+                return Err(Error::Denied);
+            }
+            if !current() {
+                return Err(Error::Stale);
+            }
+            tx.commit()?;
+            Ok(())
+        };
         tx.execute_batch(SCHEMA)?;
         tx.execute_batch(cache::SCHEMA)?;
         let prior: Option<(i64, [u8; 32], bool)> = tx
@@ -135,7 +148,7 @@ impl Grant {
             if old_session as u64 == session && old_scope != scope {
                 cache::forget(&tx, old_scope)?;
                 tx.execute("UPDATE offline_access SET expires=0,revision=random() WHERE provider=?1", [provider])?;
-                tx.commit()?;
+                commit(tx)?;
                 return Err(Error::Denied);
             }
             if old_session as u64 != session || !rights.cache {
@@ -166,10 +179,7 @@ impl Grant {
         )?;
         let grant = Self { provider: provider.into(), digest, session, scope, revision, rights };
         // A negative response must retire a previous grant even in the same session.
-        if registry.session_epoch(provider, digest).ok() != Some(session) {
-            return Err(Error::Denied);
-        }
-        tx.commit()?;
+        commit(tx)?;
         grant.check(db, registry)?;
         Ok(grant)
     }
@@ -239,8 +249,14 @@ impl Grant {
             )?)
     }
 
-    pub(crate) fn open<'a>(&'a self, db: &'a mut Connection, registry: &'a Registry, cache: &'a Store) -> Offline<'a> {
-        Offline { db, grant: self, registry, cache }
+    pub(crate) fn open<'a>(
+        &'a self,
+        db: &'a mut Connection,
+        registry: &'a Registry,
+        cache: &'a Store,
+        current: &'a dyn Fn() -> bool,
+    ) -> Offline<'a> {
+        Offline { db, grant: self, registry, cache, current }
     }
 
     pub(super) fn belongs_to(&self, provider: &str, digest: [u8; 32], session: u64) -> bool {
@@ -350,6 +366,7 @@ pub struct Offline<'a> {
     registry: &'a Registry,
     grant: &'a Grant,
     cache: &'a Store,
+    current: &'a dyn Fn() -> bool,
 }
 
 impl Offline<'_> {
@@ -362,10 +379,16 @@ impl Offline<'_> {
         } else {
             TransactionBehavior::Deferred
         })?;
+        if !(self.current)() {
+            return Err(Error::Stale);
+        }
         self.grant.check(&tx, self.registry)?;
         let result = action(&tx, self.grant)?;
         if write {
             self.grant.check(&tx, self.registry)?;
+            if !(self.current)() {
+                return Err(Error::Stale);
+            }
         }
         tx.commit()?;
         // A concurrent logout can commit while a read transaction sees an older snapshot.

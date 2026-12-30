@@ -1284,9 +1284,9 @@ Motion without a recording · Open the menu on a different result, close it and 
 
 **Event** Select a track, album or playlist. Open its menu and choose Keep offline.
 
-**Response** A notice appears. The copy has a separate size under Settings → Network.
+**Response** Preparing offline music appears during the download. Settings → Network shows the size of saved copies.
 
-**Check** Choose Stop downloading in the item menu. Use Update offline music to finish the interrupted download.
+**Check** Stop the download from the item menu. A late reply cannot replace the saved list. Choose Update offline music to resume.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L240) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
 
@@ -1378,7 +1378,7 @@ Motion without a recording · Reconnect, read the notice and choose a manual upd
 
 **Check** Clear cached music. The remaining saved tracks still play. The separate size excludes the removed copies.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L482) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L505) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · Watch the row selection after removing the album.
 

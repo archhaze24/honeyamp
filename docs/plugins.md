@@ -1122,7 +1122,10 @@ and choose **Update offline music** in **Offline**. Both checks send this reques
 ```
 
 In your `interface.call` handler, match `params.interface` and `params.method`.
-Verify the listener and return a result like this one.
+Use the current [sign-in](#account-sign-in) to verify the account and its storage rights.
+For example, call `account.request` with `{"path":"/me"}` if your service exposes that
+endpoint. Return this value with `Ok(...)` in the Rust SDK. On the wire, wrap it in
+`{"result":...}`. A successful reply grants access until `expires`.
 
 ```json
 {"account":"listener42","expires":1999999999,"cache":true,"pin":true,"retain_on_logout":true}
@@ -1133,24 +1136,34 @@ Verify the listener and return a result like this one.
 - `cache` permits offline playback of complete tracks in the ordinary music cache.
 - `pin` lets the listener [keep tracks, albums and playlists offline](browsing.md#listen-offline)
   outside the cache limit. A playlist refresh replaces the list only after all pages arrive.
-- Set `retain_on_logout` to true only with `pin` and only if the service permits keeping locked
-  copies after sign-out. The same account must receive a fresh grant before playback.
+- Set `retain_on_logout` to true only with `pin` if the service permits keeping files on disk
+  after sign-out. The player blocks playback until the same account receives a fresh grant.
+  It does not encrypt these files.
 
 To revoke access, send `{"account":"listener42","expires":0,"cache":false,"pin":false}`
-with the same account ID. The player reports **Unavailable offline** and blocks playback
-of saved copies. Report a temporary connection failure as an error. The player can then
-use the previous grant until it expires. A new sign-in requires another check.
+with the same account ID. The player blocks saved copies and shows **Unavailable offline**.
+If nobody is signed in, return the same denial. Use a reserved ID such as `signed-out` if
+the account ID is unknown. A new sign-in requires another check.
+
+For a temporary connection failure, return `Err("Connection lost".into())` in the Rust SDK
+or `{"error":"Connection lost"}` on the wire. Any call error leaves the previous grant
+in effect until it expires. The player ignores the wording and needs no error code.
+
 The player identifies a build by its package digest. Changing any package bytes, including
 the version, prevents that build from using the old copies.
 
 Downloads use the plugin's normal metadata and stream methods. Each recording must fit in
-256 MiB. Sequential and buffered streams need `Content-Length`. For byte ranges, return
+256 MiB. [Sequential and buffered streams](#tracks-without-byte-ranges) need `Content-Length`.
+For byte ranges, return
 HTTP 206 and a matching `Content-Range` with the total size. The player checks the byte
 count and decodes the recording before saving it. The grant sets the deadline.
-HTTP `Cache-Control: max-age` or `Expires` can shorten it. Responses marked `no-store`, `no-cache` or `must-revalidate` cannot be saved.
+HTTP `Cache-Control: max-age` or `Expires` can shorten it. Renewing a grant never extends a
+saved recording's deadline. Choose **Update offline music** for expired downloads. For
+cache-only tracks, play them through online again.
+The player cannot save responses marked `no-store`, `no-cache` or `must-revalidate`.
 
 Offline playback skips `resolve` and the source's `honeyamp.playback-events` calls.
-Subscribers still receive `player.changed`.
+Plugins that [subscribe to `player.changed`](#playback-notifications) still receive playback updates.
 
 ### Receive playback events
 

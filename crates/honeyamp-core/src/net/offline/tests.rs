@@ -1,8 +1,12 @@
 use super::audio::Cached;
 use super::*;
 use crate::media_cache::{CacheKind, MediaCache};
-use honeyamp_plugins::{Manifest, Package, source::StreamMetadata};
+use honeyamp_plugins::{
+    Manifest, Package,
+    source::{StreamMetadata, offline::Access},
+};
 use serde_json::json;
+use std::cell::Cell;
 
 struct Fixture {
     registry: Registry,
@@ -14,6 +18,16 @@ struct Fixture {
 
 fn rights() -> Rights {
     Rights { expires: unix_now() + 3600, cache: true, pin: true, retain_on_logout: true }
+}
+
+fn access(allowed: bool) -> Access {
+    Access {
+        account: "listener-one".into(),
+        expires: if allowed { rights().expires } else { 0 },
+        cache: allowed,
+        pin: allowed,
+        retain_on_logout: allowed,
+    }
 }
 
 impl Offline<'_> {
@@ -51,7 +65,7 @@ fn install(registry: &mut Registry, provider: &str) -> [u8; 32] {
 fn authorize(db: &mut Connection, registry: &Registry, provider: &str, account: &str, rights: Rights) -> Result<Grant> {
     let digest = registry.get(provider).unwrap().digest;
     let session = registry.session_epoch(provider, digest).unwrap();
-    Grant::authorize(db, registry, provider, digest, session, account, rights)
+    Grant::authorize(db, registry, (provider, digest), session, account, rights, || true)
 }
 
 impl Fixture {
@@ -76,7 +90,15 @@ impl Fixture {
     }
 
     fn open(&mut self) -> Offline<'_> {
-        self.grant.open(&mut self.db, &self.registry, &self.cache.audio)
+        self.grant.open(&mut self.db, &self.registry, &self.cache.audio, &|| true)
+    }
+
+    fn verify(
+        &self,
+        current: impl Fn() -> bool,
+        request: impl FnOnce() -> std::result::Result<Access, String>,
+    ) -> Result<Grant> {
+        self.cache.verify_offline(&self.registry, "music", self.grant.digest, self.grant.session, current, request)
     }
 
     fn ordinary(&self, track: &Remote) -> Store {
@@ -198,6 +220,140 @@ fn extending_access_keeps_live_readers_but_shortening_it_retires_them() {
 }
 
 #[test]
+fn a_stopped_access_request_cannot_replace_the_next_allow_or_denial() {
+    for allowed in [false, true] {
+        let mut f = Fixture::new();
+        let tracks = f.tracks(&["a"]);
+        f.open().pin(Kind::Track, "a", "One", &tracks).unwrap();
+        let job = f.open().pending().unwrap().pop().unwrap();
+        let expires = if allowed { f.grant.rights.expires + 600 } else { 0 };
+        let stopped = Cell::new(false);
+        let old = f.verify(
+            || !stopped.get(),
+            || {
+                // Stop and finish a manual update before releasing the first response.
+                stopped.set(true);
+                let fresh = f.verify(|| true, || Ok(Access { expires, ..access(allowed) }));
+                if allowed {
+                    fresh.unwrap();
+                } else {
+                    assert!(matches!(fresh, Err(Error::Denied)));
+                }
+                Ok(access(!allowed))
+            },
+        );
+        assert!(matches!(old, Err(Error::Stale)));
+        let stored = Grant::stored(&f.db, "music", f.grant.digest).unwrap().unwrap();
+        assert_eq!(stored.rights.expires, expires);
+        assert_eq!((stored.rights.pin, stored.rights.cache), (allowed, allowed));
+        assert_eq!(f.cache.resume_offline(&f.registry, "music", f.grant.digest).is_ok(), allowed);
+        assert_eq!(f.open().save(&job, b"abc", 3, rights().expires).is_ok(), allowed);
+    }
+}
+
+#[test]
+fn a_cancelled_reply_waiting_for_the_sqlite_writer_cannot_revoke_access() {
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        },
+        time::Duration,
+    };
+
+    let mut f = Fixture::new();
+    let registry = Registry::open(&f.root.path().join("plugins.sqlite")).unwrap();
+    let cache = f.cache.clone();
+    let (digest, session) = (f.grant.digest, f.grant.session);
+    let tx = f.db.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
+    let (checked, ready) = mpsc::channel();
+    let stopped = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let stop = &stopped;
+        let pending = scope.spawn(move || {
+            let replied = Cell::new(false);
+            cache.verify_offline(
+                &registry,
+                "music",
+                digest,
+                session,
+                || {
+                    let active = !stop.load(Ordering::Acquire);
+                    if replied.replace(false) {
+                        checked.send(()).unwrap();
+                    }
+                    active
+                },
+                || {
+                    replied.set(true);
+                    Ok(access(false))
+                },
+            )
+        });
+        ready.recv_timeout(Duration::from_secs(5)).unwrap();
+        stopped.store(true, Ordering::Release);
+        tx.commit().unwrap();
+        assert!(matches!(pending.join().unwrap(), Err(Error::Stale)));
+    });
+    f.grant.check(&f.db, &f.registry).unwrap();
+}
+
+#[test]
+fn cancelling_before_commit_rolls_back_denial_and_account_change() {
+    let f = Fixture::new();
+    let slot = f.ordinary(&f.tracks(&["a"])[0]);
+    let part = Part { version: [1; 32], size: 3, block: 3, expires: rights().expires };
+    let entry = key(&[&part.version, &0u64.to_le_bytes()]);
+    assert!(slot.put_audio(&entry, b"abc", part, || true));
+    for account in ["listener-one", "listener-two"] {
+        let active = Cell::new(true);
+        let stale = f.cache.authorize_offline_if(
+            &f.registry,
+            ("music", f.grant.digest),
+            f.grant.session,
+            account,
+            Rights::default(),
+            || active.replace(false),
+        );
+        assert!(matches!(stale, Err(Error::Stale)));
+        f.grant.check(&f.db, &f.registry).unwrap();
+        assert_eq!(slot.get_audio(&entry, 3).as_deref(), Some(&b"abc"[..]));
+    }
+}
+
+#[test]
+fn transport_errors_only_reuse_unexpired_access_for_a_current_request() {
+    let f = Fixture::new();
+    let failed = || Err("connection lost".into());
+    assert_eq!(f.verify(|| true, failed).unwrap().revision, f.grant.revision);
+    let other = f.cache.verify_offline(&f.registry, "music", f.grant.digest, f.grant.session + 1, || true, failed);
+    assert!(matches!(other, Err(Error::Denied)));
+    assert!(matches!(f.verify(|| false, || panic!("cancelled before access")), Err(Error::Stale)));
+    let active = Cell::new(true);
+    assert!(matches!(f.verify(|| active.replace(false), failed), Err(Error::Stale)));
+    let expired = Access { expires: unix_now(), ..access(true) };
+    assert!(matches!(f.verify(|| true, || Ok(expired)), Err(Error::Denied)));
+    assert!(matches!(f.verify(|| true, failed), Err(Error::Denied)));
+}
+
+#[test]
+fn an_interrupted_edit_preserves_the_previous_playlist_and_downloads() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a", "b", "c"]);
+    let pin = f.open().pin(Kind::Playlist, "mix", "Mix", &tracks[..2]).unwrap();
+    let check = |edit: &mut dyn FnMut(&mut Offline<'_>) -> Result<()>| {
+        let active = Cell::new(true);
+        assert!(matches!(f.cache.offline_if(&f.registry, &f.grant, || active.replace(false), edit), Err(Error::Stale)));
+    };
+    check(&mut |store| store.pin(Kind::Album, "album", "Album", &tracks).map(drop));
+    check(&mut |store| store.refresh(&pin, "Changed", &tracks[1..]).map(drop));
+    check(&mut |store| store.unpin(&pin));
+    assert_eq!(f.open().pins().unwrap(), std::slice::from_ref(&pin));
+    assert_eq!(f.open().tracks(&pin).unwrap().iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!(f.open().pending().unwrap().len(), 2);
+}
+
+#[test]
 fn playlist_refresh_is_atomic_and_never_resurrects_a_removed_pin() {
     let mut f = Fixture::new();
     let tracks = f.tracks(&["a", "b", "c"]);
@@ -240,7 +396,7 @@ fn a_cold_read_only_session_restores_display_fields_without_service_actions_or_l
     let mut db = Connection::open(f.root.path().join("media/audio-v1.sqlite")).unwrap();
     db.execute_batch("PRAGMA query_only=ON;").unwrap();
     let grant = Grant::resume(&db, &f.registry, "music", f.grant.digest).unwrap();
-    let mut offline = grant.open(&mut db, &f.registry, &f.cache.audio);
+    let mut offline = grant.open(&mut db, &f.registry, &f.cache.audio, &|| true);
     assert_eq!(offline.pins().unwrap(), std::slice::from_ref(&pin));
     let rows = offline.tracks(&pin).unwrap();
     assert_eq!(rows[0].session, Some(f.grant.session));
@@ -283,13 +439,14 @@ fn locked_copies_require_a_new_grant_for_the_same_listener_and_service() {
     old.logout_at(&mut f.db, true, unix_now()).unwrap();
     assert!(Grant::resume(&f.db, &f.registry, "music", old.digest).is_err());
     assert!(
-        Grant::authorize(&mut f.db, &f.registry, "music", old.digest, old.session, "listener-one", rights()).is_err()
+        Grant::authorize(&mut f.db, &f.registry, ("music", old.digest), old.session, "listener-one", rights(), || true)
+            .is_err()
     );
     install(&mut f.registry, "other");
     let other = authorize(&mut f.db, &f.registry, "other", "listener-one", rights()).unwrap();
-    assert!(other.open(&mut f.db, &f.registry, &f.cache.audio).pins().unwrap().is_empty());
+    assert!(other.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).pins().unwrap().is_empty());
     let second = authorize(&mut f.db, &f.registry, "music", "listener-two", rights()).unwrap();
-    assert!(second.open(&mut f.db, &f.registry, &f.cache.audio).pins().unwrap().is_empty());
+    assert!(second.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).pins().unwrap().is_empty());
     f.registry.sign_out("music", old.digest).unwrap();
     second.logout_at(&mut f.db, false, unix_now()).unwrap();
     let no_retention = Rights { retain_on_logout: false, ..rights() };
@@ -320,7 +477,7 @@ fn a_listener_change_needs_a_new_session_and_finishes_interrupted_cleanup() {
     // The player exits before the offline cleanup can run.
     let next = authorize(&mut f.db, &f.registry, "music", "listener-two", rights()).unwrap();
     assert_eq!(pinned_bytes(&f.db).unwrap(), 0);
-    assert!(next.open(&mut f.db, &f.registry, &f.cache.audio).playable(&tracks).is_err());
+    assert!(next.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).playable(&tracks).is_err());
 }
 
 #[test]
