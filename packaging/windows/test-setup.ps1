@@ -31,7 +31,22 @@ function Invoke-Setup([string]$File, [int]$Expected = 0, [string]$Destination) {
     }
 }
 
+function Assert-Shortcut([string]$Path, [string]$Expected) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Missing shortcut '$Path' for '$Expected'."
+    }
+    # Read the target as a Shell item so the system code page cannot alter its name.
+    $file = Get-Item -LiteralPath $Path
+    $shell = New-Object -ComObject Shell.Application
+    $item = $shell.NameSpace($file.DirectoryName).ParseName($file.Name)
+    $actual = $item.GetLink.Target.Path
+    if (![string]::Equals($actual, $Expected, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Shortcut '$Path' points to '$actual', expected '$Expected'."
+    }
+}
+
 function Test-Installation([switch]$DesktopShortcut) {
+    Write-Host "Checking '$exe' with desktop shortcut $($DesktopShortcut.IsPresent)"
     foreach ($name in 'honeyamp.exe', 'README.md', 'LICENSE', 'THIRD-PARTY.txt') {
         if ((Get-FileHash "$root\$name").Hash -ne (Get-FileHash "$Payload\$name").Hash) {
             throw "Installed $name differs from the zip."
@@ -43,13 +58,11 @@ function Test-Installation([switch]$DesktopShortcut) {
         $app.QuietUninstallString -ne ('"' + $root + '\Uninstall.exe" /S')) {
         throw 'Unexpected entry in Installed apps.'
     }
-    $shell = New-Object -ComObject WScript.Shell
-    if (!(Test-Path $link) -or $shell.CreateShortcut($link).TargetPath -ne $exe) {
-        throw 'Start menu shortcut does not point to the installed player.'
-    }
-    if ((Test-Path $desktop) -ne $DesktopShortcut.IsPresent -or
-        ($DesktopShortcut -and $shell.CreateShortcut($desktop).TargetPath -ne $exe)) {
-        throw 'Unexpected desktop shortcut.'
+    Assert-Shortcut $link $exe
+    if ($DesktopShortcut) {
+        Assert-Shortcut $desktop $exe
+    } elseif (Test-Path -LiteralPath $desktop) {
+        throw "Unexpected desktop shortcut '$desktop'."
     }
     $reported = & $exe --version | Out-String
     if ($LASTEXITCODE -ne 0 -or !$reported.Contains($Version)) {
