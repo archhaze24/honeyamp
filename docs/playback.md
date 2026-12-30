@@ -518,7 +518,7 @@ automatic lookups continue.
 for the selected line’s menu. In either view, you can right-click a line and click the words at the top
 of its menu to copy them.
 
-Press `f` for full-screen lyrics. With plain text, `j` scrolls down and `k` scrolls up. With synced lyrics,
+Press `f` to fill the player window with lyrics. With plain text, `j` scrolls down and `k` scrolls up. With synced lyrics,
 `j` seeks to the next line and `k` restarts the current line or goes back near its start.
 If synced lyrics arrive while you’re reading, these keys keep scrolling until the view follows the music again.
 
@@ -570,13 +570,17 @@ walks back to the very beginning and stops there.
 
 You can also open **Full-screen lyrics** from the title-bar ellipsis or by right-clicking the lyrics. This shows the cover
 and the track on the left, the song in large lines, what plays next on the right when there is room, and
-playback controls with the waveform. In a window narrower than 980 points the cover and the track stand at the top,
-with the artists, the album and its year as links and your [`[[links]]`](configuration.md#links) as buttons below.
-If the window cannot fit the left panel beside the album grid, opening that panel also shows this view. A track
-without lyrics shows its cover large in the middle, with the track, its links and
-buttons under it. Click **Back** in the top-right corner or press Esc to close full-screen lyrics.
-If a link has focus, press Esc twice. In a narrow window, the [queue](browsing.md#the-queue)
-can cover the grid. Enter then starts the first marked track, or the highlighted track if none are marked.
+playback controls at the bottom. Click the waveform there to seek. For track links, narrow the window or increase the
+[interface scale](configuration.md#appearance) until the cover moves to the top.
+In your local library, they open the artist's music, the current album or other albums from that year.
+Press `f` to return to the lyrics. You can [add buttons for websites](configuration.md#links) below the links.
+If the window cannot fit the left panel beside the album grid, opening that panel also shows this view. On a track
+without lyrics, the title and links appear below the cover, or beside it in a short window.
+If the link buttons take up more rows than fit, scroll over them or use
+[the keyboard](keyboard.md#the-lyrics) to reach the rest.
+
+Click **Back** in the top-right corner or press Esc to close full-screen lyrics.
+If a link has focus, press Esc twice.
 
 The volume control sits to the right of the waveform. In a narrow window, click the speaker to open
 the slider and mute button. Press Esc to close the slider. Press `m` to mute or unmute and `+` or `-` to adjust the volume.
@@ -596,11 +600,13 @@ Power saver hides the background and the spectrum bars under the cover. The Inst
 Use `:lyrics-visual aurora` to pick a background directly. The choice is kept.
 
 Press `b` to toggle spectrum bars below the album details, even with the background off. In a narrow window the bars
-sit beside the cover. Use `:lyrics-bars 32` to show 32 bars. You can choose any whole number from 12 to 48.
+sit beside the cover or just below it to leave room for the current line. Use `:lyrics-bars 32` to show 32 bars.
+You can choose any whole number from 12 to 48.
 Honeyamp remembers the count and whether the bars are visible after a restart. The default is 36.
 
-Press `K`, ↑, `h` or `l` to [focus track links](keyboard.md#the-lyrics). You can also click them.
-Playback keys, `:` and `?` still work. Press `f` to close full-screen lyrics.
+Press `K` or ↑ for the bottom row of [track links](keyboard.md#the-lyrics). Press `h`, `l`, ← or → for the first link.
+With a link selected, Space pauses or resumes playback, `]` skips ahead one track and `[` restarts
+this track or goes back one. You can still use `:` and `?`. Press `f` to close full-screen lyrics.
 Going to the library with `gp`, `/`, a library tab or **Open in window** also closes them.
 
 ### Lyrics from LRCLIB

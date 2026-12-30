@@ -204,7 +204,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Ctrl+H · k · j · l · Enter`   [T19 · Follow an external link](lyrics.md#t19)
 - `f`   [T21 · Open full-screen lyrics](lyrics.md#t21)
 - `] · [ · 3] · 3[`   [T23 · Skip a track with Up next visible](lyrics.md#t23)
-- `K · ↑ · h · l`   [T25 · Focus track links](lyrics.md#t25)
+- `K · ↑ · h · l · j · k · Tab · Enter`   [T25 · Focus track links](lyrics.md#t25)
 - `j · k`   [T26 · Read plain text](lyrics.md#t26)
 - `j · k · ( · )`   [T27 · Seek by line](lyrics.md#t27)
 - `PgUp/Dn · Ctrl+D · Ctrl+U`   [T28 · Page through lyrics](lyrics.md#t28)

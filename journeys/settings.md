@@ -464,7 +464,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The interface resizes. The selected row stays visible.
 
-**Check** Run `:ui-scale 123`. Open the scale menu and confirm 123% with Enter. Open Sound with `:eq` and press Tab to reach a field. Increase the scale to 150%. Check that the field stays visible. In the scale menu press `r` to restore 100%.
+**Check** Set `:ui-scale 123` and confirm 123% with Enter. Open Sound with `:eq` and Tab to a field. Set `:ui-scale 150`. The field stays visible. Close Sound. In a short player window, press `f`. The current line stays visible. Even without lyrics, clicking the waveform only seeks. Press `r` in the scale menu to restore 100%.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L657) · [ui-scale](commands.md#ui-scale)
 

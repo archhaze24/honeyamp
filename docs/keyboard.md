@@ -327,9 +327,10 @@ through all of them, up and down between the rows as they are on screen (the lin
 buttons, which wrap when the panel is narrow), and Enter follows a link or opens the button's page.
 
 Full-screen lyrics show links to the artists, album and year in narrow windows and on tracks without lyrics.
-You can also add [link buttons](configuration.md#links). Press `K` or ↑ for the bottom row, or ← or → for the first link.
+You can also add [link buttons](configuration.md#links). Press `K` or ↑ for the bottom row, or `h`, `l`, ← or → for the first link.
 Once a link has focus, use `h` and `l` or Shift+Tab and Tab to move between links.
-Press `j` and `k` to change rows. Enter opens a link.
+Press `j` and `k` to change rows. Enter opens a link. If you scrolled the selected button out of view,
+the first Enter brings it back. Press Enter again to open it.
 
 Esc leaves the links. Press Esc again to close full-screen lyrics, or press `f` to close them in one step.
 If this reveals the queue, Enter starts the first marked track, or the highlighted track if none are marked.

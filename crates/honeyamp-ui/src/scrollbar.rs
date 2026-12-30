@@ -22,14 +22,38 @@ pub struct Thumb {
 /// Where the thumb is for a viewport over content of a given height, or `None` when
 /// everything fits and no scrollbar is needed.
 pub fn thumb(viewport: f32, content: f32, scroll: f32) -> Option<Thumb> {
+    thumb_with_minimum(viewport, content, scroll, MIN_THUMB)
+}
+
+fn thumb_with_minimum(viewport: f32, content: f32, scroll: f32, minimum: f32) -> Option<Thumb> {
     let max_scroll = content - viewport;
-    if max_scroll <= 0.5 || viewport <= 2.0 * INSET + MIN_THUMB {
+    if max_scroll <= 0.5 || viewport <= 2.0 * INSET + minimum {
         return None;
     }
     let track = viewport - 2.0 * INSET;
-    let height = (track * viewport / content).clamp(MIN_THUMB, track);
+    let height = (track * viewport / content).clamp(minimum, track);
     let top = INSET + (scroll / max_scroll).clamp(0.0, 1.0) * (track - height);
     Some(Thumb { top, height })
+}
+
+/// A wrapped button list can be just one button tall. Its scroll range
+/// and the new offset are both available after the rows have been laid out.
+pub(crate) fn compact(handle: &gpui::ScrollHandle, color: gpui::Rgba) -> gpui::Canvas<()> {
+    let handle = handle.clone();
+    gpui::canvas(
+        |_, _, _| (),
+        move |area, _, window, _| {
+            let h = f32::from(area.size.height);
+            let content = h + f32::from(handle.max_offset().y);
+            if let Some(thumb) = thumb_with_minimum(h, content, -f32::from(handle.offset().y), 7.) {
+                let position = gpui::point(area.right() - px(3.), area.top() + px(thumb.top));
+                let bounds = gpui::Bounds::new(position, gpui::size(px(3.), px(thumb.height)));
+                window.paint_quad(gpui::fill(bounds, color).corner_radii(px(1.5)));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// The scrollbar element: place it in a relatively positioned view.
@@ -47,6 +71,16 @@ pub fn bar(thumb: Thumb, color: impl Into<Hsla>) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_single_visible_row_still_shows_its_scroll_position() {
+        assert_eq!(thumb_with_minimum(22., 22., 0., 7.), None);
+        let start = thumb_with_minimum(22., 500., 0., 7.).unwrap();
+        let end = thumb_with_minimum(22., 500., 478., 7.).unwrap();
+        assert_eq!(start.top, INSET);
+        assert!(end.top > start.top);
+        assert_eq!(end.top + end.height, 22. - INSET);
+    }
 
     #[test]
     fn no_scrollbar_when_everything_fits() {

@@ -186,6 +186,21 @@ impl LyricsStyle {
     fn for_width(self, width: f32) -> Self {
         if self.grow && width >= GROW_FROM { self.scaled(GROWN) } else { self }
     }
+
+    /// Give a wrapped lyric up to two rows before reserving space for edge
+    /// fades. In the shortest header the current row needs the whole view.
+    fn for_height(mut self, height: f32) -> Self {
+        let padding = self.pad_top + self.pad_bottom;
+        let two_rows = 2. * self.current.line;
+        if padding > 0. && height < padding + two_rows {
+            let body = (height * 0.8).min(two_rows).max(40.);
+            let spare = (height - body).max(0.);
+            let first = self.current.line / 2. - body * self.anchor;
+            self.pad_top = (spare * self.pad_top / padding).max(first);
+            self.pad_bottom = (spare - self.pad_top).max(0.);
+        }
+        self
+    }
 }
 
 impl LyricsStyle {
@@ -1351,7 +1366,7 @@ impl LyricsView {
         let now = frame.now;
         let palette = frame.palette;
         let (width, full_height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let style = self.style.for_width(width);
+        let style = self.style.for_width(width).for_height(full_height);
         let text_width = (width - 2.0 * style.pad_x).max(40.0);
         // The column of lines, inside the room above and below it.
         let height = (full_height - style.pad_top - style.pad_bottom).max(40.0);
@@ -1412,12 +1427,13 @@ impl LyricsView {
 
         if let Some(old) = &self.outgoing {
             let (opacity, offset) = self.change.outgoing(now);
+            let old_style = old.style.for_height(full_height);
             let lines = Placed::all(
                 &old.geometry,
                 &old.frame.emphasis,
                 old.frame.scroll + drift * offset,
                 height,
-                old.style,
+                old_style,
                 old.plain,
             );
             for placed in lines {
@@ -1442,7 +1458,7 @@ impl LyricsView {
                 };
                 old.frame.apply_words(index, &old.lines[index], placed.emphasis, &mut looks);
                 let shape = old.shapes.get(index).and_then(Option::as_ref);
-                let line = line_element(&placed, old.style, old.text_width, looks, shape);
+                let line = line_element(&placed, old_style, old.text_width, looks, shape);
                 content.push(line.into_any_element());
             }
         }
@@ -2202,6 +2218,25 @@ mod tests {
 
     fn lines(times: &[f32]) -> Vec<LyricLine> {
         times.iter().map(|time| LyricLine::new(*time, "la")).collect()
+    }
+
+    #[test]
+    fn short_full_screen_views_reserve_the_current_line_before_the_edge_fades() {
+        for base in [LyricsStyle::stacked(), LyricsStyle::full_screen()] {
+            for h in (base.current.line as u32)..420 {
+                let h = h as f32;
+                let style = base.for_height(h);
+                let body = (h - style.pad_top - style.pad_bottom).max(40.);
+                let center = style.pad_top + style.anchor * body;
+                let half = style.current.line / 2.;
+                assert!(center - half >= -0.01 && center + half <= h + 0.01, "line at {center} in {h}");
+                assert!(style.pad_top >= 0. && style.pad_bottom >= 0.);
+            }
+            let tall = base.for_height(500.);
+            assert_eq!((tall.pad_top, tall.pad_bottom), (base.pad_top, base.pad_bottom));
+        }
+        let panel = LyricsStyle::panel().for_height(40.);
+        assert_eq!((panel.pad_top, panel.pad_bottom), (0., 0.));
     }
 
     #[test]
