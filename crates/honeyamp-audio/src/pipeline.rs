@@ -232,6 +232,9 @@ struct Flush {
     fade_until: u64,
     /// Counts the flushes of the stream. Instructions carry the epoch they were sent in.
     epoch: u16,
+    /// Changes only at a discontinuity. A speed edit can supersede an unread
+    /// seek, so the latest flush must still carry that seek's reset.
+    discontinuity: u32,
     fade_out: bool,
     fade_in: bool,
 }
@@ -383,6 +386,7 @@ pub(crate) fn stream(
         link: Arc::clone(&link),
         cursor: 0,
         flush: None,
+        reset_after_fade: false,
         epoch: 0,
         cuts: Cuts::default(),
         end_at: None,
@@ -460,8 +464,12 @@ impl Feeder {
         if !needs_history {
             return None;
         }
-        let heard = self.link.cursor().saturating_sub(self.link.controls.latency.frames());
-        self.history.before(self.pushed.saturating_sub(heard))
+        let cursor = self.link.cursor();
+        let heard = cursor.saturating_sub(self.link.controls.latency.frames());
+        // A speed change has already removed these frames from the history
+        // even if the device closes before the renderer skips them.
+        let skipped = self.last_flush.to.saturating_sub(cursor.max(self.last_flush.fade_until));
+        self.history.before(self.pushed.saturating_sub(skipped).saturating_sub(heard))
     }
 
     /// Prime the new processor from recent dry audio, without enqueueing it again.
@@ -543,10 +551,23 @@ impl Feeder {
     /// Drop everything that has not been played yet. Returns the position at which new audio
     /// continues.
     pub(crate) fn flush(&mut self, fade_out: bool, fade_in: bool, boundary: Option<u64>) -> u64 {
+        self.history.clear();
+        self.replace_buffer(fade_out, fade_in, boundary, self.last_flush.discontinuity.wrapping_add(1))
+    }
+
+    /// The new speed continues at the next source frame. Keep the effects and
+    /// only the input preceding that frame for a subsequent device change.
+    pub(crate) fn retime(&mut self, end: u64) -> u64 {
+        // A previous edit may already have removed the tail up to its destination.
+        let discarded = self.pushed.saturating_sub(end.max(self.last_flush.to));
+        self.history.discard_tail(discarded);
+        self.replace_buffer(end > self.link.cursor(), true, Some(end), self.last_flush.discontinuity)
+    }
+
+    fn replace_buffer(&mut self, fade_out: bool, fade_in: bool, boundary: Option<u64>, discontinuity: u32) -> u64 {
         self.carry.clear();
         self.carry_start = 0;
         self.backlog.clear();
-        self.history.clear();
         self.epoch = self.epoch.wrapping_add(1);
         let mut fade_until = if fade_out { boundary.unwrap_or(self.pushed).min(self.pushed) } else { 0 };
         // A second replacement can arrive before the first reaches the output. It
@@ -554,7 +575,7 @@ impl Feeder {
         if self.link.cursor() < self.last_flush.to {
             fade_until = fade_until.min(self.last_flush.fade_until);
         }
-        let flush = Flush { to: self.pushed, fade_until, epoch: self.epoch, fade_out, fade_in };
+        let flush = Flush { to: self.pushed, fade_until, epoch: self.epoch, discontinuity, fade_out, fade_in };
         self.last_flush = flush;
         self.flushes.write(flush);
         self.link.wake_consumer();
@@ -760,6 +781,7 @@ pub struct Renderer {
     /// Stream position of the next frame to play.
     cursor: u64,
     flush: Option<Flush>,
+    reset_after_fade: bool,
     /// Epoch of the last flush taken.
     epoch: u16,
     cuts: Cuts,
@@ -892,8 +914,10 @@ impl Renderer {
 
     /// Take over a flush the engine made since the last look.
     fn take_flush(&mut self) {
+        let previous = self.flushes.output_buffer().discontinuity;
         if self.flushes.update() {
             let mut flush = *self.flushes.output_buffer();
+            self.reset_after_fade |= flush.discontinuity != previous;
             if let Some((from, _)) = self.cuts.first() {
                 flush.fade_until = flush.fade_until.min(from);
             }
@@ -927,8 +951,14 @@ impl Renderer {
                 Instruction::Cut { from, to } if to > floor => {
                     if from < self.cursor || !self.cuts.add(from.max(floor), to) {
                         // Too late to be seamless: treat what is left as a flush.
-                        self.flush =
-                            Some(Flush { to, fade_until: to, epoch: self.epoch, fade_out: true, fade_in: false });
+                        self.reset_after_fade = true;
+                        self.flush = Some(Flush {
+                            to,
+                            fade_until: to,
+                            fade_out: true,
+                            fade_in: false,
+                            ..*self.flushes.output_buffer()
+                        });
                         self.cuts.clear();
                     }
                     if self.end_at.is_some_and(|end| end < to) {
@@ -1040,13 +1070,13 @@ impl Renderer {
         let want = out.len() / CHANNELS;
         self.take_instructions();
         self.update_volume();
-        if self.plans.update() {
-            self.dsp.set_plan(*self.plans.output_buffer());
-            if self.fade.is_silent() {
-                self.dsp.reset();
-            }
-        }
         let paused = self.link.controls.paused.load(Ordering::Relaxed);
+        let audible = !self.fade.is_silent();
+        // Keep only the last edit made in silence. A temporary bypass during
+        // pause should not clear the compressor or filters before resuming.
+        if (audible || !paused) && self.plans.update() {
+            self.dsp.change_plan(*self.plans.output_buffer(), audible);
+        }
         let was_fading_out = !self.fade.rising && !self.fade.is_silent();
         let record = self.link.controls.tap.advance(want);
         self.recording = record;
@@ -1079,8 +1109,11 @@ impl Renderer {
                     break Stop::Starved;
                 }
                 self.flush = None;
-                // Discard the old recording's filter tails only after its fade has finished.
-                self.dsp.reset();
+                // Only a new signal needs fresh filters and compression. A speed
+                // edit drains the same signal through the end of the fade.
+                if std::mem::take(&mut self.reset_after_fade) {
+                    self.dsp.reset();
+                }
                 // When the stale audio ran out before its fade-out did (nothing was buffered
                 // past what was just played), the new audio ramps in instead, so that a flush
                 // never steps straight from one signal at full level to another. After the end

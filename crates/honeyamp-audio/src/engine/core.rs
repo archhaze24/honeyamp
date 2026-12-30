@@ -310,16 +310,14 @@ impl Stream {
         }
     }
 
-    /// Drop everything that was not played yet. Returns the position at which new audio
-    /// continues.
-    fn flush(&mut self, fade_out: bool, fade_in: bool, boundary: Option<u64>) -> u64 {
+    /// Drop the decoder's tail before replacing buffered audio.
+    fn discard_session(&mut self) {
         if let Some(resampler) = self.active_resampler() {
             resampler.reset();
         }
         self.session_rate = None;
         self.stretch = None;
         self.ended = false;
-        self.feeder.flush(fade_out, fade_in, boundary)
     }
 }
 
@@ -1197,7 +1195,8 @@ impl Core {
         self.decoding = None;
         self.shared.timeline().clear();
         if let Some(stream) = self.stream.as_mut() {
-            stream.flush(true, fade_in, boundary);
+            stream.discard_session();
+            stream.feeder.flush(true, fade_in, boundary);
         }
         rest
     }
@@ -1428,7 +1427,7 @@ impl Core {
         };
         let Some(target) = self.flights.get(index) else { return };
         let (id, rate, gain) = (target.track.id, target.info.sample_rate, target.track.gain);
-        let boundary = previous_end.or(target.end);
+        let boundary = target.end;
         // Keep a later track's decoder in place until the seek succeeds.
         let reuse = self.flights.len() == index + 1 && self.decoding.is_some();
         let mut decoding = match self.decoding.take_if(|_| reuse) {
@@ -1468,13 +1467,16 @@ impl Core {
         }
         self.forget_stale_preopened();
         let Some(stream) = self.stream.as_mut() else { return };
-        let fade_out = previous_end.is_none_or(|end| end > stream.link.cursor());
+        stream.discard_session();
         let frames = decoding.decoder.info().frames;
         let begin = {
             // The renderer can skip the discarded buffer as soon as flush publishes it.
             // A position reader must see the new mark if it sees that cursor.
             let mut timeline = self.shared.timeline();
-            let begin = stream.flush(fade_out, true, boundary);
+            let begin = match previous_end {
+                Some(end) => stream.feeder.retime(end),
+                None => stream.feeder.flush(true, true, boundary),
+            };
             let mark = Mark { start: begin, previous_end, id, rate, speed: self.speed, first_frame: reached, frames };
             if previous_end.is_some() {
                 timeline.change_speed(mark);

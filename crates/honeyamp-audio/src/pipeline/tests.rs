@@ -611,9 +611,9 @@ fn the_latest_flush_carries_both_positions_and_its_epoch_together() {
     renderer.take_flush();
     assert_eq!(
         renderer.flush,
-        Some(Flush { to, fade_until: u64::MAX - 7, epoch: u16::MAX, fade_out: true, fade_in: true })
+        Some(Flush { to, fade_until: u64::MAX - 7, epoch: u16::MAX, discontinuity: 1, fade_out: true, fade_in: true })
     );
     feeder.flush(false, false, None);
     renderer.take_flush();
-    assert_eq!(renderer.flush, Some(Flush { to, ..Default::default() }));
+    assert_eq!(renderer.flush, Some(Flush { to, discontinuity: 2, ..Default::default() }));
 }

@@ -556,13 +556,13 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 `2 · Tab · Tab · Enter`
 
-**Start** Sound, Equalizer. Compressor off.
+**Start** Play a song with steady bass. Click the equalizer next to volume to open Sound. Turn EQ on with any preset. Start with the compressor off.
 
 **Event** Press 2 for Dynamics, then Tab twice and Enter to turn on the compressor.
 
-**Response** The graph shows how loud passages change. In a narrow window the controls wrap to two rows. The output limiter protects both channels.
+**Response** The graph shows how the compressor turns down loud passages. The limiter lowers both channels together if a peak would clip. The controls wrap to two rows in a narrow window.
 
-**Check** Enter a threshold and a ratio. Type another threshold in Sound. Run :compressor threshold -24 in the player. The field closes and the value stays at −24 dB. Scroll the selected field out of view. The first arrow key brings it back without changing its value.
+**Check** Set Ratio to 4. Click Threshold, then click the main window. Press :, type `compressor threshold -24` and press Enter. The field closes at −24 dB. Play a few seconds. Pause and resume. Press w to go back ten seconds. Pause near the same spot. This time, turn EQ off and back on in Equalizer. Resume. There should be no brief volume jump. In Dynamics, scroll the selected field out of view. The first arrow key brings it back without changing its value.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L384) · [compressor](commands.md#compressor)
 
@@ -578,7 +578,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Response** Nightcore links both controls at 1.25×. Esc closes Sound and keeps the change. Reset restores normal playback.
 
-**Check** Pause and note the time. Enter each command in honeyamp with : and Enter. Try `:speed reset`, `:tempo 0.5` and `:pitch +5`. The time and lyrics should stay put. Resume. Try Nightcore as the song ends. The next song should start once. Check lyrics after seeking and skipping. Restart with Remember speed and pitch off, then on. At 150% zoom, press Tab until the switch appears.
+**Check** Pause and note the time. Enter each command in honeyamp with : and Enter. Try `:speed reset`, `:tempo 0.5` and `:pitch +5`. The time and lyrics should stay put. Run `:speed reset` again and resume. Use the compressor settings in R32. Try `:tempo 1.01`. The song should speed up slightly without a jump in volume. Try Nightcore as the song ends. The next song should start once. Check lyrics after seeking and skipping. Restart with Remember speed and pitch off, then on. At 150% zoom, press Tab until the switch appears.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [speed](commands.md#speed) · [rate](commands.md#rate) · [tempo](commands.md#tempo) · [pitch](commands.md#pitch) · [Lyrics and Now Playing](lyrics.md) · [CLI and API](automation.md)
 

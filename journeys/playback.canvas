@@ -471,7 +471,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Set compression\n\n`2 · Tab · Tab · Enter`\n\nPress 2 for Dynamics, then Tab twice and Enter to turn on the compressor.\n\n**Response** The graph shows how loud passages change. In a narrow window the controls wrap to two rows. The output limiter protects both channels.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L384)"
+      "text": "### Set compression\n\n`2 · Tab · Tab · Enter`\n\nPress 2 for Dynamics, then Tab twice and Enter to turn on the compressor.\n\n**Response** The graph shows how the compressor turns down loud passages. The limiter lowers both channels together if a peak would clip. The controls wrap to two rows in a narrow window.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L384)"
     },
     {
       "id": "R33",

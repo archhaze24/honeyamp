@@ -10,7 +10,7 @@ use crate::common::{
 use honeyamp_audio::dsp::{Band, Compressor, DspProfile, DspProfiles, DspSettings, FilterKind, Processor};
 use honeyamp_audio::loudness::db_to_linear;
 use honeyamp_audio::output::StreamState;
-use honeyamp_audio::{EngineConfig, Event, OutputError, PlaybackState, Track};
+use honeyamp_audio::{EngineConfig, Event, OutputError, PlaybackSpeed, PlaybackState, Track};
 
 const RATE: u32 = 48_000;
 
@@ -240,17 +240,21 @@ fn seeking_discards_only_the_previous_filter_and_compressor_history() {
     assert_eq!(common::max_abs_diff(&actual, &expected), 0.0);
 }
 
-#[test]
-fn reconnecting_keeps_bass_filters_and_compression_at_the_level_playing_before_the_switch() {
-    use crate::common::harness::pull_engine_with;
-    use honeyamp_audio::EngineConfig;
+fn bass_tone(name: &str) -> Track {
     let pcm: Vec<_> = (0..96_000)
         .flat_map(|frame| {
             let value = (28672. * (std::f64::consts::TAU * frame as f64 / 960.).sin()).round() as i32;
             [value, -value]
         })
         .collect();
-    let source = track("resume", 1, &pcm);
+    track(name, 1, &pcm)
+}
+
+fn peak(audio: &[f32]) -> f32 {
+    audio.iter().map(|x| x.abs()).fold(0., f32::max)
+}
+
+fn sustained_effects() -> [DspSettings; 2] {
     let compressor = Compressor {
         enabled: true,
         threshold_db: -36.,
@@ -260,11 +264,142 @@ fn reconnecting_keeps_bass_filters_and_compression_at_the_level_playing_before_t
         ..Compressor::default()
     };
     let notch = Band { kind: FilterKind::Notch, frequency_hz: 50., q: 12., ..Band::default() };
-    let peak = |audio: &[f32]| audio.iter().map(|x| x.abs()).fold(0., f32::max);
-    for settings in [
+    [
         DspSettings { compressor, ..DspSettings::default() },
         DspSettings { eq_enabled: true, bands: vec![notch], ..DspSettings::default() },
-    ] {
+    ]
+}
+
+#[test]
+fn paused_edits_keep_the_compressor_and_unchanged_filters_warm() {
+    let source = bass_tone("paused_edits");
+    for settings in sustained_effects() {
+        for undo in [false, true] {
+            let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
+            engine.set_dsp(settings.clone()).unwrap();
+            engine.play(vec![source.clone()]);
+            engine.sync();
+            let audio = output.pull_exact(62_400);
+            let before = peak(&audio[2 * 60_960..]);
+            engine.pause();
+            engine.sync();
+            assert_eq!(output.pull(2400).1, StreamState::Paused);
+            if undo {
+                // Even if the output polls while paused, bypassing and restoring
+                // the profile must not discard the history of the last sound.
+                engine.set_dsp(DspSettings::default()).unwrap();
+                assert_eq!(output.pull(1).1, StreamState::Paused);
+                engine.set_dsp(settings.clone()).unwrap();
+            } else {
+                let mut edit = settings.clone();
+                edit.eq_enabled = true;
+                edit.bands.push(Band {
+                    kind: FilterKind::HighShelf,
+                    gain_db: -0.1,
+                    frequency_hz: 6000.0,
+                    ..Band::default()
+                });
+                engine.set_dsp(edit).unwrap();
+            }
+            assert_eq!(output.pull(1).1, StreamState::Paused);
+            engine.resume();
+            engine.sync();
+            let after = peak(&output.pull_exact(2400)[2 * 960..]);
+            assert!((after - before).abs() <= before * 0.05 + 0.0005, "undo {undo}: {before} to {after}");
+        }
+    }
+}
+
+#[test]
+fn tempo_edits_keep_the_signal_history_while_playing_and_paused() {
+    let source = bass_tone("retime");
+    for settings in sustained_effects() {
+        for paused in [false, true] {
+            let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
+            engine.set_dsp(settings.clone()).unwrap();
+            engine.play(vec![source.clone()]);
+            engine.sync();
+            let audio = output.pull_exact(62_400);
+            let before = peak(&audio[2 * 60_960..]);
+            if paused {
+                engine.pause();
+                engine.sync();
+                assert_eq!(output.pull(2400).1, StreamState::Paused);
+            }
+            engine.set_speed(PlaybackSpeed { tempo: 1.01, pitch_semitones: 0.0 }).unwrap();
+            engine.sync();
+            if paused {
+                assert_eq!(output.pull(1).1, StreamState::Paused);
+                engine.resume();
+                engine.sync();
+            }
+            // After both ramps, the notch should still reject the 50 Hz tone
+            // and the compressor should still be at its previous gain.
+            let after = peak(&output.pull_exact(3360)[2 * 1920..]);
+            assert!((after - before).abs() <= before * 0.05 + 0.0005, "paused {paused}: {before} to {after}");
+        }
+    }
+}
+
+#[test]
+fn reconnecting_before_the_new_tempo_is_audible_only_warms_up_with_the_old_audio() {
+    let source = bass_tone("retime_device");
+    for settings in sustained_effects() {
+        for rendered in [0, 320, 960] {
+            let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
+            engine.set_dsp(settings.clone()).unwrap();
+            engine.play(vec![source.clone()]);
+            engine.sync();
+            output.set_latency(240);
+            let audio = output.pull_exact(62_400);
+            let before = peak(&audio[2 * 60_960..]);
+            for tempo in [1.02, 1.01] {
+                engine.set_speed(PlaybackSpeed { tempo, pitch_semitones: 0.0 }).unwrap();
+                engine.sync();
+            }
+            if rendered > 0 {
+                output.pull_exact(rendered);
+            }
+            let at = engine.position().unwrap().frame;
+            output.device_changed();
+            engine.sync();
+            assert_eq!(engine.position().unwrap().frame, at);
+            let after = peak(&output.pull_exact(4800)[2 * 960..]);
+            assert!((after - before).abs() <= before * 0.07 + 0.001, "after {rendered} frames: {before} to {after}");
+        }
+    }
+}
+
+#[test]
+fn a_tempo_edit_cannot_cancel_a_pending_seek_reset() {
+    let mut pcm = [16_384, -8192].repeat(24_000);
+    pcm.extend([0, 0].repeat(24_000));
+    let source = track("seek_then_retime", 1, &pcm);
+    for mid_fade in [false, true] {
+        let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
+        let band = Band { kind: FilterKind::HighCut, frequency_hz: 20., q: 12., ..Band::default() };
+        engine.set_dsp(DspSettings { eq_enabled: true, bands: vec![band], ..DspSettings::default() }).unwrap();
+        engine.play(vec![source.clone()]);
+        engine.sync();
+        assert!(peak(&output.pull_exact(12_000)) > 0.4);
+        engine.seek_to_frame(24_000);
+        engine.sync();
+        if mid_fade {
+            output.pull_exact(320);
+        }
+        // Both a superseded flush and one already fading must clear the old filter tail.
+        engine.set_speed(PlaybackSpeed::linked(1.05)).unwrap();
+        engine.sync();
+        engine.set_speed(PlaybackSpeed::linked(1.1)).unwrap();
+        engine.sync();
+        assert_eq!(peak(&output.pull_exact(4800)[2 * 960..]), 0.0, "mid fade: {mid_fade}");
+    }
+}
+
+#[test]
+fn reconnecting_keeps_bass_filters_and_compression_at_the_level_playing_before_the_switch() {
+    let source = bass_tone("resume");
+    for settings in sustained_effects() {
         for rate in [32000, 44100, RATE, 96000] {
             let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
             engine.play(vec![source.clone()]);

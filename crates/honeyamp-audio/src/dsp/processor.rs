@@ -119,23 +119,33 @@ impl Processor {
     /// Crossfade over 10 ms. During a fade only the newest subsequent edit is kept. A new
     /// output rate starts a new stream and discards all history at the old rate.
     pub fn set_plan(&mut self, plan: DspPlan) {
-        if !self.started || plan.sample_rate != self.active.plan.sample_rate {
+        self.change_plan(plan, true);
+    }
+
+    /// When resuming from silence the output already has its own fade. Apply the
+    /// latest edit on its first frame, keeping the state of unchanged effects.
+    pub(crate) fn change_plan(&mut self, plan: DspPlan, audible: bool) {
+        if !self.started || plan.sample_rate != self.active.plan.sample_rate || (!audible && plan.is_bypassed()) {
             *self = Self::new(plan);
             return;
         }
-        if self.previous.is_some() && self.elapsed > 0 {
+        if audible && self.previous.is_some() && self.elapsed > 0 {
             self.pending = (plan != self.active.plan).then_some(plan);
             return;
         }
         // Several edits can arrive before the first frame of the fade. Only the last one
         // should be audible, even if it puts the controls back where they started.
-        if let Some(previous) = self.previous.take() {
+        if let Some(previous) = self.previous.take()
+            && (self.elapsed == 0 || previous.plan == plan)
+        {
             self.active = previous;
         }
+        self.pending = None;
+        self.elapsed = 0;
         if plan != self.active.plan {
             let next = self.active.changed(plan);
-            self.previous = Some(std::mem::replace(&mut self.active, next));
-            self.elapsed = 0;
+            let old = std::mem::replace(&mut self.active, next);
+            self.previous = audible.then_some(old);
         }
     }
 

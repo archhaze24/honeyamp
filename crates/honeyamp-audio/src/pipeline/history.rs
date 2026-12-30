@@ -28,6 +28,11 @@ impl History {
         self.samples.clear();
     }
 
+    pub(super) fn discard_tail(&mut self, frames: u64) {
+        let samples = usize::try_from(frames).unwrap_or(usize::MAX).saturating_mul(CHANNELS);
+        self.samples.truncate(self.samples.len().saturating_sub(samples));
+    }
+
     pub(super) fn record(&mut self, input: &[f32]) {
         if self.limit == 0 {
             return;
