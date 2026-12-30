@@ -193,6 +193,63 @@ fn pause_and_resume_lose_and_repeat_nothing() {
 }
 
 #[test]
+fn filters_catch_up_if_playback_advances_during_tempo_preparation() {
+    use crate::PlaybackSpeed;
+    use crate::dsp::{Band, FilterKind};
+
+    let mut profiles = DspProfiles::default();
+    profiles.fallback.settings.eq_enabled = true;
+    profiles.fallback.settings.bands =
+        vec![Band { kind: FilterKind::Notch, frequency_hz: 50., q: 12., ..Band::default() }];
+    let plan = profiles.prepare(None, RATE).unwrap();
+    let input: Vec<f32> = (0..8192)
+        .flat_map(|i| {
+            let v = (std::f32::consts::TAU * i as f32 / 960.).sin();
+            [v, -0.75 * v]
+        })
+        .collect();
+    for pitch_semitones in [0., 12., -12., 3.5] {
+        let (mut feeder, mut renderer, link) = make(RAMP, 8192);
+        link.controls.set_dsp(profiles.clone()).unwrap();
+        let speed = PlaybackSpeed { tempo: 1.5, pitch_semitones };
+        feeder.remember_input(0, 0, speed, &input);
+        feeder.push(&vec![0.; 4096 * CHANNELS]);
+        pull_exact(&mut renderer, 611);
+        let mut change = feeder.prepare_retime();
+
+        // Another callback finished while the decoder was warming the EQ.
+        pull_exact(&mut renderer, 640);
+        change.end = feeder.fade_end();
+        let mut prefix = feeder
+            .media
+            .as_ref()
+            .unwrap()
+            .before(change.end, &feeder.history, feeder.pushed - change.end)
+            .unwrap()
+            .samples;
+        let mut reference = Processor::new(plan);
+        reference.process(&mut prefix);
+        let mut tail = [0.42, 0.19, 0.21, 0.34];
+        let mut expected = tail;
+        reference.process(&mut expected);
+
+        feeder.commit_retime(change);
+        let correction = feeder.alignment.unwrap();
+        let mut actual = Processor::new(plan);
+        actual.align_filters(&correction);
+        actual.process(&mut tail);
+        for (sample, expected) in tail.into_iter().zip(expected) {
+            assert!((sample - expected).abs() < 1e-6, "pitch {pitch_semitones}: {sample} vs {expected}");
+        }
+        let mut bypass = Processor::new(DspPlan::bypass(RATE));
+        bypass.align_filters(&correction);
+        let original = tail;
+        bypass.process(&mut tail);
+        assert_eq!(tail, original);
+    }
+}
+
+#[test]
 fn a_flush_fades_out_drops_the_rest_and_continues_at_the_new_audio() {
     let (mut feeder, mut renderer, link) = make(RAMP, 8192);
     feeder.push(&vec![1.0; 3000 * CHANNELS]);

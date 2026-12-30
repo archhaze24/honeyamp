@@ -34,6 +34,10 @@ impl Wsola {
         }
     }
 
+    pub(super) fn input_end(&self) -> u64 {
+        self.input.end()
+    }
+
     pub(super) fn process(&mut self, frames: &[Frame], target: u64, finish: bool, out: &mut Vec<f32>) {
         self.input.frames.extend_from_slice(frames);
         let mut hop = self.hop;

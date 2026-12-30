@@ -34,7 +34,7 @@ mod history;
 pub(crate) use history::Warmup;
 
 use crate::analysis::SpectrumTap;
-use crate::dsp::{DspPlan, DspProfiles, Processor};
+use crate::dsp::{DspPlan, DspProfiles, FilterHistory, Processor};
 
 /// The stream is always interleaved stereo.
 pub(crate) const CHANNELS: usize = 2;
@@ -153,6 +153,7 @@ struct DspControl {
 struct DspOutput {
     device: Option<String>,
     rate: u32,
+    plan: DspPlan,
     plans: triple_buffer::Input<DspPlan>,
 }
 
@@ -205,7 +206,8 @@ impl Controls {
         profiles.validate()?;
         let mut dsp = self.dsp.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(output) = &mut dsp.output {
-            output.plans.write(profiles.prepare(output.device.as_deref(), output.rate)?);
+            output.plan = profiles.prepare(output.device.as_deref(), output.rate)?;
+            output.plans.write(output.plan);
         }
         dsp.profiles = profiles;
         Ok(())
@@ -215,7 +217,7 @@ impl Controls {
         let mut dsp = self.dsp.lock().unwrap_or_else(PoisonError::into_inner);
         let plan = dsp.profiles.prepare(device, rate).unwrap_or_else(|_| DspPlan::bypass(rate));
         let (plans, output) = triple_buffer::triple_buffer(&plan);
-        dsp.output = Some(DspOutput { device: device.map(str::to_owned), rate, plans });
+        dsp.output = Some(DspOutput { device: device.map(str::to_owned), rate, plan, plans });
         output
     }
 }
@@ -345,7 +347,7 @@ pub(crate) fn stream(
     let capacity = config.buffer_frames.max(1024) * CHANNELS;
     let (producer, consumer) = RingBuffer::<f32>::new(capacity);
     let (instruction_tx, instruction_rx) = RingBuffer::<Tagged>::new(32);
-    let (flush_tx, flush_rx) = triple_buffer::triple_buffer(&Flush::default());
+    let (flush_tx, flush_rx) = triple_buffer::triple_buffer(&(Flush::default(), None));
     let link = Arc::new(Link {
         controls,
         sample_rate: config.sample_rate,
@@ -368,6 +370,8 @@ pub(crate) fn stream(
         instructions: instruction_tx,
         flushes: flush_tx,
         last_flush: Flush::default(),
+        media: None,
+        alignment: None,
         history: history::History::new(config.sample_rate, capacity, config.ramp_frames > 0),
         backlog: VecDeque::new(),
         link: Arc::clone(&link),
@@ -413,13 +417,22 @@ pub(crate) fn stream(
 // The engine's end
 // ---------------------------------------------------------------------------------------------
 
+/// Keep preparation separate from the cut. Reopening or seeking the
+/// decoder can fail, in which case playback continues untouched.
+pub(crate) struct Retime {
+    pub(crate) end: u64,
+    prepared: Option<Box<(u64, FilterHistory)>>,
+}
+
 /// The engine thread's end of a stream.
 pub(crate) struct Feeder {
     producer: Producer<f32>,
     instructions: Producer<Tagged>,
-    flushes: triple_buffer::Input<Flush>,
+    flushes: triple_buffer::Input<(Flush, Option<FilterHistory>)>,
     last_flush: Flush,
     history: history::History,
+    media: Option<history::MediaHistory>,
+    alignment: Option<FilterHistory>,
     /// Instructions that did not fit into the ring yet.
     backlog: VecDeque<Tagged>,
     link: Arc<Link>,
@@ -446,10 +459,14 @@ impl Feeder {
 
     /// Where new audio should pick up after a live speed change. Include both samples
     /// submitted to the device and those the renderer will use to finish the old ramp.
-    pub(crate) fn fade_end(&self) -> u64 {
+    fn fade_end(&self) -> u64 {
         let cursor = self.link.cursor();
         let fade = self.link.fade_frames.load(Ordering::Relaxed);
         (cursor + u64::from(fade)).min(self.pushed)
+    }
+
+    pub(crate) fn remember_input(&mut self, start: u64, offset: u64, speed: crate::PlaybackSpeed, samples: &[f32]) {
+        history::MediaHistory::record(&mut self.media, &self.history, start, offset, speed, samples);
     }
 
     /// Snapshot just the input the listener heard, excluding both kinds of buffering.
@@ -469,7 +486,11 @@ impl Feeder {
         // A speed change has already removed these frames from the history
         // even if the device closes before the renderer skips them.
         let skipped = self.last_flush.to.saturating_sub(cursor.max(self.last_flush.fade_until));
-        self.history.before(self.pushed.saturating_sub(skipped).saturating_sub(heard))
+        let ahead = self.pushed.saturating_sub(skipped).saturating_sub(heard);
+        self.media
+            .as_ref()
+            .and_then(|media| media.before(heard, &self.history, ahead))
+            .or_else(|| self.history.before(ahead))
     }
 
     /// Prime the new processor from recent dry audio, without enqueueing it again.
@@ -551,16 +572,48 @@ impl Feeder {
     /// Drop everything that has not been played yet. Returns the position at which new audio
     /// continues.
     pub(crate) fn flush(&mut self, fade_out: bool, fade_in: bool, boundary: Option<u64>) -> u64 {
+        self.media = None;
+        self.alignment = None;
         self.history.clear();
         self.replace_buffer(fade_out, fade_in, boundary, self.last_flush.discontinuity.wrapping_add(1))
     }
 
-    /// The new speed continues at the next source frame. Keep the effects and
-    /// only the input preceding that frame for a subsequent device change.
-    pub(crate) fn retime(&mut self, end: u64) -> u64 {
-        // A previous edit may already have removed the tail up to its destination.
+    /// Warming a long filter chain can outlast the fade at high sample
+    /// rates. Let the old audio play, then choose the cut using a fresh
+    /// cursor. Only the intervening frames remain to process.
+    pub(crate) fn prepare_retime(&self) -> Retime {
+        let prepared = self.media.as_ref().and_then(|media| {
+            let at = self.fade_end();
+            let discarded = self.pushed.saturating_sub(at.max(self.last_flush.to));
+            let (frame, input) = media.whole_frames(at, &self.history, discarded)?;
+            let plan = {
+                let dsp = self.link.controls.dsp.lock().unwrap_or_else(PoisonError::into_inner);
+                dsp.output.as_ref()?.plan
+            };
+            FilterHistory::prepare(plan, &input.samples).map(|state| Box::new((frame, state)))
+        });
+        Retime { end: self.fade_end(), prepared }
+    }
+
+    /// Repeated edits at the same frame share the correction.
+    pub(crate) fn commit_retime(&mut self, change: Retime) {
+        let end = change.end;
         let discarded = self.pushed.saturating_sub(end.max(self.last_flush.to));
         self.history.discard_tail(discarded);
+        if end > self.last_flush.to {
+            self.alignment = None;
+        }
+        let Some(media) = self.media.take() else { return };
+        let Some(input) = media.before(end, &self.history, 0) else { return };
+        self.history.clear();
+        self.history.record(&input.samples);
+        if let Some(prepared) = change.prepared {
+            let (frame, state) = *prepared;
+            self.alignment = media.catch_up(state, frame, end);
+        }
+    }
+
+    pub(crate) fn retime(&mut self, end: u64) -> u64 {
         self.replace_buffer(end > self.link.cursor(), true, Some(end), self.last_flush.discontinuity)
     }
 
@@ -577,7 +630,7 @@ impl Feeder {
         }
         let flush = Flush { to: self.pushed, fade_until, epoch: self.epoch, discontinuity, fade_out, fade_in };
         self.last_flush = flush;
-        self.flushes.write(flush);
+        self.flushes.write((flush, self.alignment.clone()));
         self.link.wake_consumer();
         self.pushed
     }
@@ -596,6 +649,8 @@ impl Feeder {
         }
         self.carry.clear();
         self.carry_start = 0;
+        self.media = None;
+        self.alignment = None;
         self.history.clear();
         self.instruct(Instruction::Cut { from: position, to: self.pushed });
         self.pushed
@@ -776,7 +831,7 @@ pub struct Pulled {
 pub struct Renderer {
     consumer: Consumer<f32>,
     instructions: Consumer<Tagged>,
-    flushes: triple_buffer::Output<Flush>,
+    flushes: triple_buffer::Output<(Flush, Option<FilterHistory>)>,
     link: Arc<Link>,
     /// Stream position of the next frame to play.
     cursor: u64,
@@ -914,9 +969,9 @@ impl Renderer {
 
     /// Take over a flush the engine made since the last look.
     fn take_flush(&mut self) {
-        let previous = self.flushes.output_buffer().discontinuity;
+        let previous = self.flushes.output_buffer().0.discontinuity;
         if self.flushes.update() {
-            let mut flush = *self.flushes.output_buffer();
+            let mut flush = self.flushes.output_buffer().0;
             self.reset_after_fade |= flush.discontinuity != previous;
             if let Some((from, _)) = self.cuts.first() {
                 flush.fade_until = flush.fade_until.min(from);
@@ -957,7 +1012,7 @@ impl Renderer {
                             fade_until: to,
                             fade_out: true,
                             fade_in: false,
-                            ..*self.flushes.output_buffer()
+                            ..self.flushes.output_buffer().0
                         });
                         self.cuts.clear();
                     }
@@ -1113,6 +1168,8 @@ impl Renderer {
                 // edit drains the same signal through the end of the fade.
                 if std::mem::take(&mut self.reset_after_fade) {
                     self.dsp.reset();
+                } else if let Some(history) = &self.flushes.output_buffer().1 {
+                    self.dsp.align_filters(history);
                 }
                 // When the stale audio ran out before its fade-out did (nothing was buffered
                 // past what was just played), the new audio ramps in instead, so that a flush

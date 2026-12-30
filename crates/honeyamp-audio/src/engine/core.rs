@@ -52,7 +52,7 @@ struct Queued {
 
 enum Reposition {
     Seek(Option<SeekId>),
-    SpeedChange { previous_end: u64 },
+    SpeedChange(pipeline::Retime),
 }
 
 impl Queued {
@@ -255,7 +255,9 @@ impl Stream {
     fn push_stereo(&mut self, samples: &[f32]) {
         if let Some(stretch) = &mut self.stretch {
             self.stretched.clear();
-            stretch.process(samples, &mut self.stretched);
+            stretch.process(samples, &mut self.stretched, |offset, input| {
+                self.feeder.remember_input(self.session_base, offset, self.speed, input);
+            });
             self.feeder.push(&self.stretched);
         } else {
             self.feeder.push(samples);
@@ -278,7 +280,9 @@ impl Stream {
         }
         if let Some(mut stretch) = self.stretch.take() {
             scratch.clear();
-            stretch.finish(scratch);
+            stretch.finish(scratch, |offset, input| {
+                self.feeder.remember_input(self.session_base, offset, self.speed, input);
+            });
             self.feeder.push(scratch);
         }
         self.session_rate = None;
@@ -1369,7 +1373,8 @@ impl Core {
         // A short fade may cross one or more gapless boundaries. The previous tempo
         // plays through the fade, so resume at the frame *after* it in the right entry.
         // Leave the natural ending alone if the entire queue fits in the ramp.
-        let end = stream.feeder.fade_end();
+        let change = stream.feeder.prepare_retime();
+        let end = change.end;
         let Some(index) = self.flights.iter().position(|f| f.end.is_none_or(|limit| end < limit)) else {
             return;
         };
@@ -1377,7 +1382,7 @@ impl Core {
         if let Some(position) = position
             && position.frames != Some(position.frame)
         {
-            self.seek_flight(index, position.frame, Reposition::SpeedChange { previous_end: end });
+            self.seek_flight(index, position.frame, Reposition::SpeedChange(change));
         }
     }
 
@@ -1421,9 +1426,9 @@ impl Core {
     /// A speed change continues the queue after `previous_end`. Only an explicit seek
     /// replaces the timeline immediately and sends a seek event.
     fn seek_flight(&mut self, index: usize, frame: u64, reason: Reposition) {
-        let (previous_end, request) = match reason {
+        let (change, request) = match reason {
             Reposition::Seek(request) => (None, request),
-            Reposition::SpeedChange { previous_end } => (Some(previous_end), None),
+            Reposition::SpeedChange(change) => (Some(change), None),
         };
         let Some(target) = self.flights.get(index) else { return };
         let (id, rate, gain) = (target.track.id, target.info.sample_rate, target.track.gain);
@@ -1468,6 +1473,11 @@ impl Core {
         self.forget_stale_preopened();
         let Some(stream) = self.stream.as_mut() else { return };
         stream.discard_session();
+        let previous_end = change.map(|change| {
+            let end = change.end;
+            stream.feeder.commit_retime(change);
+            end
+        });
         let frames = decoding.decoder.info().frames;
         let begin = {
             // The renderer can skip the discarded buffer as soon as flush publishes it.

@@ -86,7 +86,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### eq
 
-[R29 · Open Sound](playback.md#r29) · [R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R38 · Exchange a preset](playback.md#r38) · [S75 · Choose a sound preset](settings.md#s75)
+[R29 · Open Sound](playback.md#r29) · [R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R37 · Check the signal path](playback.md#r37) · [R38 · Exchange a preset](playback.md#r38) · [S75 · Choose a sound preset](settings.md#s75)
 
 ### filter
 
@@ -378,7 +378,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### rescan-library
 
-[A09 · Install on Linux](start.md#a09) · [D03 · Rescan the library](files.md#d03) · [D05 · Album art](files.md#d05) · [D23 · Correct a FLAC title](files.md#d23)
+[A09 · Install on Linux](start.md#a09) · [D03 · Rescan the library](files.md#d03) · [D05 · Album art](files.md#d05) · [D23 · Correct a FLAC title](files.md#d23) · [R37 · Check the signal path](playback.md#r37)
 
 ### resume-library
 
@@ -446,7 +446,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### tempo
 
-[R33 · Change speed and pitch](playback.md#r33)
+[R33 · Change speed and pitch](playback.md#r33) · [R37 · Check the signal path](playback.md#r37)
 
 ### toggle-format-info
 

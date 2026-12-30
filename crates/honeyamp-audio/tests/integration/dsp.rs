@@ -342,10 +342,10 @@ fn tempo_edits_keep_the_signal_history_while_playing_and_paused() {
 }
 
 #[test]
-fn reconnecting_before_the_new_tempo_is_audible_only_warms_up_with_the_old_audio() {
+fn reconnecting_during_a_tempo_change_aligns_the_filters_with_the_media_clock() {
     let source = bass_tone("retime_device");
     for settings in sustained_effects() {
-        for rendered in [0, 320, 960] {
+        for rendered in [0, 320, 960, 1600, 10_000] {
             let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
             engine.set_dsp(settings.clone()).unwrap();
             engine.play(vec![source.clone()]);
@@ -367,6 +367,29 @@ fn reconnecting_before_the_new_tempo_is_audible_only_warms_up_with_the_old_audio
             let after = peak(&output.pull_exact(4800)[2 * 960..]);
             assert!((after - before).abs() <= before * 0.07 + 0.001, "after {rendered} frames: {before} to {after}");
         }
+    }
+}
+
+#[test]
+fn successive_tempo_changes_keep_the_notch_at_the_phase_of_the_restarted_signal() {
+    let source = bass_tone("retime_twice");
+    let [_, notch] = sustained_effects();
+    for tempo in [0.5, 1.25, 1.5, 2.] {
+        let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
+        engine.set_dsp(notch.clone()).unwrap();
+        engine.play(vec![source.clone()]);
+        engine.sync();
+        output.set_latency(240);
+        let before = output.pull_exact(62_400);
+        assert!(peak(&before[2 * 60_960..]) < 0.001);
+        engine.set_speed(PlaybackSpeed { tempo, pitch_semitones: 0. }).unwrap();
+        engine.sync();
+        output.pull_exact(4800);
+
+        engine.set_speed(PlaybackSpeed::default()).unwrap();
+        engine.sync();
+        let after = peak(&output.pull_exact(4800)[2 * 1920..]);
+        assert!(after < 0.001, "50 Hz leaked through after {tempo}x: {after}");
     }
 }
 

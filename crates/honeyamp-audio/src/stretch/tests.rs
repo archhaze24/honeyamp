@@ -15,11 +15,31 @@ fn tone(rate: u32, frames: usize, frequency: f64, level: f32) -> Vec<f32> {
         .collect()
 }
 
+#[test]
+fn tempo_history_follows_the_pitch_resampler_across_packets_and_its_final_tail() {
+    let input = tone(48_000, 16_383, 61., 0.5);
+    for pitch in [-12., 0., 12.] {
+        let mut stretch = Stretch::new(48_000, speed(1.25, pitch));
+        let mut played = Vec::new();
+        let mut history = Vec::new();
+        let mut remember = |at, samples: &[f32]| {
+            assert_eq!(at * 2, history.len() as u64);
+            history.extend_from_slice(samples);
+        };
+        for packet in input.chunks(701) {
+            stretch.process(packet, &mut played, &mut remember);
+        }
+        stretch.finish(&mut played, remember);
+        assert_eq!(history, render(48_000, PlaybackSpeed::linked((pitch / 12.).exp2()), &input));
+        assert_eq!(played.len(), 2 * speed(1.25, pitch).output_frames(16_383) as usize);
+    }
+}
+
 fn render(rate: u32, speed: PlaybackSpeed, input: &[f32]) -> Vec<f32> {
     let mut stretch = Stretch::new(rate, speed);
     let mut output = Vec::new();
-    stretch.process(input, &mut output);
-    stretch.finish(&mut output);
+    stretch.process(input, &mut output, |_, _| {});
+    stretch.finish(&mut output, |_, _| {});
     assert_eq!(output.len() as u64, speed.output_frames((input.len() / 2) as u64) * 2);
     output
 }
@@ -30,10 +50,10 @@ fn identity_appends_the_original_samples() {
     let input = tone(44_100, 8_107, 222.0, 0.8);
     let mut output = vec![1.0, -0.5];
     for block in input.chunks(177) {
-        stretch.process(block, &mut output);
-        stretch.process(&[], &mut output);
+        stretch.process(block, &mut output, |_, _| {});
+        stretch.process(&[], &mut output, |_, _| {});
     }
-    stretch.finish(&mut output);
+    stretch.finish(&mut output, |_, _| {});
     assert_eq!(&output[..2], &[1.0, -0.5]);
     assert_eq!(&output[2..], &input);
 }
@@ -52,9 +72,9 @@ fn short_sessions_are_exact_and_neither_edge_is_silent() {
         let mut stretch = Stretch::new(8_000, settings);
         for frames in [0, 1, 2, 3, 5, 17, 100, 159, 160, 161, 239, 240, 241, 507, 1_103, 4_097] {
             let mut out = Vec::new();
-            stretch.process(&[0.375, -0.125].repeat(frames), &mut out);
-            stretch.finish(&mut out);
-            stretch.finish(&mut out);
+            stretch.process(&[0.375, -0.125].repeat(frames), &mut out, |_, _| {});
+            stretch.finish(&mut out, |_, _| {});
+            stretch.finish(&mut out, |_, _| {});
             assert_eq!(out.len() as u64, 2 * settings.output_frames(frames as u64), "{settings:?}, {frames}");
             for &[l, r] in out.as_chunks::<2>().0 {
                 assert!((l - 0.375).abs() < 1e-6 && (r + 0.125).abs() < 1e-6, "{settings:?}, {frames}: {l}, {r}");
@@ -74,15 +94,15 @@ fn block_sizes_and_checkpoint_rewind_are_inaudible() {
         let mut output = Vec::new();
         let mut stretch = Stretch::new(22_050, settings);
         let (first, next) = input.split_at(19_511);
-        stretch.process(first, &mut output);
+        stretch.process(first, &mut output, |_, _| {});
         let mut checkpoint = stretch.clone();
         let mut discarded = Vec::new();
-        stretch.process(&input[..3_013], &mut discarded);
-        stretch.finish(&mut discarded);
+        stretch.process(&input[..3_013], &mut discarded, |_, _| {});
+        stretch.finish(&mut discarded, |_, _| {});
         for block in next.chunks(137) {
-            checkpoint.process(block, &mut output);
+            checkpoint.process(block, &mut output, |_, _| {});
         }
-        checkpoint.finish(&mut output);
+        checkpoint.finish(&mut output, |_, _| {});
         assert!(output == expected, "{settings:?}");
     }
 }
@@ -178,12 +198,12 @@ fn silence_streams_with_bounded_lookahead() {
         let mut stretch = Stretch::new(rate, settings);
         let mut out = Vec::new();
         for i in 1..=97 {
-            stretch.process(&[0.0; 734], &mut out);
+            stretch.process(&[0.0; 734], &mut out, |_, _| {});
             let target = settings.output_frames(i * 367);
             assert!((out.len() / 2) as u64 <= target);
             assert!(target - (out.len() / 2) as u64 <= u64::from(rate) / 5, "{settings:?}, block {i}");
         }
-        stretch.finish(&mut out);
+        stretch.finish(&mut out, |_, _| {});
         assert_eq!(out.len() as u64, 2 * settings.output_frames(97 * 367));
         assert!(out.iter().all(|&sample| sample == 0.0));
     }

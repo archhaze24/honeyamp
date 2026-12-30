@@ -9,6 +9,7 @@ mod processor;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use processor::FilterHistory;
 pub use processor::Processor;
 
 use crate::loudness::{db_to_linear, linear_to_db};

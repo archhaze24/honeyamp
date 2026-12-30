@@ -17,6 +17,14 @@ pub(super) struct Biquad {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Delays([[f64; 2]; 2]);
 
+impl Delays {
+    pub(super) fn interpolate(&mut self, earlier: Self, fraction: f64) {
+        for (next, prev) in self.0.as_flattened_mut().iter_mut().zip(earlier.0.as_flattened()) {
+            *next = prev + (*next - prev) * fraction;
+        }
+    }
+}
+
 impl Biquad {
     pub(super) fn new(band: Band, sample_rate: u32) -> Self {
         // Audio EQ Cookbook formulas with Q defining the bandwidth or shelf resonance.

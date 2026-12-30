@@ -3089,7 +3089,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Change sample rates between tracks\n\nOpen Sound and press 4. Check each track's rate in Signal path as it starts.\n\n**Response** The track rate changes in Sound. The output rate stays the same.\n\n[[playback#R40|R40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L289)"
+      "text": "### Change sample rates between tracks\n\nOpen Sound and press 4. Check each track's rate in Signal path as it starts.\n\n**Response** The track rate changes in Sound. The output rate stays the same.\n\n[[playback#R40|R40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L293)"
     },
     {
       "id": "lyrics-area-1",

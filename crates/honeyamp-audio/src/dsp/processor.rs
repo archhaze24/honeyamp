@@ -36,6 +36,44 @@ impl Dynamics {
     }
 }
 
+/// Filter delays at a particular media frame. The decoder prepares them
+/// ahead of a change in tempo, leaving the compressor on the playback clock.
+#[derive(Clone)]
+pub(crate) struct FilterHistory {
+    plan: DspPlan,
+    delays: [Delays; MAX_BANDS],
+}
+
+impl FilterHistory {
+    pub(crate) fn prepare(plan: DspPlan, input: &[f32]) -> Option<Self> {
+        if plan.filters().is_empty() {
+            return None;
+        }
+        let mut history = Self { plan, delays: [Delays::default(); MAX_BANDS] };
+        history.advance(input);
+        Some(history)
+    }
+
+    /// For a linear filter, interpolating two adjacent states also
+    /// interpolates their response to every sample that follows.
+    pub(crate) fn advance_fraction(&mut self, next: &[f32; 2], fraction: f64) {
+        let earlier = self.delays;
+        self.advance(next);
+        for (state, previous) in self.delays.iter_mut().zip(earlier) {
+            state.interpolate(previous, fraction);
+        }
+    }
+
+    pub(crate) fn advance(&mut self, input: &[f32]) {
+        for frame in input.as_chunks::<2>().0 {
+            let mut frame = frame.map(|v| if v.is_finite() { f64::from(v) } else { 0.0 });
+            for (filter, state) in self.plan.filters().iter().zip(&mut self.delays) {
+                filter.apply(&mut frame, state);
+            }
+        }
+    }
+}
+
 struct Chain {
     plan: DspPlan,
     delays: [Delays; MAX_BANDS],
@@ -146,6 +184,13 @@ impl Processor {
             let next = self.active.changed(plan);
             let old = std::mem::replace(&mut self.active, next);
             self.previous = audible.then_some(old);
+        }
+    }
+
+    /// A newer EQ edit can overtake preparation on the decoder thread.
+    pub(crate) fn align_filters(&mut self, history: &FilterHistory) {
+        if self.active.plan.filters() == history.plan.filters() {
+            self.active.delays = history.delays;
         }
     }
 

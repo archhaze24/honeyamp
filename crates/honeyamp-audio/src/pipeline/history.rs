@@ -2,7 +2,8 @@
 //! the decoder has filled the ring, so keep the input even during bypass.
 //! The decoder thread does all the work. The renderer never reads this buffer.
 
-use super::{CHANNELS, MAX_DELAY_MS};
+use super::{CHANNELS, FilterHistory, MAX_DELAY_MS};
+use crate::PlaybackSpeed;
 use crate::error::DecodeError;
 use crate::resample::{Edge, StreamResampler};
 use std::collections::VecDeque;
@@ -43,20 +44,132 @@ impl History {
     }
 
     pub(super) fn before(&self, ahead: u64) -> Option<Warmup> {
+        self.tail(ahead, self.rate as usize * WARMUP_MS / 1000)
+    }
+
+    fn tail(&self, ahead: u64, frames: usize) -> Option<Warmup> {
         let skip = usize::try_from(ahead).ok()?.checked_mul(CHANNELS)?;
         let end = self.samples.len().checked_sub(skip)?;
         if end == 0 {
             return None;
         }
-        let start = end.saturating_sub(self.rate as usize * WARMUP_MS / 1000 * CHANNELS);
+        let start = end.saturating_sub(frames * CHANNELS);
         Some(Warmup { rate: self.rate, samples: self.samples.range(start..end).copied().collect() })
+    }
+}
+
+/// Independent tempo uses overlapping grains. When a new stream starts at
+/// the media clock, its first sample can be at a different phase from the
+/// last grain. Remember the input to the stretcher for that exact position.
+pub(super) struct MediaHistory {
+    start: u64,
+    frames: u64,
+    speed: PlaybackSpeed,
+    input: History,
+}
+
+impl MediaHistory {
+    pub(super) fn record(
+        slot: &mut Option<Self>,
+        dry: &History,
+        start: u64,
+        offset: u64,
+        speed: PlaybackSpeed,
+        samples: &[f32],
+    ) {
+        if dry.limit == 0 || samples.is_empty() {
+            return;
+        }
+        if slot
+            .as_ref()
+            .is_some_and(|history| history.start != start || history.frames != offset || history.speed != speed)
+        {
+            *slot = None;
+        }
+        let current = slot.get_or_insert_with(|| {
+            // At double tempo and an octave down, one output frame
+            // consumes four frames from the pitch resampler.
+            let pitch = (f64::from(speed.pitch_semitones) / 12.0).exp2();
+            let factor = (speed.tempo_factor() / pitch).ceil() as usize;
+            Self {
+                start,
+                frames: offset,
+                speed,
+                input: History { rate: dry.rate, limit: dry.limit * factor, samples: VecDeque::new() },
+            }
+        });
+        current.input.record(samples);
+        current.frames += (samples.len() / CHANNELS) as u64;
+    }
+
+    fn pitched_frame(&self, played: u64) -> f64 {
+        let pitch = (f64::from(self.speed.pitch_semitones) / 12.0).exp2();
+        self.speed.media_frames(played, self.input.rate, self.input.rate) as f64 / pitch
+    }
+
+    /// The cut is still moving. Prepare up to a whole pitched frame so
+    /// that the remaining input can be appended without a phase change.
+    pub(super) fn whole_frames(&self, at: u64, dry: &History, ahead: u64) -> Option<(u64, Warmup)> {
+        let played = at.checked_sub(self.start).filter(|frames| *frames > 0)?;
+        let end = self.pitched_frame(played).floor();
+        Some((end as u64, self.tail(played, end, dry, ahead)?))
+    }
+
+    pub(super) fn catch_up(&self, mut state: FilterHistory, from: u64, at: u64) -> Option<FilterHistory> {
+        let end = self.pitched_frame(at.checked_sub(self.start)?);
+        let skip = self.frames.checked_sub(end as u64)?;
+        let count = usize::try_from((end as u64).checked_sub(from)?).ok()?;
+        let fraction = end.fract();
+        let extra = usize::from(fraction > 0. && skip > 0);
+        if count + extra > 0 {
+            let tail = self.input.tail(skip - extra as u64, count + extra)?;
+            let (samples, next) = tail.samples.split_at_checked(count.checked_mul(CHANNELS)?)?;
+            state.advance(samples);
+            if extra != 0 {
+                state.advance_fraction(next.try_into().ok()?, fraction);
+            }
+        }
+        Some(state)
+    }
+
+    /// Keep the audio before the last tempo edit and replace only its
+    /// stretched part with the input up to the exact frame about to play.
+    pub(super) fn before(&self, at: u64, dry: &History, ahead: u64) -> Option<Warmup> {
+        let played = at.checked_sub(self.start).filter(|frames| *frames > 0)?;
+        self.tail(played, self.pitched_frame(played), dry, ahead)
+    }
+
+    fn tail(&self, played: u64, end: f64, dry: &History, ahead: u64) -> Option<Warmup> {
+        let rate = self.input.rate;
+        let skip = self.frames.checked_sub(end as u64)?;
+        let limit = rate as usize * WARMUP_MS / 1000;
+        // A restart on a whole media frame can lie between two pitched
+        // samples. Interpolate each channel up to that boundary.
+        let fraction = end.fract() as f32;
+        let extra = usize::from(fraction > 0. && skip > 0);
+        let mut tail = self.input.tail(skip - extra as u64, limit + extra)?.samples;
+        if extra != 0 {
+            for i in 0..tail.len() - CHANNELS {
+                tail[i] += (tail[i + CHANNELS] - tail[i]) * fraction;
+            }
+            tail.truncate(tail.len() - CHANNELS);
+        }
+        let missing = limit.saturating_sub(tail.len() / CHANNELS);
+        if missing > 0
+            && let Some(mut prefix) = dry.tail(ahead.saturating_add(played), missing)
+        {
+            prefix.samples.extend(tail);
+            Some(prefix)
+        } else {
+            Some(Warmup { rate, samples: tail })
+        }
     }
 }
 
 /// Input immediately preceding the playback position, before EQ or compression.
 pub(crate) struct Warmup {
     rate: u32,
-    samples: Vec<f32>,
+    pub(super) samples: Vec<f32>,
 }
 
 impl Warmup {
@@ -97,9 +210,32 @@ mod tests {
     }
 
     #[test]
+    fn warmup_preserves_the_previous_tempo_and_interpolates_both_channels_at_the_restart() {
+        let mut dry = History::new(1_000, 200, true);
+        dry.record(&[0.1, -0.1, 0.2, -0.2, 0.7, -0.7, 0.8, -0.8, 0.9, -0.9, 1., -1.]);
+        let mut slot = None;
+        let speed = PlaybackSpeed { tempo: 1.5, pitch_semitones: 12. };
+        MediaHistory::record(&mut slot, &dry, 100, 0, speed, &[0.25, -0.5, 0.75, -1.]);
+        MediaHistory::record(&mut slot, &dry, 100, 2, speed, &[0.5, -0.75, 0.25, -0.5]);
+        let history = slot.as_ref().unwrap();
+        assert!(history.before(100, &dry, 4).is_none());
+        // After two frames we need the first 1.5 pitched frames, plus the
+        // earlier dry prefix. Neither of the queued frames should leak in.
+        assert_eq!(history.before(102, &dry, 2).unwrap().samples, [0.1, -0.1, 0.2, -0.2, 0.5, -0.75]);
+        assert!(history.before(150, &dry, 0).is_none());
+
+        // Reopening a checkpoint must not blend the discarded tail back in.
+        MediaHistory::record(&mut slot, &dry, 104, 0, speed, &[0.0; 8]);
+        assert_eq!(slot.unwrap().before(108, &dry, 0).unwrap().samples, [0.1, -0.1, 0.2, -0.2, 0., 0., 0., 0., 0., 0.]);
+    }
+
+    #[test]
     fn unsmoothed_output_needs_no_history() {
         let mut history = History::new(48_000, 96_000, false);
         history.record(&[0.5; 1024]);
         assert_eq!(history.samples.capacity(), 0);
+        let mut media = None;
+        MediaHistory::record(&mut media, &history, 0, 0, PlaybackSpeed::default(), &[0.5; 1024]);
+        assert!(media.is_none());
     }
 }

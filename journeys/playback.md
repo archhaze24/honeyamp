@@ -642,15 +642,15 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 `4 · j k · Home · End · Esc`
 
-**Start** Play a local file. Apply the same EQ preset to both outputs.
+**Start** Play a local file at low volume. For the hum check, use a 50 Hz tone. Open a terminal in a folder listed in Settings → Library → Music folders. With FFmpeg installed, run `ffmpeg -f lavfi -i sine=frequency=50:duration=120 -n hum.wav`. Run `:rescan` in honeyamp and play hum.wav.
 
 **Event** Type :eq in the player and press Enter. In Sound, press 4 or click the output name.
 
 **Response** Sound shows the track format, effects, output rate, channels and delay.
 
-**Check** Switch outputs on pause and during playback. Check for no skips or level jumps. If switching pauses the song, choose one output and resume. At 150% interface scale, End shows delay and Home the format. Esc returns to EQ.
+**Check** Use j and k to scroll. At 150% interface scale, End shows delay and Home the format. Change the default output in your system sound settings while paused and while playing. Listen for skips or volume jumps. If playback pauses, resume it. For the tone, press Esc once in Sound to show the equalizer. Check that you can hear the tone on both outputs. If the top of Sound shows Remove assignment, that output has its own EQ. On that output, repeat the filter setup below. Turn on the EQ, click Parametric and press a. Choose Notch under Filter. Click Frequency, type 50 and press Enter. Set Q to 12 the same way for a narrow cut. The tone should disappear. Click the main window, type `:tempo 1.5` and press Enter. Run `:tempo 1` to return to normal speed. Repeat the two commands, this time switching outputs between them. The tone should stay silent in both tests. Open Sound with `:eq` and remove the test filter on each output.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L540) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L540) · [dsp](commands.md#dsp) · [eq](commands.md#eq) · [tempo](commands.md#tempo) · [rescan-library](commands.md#rescan-library)
 
 ### R38
 
@@ -694,4 +694,4 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check** Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L289)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L293)

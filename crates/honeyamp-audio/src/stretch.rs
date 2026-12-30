@@ -78,16 +78,18 @@ impl Stretch {
     }
 
     /// Append the audio that can be emitted without knowing the end of the session.
-    pub(crate) fn process(&mut self, mut input: &[f32], out: &mut Vec<f32>) {
+    /// Report the pitched frames and their offset before tempo correction
+    /// moves any of them to align overlapping grains.
+    pub(crate) fn process(&mut self, mut input: &[f32], out: &mut Vec<f32>, mut remember: impl FnMut(u64, &[f32])) {
         if let Some((&right, rest)) = input.split_first()
             && let Some(left) = self.left.take()
         {
-            self.feed(&[[left, right]], false, out);
+            self.feed(&[[left, right]], false, out, &mut remember);
             input = rest;
         }
         let (frames, rest) = input.as_chunks::<2>();
         for block in frames.chunks(BLOCK) {
-            self.feed(block, false, out);
+            self.feed(block, false, out, &mut remember);
         }
         if let Some(&left) = rest.first() {
             self.left = Some(left);
@@ -95,22 +97,26 @@ impl Stretch {
     }
 
     /// Append the exact remaining duration and start a fresh session at the same speed.
-    pub(crate) fn finish(&mut self, out: &mut Vec<f32>) {
-        self.feed(&[], true, out);
+    pub(crate) fn finish(&mut self, out: &mut Vec<f32>, mut remember: impl FnMut(u64, &[f32])) {
+        self.feed(&[], true, out, &mut remember);
         self.frames_in = 0;
         self.left = None;
     }
 
-    fn feed(&mut self, input: &[Frame], finish: bool, out: &mut Vec<f32>) {
+    fn feed(&mut self, input: &[Frame], finish: bool, out: &mut Vec<f32>, remember: &mut impl FnMut(u64, &[f32])) {
         self.frames_in += input.len() as u64;
         let target = self.speed.output_frames(self.frames_in);
         match (&mut self.pitch, &mut self.tempo) {
             (None, None) => out.extend_from_slice(input.as_flattened()),
             (Some(pitch), None) => pitch.process(input, target, finish, out),
-            (None, Some(tempo)) => tempo.process(input, target, finish, out),
+            (None, Some(tempo)) => {
+                remember(tempo.input_end(), input.as_flattened());
+                tempo.process(input, target, finish, out);
+            }
             (Some(pitch), Some(tempo)) => {
                 let intermediate = (self.frames_in as f64 / pitch.ratio).ceil() as u64;
                 pitch.process(input, intermediate, finish, &mut self.scratch);
+                remember(tempo.input_end(), &self.scratch);
                 tempo.process(self.scratch.as_chunks::<2>().0, target, finish, out);
                 self.scratch.clear();
             }
