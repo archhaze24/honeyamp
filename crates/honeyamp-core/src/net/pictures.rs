@@ -20,7 +20,7 @@ use image::{DynamicImage, GenericImageView as _};
 use serde::{Deserialize, Serialize};
 
 use super::wikimedia::{self, Lookup};
-use super::{Gate, NetworkSwitch, file_stem, unix_now, write_atomically};
+use super::{Gate, LookupKey, NetworkSwitch, file_stem, unix_now, write_atomically};
 
 /// The side of a picture as kept, in pixels: a large tile on a high-density display.
 pub(crate) const SIDE: u32 = 512;
@@ -120,6 +120,14 @@ impl PictureCache {
         refresh_picture: bool,
     ) -> Result<(Option<PathBuf>, bool), super::HttpError> {
         let gate = gate.for_picture(enabled);
+        let _lookup = gate.claim(LookupKey::Picture(wish.artist))?;
+        if !refresh_picture {
+            match self.kept(&wish.artist, unix_now()) {
+                Some(Kept::Picture { path, .. }) => return Ok((Some(path), true)),
+                Some(Kept::Nothing { due: false }) => return Ok((None, true)),
+                Some(Kept::Nothing { due: true }) | None => {}
+            }
+        }
         let picture = match wikimedia::lookup(&gate, wish.artist.0.mbid(), &wish.name)? {
             Lookup::Picture { bytes, mbid } => {
                 let jpeg =
@@ -128,8 +136,8 @@ impl PictureCache {
             }
             Lookup::Nothing => None,
         };
-        // The finder and builder can answer at the same time. Keep the image and its
-        // metadata together when writing; a miss must never undo a successful lookup.
+        // Separate gates can share a cache directory. Keep the image and metadata
+        // together and never replace an existing picture with a miss.
         static KEEP: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if !gate.pictures_allowed() {

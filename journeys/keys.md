@@ -26,7 +26,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:build-caches`   [D13 · Estimate cache size](files.md#d13)
 - `Enter`   [D14 · Build caches in the background](files.md#d14)
 - `:build-caches stop`   [D15 · Stop a cache build](files.md#d15)
-- `:build-caches pictures / lyrics`   [D16 · Cache photos or lyrics](files.md#d16)
+- `:build-caches lyrics · :build-caches pictures`   [D16 · Cache photos or lyrics](files.md#d16)
 - `:history-sync`   [D17 · Shared history folder](files.md#d17)
 - `:history-sync`   [D19 · Check sync status](files.md#d19)
 - `:history-sync off`   [D20 · Pause history sync](files.md#d20)

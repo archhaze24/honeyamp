@@ -30,7 +30,7 @@ use honeyamp_library::TrackKey;
 use serde::{Deserialize, Serialize};
 
 use super::lrclib::{self, Found, LineEdition, Lyricsfile, Query};
-use super::{Gate, file_stem, unix_now, write_atomically};
+use super::{Gate, LookupKey, file_stem, unix_now, write_atomically};
 
 /// The folder of the cache, below the cache folder.
 pub(crate) const CACHE_FOLDER: &str = "lyrics-lrclib";
@@ -302,6 +302,8 @@ struct LyricsJob {
     urgency: Urgency,
     /// Ask even when an answer that stands is in the cache.
     force: bool,
+    /// Only upgrade a bulk fallback that was already present when playback asked.
+    fallback_at: Option<u64>,
     access: Access,
 }
 
@@ -312,12 +314,22 @@ impl LyricsJob {
         if !allowed() {
             return None;
         }
+        let _lookup = gate.claim(LookupKey::Lyrics(self.track)).ok()?;
+        if !allowed() {
+            return None;
+        }
         let now = unix_now();
         if !self.force
             && let Some(cached) = cache.read(&self.track)
-            && cached.stands(now)
         {
-            return Some(cached.found.synced());
+            if cached.stands(now) {
+                return Some(cached.found.synced());
+            }
+            // A build answered while this job was queued or waiting. Mark the fallback
+            // checked so publishing it won't start a second lookup.
+            if cached.bulk_fallback && self.fallback_at != Some(cached.fetched_at) && !cached.needs_lyricsfile(now) {
+                return cache.update(&self.track, &cached.found, cached.fetched_at, false).ok();
+            }
         }
         let found = lrclib::fetch(gate, &self.query).ok()?;
         if !allowed() {
@@ -474,12 +486,16 @@ impl OnlineLyrics {
             || self.gate.instrumental(&track)
             || self.asked.get(&(track, access)).is_some_and(|asked| *asked >= urgency)
             || self.failed.get(&track).is_some_and(|at| at.elapsed() < RETRY_FAILED)
-            || self.cached(&track).is_some_and(|cached| cached.stands(unix_now()))
         {
             return;
         }
+        let cached = self.cached(&track);
+        if cached.as_ref().is_some_and(|cached| cached.stands(unix_now())) {
+            return;
+        }
         let Some(query) = query() else { return };
-        self.send(LyricsJob { track, query, urgency, force: false, access });
+        let fallback_at = cached.filter(|cached| cached.bulk_fallback).map(|cached| cached.fetched_at);
+        self.send(LyricsJob { track, query, urgency, force: false, fallback_at, access });
     }
 
     /// Whether a track is being asked for.
@@ -499,7 +515,7 @@ impl OnlineLyrics {
             return false;
         }
         self.failed.remove(&track);
-        self.send(LyricsJob { track, query, urgency: Urgency::Now, force: true, access });
+        self.send(LyricsJob { track, query, urgency: Urgency::Now, force: true, fallback_at: None, access });
         true
     }
 
@@ -525,7 +541,7 @@ impl OnlineLyrics {
         self.batches.push(Batch { album, access, tracks: keys, pending, total, found: 0 });
         for (track, query) in tracks {
             self.failed.remove(&track);
-            self.send(LyricsJob { track, query, urgency: Urgency::Later, force: true, access });
+            self.send(LyricsJob { track, query, urgency: Urgency::Later, force: true, fallback_at: None, access });
         }
         Some(total)
     }
@@ -924,6 +940,39 @@ mod tests {
         assert!(!cache.write_bulk(&track, &Found::Nothing, later).unwrap());
         assert_eq!(cache.read(&track).unwrap().found, lrc);
         assert!(!cache.needs_lyricsfile(&track, later));
+    }
+
+    #[test]
+    fn playback_shares_an_inflight_bulk_fallback_but_upgrades_a_previous_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let http = Arc::new(Fixtures::default());
+        http.answer("https://lrclib.net/api/get?", 200, r#"{"syncedLyrics":"[00:02] Song"}"#);
+        let mut gate = Gate::unspaced(http.clone(), NetworkSwitch::new(true));
+        let build = gate.for_build(Arc::default());
+        let pending = build.claim(LookupKey::Lyrics(key(1))).unwrap();
+        let waiting = crate::net::fixture::pause(&mut gate, crate::net::Service::Lrclib);
+        let (send, answers) = mpsc::channel();
+        let mut online = OnlineLyrics::start(gate, dir.path(), move |done| send.send(done).unwrap()).unwrap();
+        online.want(key(1), || Some(query("First")), Urgency::Now);
+        let timeout = Duration::from_secs(5);
+        let resume = waiting.recv_timeout(timeout).expect("playback waiting for the builder");
+        online.want(key(2), || Some(query("Queued")), Urgency::Soon);
+        for track in [key(1), key(2), key(3)] {
+            online.cache.write_bulk(&track, &Found::Synced("[00:01] Old".into()), unix_now()).unwrap();
+        }
+        drop(pending);
+        resume.send(()).unwrap();
+        for track in [key(1), key(2)] {
+            let done = answers.recv_timeout(timeout).unwrap();
+            assert_eq!(done.track, track);
+            assert_eq!(done.synced, Some(true));
+            online.done(&done);
+            assert!(online.cached(&track).unwrap().stands(unix_now()));
+        }
+        assert!(http.asked().is_empty());
+        online.want(key(3), || Some(query("Previous")), Urgency::Now);
+        assert_eq!(answers.recv_timeout(timeout).unwrap().synced, Some(true));
+        assert_eq!(http.asked().len(), 1);
     }
 
     #[test]

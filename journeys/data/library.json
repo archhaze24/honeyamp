@@ -129,10 +129,10 @@
       "box": [3200, 540, 452, 358],
       "color": "6",
       "title": "Show artist photos",
-      "trigger": "Turn on Artist photos in Settings → Network.",
-      "state": "Artists view (`gr`). Artist Pictures has network access.",
-      "response": "Each photo fades in over the covers. Saved photos work offline.",
-      "check": "Failed downloads leave existing photos intact. With no match, the covers stay for 30 days.",
+      "trigger": "Turn on Artist photos in Settings → Network and press `gr` in the main window to open Artists.",
+      "state": "Turn on Network access in Settings → Network. In Plugins → Installed, allow network access for the Artist Pictures plugin.",
+      "response": "The view and the cache build share photo requests. Each photo fades in over the covers. Saved photos work offline.",
+      "check": "Open Artists during a build. A failed download keeps the old photo. If no photo matches, even a manual build skips that artist for 30 days.",
       "commands": [
         "artist-pictures"
       ],

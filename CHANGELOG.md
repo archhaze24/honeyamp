@@ -40,6 +40,7 @@ All notable changes to honeyamp are documented here. The format follows
 - With the [compressor](docs/playback.md#sound) on, the volume no longer jumps when you edit the EQ while paused or change speed during playback.
 - A hum removed with an [EQ notch filter](docs/playback.md#equalizer) no longer returns briefly when you change tempo twice or switch outputs at a different tempo.
 - On Windows, [Alt+F4](docs/windows.md#the-tray-icon) closes the main window even with Settings or a menu open. Music keeps playing unless you turned on **Quit when closing the main window**. Holding Alt+F4 in the separate Sound or search window closes only that window.
+- Playing a song or browsing artists during a [cache build](docs/commands.md#building-the-caches) no longer sends duplicate requests for the same lyrics or artist photo.
 - Playback buttons respond while the command palette fades out.
 - Resizing the window while dragging the volume slider or seek bar no longer changes the volume or position on release.
 - In [full-screen lyrics](docs/playback.md#lyrics), the album and links no longer cover the playback controls in short windows.

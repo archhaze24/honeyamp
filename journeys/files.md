@@ -266,15 +266,15 @@ Library scans, tags, archives, caches and listening history.
 
 **Cache photos or lyrics**
 
-`:build-caches pictures / lyrics`
+`:build-caches lyrics · :build-caches pictures`
 
-**Start** Network and plugin access on.
+**Start** In Settings → Network, turn on Network access. For photos, also enable Artist photos. In Plugins → Installed, grant network access to LRCLIB for lyrics and to Artist Pictures for photos.
 
-**Event** Run `:build-caches pictures` or `:build-caches lyrics`.
+**Event** Type either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.
 
-**Response** Photos need Artist photos on. Failed lookups count separately. Retry with the same command.
+**Response** Playback and the build share a lyrics lookup. The completion message counts errors without listing files. Repeat the command to retry failures.
 
-**Check** Go offline. Saved photos and synced lyrics still show. Search for a cached line. Disable Synced lyrics only to include plain text.
+**Check** Run `:network off`. Play a song and press `gl` for lyrics. For plain text, turn off "Synced lyrics only" in Settings → Playback. Search for a line in `:search-popup` and check for the song. Run `:network on` to reconnect.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155) · [build-caches](commands.md#build-caches)
 

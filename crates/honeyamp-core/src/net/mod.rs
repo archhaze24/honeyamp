@@ -41,7 +41,7 @@ pub(crate) mod wikimedia;
 
 pub use pictures::{ArtistWish, Picture, cached_picture, load_picture, load_picture_thumbnail};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -304,6 +304,24 @@ struct ServiceTiming {
     retry_at: Option<Instant>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum LookupKey {
+    Lyrics(honeyamp_library::TrackKey),
+    Picture(honeyamp_library::ArtistKey),
+}
+
+/// Keep the key until the provider has finished all its requests and the answer is on disk.
+pub(crate) struct LookupPermit<'a> {
+    active: &'a Mutex<HashSet<LookupKey>>,
+    key: LookupKey,
+}
+
+impl Drop for LookupPermit<'_> {
+    fn drop(&mut self) {
+        self.active.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.key);
+    }
+}
+
 /// The way every request goes: refused while the network is off, spaced per service.
 #[derive(Clone)]
 pub(crate) struct Gate {
@@ -316,7 +334,8 @@ pub(crate) struct Gate {
     server: Option<plugin_http::PrivateServer>,
     server_revoked: Arc<AtomicBool>,
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
-    pub(crate) instrumental: Arc<Mutex<std::collections::HashSet<honeyamp_library::TrackKey>>>,
+    active: Arc<Mutex<HashSet<LookupKey>>>,
+    pub(crate) instrumental: Arc<Mutex<HashSet<honeyamp_library::TrackKey>>>,
     /// A build stays stopped after any network switch, even if it is switched back on.
     build: Option<(u64, Arc<AtomicBool>)>,
     /// An artist lookup belongs to one generation of the artist pictures setting.
@@ -325,6 +344,8 @@ pub(crate) struct Gate {
     preload: Option<u64>,
     /// Requests are not spaced in tests.
     spaced: bool,
+    #[cfg(test)]
+    on_wait: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Gate {
@@ -338,11 +359,14 @@ impl Gate {
             server: None,
             server_revoked: Arc::default(),
             timing: Arc::default(),
+            active: Arc::default(),
             instrumental: Arc::default(),
             build: None,
             pictures: None,
             preload: None,
             spaced: true,
+            #[cfg(test)]
+            on_wait: None,
         }
     }
 
@@ -406,10 +430,16 @@ impl Gate {
     }
 
     pub(crate) fn wait(&self, duration: Duration) {
-        Self::wait_while(duration, || self.is_on());
+        self.wait_while(duration, || self.is_on());
     }
 
-    fn wait_while(duration: Duration, active: impl Fn() -> bool) {
+    fn wait_while(&self, duration: Duration, active: impl Fn() -> bool) {
+        #[cfg(test)]
+        if !duration.is_zero()
+            && let Some(on_wait) = &self.on_wait
+        {
+            return on_wait();
+        }
         let started = Instant::now();
         while active() {
             let left = duration.saturating_sub(started.elapsed());
@@ -426,38 +456,88 @@ impl Gate {
         self.get_while(service, url, &|| true)
     }
 
-    fn get_while(&self, service: Service, url: &str, current: &dyn Fn() -> bool) -> Result<HttpResponse, HttpError> {
+    fn request_allowed(&self, service: Service) -> impl Fn() -> bool + '_ {
         // A later grant never revives a request from before revocation.
         let grant = &self.permissions.for_service(service).0;
         let generation = grant.load(Ordering::Acquire);
         let epoch = self.switch.0.load(Ordering::Acquire);
-        let allowed = || {
+        move || {
             epoch == self.switch.0.load(Ordering::Acquire)
                 && generation % 2 == 1
                 && grant.load(Ordering::Acquire) == generation
                 && self.is_on()
-        };
+        }
+    }
+
+    fn request_wait(&self, service: Service, reserve: bool) -> Duration {
         let spacing =
             if service == Service::Lrclib && self.build.is_some() { BULK_LYRICS_SPACING } else { service.spacing() };
+        let mut timings = self.timing.lock().unwrap_or_else(PoisonError::into_inner);
+        let timing = timings.entry(service).or_default();
+        let now = Instant::now();
+        let paced = timing.last_request.filter(|_| self.spaced).map_or(now, |at| at + spacing);
+        let wait = paced.max(timing.retry_at.unwrap_or(now)).saturating_duration_since(now);
+        if reserve && wait.is_zero() {
+            timing.last_request = Some(now);
+        }
+        wait
+    }
+
+    /// Only one worker may check and fill a cache entry at a time.
+    fn claim(&self, key: LookupKey) -> Result<LookupPermit<'_>, HttpError> {
+        let service = match key {
+            LookupKey::Lyrics(_) => Service::Lrclib,
+            LookupKey::Picture(_) => Service::Commons,
+        };
+        let allowed = self.request_allowed(service);
+        while allowed() {
+            if self.active.lock().unwrap_or_else(PoisonError::into_inner).insert(key) {
+                return Ok(LookupPermit { active: &self.active, key });
+            }
+            self.wait_while(SWITCH_CHECK, &allowed);
+        }
+        Err(HttpError::Offline)
+    }
+
+    /// Leave the key free for playback while the builder waits for its slower LRCLIB slot.
+    /// Check the cache before waiting again and after acquiring the key. Only an actual
+    /// request consumes the slot.
+    pub(crate) fn claim_bulk_lyrics(
+        &self,
+        track: honeyamp_library::TrackKey,
+        playing: &AtomicBool,
+        needed: impl Fn() -> bool,
+    ) -> Result<Option<LookupPermit<'_>>, HttpError> {
+        let allowed = self.request_allowed(Service::Lrclib);
+        while allowed() {
+            if playing.load(Ordering::Acquire) {
+                self.wait_while(SWITCH_CHECK, &allowed);
+                continue;
+            }
+            let wait = self.request_wait(Service::Lrclib, false);
+            if wait.is_zero() {
+                let permit = self.claim(LookupKey::Lyrics(track))?;
+                return Ok(needed().then_some(permit));
+            }
+            if !needed() {
+                return Ok(None);
+            }
+            self.wait_while(wait, &allowed);
+        }
+        Err(HttpError::Offline)
+    }
+
+    fn get_while(&self, service: Service, url: &str, current: &dyn Fn() -> bool) -> Result<HttpResponse, HttpError> {
+        let allowed = self.request_allowed(service);
         loop {
             if !allowed() {
                 return Err(HttpError::Offline);
             }
-            let wait = {
-                let mut timings = self.timing.lock().unwrap_or_else(PoisonError::into_inner);
-                let timing = timings.entry(service).or_default();
-                let now = Instant::now();
-                let paced = timing.last_request.filter(|_| self.spaced).map_or(now, |at| at + spacing);
-                let wait = paced.max(timing.retry_at.unwrap_or(now)).saturating_duration_since(now);
-                if wait.is_zero() {
-                    timing.last_request = Some(now);
-                }
-                wait
-            };
+            let wait = self.request_wait(service, true);
             if wait.is_zero() {
                 break;
             }
-            Self::wait_while(wait, allowed);
+            self.wait_while(wait, &allowed);
         }
         if !allowed() {
             return Err(HttpError::Offline);
@@ -504,6 +584,23 @@ pub(crate) fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> std::io:
 #[cfg(test)]
 pub(crate) mod fixture {
     use super::*;
+    use std::sync::mpsc;
+
+    /// Hold a worker at its next wait. Other unspaced gate clones can run to completion.
+    pub(crate) fn pause(gate: &mut Gate, service: Service) -> mpsc::Receiver<mpsc::Sender<()>> {
+        gate.spaced = true;
+        let timing = gate.timing.clone();
+        timing.lock().unwrap().entry(service).or_default().last_request =
+            Some(Instant::now() + Duration::from_secs(60));
+        let (entered, waiting) = mpsc::channel();
+        gate.on_wait = Some(Arc::new(move || {
+            let (resume, next) = mpsc::channel();
+            entered.send(resume).unwrap();
+            next.recv_timeout(Duration::from_secs(5)).unwrap();
+            timing.lock().unwrap().remove(&service);
+        }));
+        waiting
+    }
 
     /// Answers URLs that start with a prefix it knows; 404 for others. Counts requests.
     #[derive(Default)]
@@ -596,6 +693,42 @@ mod tests {
         let gate = Gate::unspaced(Arc::new(Revoke(grants.clone())), NetworkSwitch::new(true)).with_permissions(grants);
         assert_eq!(gate.get(Service::Lrclib, "lyrics"), Err(HttpError::Offline));
         assert!(gate.get(Service::Commons, "picture").is_ok());
+    }
+
+    #[test]
+    fn a_waiter_drops_a_cancelled_lookup_even_if_access_returns() {
+        let switch = NetworkSwitch::new(true);
+        let gate = Gate::unspaced(Arc::new(fixture::Fixtures::default()), switch.clone());
+        let enabled = NetworkSwitch::new(true);
+        let key = LookupKey::Picture(honeyamp_library::ArtistKey::from_name("One"));
+        let _owner = gate.claim(key).unwrap();
+        for setting in [&switch, &gate.permissions.pictures, &enabled] {
+            let mut waiter = gate.for_picture(&enabled);
+            let waiting = fixture::pause(&mut waiter, Service::MusicBrainz);
+            let worker = std::thread::spawn(move || waiter.claim(key).err());
+            let resume = waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+            setting.set(false);
+            setting.set(true);
+            resume.send(()).unwrap();
+            assert_eq!(worker.join().unwrap(), Some(HttpError::Offline));
+        }
+    }
+
+    #[test]
+    fn a_filled_gap_neither_consumes_a_slot_nor_waits_out_retry_after() {
+        let mut build =
+            Gate::new(Arc::new(fixture::Fixtures::default()), NetworkSwitch::new(true)).for_build(Arc::default());
+        build.on_wait = Some(Arc::new(|| panic!("no request needed")));
+        let track = honeyamp_library::TrackKey::from_names("Artist", "Album", 1, Some(1), "Song");
+        let playing = AtomicBool::new(false);
+        for retry_at in [None, Some(Instant::now() + Duration::from_secs(60))] {
+            build.timing.lock().unwrap().entry(Service::Lrclib).or_default().retry_at = retry_at;
+            assert!(build.claim_bulk_lyrics(track, &playing, || false).unwrap().is_none());
+            let timings = build.timing.lock().unwrap();
+            let timing = &timings[&Service::Lrclib];
+            assert_eq!(timing.last_request, None);
+            assert_eq!(timing.retry_at, retry_at);
+        }
     }
 
     #[test]

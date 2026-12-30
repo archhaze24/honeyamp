@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -138,10 +138,9 @@ impl Jobs {
             let foreground = setup.fetching_lyrics.clone();
             workers.lyrics =
                 Worker::start("ha-cache-lyrics", gate.clone(), self.lyrics, move |gate, (track, query)| {
-                    while foreground.load(Ordering::Acquire) && gate.lyrics_allowed() {
-                        gate.wait(Duration::from_millis(50));
-                    }
-                    let Some(synced) = fetch_lyrics(gate, &cache, track, &query)? else { return Ok(false) };
+                    let Some(synced) = fetch_lyrics(gate, &cache, track, &query, &foreground)? else {
+                        return Ok(false);
+                    };
                     let _ = input.send(Input::CacheLyrics(track));
                     Ok(synced)
                 });
@@ -151,11 +150,17 @@ impl Jobs {
     }
 }
 
+/// Playback can fill a gap after the survey, even while the builder waits for LRCLIB.
 /// Return whether the new entry is synced, or `None` if the cache did not change.
-fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<Option<bool>, HttpError> {
-    if gate.instrumental(&track) || !cache.needs_lyricsfile(&track, unix_now()) {
-        return Ok(None);
-    }
+fn fetch_lyrics(
+    gate: &Gate,
+    cache: &LyricsCache,
+    track: TrackKey,
+    query: &Query,
+    foreground: &AtomicBool,
+) -> Result<Option<bool>, HttpError> {
+    let needed = || !gate.instrumental(&track) && cache.needs_lyricsfile(&track, unix_now());
+    let Some(_lookup) = gate.claim_bulk_lyrics(track, foreground, needed)? else { return Ok(None) };
     let found = lrclib::fetch(gate, query)?;
     if !gate.lyrics_allowed() {
         return Err(HttpError::Offline);
@@ -304,6 +309,83 @@ mod tests {
     }
 
     #[test]
+    fn playback_takes_the_track_while_the_builder_waits_for_lrclib() {
+        use crate::net::lyrics::{OnlineLyrics, Urgency};
+        use crate::net::{Service, fixture};
+
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = testlib::library(&[AlbumSpec::new("Album", "Artist", 2024)]);
+        let http = Arc::new(Fixtures::default());
+        http.answer("https://lrclib.net/api/get?", 200, r#"{"syncedLyrics":"[00:02] Song"}"#);
+        let gate = Gate::unspaced(http.clone(), NetworkSwitch::new(true));
+        let setup = setup(dir.path(), catalog, gate.clone());
+        let mut build = gate.for_build(Arc::default());
+        let mut jobs = Jobs::survey(&setup, Some(&build), CacheBuildAction::Lyrics);
+        let second = jobs.lyrics.split_off(1);
+        let (track, query) = second[0].clone();
+        assert_eq!(jobs.start(&setup, Some(build.clone())).finish(), (0, 1, 0));
+
+        let waiting = fixture::pause(&mut build, Service::Lrclib);
+        let workers = Jobs { lyrics: second, ..Jobs::default() }.start(&setup, Some(build));
+        let timeout = Duration::from_secs(5);
+        let resume = waiting.recv_timeout(timeout).expect("bulk request waiting for its turn");
+        let (send, answers) = std::sync::mpsc::channel();
+        let mut online = OnlineLyrics::start(gate, dir.path(), move |done| send.send(done).unwrap()).unwrap();
+        online.want(track, || Some(query.clone()), Urgency::Now);
+        let done = answers.recv_timeout(timeout).expect("playback goes first");
+        assert_eq!(done.synced, Some(true));
+        online.done(&done);
+        resume.send(()).unwrap();
+        assert_eq!(workers.finish(), (0, 0, 0));
+        let asked = http.asked();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert_ne!(asked[0], asked[1]);
+
+        assert!(online.refetch(track, query));
+        assert_eq!(answers.recv_timeout(timeout).unwrap().synced, Some(true));
+        assert_eq!(http.asked().len(), 3, "an explicit retry still asks");
+    }
+
+    #[test]
+    fn artists_view_reuses_a_miss_that_the_builder_is_still_fetching() {
+        use crate::net::pictures::PictureFinder;
+        use crate::net::{Service, fixture};
+
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = testlib::library(&[AlbumSpec::new("A", "One", 2024), AlbumSpec::new("B", "Two", 2025)]);
+        let http = Arc::new(Fixtures::default());
+        http.answer("https://musicbrainz.org/", 200, r#"{"artists":[]}"#);
+        let mut gate = Gate::unspaced(http.clone(), NetworkSwitch::new(true));
+        let setup = setup(dir.path(), catalog, gate.clone());
+        let mut build = gate.for_build(Arc::default());
+        let mut jobs = Jobs::survey(&setup, Some(&build), CacheBuildAction::Pictures);
+        let second = jobs.pictures.split_off(1);
+        let wish = second[0].clone();
+        assert_eq!(jobs.start(&setup, Some(build.clone())).finish(), (0, 0, 0));
+
+        let timeout = Duration::from_secs(5);
+        let building = fixture::pause(&mut build, Service::MusicBrainz);
+        let workers = Jobs { pictures: second, ..Jobs::default() }.start(&setup, Some(build));
+        let resume_build = building.recv_timeout(timeout).expect("builder looking up the second artist");
+        let viewing = fixture::pause(&mut gate, Service::MusicBrainz);
+        let (send, answers) = std::sync::mpsc::channel();
+        let finder = PictureFinder::start(gate, dir.path(), setup.artist_pictures.clone(), move |id, path, cached| {
+            send.send((id, path, cached)).unwrap();
+        })
+        .unwrap();
+        finder.wish(vec![wish.clone()]);
+        let resume_view = viewing.recv_timeout(timeout).expect("view waiting for the same artist");
+        resume_build.send(()).unwrap();
+        assert_eq!(workers.finish(), (0, 0, 0));
+        resume_view.send(()).unwrap();
+        let result = answers.recv_timeout(timeout).unwrap();
+        let asked = http.asked();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert_ne!(asked[0], asked[1]);
+        assert_eq!(result, (wish.artist, None, true));
+    }
+
+    #[test]
     fn automatic_pass_of_a_hundred_thousand_tracks_stops_decoders_when_power_changes() {
         use super::super::{
             CacheBuild, Survey,
@@ -435,7 +517,7 @@ mod tests {
         let mut gate = Gate::unspaced(request, NetworkSwitch::new(true));
         gate.instrumental = marks;
 
-        assert_eq!(fetch_lyrics(&gate, &cache, track, &query).unwrap(), None);
+        assert_eq!(fetch_lyrics(&gate, &cache, track, &query, &AtomicBool::new(false)).unwrap(), None);
         assert!(gate.instrumental(&track));
         assert!(cache.read(&track).is_none());
     }

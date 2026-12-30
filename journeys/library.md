@@ -260,13 +260,13 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Show artist photos**
 
-**Start** Artists view (`gr`). Artist Pictures has network access.
+**Start** Turn on Network access in Settings → Network. In Plugins → Installed, allow network access for the Artist Pictures plugin.
 
-**Event** Turn on Artist photos in Settings → Network.
+**Event** Turn on Artist photos in Settings → Network and press `gr` in the main window to open Artists.
 
-**Response** Each photo fades in over the covers. Saved photos work offline.
+**Response** The view and the cache build share photo requests. Each photo fades in over the covers. Saved photos work offline.
 
-**Check** Failed downloads leave existing photos intact. With no match, the covers stay for 30 days.
+**Check** Open Artists during a build. A failed download keeps the old photo. If no photo matches, even a manual build skips that artist for 30 days.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2523) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
 

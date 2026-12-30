@@ -354,11 +354,11 @@
       "box": [-640, 2160, 452, 358],
       "color": "4",
       "title": "Cache photos or lyrics",
-      "trigger": "Run `:build-caches pictures` or `:build-caches lyrics`.",
-      "state": "Network and plugin access on.",
-      "response": "Photos need Artist photos on. Failed lookups count separately. Retry with the same command.",
-      "check": "Go offline. Saved photos and synced lyrics still show. Search for a cached line. Disable Synced lyrics only to include plain text.",
-      "keys": ":build-caches pictures / lyrics",
+      "trigger": "Type either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.",
+      "state": "In Settings → Network, turn on Network access. For photos, also enable Artist photos. In Plugins → Installed, grant network access to LRCLIB for lyrics and to Artist Pictures for photos.",
+      "response": "Playback and the build share a lyrics lookup. The completion message counts errors without listing files. Repeat the command to retry failures.",
+      "check": "Run `:network off`. Play a song and press `gl` for lyrics. For plain text, turn off \"Synced lyrics only\" in Settings → Playback. Search for a line in `:search-popup` and check for the song. Run `:network on` to reconnect.",
+      "keys": ":build-caches lyrics · :build-caches pictures",
       "commands": [
         "build-caches"
       ],
