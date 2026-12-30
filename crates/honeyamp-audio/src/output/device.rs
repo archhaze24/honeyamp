@@ -126,13 +126,57 @@ fn extra_latency_frames() -> u32 {
 #[derive(Default)]
 pub struct DeviceOutput {
     prepared: Option<Prepared>,
-    stream: Option<(cpal::Stream, OutputEvents)>,
+    active: Option<Active>,
 }
 
+struct Active {
+    // None while an ALSA device that rejected pause is closed.
+    stream: Option<cpal::Stream>,
+    events: OutputEvents,
+    #[cfg(target_os = "linux")]
+    returned: rtrb::Consumer<Audio>,
+}
+
+#[derive(PartialEq, Eq)]
 struct Prepared {
     config: StreamConfig,
     format: SampleFormat,
-    device_id: Option<String>,
+    info: OutputInfo,
+}
+
+struct Audio {
+    renderer: Renderer,
+    limiter: Limiter,
+}
+
+#[cfg(not(target_os = "linux"))]
+type Callback = Audio;
+
+// Some ALSA devices cannot pause. CPAL joins its ALSA worker on stream
+// drop, so the callback can return the live renderer before we reopen the
+// device. The ring is touched only at teardown, never while rendering.
+#[cfg(target_os = "linux")]
+struct Callback {
+    audio: Option<Audio>,
+    return_to: rtrb::Producer<Audio>,
+}
+
+#[cfg(target_os = "linux")]
+impl Callback {
+    fn new(audio: Audio) -> (Self, rtrb::Consumer<Audio>) {
+        let (return_to, returned) = rtrb::RingBuffer::new(1);
+        (Self { audio: Some(audio), return_to }, returned)
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for Callback {
+    fn drop(&mut self) {
+        if let Some(mut audio) = self.audio.take() {
+            audio.renderer.suspend();
+            let _ = self.return_to.push(audio);
+        }
+    }
 }
 
 fn is_endpoint(id: &str) -> bool {
@@ -155,7 +199,7 @@ impl Prepared {
     fn play(&self, stream: &cpal::Stream, events: &OutputEvents) -> Result<(), OutputError> {
         // Some backends can follow the system default while the stream is being built.
         // Query on the engine thread, before the first callback or resuming from idle.
-        check_route(self.device_id.as_deref(), device_id(&default_device()?).as_deref(), events)?;
+        check_route(self.info.device_id.as_deref(), device_id(&default_device()?).as_deref(), events)?;
         stream.play().map_err(backend_error)
     }
 }
@@ -164,6 +208,62 @@ impl DeviceOutput {
     /// An output on the default device. The device is looked up when playback starts.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn open(&mut self, audio: Audio, events: OutputEvents) -> Result<(), OutputError> {
+        self.active = None;
+        let prepared = self.prepared.as_ref().ok_or(OutputError::NotOpen)?;
+        let device = default_device()?;
+        check_route(prepared.info.device_id.as_deref(), device_id(&device).as_deref(), &events)?;
+        let config = prepared.config;
+        let notices = events.clone();
+        #[cfg(target_os = "linux")]
+        let (callback, returned) = Callback::new(audio);
+        #[cfg(not(target_os = "linux"))]
+        let callback = audio;
+        let stream = match prepared.format {
+            SampleFormat::F32 if usize::from(config.channels) == CHANNELS => {
+                build_with(&device, config, callback, events, |renderer, limiter, part| {
+                    renderer.render(part);
+                    limiter.limit_stereo(part);
+                })
+            }
+            SampleFormat::F32 => build::<f32>(&device, config, callback, events),
+            SampleFormat::F64 => build::<f64>(&device, config, callback, events),
+            SampleFormat::I8 => build::<i8>(&device, config, callback, events),
+            SampleFormat::I16 => build::<i16>(&device, config, callback, events),
+            SampleFormat::I24 => build::<cpal::I24>(&device, config, callback, events),
+            SampleFormat::I32 => build::<i32>(&device, config, callback, events),
+            SampleFormat::I64 => build::<i64>(&device, config, callback, events),
+            SampleFormat::U8 => build::<u8>(&device, config, callback, events),
+            SampleFormat::U16 => build::<u16>(&device, config, callback, events),
+            SampleFormat::U24 => build::<cpal::U24>(&device, config, callback, events),
+            SampleFormat::U32 => build::<u32>(&device, config, callback, events),
+            SampleFormat::U64 => build::<u64>(&device, config, callback, events),
+            other => return Err(OutputError::UnsupportedConfig(format!("sample format {other}"))),
+        }?;
+        prepared.play(&stream, &notices)?;
+        self.active = Some(Active {
+            stream: Some(stream),
+            events: notices,
+            #[cfg(target_os = "linux")]
+            returned,
+        });
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn resume_closed(&mut self) -> Result<(), OutputError> {
+        let Active { mut returned, events, .. } = self.active.take().ok_or(OutputError::NotOpen)?;
+        let audio = returned.pop().map_err(|_| OutputError::NotOpen)?;
+        // A default device can change rate or route while it is closed.
+        // Let the engine rebuild its resampler and DSP in that case.
+        let previous = self.prepared.take().ok_or(OutputError::NotOpen)?;
+        self.prepare()?;
+        if self.prepared.as_ref() != Some(&previous) {
+            return Err(OutputError::DeviceChanged);
+        }
+        self.open(audio, events)
     }
 }
 
@@ -196,55 +296,39 @@ impl Output for DeviceOutput {
         }
         let device_id = device_id(&device);
         let info = OutputInfo { name, device_id, sample_rate: config.sample_rate, channels: config.channels };
-        self.prepared = Some(Prepared { config, format, device_id: info.device_id.clone() });
+        self.prepared = Some(Prepared { config, format, info: info.clone() });
         Ok(info)
     }
 
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
-        self.stream = None;
-        let prepared = self.prepared.as_ref().ok_or(OutputError::NotOpen)?;
-        let device = default_device()?;
-        check_route(prepared.device_id.as_deref(), device_id(&device).as_deref(), &events)?;
-        let config = prepared.config;
-        let notices = events.clone();
-        let stream = match prepared.format {
-            SampleFormat::F32 if usize::from(config.channels) == CHANNELS => {
-                build_with(&device, config, renderer, events, |renderer, limiter, part| {
-                    renderer.render(part);
-                    limiter.limit_stereo(part);
-                })
-            }
-            SampleFormat::F32 => build::<f32>(&device, config, renderer, events),
-            SampleFormat::F64 => build::<f64>(&device, config, renderer, events),
-            SampleFormat::I8 => build::<i8>(&device, config, renderer, events),
-            SampleFormat::I16 => build::<i16>(&device, config, renderer, events),
-            SampleFormat::I24 => build::<cpal::I24>(&device, config, renderer, events),
-            SampleFormat::I32 => build::<i32>(&device, config, renderer, events),
-            SampleFormat::I64 => build::<i64>(&device, config, renderer, events),
-            SampleFormat::U8 => build::<u8>(&device, config, renderer, events),
-            SampleFormat::U16 => build::<u16>(&device, config, renderer, events),
-            SampleFormat::U24 => build::<cpal::U24>(&device, config, renderer, events),
-            SampleFormat::U32 => build::<u32>(&device, config, renderer, events),
-            SampleFormat::U64 => build::<u64>(&device, config, renderer, events),
-            other => return Err(OutputError::UnsupportedConfig(format!("sample format {other}"))),
-        }?;
-        prepared.play(&stream, &notices)?;
-        self.stream = Some((stream, notices));
-        Ok(())
+        let limiter = Limiter::new(f64::from(renderer.sample_rate()));
+        self.open(Audio { renderer, limiter }, events)
     }
 
     fn pause(&mut self) -> Result<(), OutputError> {
-        let (stream, _) = self.stream.as_ref().ok_or(OutputError::NotOpen)?;
-        stream.pause().map_err(backend_error)
+        let active = self.active.as_mut().ok_or(OutputError::NotOpen)?;
+        let result = active.stream.as_ref().ok_or(OutputError::NotOpen)?.pause();
+        #[cfg(target_os = "linux")]
+        if result.is_err() {
+            active.stream = None;
+            return Ok(());
+        }
+        result.map_err(backend_error)
     }
 
     fn resume(&mut self) -> Result<(), OutputError> {
-        let (stream, events) = self.stream.as_ref().ok_or(OutputError::NotOpen)?;
-        self.prepared.as_ref().ok_or(OutputError::NotOpen)?.play(stream, events)
+        let active = self.active.as_ref().ok_or(OutputError::NotOpen)?;
+        if let Some(stream) = &active.stream {
+            return self.prepared.as_ref().ok_or(OutputError::NotOpen)?.play(stream, &active.events);
+        }
+        #[cfg(target_os = "linux")]
+        return self.resume_closed();
+        #[cfg(not(target_os = "linux"))]
+        Err(OutputError::NotOpen)
     }
 
     fn close(&mut self) {
-        self.stream = None;
+        self.active = None;
         self.prepared = None;
     }
 }
@@ -252,7 +336,7 @@ impl Output for DeviceOutput {
 fn build<T>(
     device: &cpal::Device,
     config: StreamConfig,
-    renderer: Renderer,
+    callback: Callback,
     events: OutputEvents,
 ) -> Result<cpal::Stream, OutputError>
 where
@@ -260,7 +344,7 @@ where
 {
     let channels = usize::from(config.channels);
     let mut scratch = vec![0.0f32; SCRATCH_FRAMES * CHANNELS];
-    build_with(device, config, renderer, events, move |renderer, limiter, part: &mut [T]| {
+    build_with(device, config, callback, events, move |renderer, limiter, part: &mut [T]| {
         let stereo = &mut scratch[..part.len() / channels * CHANNELS];
         renderer.render(stereo);
         limiter.write(stereo, part, channels);
@@ -270,25 +354,32 @@ where
 fn build_with<T: SizedSample>(
     device: &cpal::Device,
     config: StreamConfig,
-    mut renderer: Renderer,
+    mut callback: Callback,
     events: OutputEvents,
     mut render: impl FnMut(&mut Renderer, &mut Limiter, &mut [T]) + Send + 'static,
 ) -> Result<cpal::Stream, OutputError> {
     let channels = usize::from(config.channels);
     let rate = f64::from(config.sample_rate);
-    let mut limiter = Limiter::new(rate);
     // Looked up once per stream: it belongs to the device, and a device change reopens the
     // stream.
     let extra_frames = f64::from(extra_latency_frames());
 
     // Runs on the audio thread: nothing here may lock, allocate or block.
     let data_callback = move |data: &mut [T], info: &OutputCallbackInfo| {
+        #[cfg(target_os = "linux")]
+        let Some(Audio { renderer, limiter }) = callback.audio.as_mut() else {
+            data.fill(T::EQUILIBRIUM);
+            return;
+        };
+        #[cfg(not(target_os = "linux"))]
+        let Audio { renderer, limiter } = &mut callback;
         let timestamp = info.timestamp();
         let delay = timestamp.playback.saturating_duration_since(timestamp.callback);
-        renderer.set_latency((delay.as_secs_f64() * rate + extra_frames).min(rate * 2.0) as u32);
+        let latency = (delay.as_secs_f64() * rate + extra_frames).min(rate * 2.0) as u32;
+        renderer.set_device_timing(latency, data.len() / channels);
 
         for part in data.chunks_mut(SCRATCH_FRAMES * channels) {
-            render(&mut renderer, &mut limiter, part);
+            render(renderer, limiter, part);
         }
     };
 
@@ -310,6 +401,69 @@ fn build_with<T: SizedSample>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    fn device_stream(
+        ramp_frames: u32,
+    ) -> (crate::pipeline::Feeder, Renderer, std::sync::Arc<crate::pipeline::Controls>) {
+        use crate::pipeline::{self, Controls};
+        use std::{sync::Arc, thread};
+
+        let config =
+            pipeline::StreamConfig { sample_rate: 48_000, buffer_frames: 1024, ramp_frames, volume_ramp_frames: 0 };
+        let controls = Arc::new(Controls::new(1.));
+        let (feeder, mut renderer, _) = pipeline::stream(config, controls.clone(), thread::current(), None);
+        renderer.disable_prefill();
+        (feeder, renderer, controls)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn closing_mid_fade_cannot_replay_a_replaced_track() {
+        use std::sync::atomic::Ordering;
+
+        let (mut feeder, mut renderer, controls) = device_stream(48);
+        feeder.push(&[0.5; 512]);
+        let mut frames = [0.; 16 * CHANNELS];
+        renderer.render(&mut frames);
+        controls.paused.store(true, Ordering::Release);
+        renderer.render(&mut frames);
+        assert!(frames[0] > frames[frames.len() - 1] && frames[frames.len() - 1] > 0.);
+
+        let (callback, mut returned) = Callback::new(Audio { renderer, limiter: Limiter::new(48_000.) });
+        drop(callback);
+        feeder.flush(true, true, None);
+        feeder.push(&[-0.5; 512]);
+        controls.paused.store(false, Ordering::Release);
+        let mut renderer = returned.pop().unwrap().renderer;
+        assert_eq!(renderer.render(&mut frames), 16);
+        assert!(frames.iter().all(|&sample| sample <= 0.));
+        assert!(frames[frames.len() - 1] < frames[0]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn closing_an_unpausable_device_preserves_buffered_frames_and_limiter_gain() {
+        let (mut feeder, mut renderer, _) = device_stream(0);
+        feeder.push(&[0.25, -0.25, 0.5, -0.5, 0.75, -0.75]);
+        let mut frame = [0.; CHANNELS];
+        assert_eq!(renderer.render(&mut frame), 1);
+        assert_eq!(frame, [0.25, -0.25]);
+        let mut limiter = Limiter::new(48_000.);
+        limiter.apply(2., -2.);
+        let (callback, mut returned) = Callback::new(Audio { renderer, limiter });
+        assert!(returned.pop().is_err());
+        std::thread::spawn(move || drop(callback)).join().unwrap();
+        let mut audio = returned.pop().unwrap();
+        assert_eq!(audio.limiter.apply(0.5, -0.5), limiter.apply(0.5, -0.5));
+        assert_eq!(audio.renderer.render(&mut frame), 1);
+        assert_eq!(frame, [0.5, -0.5]);
+        let (callback, mut returned) = Callback::new(audio);
+        drop(callback);
+        assert_eq!(returned.pop().unwrap().renderer.render(&mut frame), 1);
+        assert_eq!(frame, [0.75, -0.75]);
+        assert!(returned.pop().is_err());
+    }
 
     #[test]
     fn a_profile_requires_a_stable_output_even_during_stream_construction() {

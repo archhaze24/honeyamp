@@ -267,6 +267,8 @@ pub(crate) struct Link {
     sample_rate: u32,
     /// Position of the next frame the renderer will play.
     cursor: AtomicU64,
+    /// One device callback can elapse before the renderer observes a pause.
+    callback_frames: AtomicU32,
     /// Old samples a flush would still play while fading to silence.
     fade_frames: AtomicU32,
     /// The engine wants to be woken when the cursor reaches this position.
@@ -291,6 +293,13 @@ impl Link {
     /// Position of the next frame the renderer will play.
     pub(crate) fn cursor(&self) -> u64 {
         self.cursor.load(Ordering::SeqCst)
+    }
+
+    /// Time until the first frame of the next callback reaches the listener.
+    pub(crate) fn drain_time(&self) -> Duration {
+        let frames = self.callback_frames.load(Ordering::Relaxed);
+        let period = Duration::from_secs_f64(f64::from(frames) / f64::from(self.sample_rate));
+        period + self.controls.latency.reported().unwrap_or_default()
     }
 
     pub(crate) fn take_pause_fade(&self) -> bool {
@@ -352,6 +361,7 @@ pub(crate) fn stream(
         controls,
         sample_rate: config.sample_rate,
         cursor: AtomicU64::new(0),
+        callback_frames: AtomicU32::new(0),
         fade_frames: AtomicU32::new(0),
         wake_at: AtomicU64::new(NONE),
         want_data: AtomicBool::new(false),
@@ -865,6 +875,15 @@ pub struct Renderer {
 }
 
 impl Renderer {
+    /// The closed output is silent even if it missed the last callback of a fade.
+    /// A seek or track change while suspended must never replay that release.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn suspend(&mut self) {
+        self.fade.jump(false);
+        self.tail = None;
+        self.link.fade_frames.store(0, Ordering::Relaxed);
+    }
+
     /// A short interactive sound may be the only packet the panel sends.
     pub(crate) fn disable_prefill(&mut self) {
         self.prefill = 0;
@@ -873,6 +892,11 @@ impl Renderer {
     /// Sample rate of the stream.
     pub fn sample_rate(&self) -> u32 {
         self.link.sample_rate
+    }
+
+    pub(crate) fn set_device_timing(&self, latency: u32, callback_frames: usize) {
+        self.link.callback_frames.store(callback_frames as u32, Ordering::Relaxed);
+        self.set_latency(latency);
     }
 
     /// Tell the engine how many frames lie between this renderer and the listener's ears, so

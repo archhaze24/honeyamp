@@ -144,6 +144,19 @@ fn running_dry_while_playing_is_an_underrun() {
 }
 
 #[test]
+fn suspension_allows_for_one_more_callback_and_the_actual_output_delay() {
+    let (_, renderer, link) = make(RAMP, 4096);
+    assert_eq!(link.drain_time(), Duration::ZERO);
+    renderer.set_device_timing(0, 480);
+    assert_eq!(link.drain_time(), Duration::from_millis(10));
+    // A user correction changes the displayed time, not the hardware buffer.
+    link.controls.latency.set(Some(0), 0);
+    renderer.set_device_timing(480, 960);
+    assert_eq!(link.drain_time(), Duration::from_millis(30));
+    assert_eq!(link.controls.latency.frames(), 0);
+}
+
+#[test]
 fn pause_fades_out_and_resume_continues_with_the_next_frame() {
     let (mut feeder, mut renderer, link) = make(RAMP, 8192);
     let constant: Vec<f32> = vec![1.0; 4000 * CHANNELS];

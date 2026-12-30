@@ -470,7 +470,9 @@ impl Core {
                 return;
             }
             if let Some(since) = self.idle_since.filter(|_| !stream.suspended) {
-                deadline = Some(since + self.config.idle_suspend);
+                // Let the final fade reach the listener before pausing the hardware.
+                let drain = stream.link.drain_time() + self.config.ramp;
+                deadline = Some(since + self.config.idle_suspend.max(drain));
             }
         }
         match self.commands.try_recv() {
@@ -505,7 +507,7 @@ impl Core {
         if let Some(stream) = self.stream.as_mut()
             && !stream.suspended
         {
-            // An output that cannot pause keeps rendering silence, which is fine.
+            // Custom outputs that reject pause can continue to pull silence.
             let _ = self.output.pause();
             stream.suspended = true;
         }

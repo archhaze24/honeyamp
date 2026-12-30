@@ -50,7 +50,7 @@ pub trait Output: Send {
     /// [`OutputError::DeviceChanged`] before pulling any audio. Report later problems through `events`.
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError>;
 
-    /// Stop pulling until [`resume`](Self::resume), keeping the device. Called when playback
+    /// Stop pulling until [`resume`](Self::resume), preserving the renderer. Called when playback
     /// has been silent for a while, so that an idle player does not keep the audio hardware
     /// busy. An output that cannot do this returns an error and simply keeps running.
     fn pause(&mut self) -> Result<(), OutputError> {
