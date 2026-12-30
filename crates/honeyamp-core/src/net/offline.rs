@@ -325,12 +325,28 @@ impl Grant {
         Ok(bytes)
     }
 
-    fn restore(&self, id: &str, bytes: &[u8]) -> Result<Remote> {
-        let track: Remote = serde_json::from_slice(bytes).map_err(|_| Error::Invalid)?;
-        if track.id != id || track.provider != self.provider || track.digest != self.digest {
-            return Err(Error::Invalid);
+    // A bad metadata blob invalidates this copy. Database and grant errors still abort the read.
+    fn restore(&self, id: &str, bytes: &[u8]) -> Option<Remote> {
+        let track: Remote = serde_json::from_slice(bytes).ok()?;
+        if !valid_id(id) || track.id != id || track.provider != self.provider || track.digest != self.digest {
+            return None;
         }
-        Ok(track.in_session(self.session).for_offline())
+        Some(track.in_session(self.session).for_offline())
+    }
+
+    fn playable_metadata(&self, id: &str, bytes: &[u8]) -> Option<Remote> {
+        self.restore(id, bytes).filter(|track| !track.extension.is_empty())
+    }
+
+    fn unavailable(&self, id: &str) -> Remote {
+        let id = if valid_id(id) { id } else { "" };
+        Remote::missing_offline(
+            self.provider.clone(),
+            self.digest,
+            id.to_owned(),
+            honeyamp_i18n::tr("playlist-unavailable").into(),
+        )
+        .in_session(self.session)
     }
 }
 
@@ -540,6 +556,8 @@ impl Offline<'_> {
 
     /// Include missing occurrences so that a partial list still shows its original order.
     pub fn tracks(&mut self, pin: &Pin) -> Result<Vec<Remote>> {
+        let cache = self.cache;
+        let generation = cache.generation();
         self.run(false, |db, grant| {
             if !grant.rights.pin
                 || pin.grant != grant.revision
@@ -557,8 +575,22 @@ impl Offline<'_> {
             )?;
             let mut rows = query.query(params![pin.revision, grant.scope])?;
             let mut tracks = Vec::new();
+            let mut used_cache = false;
             while let Some(row) = rows.next()? {
-                tracks.push(grant.restore(&row.get::<_, String>(0)?, &row.get::<_, Vec<u8>>(1)?)?);
+                let id: String = row.get(0)?;
+                let track = grant.restore(&id, &row.get::<_, Vec<u8>>(1)?);
+                if track.as_ref().is_none_or(Remote::offline_placeholder)
+                    && cache.readable()
+                    && let Some((cached, _)) = cache::lookup(db, grant, &id)?
+                {
+                    used_cache = true;
+                    tracks.push(cached);
+                } else {
+                    tracks.push(track.unwrap_or_else(|| grant.unavailable(&id)));
+                }
+            }
+            if used_cache && generation != cache.generation() {
+                return Err(Error::Stale);
             }
             Ok(tracks)
         })

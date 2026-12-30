@@ -1598,7 +1598,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L336",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L342",
       "see": [
         "settings"
       ],
@@ -1611,14 +1611,14 @@
       "title": "Open Offline",
       "trigger": "Choose the Offline tab. Open a saved album or playlist.",
       "state": "The service has cached music or saved downloads.",
-      "response": "The count drops as copies expire. Missing tracks stay visible with a reason when known. Repeated songs keep their places.",
+      "response": "The count drops as copies expire. Missing songs stay dimmed in their original places. An unknown duration stays blank.",
       "check": "Turn off network access, restart and open the same list. Esc returns to the tab. A service that allows only cached songs never suggests Keep offline.",
       "keys": "gt · Enter · Esc",
       "commands": [
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L175",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L181",
       "see": [
         "settings"
       ],
@@ -1631,12 +1631,12 @@
       "title": "Play available tracks",
       "trigger": "Select a song and press Enter. Check the number offered.",
       "state": "Some tracks in an offline list are missing or expired.",
-      "response": "Esc keeps the current queue. Enter plays only the available tracks, in order.",
+      "response": "Esc keeps the current queue. Enter plays the available songs in order, including repeats. Start the list again to include restored songs.",
       "check": "Check Play and Shuffle on the second occurrence of a repeated song. If the current copy expires, the player pauses and keeps the queue. Press `]` for the next available song.",
       "keys": "Enter · Esc",
       "commands": [],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L566",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L572",
       "see": [
         "queue",
         "playback"
@@ -1650,7 +1650,7 @@
       "title": "Search offline",
       "trigger": "Press `,` then `f` or open desktop search. Check that Available offline is on before you type a title or artist.",
       "state": "In a track menu choose Keep offline. When the service's Offline tab shows the song is ready, turn off network access in Settings → Network.",
-      "response": "Only complete copies appear. Start track radio is absent from the menu. Ctrl+Shift+Enter leaves the queue alone.",
+      "response": "Only playable copies with readable details appear. Start track radio is absent. Ctrl+Shift+Enter leaves the queue alone.",
       "check": "Enter plays a copy. Turn network access back on and try the same offline search. Press Tab to switch modes or click the switch if you reassigned Tab.",
       "keys": ", f · Tab · Enter",
       "commands": [],
@@ -1668,7 +1668,7 @@
       "title": "Update a saved playlist",
       "trigger": "Reconnect. Repeat with Data Saver on and choose Update offline music in Offline.",
       "state": "A saved playlist has changed on another device.",
-      "response": "The saved playlist updates automatically unless Data Saver is on.",
+      "response": "The playlist updates automatically unless Data Saver is on. A manual update can restore missing song details. Your queue stays the same.",
       "check": "Add the same track twice. Both copies appear. Disconnect while loading more tracks. The old list stays until the next complete update.",
       "keys": ":network on · :data-saver on",
       "commands": [
@@ -1676,7 +1676,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L297",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L303",
       "see": [
         "settings"
       ],
@@ -1696,7 +1696,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L521",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L537",
       "see": [
         "settings"
       ],
@@ -1739,7 +1739,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L496",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L502",
       "see": [
         "playlists"
       ],
@@ -1802,7 +1802,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L314",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L320",
       "see": [
         "settings",
         "search"

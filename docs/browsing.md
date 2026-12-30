@@ -335,11 +335,15 @@ For these services, play a song through while connected, then look for it in **O
    track list. If only some tracks are ready, choose **Play** and confirm the number available.
    Esc cancels and leaves the queue alone. If you select a missing song and confirm, playback
    starts at the next available one or wraps to the first.
-   If a copy expires, the count updates and the confirmation closes. Choose **Play** again
-   to check the new count.
-3. To retry an interrupted download, choose **Update offline music** in **Offline**.
-   To stop one in progress, open the item menu and choose **Stop downloading**.
-   Check the message below the track title in **Offline**. For an album or playlist, open it first.
+   The player skips dimmed songs, including saved recordings whose details it can't read.
+   If a title is missing, compare that row with the list in the service's online tab.
+   A blank duration means the length is unknown. If a copy expires during confirmation,
+   choose **Play** again to see the new count.
+3. To retry a download or restore missing track details, choose **Update offline music**
+   in **Offline** while connected. This checks all saved songs and reuses valid recordings.
+   To cancel, choose **Stop downloading** at the bottom of **Offline**. An update leaves
+   your queue alone. Play the list again to include restored songs.
+   Open the album or playlist to see any messages below individual tracks.
    **File exceeds 256 MiB** and **No copy available to save** mean the current file cannot
    be saved. You can listen online in another tab of the service. When the service offers
    a smaller file or allows saving, choose **Update offline music** to retry all missing tracks.
@@ -363,9 +367,9 @@ available song, or stay on this song and reconnect.
   keeps your song paused at the same position.
 - If the list opens, look for the song in **Offline**, including inside saved albums
   and playlists. An expired copy you chose to keep stays listed as **Unavailable offline**.
-  Choose **Update offline music**. While the player is downloading, this changes to
-  **Stop downloading**. If the song is still unavailable when the update ends,
-  check for a restriction below its title or retry after checking your connection.
+  Choose **Update offline music**. If a row is still dimmed without an explanation,
+  check whether the service still offers that song. Search for another version
+  and choose **Keep offline** on it if available.
 - If the song is missing even from saved albums and playlists, its only copy may have
   expired in the ordinary cache. Find the same track in the service and choose **Keep offline**
   if offered. This leaves your queue intact.

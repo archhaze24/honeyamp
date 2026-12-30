@@ -135,12 +135,18 @@ fn count(available: usize, total: usize) -> String {
 fn track_item(track: &Remote, available: bool, library: &Library) -> Item {
     let mut row = api::offline::item(track);
     if !available {
-        let reason = tr(match library.restrictions.get(&track.id) {
-            Some(Restriction::TooLarge) => "offline-too-large",
-            Some(Restriction::NotCacheable) => "offline-not-cacheable",
-            None => "offline-unavailable",
-        });
         row.play = false;
+        row.duration_ms = row.duration_ms.filter(|ms| *ms != 0);
+        let reason = match library.restrictions.get(&track.id) {
+            Some(Restriction::TooLarge) => tr("offline-too-large"),
+            Some(Restriction::NotCacheable) => tr("offline-not-cacheable"),
+            None if track.offline_placeholder() => {
+                // A provider can supply its own explanation in place of the artist.
+                row.subtitle = row.subtitle.filter(|s| !s.is_empty());
+                return row;
+            }
+            None => tr("offline-unavailable"),
+        };
         row.subtitle =
             Some(if track.artist.is_empty() { reason.into() } else { format!("{reason} · {}", track.artist) });
     }
@@ -717,6 +723,30 @@ mod tests {
             assert_eq!(missing.subtitle.unwrap(), format!("{} · Sky", tr(label)));
             assert_eq!(track_item(&item, true, &library), api::offline::item(&item));
         }
+    }
+
+    #[test]
+    fn missing_provider_rows_keep_one_explanation_and_never_invent_a_duration() {
+        let library = Library {
+            available: vec![],
+            lists: vec![],
+            can_pin: true,
+            pending: 2,
+            restrictions: HashMap::new(),
+            valid_until: 1,
+        };
+        let row = |data| {
+            let item = serde_json::from_value(data).unwrap();
+            let missing = Remote::unavailable_offline("demo".into(), [1; 32], item);
+            track_item(&missing, false, &library)
+        };
+        let empty = row(json!({"id":"lost","kind":"track","title":"Unavailable"}));
+        assert_eq!(empty.title, "Unavailable");
+        assert!(!empty.play && empty.duration_ms.is_none() && empty.subtitle.is_none());
+        let known =
+            row(json!({"id":"held","kind":"track","title":"Sky","subtitle":"Unavailable · Blue","duration_ms":9000}));
+        assert_eq!(known.subtitle.as_deref(), Some("Unavailable · Blue"));
+        assert!(!known.play && known.duration_ms == Some(9000));
     }
 
     #[test]

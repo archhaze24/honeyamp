@@ -207,6 +207,197 @@ fn unavailable_rows_keep_their_position_and_never_erase_a_shared_recording() {
 }
 
 #[test]
+fn damaged_cache_metadata_hides_only_that_copy() {
+    let mut f = Fixture::new();
+    let cache_only = Rights { pin: false, retain_on_logout: false, ..rights() };
+    f.grant = authorize(&mut f.db, &f.registry, "music", "listener-one", cache_only).unwrap();
+    let tracks = f.tracks(&["a", "b", "absent", "b"]);
+    for (index, track) in tracks[..2].iter().enumerate() {
+        let version = [index as u8; 32];
+        let part = Part { version, size: 3, block: 3, expires: cache_only.expires - 120 + index as u64 };
+        assert!(f.ordinary(track).put_audio(&key(&[&version, &0u64.to_le_bytes()]), b"abc", part, || true));
+    }
+    let mut damaged: serde_json::Value = serde_json::from_slice(&f.grant.metadata(&tracks[0]).unwrap()).unwrap();
+    damaged.as_object_mut().unwrap().remove("extension");
+    f.db.execute("UPDATE offline_cache SET metadata=?1 WHERE id='a'", [serde_json::to_vec(&damaged).unwrap()]).unwrap();
+    f.grant = Grant::resume(&f.db, &f.registry, "music", f.grant.digest).unwrap();
+    let (available, until) = f.open().available_until().unwrap();
+    assert_eq!(until, cache_only.expires - 119);
+    assert_eq!(available.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["b"]);
+    assert!(available[0].offline_only());
+    assert_eq!(f.open().playable(&tracks).unwrap(), [1, 3]);
+    assert_eq!(f.open().load(&tracks[0]).unwrap(), None);
+    assert_eq!(f.open().load(&tracks[2]).unwrap(), None);
+    assert_eq!(f.open().load(&available[0]).unwrap().unwrap(), b"abc");
+    assert!(f.open().pending().unwrap().is_empty());
+    assert!(matches!(f.open().pin(Kind::Album, "blue", "Blue", &tracks), Err(Error::Denied)));
+    let part = Part { version: [2; 32], size: 3, block: 3, expires: cache_only.expires };
+    let entry = key(&[&part.version, &0u64.to_le_bytes()]);
+    assert!(f.ordinary(&tracks[0]).put_audio(&entry, b"new", part, || true));
+    assert_eq!(f.open().load(&tracks[0]).unwrap().unwrap(), b"new");
+    f.registry.revoke("music").unwrap();
+    assert!(matches!(f.open().available(), Err(Error::Denied)));
+    assert!(matches!(f.open().load(&available[0]), Err(Error::Denied)));
+}
+
+#[test]
+fn damaged_pin_metadata_preserves_positions_but_cannot_open_saved_audio() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a", "b", "a", "c", "b"]);
+    let list = f.open().pin(Kind::Playlist, "mix", "Mix", &tracks).unwrap();
+    let jobs = f.open().pending().unwrap();
+    for job in &jobs {
+        f.open().save(job, job.track.id.as_bytes(), 1, rights().expires).unwrap();
+    }
+    // The metadata is well formed, but it belongs to a different song.
+    f.db.execute("UPDATE offline_tracks SET metadata=?1 WHERE id='b'", [f.grant.metadata(&tracks[0]).unwrap()])
+        .unwrap();
+    let rows = f.open().tracks(&list).unwrap();
+    assert_eq!(rows.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "b", "a", "c", "b"]);
+    assert!(rows[1].offline_only() && rows[1].extension.is_empty());
+    assert_eq!(rows[1], rows[4]);
+    assert_eq!(f.open().playable(&rows).unwrap(), [0, 2, 3]);
+    assert_eq!(f.open().available().unwrap().len(), 2);
+    assert_eq!(f.open().load(&tracks[1]).unwrap(), None);
+    assert_eq!(f.open().load(&rows[3]).unwrap().unwrap(), b"c");
+    let refreshed = f.open().refresh(&list, "Mix", &tracks).unwrap();
+    let rows = f.open().tracks(&refreshed).unwrap();
+    assert_eq!(f.open().playable(&rows).unwrap(), [0, 1, 2, 3, 4]);
+    assert_eq!(f.open().load(&rows[1]).unwrap().unwrap(), b"b");
+}
+
+#[test]
+fn damaged_pending_metadata_allows_other_downloads_and_a_manual_retry() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a", "b"]);
+    let pin = f.open().pin(Kind::Album, "blue", "Blue", &tracks).unwrap();
+    f.db.execute("UPDATE offline_tracks SET metadata=x'ff' WHERE id='a'", []).unwrap();
+    let jobs = f.open().pending().unwrap();
+    assert_eq!(jobs.len(), 2);
+    assert!(jobs[0].needs_metadata());
+    assert_eq!(jobs[0].track.id, "a");
+    assert!(!jobs[1].needs_metadata());
+    f.open().save(&jobs[1], b"second", 6, rights().expires).unwrap();
+    assert_eq!(f.open().playable(&tracks).unwrap(), [1]);
+    let foreign = tracks[0].clone().in_session(f.grant.session + 1);
+    assert!(matches!(f.open().supply_metadata(&jobs[0], foreign), Err(Error::Invalid)));
+    let repaired = f.open().supply_metadata(&jobs[0], tracks[0].clone()).unwrap();
+    f.open().save(&repaired, b"first", 5, rights().expires).unwrap();
+    let rows = f.open().tracks(&pin).unwrap();
+    assert_eq!(f.open().playable(&rows).unwrap(), [0, 1]);
+    assert_eq!(f.open().load(&rows[0]).unwrap().unwrap(), b"first");
+    assert!(f.open().pending().unwrap().is_empty());
+}
+
+#[test]
+fn a_placeholder_uses_the_cached_decoder_until_the_cache_is_cleared() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a"]);
+    let part = Part { version: [1; 32], size: 3, block: 3, expires: f.grant.rights.expires };
+    let entry = key(&[&part.version, &0u64.to_le_bytes()]);
+    assert!(f.ordinary(&tracks[0]).put_audio(&entry, b"abc", part, || true));
+    let missing = f.grant.unavailable("a");
+    let list = f.open().pin(Kind::Album, "mix", "Mix", std::slice::from_ref(&missing)).unwrap();
+    let rows = f.open().tracks(&list).unwrap();
+    assert_eq!(rows, f.open().available().unwrap());
+    assert_eq!(rows[0].extension, tracks[0].extension);
+    assert_eq!(f.open().load(&rows[0]).unwrap().unwrap(), b"abc");
+    f.cache.clear(CacheKind::Audio).unwrap();
+    assert_eq!(f.open().tracks(&list).unwrap(), [missing]);
+    assert!(f.open().playable(&rows).unwrap().is_empty());
+}
+
+#[test]
+fn damaged_pin_metadata_does_not_shadow_a_valid_cached_copy() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a"]);
+    let pin = f.open().pin(Kind::Track, "a", "A", &tracks).unwrap();
+    let job = f.open().pending().unwrap().pop().unwrap();
+    let expires = f.grant.rights.expires - 120;
+    f.open().save(&job, b"pinned", 6, expires).unwrap();
+    let part = Part { version: [1; 32], size: 3, block: 3, expires: f.grant.rights.expires - 60 };
+    let entry = key(&[&part.version, &0u64.to_le_bytes()]);
+    assert!(f.ordinary(&tracks[0]).put_audio(&entry, b"abc", part, || true));
+    f.db.execute("UPDATE offline_tracks SET metadata=x'ff'", []).unwrap();
+    let (available, until) = f.open().available_until().unwrap();
+    assert_eq!(until, part.expires);
+    assert_eq!(available.len(), 1);
+    assert_eq!(f.open().tracks(&pin).unwrap(), available);
+    assert_eq!(f.open().load(&available[0]).unwrap().unwrap(), b"abc");
+    f.cache.clear(CacheKind::Audio).unwrap();
+    assert!(f.open().available().unwrap().is_empty());
+    assert_eq!(f.open().load(&available[0]).unwrap(), None);
+
+    // Update offline music asks for metadata before trying to download the recording.
+    let retry = f.open().pending().unwrap().pop().unwrap();
+    assert!(retry.needs_metadata());
+    let repaired = f.open().supply_metadata(&retry, tracks[0].clone()).unwrap();
+    let path = f.root.path().join("plugins.sqlite");
+    f.cache.download_from(&path, &f.grant, &repaired, || panic!("audio is still saved"), Default::default()).unwrap();
+    assert!(f.open().pending().unwrap().is_empty());
+    assert_eq!(f.open().available_until().unwrap().1, expires);
+    assert_eq!(f.open().load(&available[0]).unwrap().unwrap(), b"pinned");
+    f.open().unpin(&pin).unwrap();
+    assert!(matches!(f.open().promote_cached(&repaired, &Default::default()), Err(Error::Stale)));
+}
+
+#[test]
+fn truncated_pinned_audio_can_be_replaced_before_expiry() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a", "b"]);
+    let pin = f.open().pin(Kind::Album, "blue", "Blue", &tracks).unwrap();
+    let jobs = f.open().pending().unwrap();
+    for job in &jobs {
+        f.open().save(job, b"saved", 5, rights().expires).unwrap();
+    }
+    for (size, checksum) in [(7, 32), (5, 16)] {
+        f.db.execute(
+            "INSERT OR REPLACE INTO offline_audio SELECT ticket,expires,?1,zeroblob(?2),data
+             FROM offline_audio WHERE ticket=?3",
+            params![size, checksum, jobs[0].ticket],
+        )
+        .unwrap();
+        let rows = f.open().tracks(&pin).unwrap();
+        assert_eq!(f.open().playable(&rows).unwrap(), [1]);
+        assert_eq!(f.open().load(&rows[0]).unwrap(), None);
+        let retry = f.open().pending().unwrap().pop().unwrap();
+        assert!(!f.open().promote_cached(&retry, &Default::default()).unwrap());
+        f.open().save(&retry, b"fixed", 5, rights().expires).unwrap();
+        assert_eq!(f.open().load(&rows[0]).unwrap().unwrap(), b"fixed");
+        assert_eq!(f.open().load(&rows[1]).unwrap().unwrap(), b"saved");
+    }
+}
+
+#[test]
+fn damaged_track_ids_stay_out_of_metadata_requests() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a", "b"]);
+    let pin = f.open().pin(Kind::Album, "blue", "Blue", &tracks).unwrap();
+    f.db.execute("UPDATE offline_tracks SET id='bad?query' WHERE id='a'", []).unwrap();
+    let rows = f.open().tracks(&pin).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].offline_only() && rows[0].id.is_empty() && rows[0].extension.is_empty());
+    let jobs = f.open().pending().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].track.id, "b");
+}
+
+#[test]
+fn metadata_recovery_does_not_hide_sqlite_errors() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a", "b"]);
+    let pin = f.open().pin(Kind::Album, "blue", "Blue", &tracks).unwrap();
+    let job = f.open().pending().unwrap().remove(0);
+    f.open().save(&job, b"abc", 3, rights().expires).unwrap();
+    f.db.execute("UPDATE offline_tracks SET metadata=42", []).unwrap();
+    assert!(matches!(f.open().available(), Err(Error::Database(_))));
+    assert!(matches!(f.open().tracks(&pin), Err(Error::Database(_))));
+    assert!(matches!(f.open().pending(), Err(Error::Database(_))));
+    assert!(matches!(f.open().playable(&tracks), Err(Error::Database(_))));
+    assert!(matches!(f.open().load(&tracks[0]), Err(Error::Database(_))));
+}
+
+#[test]
 fn extending_access_keeps_live_readers_but_shortening_it_retires_them() {
     let mut f = Fixture::new();
     let before = f.grant.rights();

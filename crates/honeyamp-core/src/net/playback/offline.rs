@@ -16,14 +16,23 @@ impl Remote {
     /// Keep a position in an album or playlist when its provider returns no stream metadata.
     /// A valid provider stream always includes a decoder extension.
     pub fn unavailable_offline(provider: String, digest: [u8; 32], row: honeyamp_plugins::source::Item) -> Self {
+        let mut track = Self::missing_offline(provider, digest, row.id, row.title);
+        track.artist = row.subtitle.unwrap_or_default();
+        track.duration_ms = row.duration_ms.unwrap_or_default();
+        track.disc = row.disc.and_then(|n| n.try_into().ok());
+        track.number = row.number.and_then(|n| n.try_into().ok());
+        track
+    }
+
+    pub(in crate::net) fn missing_offline(provider: String, digest: [u8; 32], id: String, title: String) -> Self {
         let metadata = super::StreamMetadata {
-            title: row.title,
-            artist: row.subtitle.unwrap_or_default(),
+            title,
+            artist: String::new(),
             album: String::new(),
-            duration_ms: row.duration_ms.unwrap_or_default(),
+            duration_ms: 0,
             extension: String::new(),
-            disc: row.disc.and_then(|n| n.try_into().ok()),
-            number: row.number.and_then(|n| n.try_into().ok()),
+            disc: None,
+            number: None,
             year: None,
             bitrate_kbps: None,
             album_artist: None,
@@ -36,7 +45,12 @@ impl Remote {
             sequential: false,
             buffered: false,
         };
-        Self::from_metadata(provider, digest, row.id, metadata).for_offline()
+        Self::from_metadata(provider, digest, id, metadata).for_offline()
+    }
+
+    /// A saved list can keep a provider row while it has no decoder metadata.
+    pub fn offline_placeholder(&self) -> bool {
+        self.offline_only && self.extension.is_empty()
     }
 
     /// Require locally available bytes even if the network is enabled again.

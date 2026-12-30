@@ -3124,7 +3124,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         }
                         row = row.child(tile);
                     }
-                    let title = div().truncate().when(subject_row == Some(i), |title| title.text_color(accent));
+                    let unavailable = item.kind == Kind::Track && !item.play && offline::local(&loc.request);
+                    let title = div()
+                        .truncate()
+                        .when(unavailable, |title| title.text_color(p.text_2))
+                        .when(subject_row == Some(i), |title| title.text_color(accent));
                     let title = title.when(featured, |title| {
                         title
                             .font_family(frame.display_font.clone())

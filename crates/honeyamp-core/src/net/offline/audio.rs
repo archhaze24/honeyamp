@@ -20,6 +20,7 @@ pub struct Download {
     pub restriction: Option<Restriction>,
     pub(super) ticket: i64,
     pub(super) grant: i64,
+    pub(super) metadata_only: bool,
 }
 
 impl Download {
@@ -99,9 +100,12 @@ impl Offline<'_> {
             let mut tracks = Vec::new();
             while let Some(row) = rows.next()? {
                 let id: String = row.get(0)?;
-                if seen.insert(id.clone()) {
+                if !seen.contains(&id)
+                    && let Some(track) = grant.playable_metadata(&id, &row.get::<_, Vec<u8>>(1)?)
+                {
+                    seen.insert(id);
                     valid_until = valid_until.min(row.get::<_, i64>(2)? as u64);
-                    tracks.push(grant.restore(&id, &row.get::<_, Vec<u8>>(1)?)?);
+                    tracks.push(track);
                 }
             }
             if include_cache && generation != cache.generation() {
@@ -117,8 +121,8 @@ impl Offline<'_> {
         let generation = cache.generation();
         self.run(false, |db, grant| {
             let mut query = db.prepare(
-                "SELECT EXISTS(SELECT 1 FROM offline_tracks JOIN offline_audio USING(ticket)
-                 WHERE scope=?1 AND id=?2 AND expires>?3 AND size>0 AND size=length(data) AND length(checksum)=32)",
+                "SELECT metadata FROM offline_tracks JOIN offline_audio USING(ticket)
+                 WHERE scope=?1 AND id=?2 AND expires>?3 AND size>0 AND size=length(data) AND length(checksum)=32",
             )?;
             let mut known = HashMap::new();
             let mut playable = Vec::new();
@@ -132,7 +136,9 @@ impl Offline<'_> {
                 } else {
                     let pinned = grant.rights.pin
                         && query
-                            .query_row(params![grant.scope, track.id, unix_now() as i64], |r| r.get::<_, bool>(0))?;
+                            .query_row(params![grant.scope, track.id, unix_now() as i64], |r| r.get::<_, Vec<u8>>(0))
+                            .optional()?
+                            .is_some_and(|bytes| grant.playable_metadata(&track.id, &bytes).is_some());
                     let ready = pinned || include_cache && cache::lookup(db, grant, &track.id)?.is_some();
                     known.insert(&track.id, ready);
                     ready
@@ -158,10 +164,14 @@ impl Offline<'_> {
             if grant.rights.pin
                 && let Some(audio) = db
                     .query_row(
-                        "SELECT expires,size,checksum,data FROM offline_tracks JOIN offline_audio USING(ticket)
-                         WHERE scope=?1 AND id=?2 AND expires>?3 AND size BETWEEN 1 AND ?4 AND size=length(data)",
+                        "SELECT expires,metadata,checksum,data FROM offline_tracks JOIN offline_audio USING(ticket)
+                         WHERE scope=?1 AND id=?2 AND expires>?3 AND size BETWEEN 1 AND ?4 AND size=length(data)
+                         AND length(checksum)=32",
                         params![grant.scope, track.id, unix_now() as i64, super::MAX_BYTES as i64],
                         |r| {
+                            if grant.playable_metadata(&track.id, &r.get::<_, Vec<u8>>(1)?).is_none() {
+                                return Ok(None);
+                            }
                             let data: Vec<u8> = r.get(3)?;
                             let checksum: [u8; 32] = r.get(2)?;
                             let expires = r.get::<_, i64>(0)? as u64;
@@ -176,7 +186,7 @@ impl Offline<'_> {
             if !cache.readable() {
                 return Ok(None);
             }
-            let Some(part) = cache::lookup(db, grant, &track.id)? else { return Ok(None) };
+            let Some((_, part)) = cache::lookup(db, grant, &track.id)? else { return Ok(None) };
             let recording = Cached::from_part(track, part).read(db, part.expires, |_, _| {})?;
             if generation != cache.generation() || recording.expires <= unix_now() {
                 return Err(Error::Stale);
@@ -192,17 +202,24 @@ impl Offline<'_> {
             }
             let restrictions = restrictions(db, grant)?;
             let mut query = db.prepare(
-                "SELECT ticket,id,metadata FROM offline_tracks LEFT JOIN offline_audio USING(ticket)
-                 WHERE scope=?1 AND (expires IS NULL OR expires<=?2 OR size<=0 OR size!=length(data)
-                     OR length(checksum)!=32) ORDER BY ticket",
+                "SELECT ticket,id,metadata,expires IS NOT NULL AND expires>?2 AND size>0
+                     AND size=length(data) AND length(checksum)=32
+                 FROM offline_tracks LEFT JOIN offline_audio USING(ticket) WHERE scope=?1 ORDER BY ticket",
             )?;
             let mut rows = query.query(params![grant.scope, unix_now() as i64])?;
             let mut pending = Vec::new();
             while let Some(row) = rows.next()? {
-                let track = grant.restore(&row.get::<_, String>(1)?, &row.get::<_, Vec<u8>>(2)?)?;
+                let id: String = row.get(1)?;
+                let metadata_only: bool = row.get(3)?;
+                let track = match grant.restore(&id, &row.get::<_, Vec<u8>>(2)?) {
+                    Some(track) if metadata_only && !track.extension.is_empty() => continue,
+                    Some(track) => track,
+                    None if super::valid_id(&id) => grant.unavailable(&id),
+                    None => continue,
+                };
                 let ticket = row.get(0)?;
                 let restriction = restrictions.get(&ticket).copied();
-                pending.push(Download { track, ticket, grant: grant.revision, restriction });
+                pending.push(Download { track, ticket, grant: grant.revision, restriction, metadata_only });
             }
             Ok(pending)
         })
@@ -222,7 +239,8 @@ impl Offline<'_> {
             let stored = db.execute(
                 "INSERT OR REPLACE INTO offline_restrictions(ticket,reason)
                  SELECT ticket,?1 FROM offline_tracks WHERE ticket=?2 AND scope=?3 AND id=?4 AND metadata=?5
-                 AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?2 AND expires>?6)",
+                 AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?2 AND expires>?6
+                     AND size>0 AND size=length(data) AND length(checksum)=32)",
                 params![code, job.ticket, grant.scope, job.track.id, grant.metadata(&job.track)?, unix_now() as i64],
             )?;
             if stored != 1 {
@@ -358,7 +376,8 @@ fn save(db: &Connection, grant: &Grant, job: &Download, data: &[u8], checksum: [
         || db.execute(
             "INSERT OR REPLACE INTO offline_audio(ticket,expires,size,checksum,data)
              SELECT ticket,?1,?2,?3,?4 FROM offline_tracks WHERE scope=?5 AND ticket=?6 AND id=?7
-             AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?6 AND expires>?8)",
+             AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?6 AND expires>?8
+                 AND size>0 AND size=length(data) AND length(checksum)=32)",
             params![
                 expires.min(i64::MAX as u64) as i64,
                 data.len() as i64,

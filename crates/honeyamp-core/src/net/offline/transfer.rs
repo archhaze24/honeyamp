@@ -18,8 +18,9 @@ impl Offline<'_> {
             if grant.revision != job.grant
                 || !db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM offline_tracks WHERE ticket=?1 AND scope=?2 AND id=?3
-                     AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?1 AND expires>?4))",
-                    params![job.ticket, grant.scope, job.track.id, super::unix_now() as i64],
+                     AND EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?1 AND expires>?4
+                         AND size>0 AND size=length(data) AND length(checksum)=32)=?5)",
+                    params![job.ticket, grant.scope, job.track.id, super::unix_now() as i64, job.metadata_only],
                     |row| row.get::<_, bool>(0),
                 )?
             {
@@ -32,12 +33,16 @@ impl Offline<'_> {
     /// Save a complete ordinary cache hit without requesting another copy.
     pub fn promote_cached(&mut self, job: &Download, cancelled: &AtomicBool) -> Result<bool> {
         self.check_job(job)?;
+        // A metadata repair can finish the job without replacing a still valid recording.
+        if job.metadata_only {
+            return if job.needs_metadata() { Err(Error::Incomplete) } else { Ok(true) };
+        }
         let store = self.cache;
         let generation = store.generation();
         if !store.readable() {
             return Ok(false);
         }
-        let Some(part) = cache::lookup(self.db, self.grant, &job.track.id)? else { return Ok(false) };
+        let Some((_, part)) = cache::lookup(self.db, self.grant, &job.track.id)? else { return Ok(false) };
         let cached = Cached::from_part(&job.track, part);
         let current = || !cancelled.load(Ordering::Acquire) && generation == store.generation() && store.readable();
         match self.promote_checked(job, cached, part.expires, current, |bytes| verify(bytes, job, cancelled)) {

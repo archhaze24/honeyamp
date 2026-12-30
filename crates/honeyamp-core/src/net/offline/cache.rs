@@ -95,24 +95,27 @@ impl CacheRecord {
     }
 }
 
-pub(super) fn lookup(db: &Connection, grant: &Grant, id: &str) -> Result<Option<Part>> {
+pub(super) fn lookup(db: &Connection, grant: &Grant, id: &str) -> Result<Option<(Remote, Part)>> {
     if !grant.rights.cache {
         return Ok(None);
     }
     let mut query = db.prepare_cached(
-        "SELECT version,size,block,expires FROM offline_complete
+        "SELECT version,size,block,expires,metadata FROM offline_complete
          WHERE scope=?1 AND id=?2 AND size BETWEEN 1 AND ?3 AND expires>?4",
     )?;
     Ok(query
         .query_row(params![grant.scope, id, super::MAX_BYTES as i64, unix_now() as i64], |row| {
-            Ok(Part {
+            let Some(track) = grant.playable_metadata(id, &row.get::<_, Vec<u8>>(4)?) else { return Ok(None) };
+            let part = Part {
                 version: row.get(0)?,
                 size: row.get::<_, i64>(1)? as u64,
                 block: row.get::<_, i64>(2)? as u64,
                 expires: row.get::<_, i64>(3)? as u64,
-            })
+            };
+            Ok(Some((track, part)))
         })
-        .optional()?)
+        .optional()?
+        .flatten())
 }
 
 pub(super) fn forget(db: &Connection, scope: [u8; 32]) -> rusqlite::Result<()> {
