@@ -223,7 +223,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L492",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L494",
       "clips": [
         "bar-wave.gif"
       ]
@@ -241,7 +241,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L497",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L499",
       "clips": [
         "bar-spectrum.gif"
       ]
@@ -280,7 +280,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L632",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L634",
       "see": [
         "lyrics"
       ],
@@ -303,7 +303,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L548",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L550",
       "see": [
         "library",
         "lyrics",

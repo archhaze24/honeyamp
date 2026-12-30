@@ -352,7 +352,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The hint disappears when the pointer leaves.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L632)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L634)
 
 - GIF · [A tooltip appears over the thumbnail in the player bar](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-cover.gif)
 

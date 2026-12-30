@@ -114,7 +114,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Show artist photos\n\nTurn on Artist photos in Settings → Network and press `gr` in the main window to open Artists.\n\n**Response** The view and the cache build share photo requests. Each photo fades in over the covers. Saved photos work offline.\n\n[[library#B14|B14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2523) · [[settings.canvas|Settings]]"
+      "text": "### Show artist photos\n\nTurn on Artist photos in Settings → Network and press `gr` in the main window to open Artists.\n\n**Response** The view and the cache build share photo requests. Each photo fades in over the covers. Saved photos work offline.\n\n[[library#B14|B14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2531) · [[settings.canvas|Settings]]"
     },
     {
       "id": "library-playlists",
@@ -152,7 +152,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Jump by letter\n\n`Click a letter`\n\nThe user clicks a letter in the index.\n\n**Response** The first tile for that letter takes focus. Enter opens it with a dim outline. Press a movement key to bring back the bright keyboard outline. The index follows scrolling.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif) · [[library#B05|B05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1614)"
+      "text": "### Jump by letter\n\n`Click a letter`\n\nThe user clicks a letter in the index.\n\n**Response** The first tile for that letter takes focus. Enter opens it with a dim outline. Press a movement key to bring back the bright keyboard outline. The index follows scrolling.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif) · [[library#B05|B05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1716)"
     },
     {
       "id": "B06",
@@ -162,7 +162,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reveal the cursor\n\n`Enter · p · a · i · v`\n\nThe user invokes a shortcut with the cursor off screen or a warning over the track.\n\n**Response** The first press reveals the target. A second press performs the action.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [[library#B06|B06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1669)"
+      "text": "### Reveal the cursor\n\n`Enter · p · a · i · v`\n\nThe user invokes a shortcut with the cursor off screen or a warning over the track.\n\n**Response** The first press reveals the target. A second press performs the action.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [[library#B06|B06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1683)"
     },
     {
       "id": "B07",
@@ -171,7 +171,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Resize covers\n\n`⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0`\n\nHold Command on macOS or Ctrl on Windows and Linux. Press = to enlarge covers, - to shrink or 0 to reset to 100%.\n\n**Response** Covers may cross as they change rows. The selected album keeps its outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif) · [[library#B07|B07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3209) · [[window.canvas|Window and focus]]"
+      "text": "### Resize covers\n\n`⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0`\n\nHold Command on macOS or Ctrl on Windows and Linux. Press = to enlarge covers, - to shrink or 0 to reset to 100%.\n\n**Response** Covers may cross as they change rows. The selected album keeps its outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif) · [[library#B07|B07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3312) · [[window.canvas|Window and focus]]"
     },
     {
       "id": "library-tile",
@@ -200,7 +200,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Switch albums\n\n`Click a cover or press k to reach the cover, then h or l and Enter`\n\nWith the keyboard cursor on a track, press and hold a neighboring cover in the same row.\n\n**Response** The outline stays on the track until release. It then fades in on the new cover. The old cover never flashes. The panel changes to the new album's color.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif) · [[library#B09|B09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L4062)"
+      "text": "### Switch albums\n\n`Click a cover or press k to reach the cover, then h or l and Enter`\n\nWith the keyboard cursor on a track, press and hold a neighboring cover in the same row.\n\n**Response** The outline stays on the track until release. It then fades in on the new cover. The old cover never flashes. The panel changes to the new album's color.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif) · [[library#B09|B09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L4184)"
     },
     {
       "id": "B10",
@@ -230,7 +230,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Inspect tag issues\n\n`!`\n\nThe user presses `!` or clicks the warning icon.\n\n**Response** A card lists tag issues. Page Up and Page Down scroll long lists.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [[library#B15|B15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1555) · [[files.canvas|Files and history]]"
+      "text": "### Inspect tag issues\n\n`!`\n\nThe user presses `!` or clicks the warning icon.\n\n**Response** A card lists tag issues. Page Up and Page Down scroll long lists.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [[library#B15|B15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1569) · [[files.canvas|Files and history]]"
     },
     {
       "id": "B16",
@@ -260,7 +260,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Explore a selected track\n\n`gca · gcr · gcy · gcn`\n\nThe user enters a jump command on a track row.\n\n**Response** The player finds that recording's album, artist, year or genre.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif) · [[library#B18|B18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2054)"
+      "text": "### Explore a selected track\n\n`gca · gcr · gcy · gcn`\n\nThe user enters a jump command on a track row.\n\n**Response** The player finds that recording's album, artist, year or genre.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif) · [[library#B18|B18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2062)"
     },
     {
       "id": "B19",

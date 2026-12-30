@@ -568,7 +568,7 @@
       "response": "The cover darkens. A border and a hint appear. Click to open full-screen lyrics.",
       "check": "The hint disappears when the pointer leaves.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L632",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L634",
       "clips": [
         "focus-lyric-cover.gif"
       ]

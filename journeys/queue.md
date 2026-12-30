@@ -74,7 +74,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** When the device adds songs after an album, earlier tracks keep their numbers. Esc clears marks first, then returns to the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1064) · [focus](commands.md#focus) · [goto-queue](commands.md#goto-queue) · [move](commands.md#move) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05) · [Route 19](routes.md#route-19)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1066) · [focus](commands.md#focus) · [goto-queue](commands.md#goto-queue) · [move](commands.md#move) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05) · [Route 19](routes.md#route-19)
 
 - GIF · [The cursor moves to a song and its queue block folds and unfolds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)
 - GIF · [Move one track at a time with j and k. The cursor skips the disc heading.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-disc-step.gif)
@@ -94,7 +94,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** With an album selected, p creates a queue and starts playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1239) · [activate](commands.md#activate) · [Library](library.md) · [Route 04](routes.md#route-04)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1241) · [activate](commands.md#activate) · [Library](library.md) · [Route 04](routes.md#route-04)
 
 ### Q06
 
@@ -110,7 +110,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Both h and ← collapse a group without marks. A service album shows the album artist or, if missing, the first track's artist. Expand it to see each performer.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1258) · [activate](commands.md#activate) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1260) · [activate](commands.md#activate) · [move](commands.md#move)
 
 - GIF · [The cursor moves to a song and its queue block folds and unfolds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)
 
@@ -128,7 +128,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** In the local queue, a click clears marks. Press u to undo a click or Enter. On a connected device, both request playback there. Automatic changes leave the outline in place.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1239) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 02](routes.md#route-02) · [Route 06](routes.md#route-06)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1241) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 02](routes.md#route-02) · [Route 06](routes.md#route-06)
 
 - GIF · [The playback indicator moves to the next playing row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)
 - GIF · [Next crosses from Song 9 on Disc 1 to Song 10 on Disc 2. Previous takes the highlight back across the heading.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/19af4d7b01e51ee8a5605b58a79b4dfdf0538f31/clips/queue-disc-skip.gif)
@@ -147,7 +147,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** The gb shortcut returns to the previous position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1589) · [back](commands.md#back) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1600) · [back](commands.md#back) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md)
 
 ### Q09
 
@@ -290,7 +290,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Holding the key cannot repeat removal. The user releases it before using x, dd, Enter or Shift+F10.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1224) · [scroll-to-cursor](commands.md#scroll-to-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1226) · [scroll-to-cursor](commands.md#scroll-to-cursor)
 
 - GIF · [The first x reveals the row, the second removes it and u restores it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-reveal.gif)
 

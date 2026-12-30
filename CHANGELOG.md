@@ -25,6 +25,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- Scrolling back through albums uses less CPU. The grid keeps more recent covers in memory so it can show them again without reloading them.
 - [Full-screen lyrics](docs/playback.md#lyrics) use less processing time per frame. With the Gamepad plugin enabled, honeyamp spends less CPU time checking for input.
 - [Warnings about missing MusicBrainz IDs](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
 - Clicking hides the keyboard focus outline. The open album keeps a dimmer outline and the selected settings section stays highlighted. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
