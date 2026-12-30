@@ -257,6 +257,10 @@ in the original track.
 | `:`, `?` | Type a [command](commands.md#sound) or see the shortcuts |
 | Esc | Cancel the current edit, dismiss a panel or close Sound |
 
+If you scroll the selected control out of view, press Tab, Enter or an arrow key once to bring it back.
+Press again to move or edit. When the page scrolls vertically, swipe sideways over the band numbers
+or use `h` and `l` to reach more bands.
+
 ## Loudness
 
 honeyamp evens out loudness with the ReplayGain and Opus R128 tags of your files. It never changes the files and

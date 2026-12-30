@@ -6,6 +6,7 @@ use super::{
     external,
     pages::{self, Control, Glyph},
     presets::Browser,
+    scroll::PageScroll,
 };
 use crate::preferences::{self, DIM, INK};
 use gpui::{
@@ -50,6 +51,7 @@ pub(super) struct SoundWindow {
     pub handle: FocusHandle,
     pub page: SoundPage,
     pub focus: Option<Control>,
+    pub scroll: PageScroll,
     pub settings: SoundSettings,
     pub rate: u32,
     pub duration: Duration,
@@ -175,6 +177,7 @@ impl SoundWindow {
             handle,
             page: SoundPage::Equalizer,
             focus: None,
+            scroll: PageScroll::default(),
             settings: SoundSettings::default(),
             rate: 48000,
             duration: Duration::ZERO,
@@ -195,6 +198,10 @@ impl SoundWindow {
         };
         view.sync(cx);
         view
+    }
+
+    pub fn has_sheet(&self) -> bool {
+        self.modal.is_some() || self.browser.is_some() || self.editor.is_some()
     }
 
     pub fn sync(&mut self, cx: &App) {
@@ -237,6 +244,7 @@ impl SoundWindow {
             self.previous = self.page;
             self.page = page;
             self.focus = None;
+            self.scroll.reset();
         }
         self.message = None;
         cx.notify();
@@ -479,7 +487,7 @@ impl SoundWindow {
                 .relative()
                 .left(px(shift * (1. - t)))
                 .opacity(t)
-                .occlude()
+                .block_mouse_except_scroll()
                 .child(self.panel(self.page, window, cx)),
         )
     }
@@ -582,7 +590,7 @@ impl Render for SoundWindow {
         if self.dismissing && self.sheet.done(frame.now) {
             self.finish_dismiss();
         }
-        let modal = self.modal.is_some() || self.browser.is_some() || self.editor.is_some();
+        let modal = self.has_sheet();
         let body = if let Some((_, name)) = device {
             column(9.)
                 .flex_1()
@@ -613,6 +621,8 @@ impl Render for SoundWindow {
                         .flex_1()
                         .min_h_0()
                         .id("sound-scroll")
+                        .track_scroll(&self.scroll.handle)
+                        .restrict_scroll_to_axis()
                         .overflow_y_scroll()
                         .child(div().py(px(15.)).w_full().child(page)),
                 )

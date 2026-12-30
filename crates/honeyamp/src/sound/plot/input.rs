@@ -243,6 +243,7 @@ impl Input {
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble
                     && hitbox.should_handle_scroll(window)
+                    && scroll.view.read(cx).page == honeyamp_core::command::sound::SoundPage::Equalizer
                     && !scroll.dragging()
                     && let Some(handle) = nearest(&handles, event.position)
                 {

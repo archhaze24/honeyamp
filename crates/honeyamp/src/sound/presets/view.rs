@@ -33,7 +33,9 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<SoundWindow>,
     ) -> Div {
-        if self.results.sync(data) {
+        let height = (f32::from(window.viewport_size().height) - 232.).clamp(ROW, ROW * 5.);
+        if self.results.sync(data) || self.height != height {
+            self.height = height;
             self.reveal();
         }
         if self.focus == Focus::Fetch && !self.results.can_fetch()
@@ -77,7 +79,6 @@ impl Browser {
                     .child(div().min_w_0().truncate().child(filter.label())),
             );
         }
-        let height = (f32::from(window.viewport_size().height) - 232.).clamp(ROW, ROW * 5.);
         let mut list = div().w_full().h(px(height)).overflow_hidden().rounded(px(radius::ROW));
         if count == 0 {
             let label = if data.loading {

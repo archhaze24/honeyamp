@@ -12,7 +12,7 @@ All notable changes to honeyamp are documented here. The format follows
 - [Keep music offline](docs/browsing.md#listen-offline) in services that allow it. Find downloaded tracks with **Available offline** in search.
 - Plugins can [subscribe to library and playlist changes](docs/plugins.md#playback-notifications). The [local API](docs/api.md#watch-for-changes) keeps a separate event history for each topic.
 - Music services can customize their [home and artist pages](docs/plugins.md#lay-out-a-service-page) and choose [actions in search](docs/search.md#music-service-results). Check the shortcuts below the selected result.
-- Open [Sound](docs/playback.md#sound) beside the volume control or with `:eq`. Switch between graphic and parametric EQ, find headphone profiles with AutoEq and save your own presets.
+- Open [Sound](docs/playback.md#sound) beside the volume control or with `:eq`. Switch between graphic and parametric EQ, find headphone profiles with AutoEq and save your own presets. Tab keeps the selected control in view at larger interface sizes.
 - Adjust compression, speed and pitch. Use `:rate 1.25` for Nightcore or `:tempo 1.25` to speed up without changing pitch.
 - [Build caches automatically](docs/commands.md#building-the-caches) after changes to your music folders. Large builds pause on battery. You can turn this on during setup or in **Settings → Library**.
 - Search the lyrics honeyamp saved from [LRCLIB](docs/playback.md#lyrics-from-lrclib) for your local tracks. The search popup and [tab filter](docs/browsing.md#the-live-filter) use the same lyrics as playback, even offline. Press `/` to filter the current tab.

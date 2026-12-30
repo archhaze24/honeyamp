@@ -10,10 +10,8 @@ impl Page<'_, '_> {
         let response = plot::equalizer(settings, self.selected, self.view.rate, self.window, self.cx);
         let body = self.body(13.).h(px(414.)).child(toolbar).child(response);
         let body = if settings.mode == EqMode::Graphic {
-            let focus = match self.view.focus {
-                Some(Control::Band(index)) => Some(index),
-                _ => None,
-            };
+            let focus =
+                (self.current && matches!(self.view.focus, Some(Control::Band(_)))).then_some(&self.view.scroll);
             let faders = plot::graphic(settings, self.selected, focus, self.window, self.cx);
             body.child(self.graphic_toolbar()).child(faders)
         } else {
@@ -92,7 +90,15 @@ impl Page<'_, '_> {
         let p = self.palette;
         let bands = &self.view.settings.parametric.bands;
         let scroll = plot::band_scroll("eq-chip-scroll", self.selected, bands.len(), self.window, self.cx);
-        let mut chips = row(5.).id("eq-chips").h_full().track_scroll(&scroll).overflow_x_scroll();
+        if self.current && matches!(self.view.focus, Some(Control::Band(_))) {
+            self.view.scroll.follow_band(&scroll, self.selected);
+        }
+        let mut chips = row(5.)
+            .id("eq-chips")
+            .h_full()
+            .track_scroll(&scroll)
+            .overflow_x_scroll()
+            .when(super::super::scroll::short_window(self.window), |d| d.restrict_scroll_to_axis());
         for (index, band) in bands.iter().enumerate() {
             let color = plot::band_color(index, p);
             let dot =

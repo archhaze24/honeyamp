@@ -165,6 +165,7 @@ fn order(settings: &SoundSettings, selected: usize, page: SoundPage) -> Vec<Cont
 pub(super) fn page(view: &SoundWindow, current: SoundPage, window: &mut Window, cx: &mut Context<SoundWindow>) -> Div {
     let mut page = Page {
         view,
+        current: view.page == current,
         selected: view.selected.min(view.settings.eq().bands.len() - 1),
         enabled: order(&view.settings, view.selected, current),
         palette: palette(window, cx),
@@ -181,6 +182,7 @@ pub(super) fn page(view: &SoundWindow, current: SoundPage, window: &mut Window, 
 
 struct Page<'a, 'cx> {
     view: &'a SoundWindow,
+    current: bool,
     selected: usize,
     enabled: Vec<Control>,
     palette: Palette,
@@ -280,7 +282,8 @@ impl Page<'_, '_> {
             .border_1()
             .border_color(if focused { p.white(0.7) } else { edge })
             .text_color(ink)
-            .whitespace_nowrap();
+            .whitespace_nowrap()
+            .when(focused && self.current, |d| d.child(self.view.scroll.marker(matches!(control, Control::Band(_)))));
         if !enabled {
             return button;
         }
@@ -330,6 +333,7 @@ impl Page<'_, '_> {
             .border_1()
             .border_color(p.white(if focused { 0.72 } else { 0. }))
             .cursor_pointer()
+            .when(focused && self.current, |d| d.child(self.view.scroll.marker(false)))
             .child(label)
             .child(crate::preferences::toggle(div().id("sound-switch"), p, amount))
             .on_click(self.cx.listener(move |view, _, window, cx| view.activate(control.clone(), window, cx)))

@@ -9,6 +9,7 @@ mod overlay;
 mod pages;
 mod plot;
 mod presets;
+mod scroll;
 mod session;
 mod view;
 

@@ -248,13 +248,16 @@ pub(super) fn band_scroll(
 pub(super) fn graphic(
     settings: &SoundSettings,
     selected: usize,
-    focused: Option<usize>,
+    focused: Option<&super::scroll::PageScroll>,
     window: &mut Window,
     cx: &mut Context<SoundWindow>,
 ) -> impl IntoElement + use<> {
     let palette = palette(window, cx);
     let bands = &settings.graphic.bands;
-    let scroll = band_scroll("graphic-scroll", focused.unwrap_or(selected), bands.len(), window, cx);
+    let scroll = band_scroll("graphic-scroll", selected, bands.len(), window, cx);
+    if let Some(focus) = focused {
+        focus.follow_band(&scroll, selected);
+    }
     let input = Input::new("eq-strip-drag", window, cx);
     let [opacity] = follow("graphic-opacity", [if settings.eq_enabled { 1. } else { 0.65 }], window, cx);
     let mut strip = div()
@@ -266,6 +269,7 @@ pub(super) fn graphic(
         .flex_1()
         .track_scroll(&scroll)
         .overflow_x_scroll()
+        .when(super::scroll::short_window(window), |d| d.restrict_scroll_to_axis())
         .opacity(opacity)
         .font_features(tabular())
         .text_size(px(text::TINY.size))
@@ -321,7 +325,7 @@ pub(super) fn graphic(
                 .rounded(px(7.))
                 .border(px(1.5))
                 .border_color(palette.accent_wash(if hot { 0.35 } else { 0. }))
-                .when(focused == Some(index), |d| d.border_color(palette.accent))
+                .when_some(focused.filter(|_| hot), |d, focus| d.border_color(palette.accent).child(focus.marker(true)))
                 .bg(palette.white(if hot { 0.045 } else { 0. }))
                 .hover(move |d| d.bg(palette.white(0.065)))
                 .when(!band.enabled, |d| d.opacity(0.52))

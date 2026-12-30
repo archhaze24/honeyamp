@@ -83,6 +83,27 @@ impl SoundWindow {
             let eq = self.page == SoundPage::Equalizer;
             let speed = self.page == SoundPage::Speed;
             self.message = None;
+            if matches!(
+                key,
+                Key::Tab
+                    | Key::Enter
+                    | Key::Space
+                    | Key::Up
+                    | Key::Down
+                    | Key::Left
+                    | Key::Right
+                    | Key::Home
+                    | Key::End
+                    | Key::Char('h' | 'j' | 'k' | 'l')
+            ) {
+                // Wheel scrolling can hide a selected field. Bring it back before
+                // moving focus, changing its value or opening an editor.
+                if self.focus.is_some() && self.scroll.reveal_before_edit(event.is_held) {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+            }
             match key {
                 Key::Char('1') => self.page(SoundPage::Equalizer, cx),
                 Key::Char('2') => self.page(SoundPage::Dynamics, cx),

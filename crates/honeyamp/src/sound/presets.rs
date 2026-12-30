@@ -57,6 +57,7 @@ pub(super) struct Browser {
     handle: FocusHandle,
     focus: Focus,
     scroll: UniformListScrollHandle,
+    height: f32,
     results: Results,
 }
 
@@ -80,6 +81,7 @@ impl Browser {
             handle: cx.focus_handle(),
             focus: Focus::Search,
             scroll: UniformListScrollHandle::new(),
+            height: 0.,
             results: Results::new(query),
         }
     }
