@@ -85,7 +85,7 @@
         "tab-list"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1831",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1841",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3212",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3216",
       "see": [
         "library"
       ],
@@ -270,7 +270,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1337",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1341",
       "clips": [
         "svc-sections.gif"
       ],
@@ -333,7 +333,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L953",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L957",
       "clips": [
         "svc-album.gif"
       ],
@@ -354,7 +354,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1106",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1110",
       "see": [
         "playback"
       ],
@@ -439,7 +439,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2423",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2436",
       "clips": [
         "svc-rows.gif",
         "svc-track-scroll.gif",
@@ -501,7 +501,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2222",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2235",
       "clips": [
         "svc-key-menu.gif",
         "svc-menu.gif"
@@ -570,7 +570,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2036",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2046",
       "see": [
         "playback"
       ],
@@ -593,7 +593,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2423",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2436",
       "clips": [
         "svc-related.gif"
       ],
@@ -614,7 +614,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1973",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1983",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif",
@@ -736,7 +736,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2499",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2512",
       "see": [
         "queue"
       ],
@@ -1085,7 +1085,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1930"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1940"
     },
     {
       "id": "U35",
@@ -1105,7 +1105,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1973"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1983"
     },
     {
       "id": "U36",
@@ -1348,7 +1348,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2734",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2750",
       "see": [
         "plugins",
         "yandex"
@@ -1581,7 +1581,7 @@
     },
     {
       "id": "service-area-9",
-      "box": [1885, 4292, 2442, 954],
+      "box": [1885, 4292, 2442, 1494],
       "group": "9   Offline music"
     },
     {
@@ -1598,7 +1598,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L240",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L291",
       "see": [
         "settings"
       ],
@@ -1612,13 +1612,13 @@
       "trigger": "Choose the Offline tab. Open a saved album or playlist.",
       "state": "The service has cached music or saved downloads.",
       "response": "The count shows how many tracks can play. The list includes missing tracks and repeated songs.",
-      "check": "Turn off network access, restart and open the same list. Esc returns to the tab.",
+      "check": "Turn off network access, restart and open the same list. Esc returns to the tab. A service that allows only cached songs never suggests Keep offline.",
       "keys": "gt · Enter · Esc",
       "commands": [
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L127",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L134",
       "see": [
         "settings"
       ],
@@ -1636,7 +1636,7 @@
       "keys": "Enter · Esc",
       "commands": [],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L448",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L506",
       "see": [
         "queue",
         "playback"
@@ -1651,7 +1651,7 @@
       "trigger": "Open either search popup. Turn on Available offline and type a title or artist.",
       "state": "The current service allows offline playback.",
       "response": "The popup shows complete local recordings. Enter plays the selected copy on this computer.",
-      "check": "With the network off, the switch starts on. Try a custom binding on Tab. Click the switch to keep that binding.",
+      "check": "Turn the network off. The switch starts on. Revoked or cleared copies are absent. If you bound Tab to an action, click the switch instead.",
       "keys": ", f · Tab · Enter",
       "commands": [],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
@@ -1669,18 +1669,18 @@
       "trigger": "Reconnect. Then repeat with Data Saver on.",
       "state": "A saved playlist has changed on another device.",
       "response": "The player updates the playlist automatically. With Data Saver on, choose Update offline music.",
-      "check": "Add the same track twice. Both copies appear. A failed page request leaves the previous list in place.",
+      "check": "Add the same track twice. Both copies appear. Disconnect while loading more tracks. The old list stays until the next complete update.",
       "keys": ":network on · :data-saver on",
       "commands": [
         "network",
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L216",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L252",
       "see": [
         "settings"
       ],
-      "motion": "Reconnect, read the notice and choose a manual update."
+      "motion": "The update notice fades in above the playback bar."
     },
     {
       "id": "U77",
@@ -1727,17 +1727,19 @@
       "id": "U79",
       "box": [1920, 4860, 452, 358],
       "color": "5",
-      "title": "Leave edits for later",
-      "trigger": "Try to like a track or add it to a service playlist.",
-      "state": "Offline is open without a connection.",
+      "title": "Retry an edit after connecting",
+      "trigger": "Press Shift+L to like the song or Shift+P to add it to another playlist.",
+      "state": "A track is selected in a saved playlist without a connection.",
       "response": "A notice asks you to connect. Nothing waits to be sent.",
-      "check": "Reconnect and open the track in the service. Only a new edit changes the account.",
-      "keys": "Enter",
+      "check": "Reconnect and open the song outside Offline. Only a new edit changes the account.",
+      "keys": "Shift+L · Shift+P",
       "commands": [
+        "like",
+        "add-to-playlist",
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L384",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L436",
       "see": [
         "playlists"
       ],
@@ -1785,6 +1787,27 @@
         "lyrics"
       ],
       "motion": "Watch the queue change while the seek bar stays in place."
+    },
+    {
+      "id": "U82",
+      "box": [2560, 5400, 452, 358],
+      "color": "5",
+      "title": "Retry offline access",
+      "trigger": "While connected, press F5 or Enter, or click Try again.",
+      "state": "The service denied access during an update. Offline shows Unavailable offline.",
+      "response": "The player checks access again. After approval, the lists return. Data Saver still waits for a manual update.",
+      "check": "While access is denied, wait for the notice to close. Retry once. Old tracks stay hidden until the service approves.",
+      "keys": "F5 · Enter",
+      "commands": [
+        "network"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L269",
+      "see": [
+        "settings",
+        "search"
+      ],
+      "motion": "The old rows disappear. The retry button fades in. After approval, the list fades back in."
     }
   ],
   "edges": [
@@ -2840,6 +2863,15 @@
       "toSide": "top",
       "color": "4",
       "label": "On pause"
+    },
+    {
+      "id": "e-U76-U82",
+      "fromNode": "U76",
+      "toNode": "U82",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Access denied"
     }
   ]
 }

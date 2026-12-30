@@ -2684,13 +2684,17 @@ impl MainWindow {
         if self.active_search(cx).is_some() {
             return;
         }
-        if self.can_retry()
-            && self.toast_room.target() > 0.
+        let retry_toast = self.can_retry() && self.toast_room.target() > 0.;
+        if (retry_toast || self.source.offline_retry())
             && keyseq::read(&event.keystroke, keyseq::layout(cx), false)
                 .is_some_and(|(key, _)| key == KeyStroke::plain(Key::F(5)))
         {
             if !event.is_held {
-                self.retry_toast(cx);
+                if retry_toast {
+                    self.retry_toast(cx);
+                } else {
+                    self.retry_offline(cx);
+                }
             }
             cx.stop_propagation();
             return;

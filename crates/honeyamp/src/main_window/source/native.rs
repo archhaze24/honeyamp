@@ -651,6 +651,10 @@ impl Location {
 
 impl MainWindow {
     pub(super) fn retry_source(&mut self, cx: &mut Context<Self>) {
+        if self.source.offline_retry() {
+            self.retry_offline(cx);
+            return;
+        }
         if self.source.failure == PageFailure::SignIn
             && let Some(source) = self.source.selected.clone()
             && let Some((action, _)) = api::source_login(&source, cx)

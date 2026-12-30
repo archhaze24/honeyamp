@@ -1149,6 +1149,12 @@ For a temporary connection failure, return `Err("Connection lost".into())` in th
 or `{"error":"Connection lost"}` on the wire. Any call error leaves the previous grant
 in effect until it expires. The player ignores the wording and needs no error code.
 
+To test cancellation, delay a positive reply to **Update offline music**. Open a saved
+item's menu, choose **Stop downloading** and start a new update. Revoke access in the
+second reply, then release the first reply.
+The tracks must stay unavailable after a restart without a connection. Restore access on the
+server and reconnect. If **Unavailable offline** still appears, press F5.
+
 The player identifies a build by its package digest. Changing any package bytes, including
 the version, prevents that build from using the old copies.
 

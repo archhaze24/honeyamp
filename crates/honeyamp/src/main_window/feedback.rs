@@ -86,6 +86,7 @@ const ARMED_FOR: Duration = Duration::from_secs(1);
 enum ToastScope {
     General,
     SeekLimit,
+    Offline,
     Device,
 }
 
@@ -145,6 +146,21 @@ impl ToastSlot {
 }
 
 impl super::MainWindow {
+    pub(super) fn show_offline_progress(&mut self, cx: &mut Context<Self>) {
+        self.notify_plugin(tr("offline-working").to_owned(), false, cx);
+        if let Some(toast) = &mut self.toast {
+            toast.scope = ToastScope::Offline;
+        }
+    }
+
+    pub(super) fn dismiss_offline_progress(&mut self, cx: &mut Context<Self>) {
+        if let Some(toast) = &mut self.toast
+            && toast.scope == ToastScope::Offline
+        {
+            toast.dismiss(cx);
+        }
+    }
+
     pub(crate) fn notify_device_error(&mut self, reason: &str, cx: &mut Context<Self>) {
         self.notify_error(reason.to_owned(), cx);
         if let Some(toast) = &mut self.toast {

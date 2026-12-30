@@ -500,7 +500,7 @@ impl Browser {
             return if self.scan_failed() { tr("source-load-error") } else { tr("source-empty") };
         }
         if matches!(&loc.request, Request::Browse { .. }) && offline::local(&loc.request) {
-            return tr("offline-empty");
+            return self.offline_empty();
         }
         if let Request::Detail { id, .. } = &loc.request {
             let item = loc
@@ -1362,6 +1362,7 @@ impl MainWindow {
         let job = api::source_job(id.clone(), req.clone(), None, cx);
         let offline_request = req.clone();
         let offline_worker = (describe || offline::local(&req)).then(|| api::offline::Worker::new(&id, cx)).flatten();
+        let describes_offline = describe && offline_worker.is_some();
         let offline_name = if describe { api::plugin_name(&id.0, cx) } else { String::new() };
         let online = super::setup::plugin_network(cx).allowed();
         let busy = self.source.offline.busy();
@@ -1389,6 +1390,7 @@ impl MainWindow {
             self.notify_error(e.to_string(), cx);
             return;
         }
+        self.source.offline.describing = describes_offline;
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
             let (result, (position, view), history, library) =
@@ -1396,6 +1398,7 @@ impl MainWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.in_flight = None;
+                    this.source.offline.describing = false;
                     this.source.opening_page = false;
                     this.source.catalog_pending = false;
                     this.source.prefetch = false;
@@ -1430,7 +1433,9 @@ impl MainWindow {
                     } else {
                         action
                     };
-                    if this.source.stale_playlist_read(generation, &req, &result) {
+                    if this.source.stale_playlist_read(generation, &req, &result)
+                        || this.source.stale_offline_page(&req, generation)
+                    {
                         this.fetch_source_request(req, action, cx);
                         return;
                     }
@@ -1450,6 +1455,11 @@ impl MainWindow {
                     };
                     if describe || offline::local(&req) {
                         this.source.offline.set(library);
+                    }
+                    if offline::local(&req) && result.is_err() {
+                        this.source.forget_offline_page();
+                        this.reload_offline(&id, cx);
+                        return;
                     }
                     if matches!(result, Ok(Reply::Descriptor(_))) {
                         this.background_offline(cx);
@@ -2152,9 +2162,10 @@ impl MainWindow {
         if !s.can_refresh() {
             return;
         }
-        // Reload the containing page, then restore its expanded playlist and
-        // physical row. The same song can occur more than once.
-        if s.playlist_needs_refresh() {
+        // An offline detail and its parent list share the same invalidation.
+        // Each page needs one fresh read, including when returning from a filter.
+        let offline = s.current.as_ref().is_some_and(|loc| s.stale_offline_page(&loc.request, loc.native.revision));
+        if offline || s.playlist_needs_refresh() {
             let refilter = s.saved_filter(cx);
             if refilter.is_some() {
                 s.current = s.history.pop();
@@ -2165,7 +2176,9 @@ impl MainWindow {
             if let Request::Browse { tab, .. } = &loc.request {
                 pos.tab = tab.clone();
             }
-            if matches!(loc.request, Request::Detail { .. }) && loc.native.grid.is_none() {
+            // After a playlist edit keep the physical row. A cache change can
+            // move an available track, so follow its ID and nearest occurrence.
+            if !offline && matches!(loc.request, Request::Detail { .. }) && loc.native.grid.is_none() {
                 pos.focus = None;
             }
             let request = loc.request.clone();
@@ -2618,6 +2631,7 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
     let playlists = source.current.is_some() && source.retry.is_none() && source.needs_first_page();
     let content = if (source.waiting_for_destination() && !source.playlist_preview())
         || (source.in_flight.is_some() && source.needs_first_page())
+        || (source.offline_retry() && source.offline.busy())
         || playlists
     {
         owner.update(cx, |main, cx| {
@@ -2694,8 +2708,10 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             root = root.opacity(fade.value(frame.now));
             let retry = owner.clone();
             let button = honeyamp_ui::controls::Button::new("source-empty-retry", s.retry_label(cx))
+                .shortcut(s.offline_retry().then(|| "F5".into()))
                 .on_click(move |_, _, cx| retry.update(cx, |m, cx| m.retry_source(cx)));
             let (title, hint) = match (s.failure, &s.descriptor) {
+                _ if s.offline_retry() => (tr("offline-unavailable").into(), None),
                 (PageFailure::SignIn, Some(d)) => (SharedString::from(d.name.clone()), None),
                 (PageFailure::TooLarge, descriptor) => (
                     tr("source-page-too-large").into(),
@@ -3448,7 +3464,7 @@ mod tests {
         b
     }
 
-    fn location(cursor: usize) -> Location {
+    pub(super) fn location(cursor: usize) -> Location {
         Location {
             request: Request::Search { query: "night".into(), cursor: None },
             page: Page {

@@ -283,6 +283,11 @@ impl MainWindow {
                 })
             }),
             Command::Visual | Command::VisualRange | Command::SelectionOrder | Command::PlayFromLine if grid => false,
+            // Route the shortcut to the same explanation as the command line.
+            // Offline rows never submit edits, even when the network returns.
+            Command::Like | Command::AddToPlaylist if grid && self.source.showing_offline() => loc.is_some_and(|l| {
+                l.native.navigation.is_none() && l.focused_item(cx).is_some_and(|item| item.kind == Kind::Track)
+            }),
             Command::AddToPlaylist => grid && self.source.playlist_target(cx).is_some_and(|t| t.can_add()),
             Command::PlayNext | Command::QueueAdd if grid => loc
                 .and_then(|l| l.focused_item(cx).filter(|i| i.kind == Kind::Track || l.native.grid.is_some()))

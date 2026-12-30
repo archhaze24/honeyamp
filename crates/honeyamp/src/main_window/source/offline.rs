@@ -27,6 +27,7 @@ const UPDATE: &str = "\u{1f}update";
 #[derive(Default)]
 pub(super) struct State {
     library: Option<Library>,
+    pub(super) describing: bool,
     job: Option<Arc<AtomicBool>>,
     queued: VecDeque<Change>,
 }
@@ -52,7 +53,13 @@ impl State {
             (Change::Update, Change::Update) => true,
             _ => false,
         });
-        if !duplicate && !change.automatic() {
+        // Only the most recent network token is still valid when the worker
+        // finishes. Verify access before starting any waiting downloads.
+        if matches!(change, Change::Reconnect) {
+            if !matches!(self.queued.front(), Some(Change::Reconnect)) {
+                self.queued.push_front(change);
+            }
+        } else if !duplicate && !change.automatic() {
             self.queued.push_back(change);
         }
         None
@@ -207,6 +214,35 @@ impl Browser {
         self.current.as_ref().is_some_and(|loc| local(&loc.request))
     }
 
+    pub(super) fn stale_offline_page(&self, request: &Request, revision: u64) -> bool {
+        local(request) && self.tab_changed_at.is_some_and(|changed| revision <= changed)
+    }
+
+    pub(super) fn offline_empty(&self) -> &'static str {
+        tr(if self.offline.library.as_ref().is_some_and(|lib| lib.can_pin) {
+            "offline-empty"
+        } else {
+            "offline-cache-empty"
+        })
+    }
+
+    pub(in crate::main_window) fn offline_retry(&self) -> bool {
+        self.active && self.offline.library.is_none() && self.retry.as_ref().is_some_and(|(req, _)| local(req))
+    }
+
+    pub(super) fn forget_offline_page(&mut self) {
+        // A failed refresh must not leave the old tracks visible or selectable.
+        self.current = None;
+        self.preview = None;
+        self.history.clear();
+        self.position = None;
+        self.query.clear();
+        self.reloading = false;
+        self.opening_destination = false;
+        self.failure = super::PageFailure::Retry;
+        self.retry = Some((Request::Browse { tab: TAB.into(), cursor: None }, None));
+    }
+
     pub(super) fn offline_only(&self) -> bool {
         self.descriptor.as_ref().is_some_and(|d| d.tabs.first().is_some_and(|tab| tab.id == TAB))
     }
@@ -216,10 +252,25 @@ impl MainWindow {
     pub(super) fn reconnect_offline(&mut self, cx: &mut Context<Self>) {
         let needs_access = self.source.offline.library.is_none()
             && self.source.selected.as_ref().is_some_and(|id| api::offline::supported(id, cx));
-        if (self.source.offline_only() || needs_access) && self.source.in_flight.is_none() {
+        if self.source.offline.describing && self.source.pending.is_none() {
+            // The old descriptor can omit Offline after losing its network token.
+            // Replace it before restoring tabs, or the cursor jumps to another tab.
+            self.fetch_source(Request::Describe, cx);
+        } else if !self.source.offline.busy()
+            && (self.source.offline_only() || needs_access)
+            && self.source.in_flight.is_none()
+        {
             self.refresh_source(cx);
-        } else if self.source.offline.library.is_some() {
+        } else if self.source.offline.busy() || self.source.offline.library.is_some() {
             self.change_offline(Change::Reconnect, cx);
+        }
+    }
+
+    pub(in crate::main_window) fn retry_offline(&mut self, cx: &mut Context<Self>) {
+        if !self.source.offline.busy() {
+            // Retry the access check. Data Saver still requires an explicit update.
+            self.change_offline(Change::Reconnect, cx);
+            self.center.update(cx, |_, cx| cx.notify());
         }
     }
 
@@ -253,7 +304,7 @@ impl MainWindow {
         let cancel = Arc::new(AtomicBool::new(false));
         self.source.offline.job = Some(cancel.clone());
         if !automatic && !removing {
-            self.notify_plugin(tr("offline-working").to_owned(), false, cx);
+            self.show_offline_progress(cx);
         }
         let stop = cancel.clone();
         let (tx, rx) = async_channel::bounded(1);
@@ -272,6 +323,7 @@ impl MainWindow {
                     return;
                 }
                 this.source.offline.job = None;
+                this.dismiss_offline_progress(cx);
                 if this.source.selected.as_ref() != Some(&id) || api::active_session(&id, cx) != Some(session) {
                     this.source.offline.cancel();
                     return;
@@ -286,9 +338,13 @@ impl MainWindow {
                         this.notify_plugin(tr("offline-updated").into(), false, cx);
                     }
                 } else if matches!(outcome, Some(Err(honeyamp_core::net::offline::Error::Denied))) {
-                    this.source.offline.cancel();
+                    this.source.offline.queued.retain(|change| matches!(change, Change::Reconnect));
                     this.source.offline.set(None);
-                    this.notify_error(tr("offline-unavailable").into(), cx);
+                    if this.source.showing_offline() {
+                        this.source.forget_offline_page();
+                    } else if !this.source.offline_retry() {
+                        this.notify_error(tr("offline-unavailable").into(), cx);
+                    }
                 } else if !automatic {
                     this.notify_error(tr("offline-incomplete").into(), cx);
                 }
@@ -302,27 +358,23 @@ impl MainWindow {
         .detach();
     }
 
-    fn reload_offline(&mut self, source: &api::SourceId, cx: &mut Context<Self>) {
+    pub(super) fn reload_offline(&mut self, source: &api::SourceId, cx: &mut Context<Self>) {
         self.source.invalidate_tabs(source, &[TAB]);
-        if self.source.showing_offline() {
-            if self.source.can_refresh()
-                && self.source.matches().is_none()
-                && let Some(loc) = self.source.current.as_ref()
-                && matches!(loc.request, Request::Detail { .. })
-            {
-                let request = loc.request.clone();
-                self.source.position = Some(super::position::Position::capture(loc, cx));
-                self.source.reloading = true;
-                self.fetch_source(request, cx);
-            } else {
-                self.reload_changed_tab(cx);
-            }
+        if self.source.active
+            && self.source.offline.library.is_some()
+            && let Some((req, _)) = self.source.retry.as_ref().filter(|(req, _)| local(req))
+        {
+            // Access was restored or the last pin was removed while its detail was open.
+            self.fetch_source(req.clone(), cx);
+        } else if self.source.showing_offline() {
+            self.reload_changed_tab(cx);
         }
         self.center.update(cx, |_, cx| cx.notify());
     }
 
     fn stop_offline(&mut self, cx: &mut Context<Self>) {
         self.source.offline.cancel();
+        self.dismiss_offline_progress(cx);
         if let Some(source) = self.source.selected.clone() {
             self.reload_offline(&source, cx);
         }
@@ -389,7 +441,13 @@ impl MainWindow {
         }
         match cmd {
             Command::Like | Command::AddToPlaylist | Command::Download | Command::CopyFile => {
-                self.notify_error(tr("offline-retry").to_owned(), cx);
+                let edit = matches!(cmd, Command::Like | Command::AddToPlaylist);
+                let message = if edit && super::super::setup::plugin_network(cx).allowed() {
+                    "offline-edit-service"
+                } else {
+                    "offline-retry"
+                };
+                self.notify_error(tr(message).to_owned(), cx);
             }
             Command::Activate
             | Command::Open
@@ -608,17 +666,82 @@ mod tests {
     }
 
     #[test]
+    fn losing_offline_access_drops_the_selection_and_retries_the_tab_instead_of_the_detail() {
+        use super::super::tests::{browser, location};
+        let mut b = browser();
+        let mut loc = location(1);
+        loc.request = Request::Detail { id: format!("{TAB}/playlist/mix"), cursor: None };
+        b.current = Some(loc);
+        b.history.push(location(0));
+        b.preview = Some(location(0));
+        b.query = "old title".into();
+        b.reloading = true;
+        b.forget_offline_page();
+        assert!(b.needs_first_page() && b.offline_retry());
+        assert!(b.history.is_empty() && b.query.is_empty() && !b.reloading);
+        assert!(matches!(&b.retry, Some((Request::Browse { cursor: None, .. }, None))));
+        assert!(!b.accepts_row(1, (0, None)));
+        b.active = false;
+        assert!(!b.offline_retry());
+    }
+
+    #[test]
+    fn a_cache_only_service_never_suggests_unavailable_pin_actions() {
+        let mut b = super::super::tests::browser();
+        for can_pin in [true, false] {
+            b.offline.set(Some(Library { lists: vec![], available: vec![], can_pin, pending: 0 }));
+            let message = if can_pin { "offline-empty" } else { "offline-cache-empty" };
+            assert_eq!(b.offline_empty(), tr(message));
+        }
+    }
+
+    #[test]
+    fn offline_detail_and_parent_reload_once_per_cache_change() {
+        let mut browser = super::super::tests::browser();
+        let source = browser.selected.clone().unwrap();
+        browser.descriptor.as_mut().unwrap().tabs[browser.tab].id = TAB.into();
+        let parent = Request::Browse { tab: TAB.into(), cursor: None };
+        let detail = Request::Detail { id: format!("{TAB}/album/record"), cursor: None };
+        browser.generation = 4;
+        browser.in_flight = Some(4);
+        assert!(!browser.stale_offline_page(&detail, 4));
+        browser.invalidate_tabs(&source, &[TAB]);
+        assert!(!browser.can_refresh());
+        assert!(browser.stale_offline_page(&detail, 4));
+        assert!(!browser.stale_offline_page(&Request::Detail { id: "record".into(), cursor: None }, 4));
+
+        browser.in_flight = None;
+        browser.generation += 1;
+        assert!(browser.can_refresh());
+        assert!(!browser.stale_offline_page(&detail, browser.generation));
+        assert!(browser.stale_offline_page(&parent, 3));
+        assert!(!browser.stale_offline_page(&parent, browser.generation));
+        browser.invalidate_tabs(&source, &[TAB]);
+        assert!(browser.stale_offline_page(&detail, browser.generation));
+    }
+
+    #[test]
     fn consecutive_pins_wait_their_turn_and_stop_cancels_the_batch() {
         let mut state = State::default();
         let keep = |id| Change::Keep(Box::new(api::offline::item(&track(id))));
         assert!(state.queue_if_busy(keep("a")).is_some());
         let active = Arc::new(AtomicBool::new(false));
         state.job = Some(active.clone());
-        for change in [keep("b"), keep("c"), keep("b"), Change::Reconnect, Change::Update, Change::Update] {
+        for change in [
+            keep("b"),
+            keep("c"),
+            keep("b"),
+            Change::Reconnect,
+            Change::Update,
+            Change::Update,
+            Change::Resume,
+            Change::Reconnect,
+        ] {
             assert!(state.queue_if_busy(change).is_none());
         }
         assert!(!active.load(Ordering::Acquire));
-        assert_eq!(state.queued.len(), 3);
+        assert_eq!(state.queued.len(), 4);
+        assert!(matches!(state.queued.pop_front(), Some(Change::Reconnect)));
         assert!(matches!(state.queued.pop_front(),Some(Change::Keep(item)) if item.id=="b"));
         assert!(matches!(state.queued.pop_front(),Some(Change::Keep(item)) if item.id=="c"));
         state.cancel();

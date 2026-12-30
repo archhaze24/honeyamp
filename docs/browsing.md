@@ -327,6 +327,7 @@ Track radio needs network access. Local files and offline results do not offer i
 Open a service while connected and sign in if it asks. If the service allows offline use,
 an **Offline** tab appears beside its other tabs. Some services allow only the use of
 complete recordings already in the [music cache](configuration.md#clear-streamed-music-and-covers).
+For these services, play a song through while connected, then look for it in **Offline**.
 
 1. To keep a copy, right-click a track, album or playlist in the service, or select it and press
    Shift+F10. Choose **Keep offline** if available.
@@ -335,11 +336,21 @@ complete recordings already in the [music cache](configuration.md#clear-streamed
    Esc cancels and leaves the queue alone. Missing tracks stay visible.
 3. To retry an interrupted download, choose **Update offline music** in **Offline**.
    To stop one in progress, open the item menu and choose **Stop downloading**.
+   If a track stays missing after a successful update, play it online. The player cannot
+   save files over 256 MiB or recordings the service prohibits storing.
 
-The player checks saved playlists when you reconnect. With **Data Saver** on, choose
-**Update offline music** yourself to fetch changes. Offline playback and
-[search](search.md#music-service-results) use local copies. Connect before trying to like a track
-or edit a playlist. The player does not save edits for later.
+The player checks saved playlists when you reconnect. If the connection drops during an update,
+the previous list stays available. With **Data Saver** on, choose **Update offline music**
+yourself to fetch changes.
+
+If the service denies access, **Unavailable offline** replaces the list. While connected,
+press F5 or click **Try again** to check access. Once the service approves, your lists return.
+Unexpired copies play immediately. For expired **Keep offline** copies, choose
+**Update offline music**. For cached songs, play them through online again.
+[Offline search](search.md#music-service-results) shows only complete tracks you can still play.
+
+To like a song or add it to a playlist, connect and open the song in another tab of the service.
+Press Shift+L to like it or Shift+P to pick a playlist. The player does not queue offline edits.
 
 Choose **Remove from offline** in the item menu to stop keeping a copy. Tracks kept by another
 album or playlist stay on disk. A track can still appear in **Offline** while a complete copy

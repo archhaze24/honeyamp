@@ -14,7 +14,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### add-to-playlist
 
-[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a service playlist](service.md#u23) · [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58)
+[D04 · Duplicate releases](files.md#d04) · [L19 · Choose a playlist](playlists.md#l19) · [U23 · Choose a service playlist](service.md#u23) · [U79 · Retry an edit after connecting](service.md#u79) · [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22) · [Y58 · Add to a Yandex Music playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y58)
 
 ### artist-pictures
 
@@ -186,7 +186,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### like
 
-[T58 · Like the playing track](lyrics.md#t58) · [U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [Y36 · Like a result](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y36) · [Y37 · Remove a like](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y37) · [Y38 · Unlike a playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y38) · [Y39 · Like a history item](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y39)
+[T58 · Like the playing track](lyrics.md#t58) · [U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [U79 · Retry an edit after connecting](service.md#u79) · [Y36 · Like a result](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y36) · [Y37 · Remove a like](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y37) · [Y38 · Unlike a playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y38) · [Y39 · Like a history item](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y39)
 
 ### like-playing
 
@@ -238,7 +238,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### network
 
-[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [U73 · Open Offline](service.md#u73) · [U76 · Update a saved playlist](service.md#u76) · [U79 · Leave edits for later](service.md#u79) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
+[R26 · Handle revoked access](playback.md#r26) · [S47 · Network access](settings.md#s47) · [S74 · A temporary network change](settings.md#s74) · [U73 · Open Offline](service.md#u73) · [U76 · Update a saved playlist](service.md#u76) · [U79 · Retry an edit after connecting](service.md#u79) · [U82 · Retry offline access](service.md#u82) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
 
 ### new-playlist
 
