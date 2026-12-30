@@ -3,12 +3,24 @@ use honeyamp_ui::icon::{Icon, icon};
 use super::*;
 use SoundCommand::{Add, Band, Eq, Flatten, Graphic, Parametric, Remove};
 
+const TOOLBAR: f32 = 34.;
+const BAND_ROW: f32 = 31.;
+const GAP: f32 = 13.;
+
+fn plot_height(height: f32, mode: EqMode) -> f32 {
+    match mode {
+        EqMode::Graphic => 114.,
+        EqMode::Parametric => (height - TOOLBAR - BAND_ROW - 2. * GAP).clamp(114., 200.),
+    }
+}
+
 impl Page<'_, '_> {
     pub(super) fn equalizer(&mut self) -> Div {
         let settings = &self.view.settings;
         let toolbar = self.eq_toolbar();
-        let response = plot::equalizer(settings, self.selected, self.view.rate, self.window, self.cx);
-        let body = self.body(13.).child(toolbar).child(response);
+        let height = plot_height(super::super::view::page_height(self.window), settings.mode);
+        let response = plot::equalizer(settings, self.selected, self.view.rate, height, self.window, self.cx);
+        let body = self.body(GAP).child(toolbar).child(response);
         let body = if settings.mode == EqMode::Graphic {
             let focus =
                 (self.current && matches!(self.view.focus, Some(Control::Band(_)))).then_some(&self.view.scroll);
@@ -55,7 +67,7 @@ impl Page<'_, '_> {
                     .child(label),
             );
         }
-        row(9.).h(px(34.)).flex_none().justify_between().child(row(7.).child(presets).child(save)).child(mode)
+        row(9.).h(px(TOOLBAR)).flex_none().justify_between().child(row(7.).child(presets).child(save)).child(mode)
     }
 
     fn band_switch(&mut self) -> Stateful<Div> {
@@ -80,7 +92,7 @@ impl Page<'_, '_> {
             .child(self.number(Parameter::Gain));
         row(8.)
             .flex_none()
-            .h(px(31.))
+            .h(px(BAND_ROW))
             .child(count)
             .child(div().flex_1())
             .child(div().text_color(p.text_2).child(format!("{} Hz", band.frequency_hz)))
@@ -125,7 +137,7 @@ impl Page<'_, '_> {
             .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-add-band"), cx)));
         let delete = self.icon_button("band-remove", Command(Remove), Glyph::Delete, tr("sound-remove-band"), false);
         row(6.)
-            .h(px(31.))
+            .h(px(BAND_ROW))
             .flex_none()
             .child(chips)
             .child(add)
@@ -195,5 +207,22 @@ impl Page<'_, '_> {
             .child(div().flex_1().max_w(px(164.)))
             .child(reset)
             .child(power)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_windows_fit_presets_and_bands_around_the_curve() {
+        // At 150% scale the smallest window leaves 206 logical pixels
+        // inside the page padding. A band focus must not hide the presets.
+        let controls = TOOLBAR + BAND_ROW + 2. * GAP;
+        for height in [206., 218., 286., 406.] {
+            assert!(plot_height(height, EqMode::Parametric) + controls <= height);
+        }
+        assert_eq!(plot_height(406., EqMode::Parametric), 200.);
+        assert_eq!(plot_height(406., EqMode::Graphic), 114.);
     }
 }

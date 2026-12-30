@@ -2980,7 +2980,7 @@
       "x": 13417,
       "y": 8618,
       "width": 3722,
-      "height": 954,
+      "height": 1494,
       "label": "5   Sound"
     },
     {
@@ -2999,7 +2999,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic and set Bands. Drag a slider or select it with h or l. Press j or k to adjust gain.\n\n**Response** The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7)"
+      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic and set Bands. Drag a slider or select it with h or l. Press j or k to adjust gain.\n\n**Response** The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L18)"
     },
     {
       "id": "R31",
@@ -3090,6 +3090,16 @@
       "width": 452,
       "height": 358,
       "text": "### Change sample rates between tracks\n\nOpen Sound and press 4. Check each track's rate in Signal path as it starts.\n\n**Response** The track rate changes in Sound. The output rate stays the same.\n\n[[playback#R40|R40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L293)"
+    },
+    {
+      "id": "R41",
+      "type": "text",
+      "x": 15372,
+      "y": 9726,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L593) · [[settings.canvas|Settings]]"
     },
     {
       "id": "lyrics-area-1",
@@ -10596,6 +10606,15 @@
       "toSide": "left",
       "color": "5",
       "label": "Next track"
+    },
+    {
+      "id": "e-R38-R41",
+      "fromNode": "R38",
+      "toNode": "R41",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Bad file"
     },
     {
       "id": "lyrics-enter",

@@ -176,6 +176,7 @@ pub(super) fn equalizer(
     settings: &SoundSettings,
     selected: usize,
     rate: u32,
+    curve: f32,
     window: &mut Window,
     cx: &mut Context<SoundWindow>,
 ) -> impl IntoElement + use<> {
@@ -193,13 +194,7 @@ pub(super) fn equalizer(
         }
         curves
     });
-    let curve = (super::view::page_height(window) - 47.).clamp(148., 200.);
-    let [height, opacity] = follow(
-        "eq-plot-size",
-        [if parametric { curve } else { 114. }, if settings.eq_enabled { 1. } else { 0.58 }],
-        window,
-        cx,
-    );
+    let [height, opacity] = follow("eq-plot-size", [curve, if settings.eq_enabled { 1. } else { 0.58 }], window, cx);
     let graph = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {

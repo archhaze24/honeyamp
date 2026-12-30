@@ -259,7 +259,8 @@ Keep the same 128-character limit for that name. Save to a new file in your Docu
 - To share the EQ with someone using Equalizer APO, choose **Export → Equalizer only** and end
   the filename with `.txt`. Honeyamp can also import stereo text files with `Preamp` and `Filter` lines.
 
-To fix a rejected file, open it in a text editor and check the line or setting in the message.
+If an import fails, look below the controls in Sound for the line or setting to fix.
+Press Esc to dismiss the message. Open the file in a text editor.
 For JSON, compare the field names, quotes and commas with a fresh honeyamp export of the same kind.
 For example, `eq.bands[0].gain_db` means the gain of the first band. In Graphic mode, only change
 the bands' gains and on or off states. If `chain.linked` is true, the pitch must follow the speed.

@@ -30,6 +30,16 @@ pub(super) struct Chart<'a> {
     cx: &'a mut App,
 }
 
+fn band_label_y(y: f32, top: f32, height: f32) -> Option<f32> {
+    // At small sizes use up to 8 px of the 14 px top inset. Keep the
+    // 22 px label clear of both the handle and the frequency labels.
+    if height < 68. {
+        return None;
+    }
+    let above = if height < 90. { 30. } else { 38. };
+    Some(if y - top < above { y + 27. } else { y - 27. })
+}
+
 impl<'a> Chart<'a> {
     pub fn new(bounds: Bounds<Pixels>, palette: Palette, window: &'a mut Window, cx: &'a mut App) -> Self {
         let inset = if bounds.size.width < px(400.) { 33. } else { 39. };
@@ -207,7 +217,7 @@ impl<'a> Chart<'a> {
             self.dot(handle.center, radius, color, outline, 1.8);
             if hot {
                 self.dot(handle.center, 2.2, if enabled { p.ground } else { tint }, p.ground, 0.);
-                if parametric && self.width > 270. && self.height > 110. {
+                if parametric && self.width > 270. {
                     self.band_label(handle);
                 }
             }
@@ -216,6 +226,7 @@ impl<'a> Chart<'a> {
     }
 
     fn band_label(&mut self, handle: Handle) {
+        let Some(y) = band_label_y(f32::from(handle.center.y), self.top, self.height) else { return };
         let color = band_color(handle.index, self.palette);
         let hz = handle.band.frequency_hz;
         let frequency = if hz < 1000. { format!("{hz:.0} Hz") } else { format!("{} kHz", (hz / 10.).round() / 100.) };
@@ -225,8 +236,6 @@ impl<'a> Chart<'a> {
             format!("Q {:.2}", handle.band.q)
         };
         let x = f32::from(handle.center.x).clamp(self.left + 68., self.x(1.) - 68.);
-        let y = f32::from(handle.center.y);
-        let y = if y - 38. < self.top { y + 27. } else { y - 27. };
         let bounds = Bounds::centered_at(at(x, y), size(px(136.), px(22.)));
         self.window.paint_quad(
             fill(bounds, honeyamp_ui::tint::mix(gpui::rgb(0x1e1e23), color, 0.026))
@@ -274,6 +283,20 @@ fn output(comp: Compressor, input_db: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_band_label_clears_the_handle_and_axis_on_short_plots() {
+        let top = 14.;
+        for height in [68., 72., 90., 158.] {
+            for step in 0..=100 {
+                let handle = top + height * step as f32 / 100.;
+                let y = band_label_y(handle, top, height).unwrap();
+                assert!((handle - y).abs() >= 26.);
+                assert!(y - 11. >= 6. && y + 11. <= top + height);
+            }
+        }
+        assert_eq!(band_label_y(40., top, 40.), None);
+    }
 
     #[test]
     fn the_compressor_preview_applies_makeup_after_the_ratio() {

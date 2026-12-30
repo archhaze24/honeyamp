@@ -86,7 +86,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### eq
 
-[R29 · Open Sound](playback.md#r29) · [R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R37 · Check the signal path](playback.md#r37) · [R38 · Exchange a preset](playback.md#r38) · [S75 · Choose a sound preset](settings.md#s75)
+[R29 · Open Sound](playback.md#r29) · [R30 · Set graphic bands](playback.md#r30) · [R31 · Edit a filter](playback.md#r31) · [R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R37 · Check the signal path](playback.md#r37) · [R38 · Exchange a preset](playback.md#r38) · [R41 · Dismiss an import error](playback.md#r41) · [S75 · Choose a sound preset](settings.md#s75)
 
 ### filter
 
@@ -482,7 +482,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### ui-scale
 
-[S26 · Interface scale](settings.md#s26)
+[R41 · Dismiss an import error](playback.md#r41) · [S26 · Interface scale](settings.md#s26)
 
 ### undo
 

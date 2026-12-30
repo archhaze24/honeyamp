@@ -360,7 +360,7 @@
 
 ### [playback / presets and headphones](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones)
 
-[R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R38 · Exchange a preset](playback.md#r38) · [S75 · Choose a sound preset](settings.md#s75)
+[R34 · Load and save presets](playback.md#r34) · [R35 · Preview a headphone profile](playback.md#r35) · [R36 · Remember an output](playback.md#r36) · [R38 · Exchange a preset](playback.md#r38) · [R41 · Dismiss an import error](playback.md#r41) · [S75 · Choose a sound preset](settings.md#s75)
 
 ### [playback / resume after quitting](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#resume-after-quitting)
 

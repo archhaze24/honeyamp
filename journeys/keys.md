@@ -186,6 +186,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `d`   [R36 · Remember an output](playback.md#r36)
 - `4 · j k · Home · End · Esc`   [R37 · Check the signal path](playback.md#r37)
 - `p · Tab · Enter`   [R38 · Exchange a preset](playback.md#r38)
+- `p · Esc · Tab`   [R41 · Dismiss an import error](playback.md#r41)
 
 ## Lyrics and Now Playing
 

@@ -24,7 +24,7 @@ use honeyamp_ui::{
     icon::{Icon, icon},
     motion::{Clock, Motion, Tween},
     shell,
-    theme::{Frame, radius, text},
+    theme::{Frame, radius},
     tint::mix,
 };
 use std::time::Duration;
@@ -590,8 +590,30 @@ impl SoundWindow {
         panel
     }
 
-    fn footer(&self, window: &mut Window, cx: &App) -> Div {
+    fn footer(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = palette(window, cx);
+        let message = self.message.as_ref().filter(|_| !self.has_sheet());
+        // Keep the new row legible even on the first frame of a reversal.
+        let active = message.is_some();
+        let shown = focus_fade("sound-message", active, window, cx);
+        let opacity = 1. - 0.45 * (f32::from(active) - shown).abs();
+        if let Some(message) = message {
+            let action = if self.download.is_some() { tr("ui-cancel") } else { tr("card-dismiss") };
+            let dismiss = button_surface("sound-dismiss", p.white(0.), p.white(0.08), window, cx)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.))
+                .h(px(28.))
+                .rounded(px(radius::ROW))
+                .px(px(6.))
+                .cursor_pointer()
+                .text_color(p.text_2)
+                .child(Kbd::new("esc"))
+                .child(action)
+                .on_click(cx.listener(|view, _, window, cx| view.dismiss(window, cx)));
+            return honeyamp_ui::search_popup::message_footer(message.clone(), dismiss, p).opacity(opacity);
+        }
         let hints = if external(cx) {
             vec![(0, "escape", tr("ui-close"))]
         } else if self.page == SoundPage::Info {
@@ -623,7 +645,7 @@ impl SoundWindow {
             ]);
             hints
         };
-        honeyamp_ui::search_popup::shortcut_footer(&hints, p, window, cx)
+        honeyamp_ui::search_popup::shortcut_footer(&hints, p, window, cx).opacity(opacity)
     }
 }
 
@@ -769,24 +791,6 @@ impl Render for SoundWindow {
                     )
                     .child(sheet.occlude().opacity(amount))
                     .when(self.dismissing, |d| d.child(div().absolute().inset_0().occlude())),
-            );
-        }
-        if !modal && let Some(message) = self.message.as_ref() {
-            root = root.child(
-                div()
-                    .absolute()
-                    .bottom(px(44.))
-                    .left(px(18.))
-                    .max_w((card_size(window).width - px(36.)).min(px(565.)))
-                    .text_size(px(text::SMALL.size))
-                    .line_height(px(text::SMALL.line))
-                    .rounded(px(10.))
-                    .bg(gpui::Rgba { a: 1., ..p.overlay })
-                    .border_1()
-                    .border_color(p.line)
-                    .px(px(12.))
-                    .py(px(8.))
-                    .child(message.clone()),
             );
         }
         let stage = div()

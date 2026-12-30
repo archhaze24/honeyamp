@@ -219,6 +219,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - No clip · Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [R33 · Change speed and pitch](playback.md#r33)
 - No clip · The suggestion rises above the player bar and fades. With Reduce Motion it only fades. · [R35 · Preview a headphone profile](playback.md#r35)
 - No clip · Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately. · [R36 · Remember an output](playback.md#r36)
+- No clip · The message fades in with either motion setting. · [R41 · Dismiss an import error](playback.md#r41)
 
 ## Lyrics and Now Playing
 

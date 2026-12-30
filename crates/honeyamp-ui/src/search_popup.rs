@@ -1676,9 +1676,8 @@ pub fn shortcut_footer(
     footer(FooterHints { hints, name_rank: 3 }, footer_equalizer(window, cx), palette)
 }
 
-fn footer(hints: FooterHints, equalizer: [f32; EQUALIZER_BARS], palette: crate::tint::Palette) -> gpui::Div {
+fn footer_surface(palette: crate::tint::Palette) -> gpui::Div {
     div()
-        .h(px(FOOTER))
         .flex_none()
         .relative()
         .flex()
@@ -1691,9 +1690,30 @@ fn footer(hints: FooterHints, equalizer: [f32; EQUALIZER_BARS], palette: crate::
         .rounded_b(px(radius::BAR - 1.0))
         .text_size(px(text::SMALL.size))
         .text_color(palette.text_3)
-        .child(sized(move |bounds, window, cx| {
-            footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.accent, palette.text_4, window, cx)
-        }))
+}
+
+/// Replace the shortcut row while a message is active. The scroll area above
+/// it only shrinks if the text wraps, so its focus target stays visible.
+pub fn message_footer(message: String, action: impl IntoElement, palette: crate::tint::Palette) -> gpui::Div {
+    let label = div().flex_1().min_w_0().line_height(px(text::SMALL.line)).text_color(palette.accent_soft);
+    let label = if message.starts_with("~/") || std::path::Path::new(&message).is_absolute() {
+        label.overflow_hidden().whitespace_nowrap().text_ellipsis_middle()
+    } else {
+        label.line_clamp(3).text_ellipsis()
+    };
+    footer_surface(palette)
+        .min_h(px(FOOTER))
+        .occlude()
+        .gap(px(12.))
+        .py(px(5.))
+        .child(label.child(message))
+        .child(action)
+}
+
+fn footer(hints: FooterHints, equalizer: [f32; EQUALIZER_BARS], palette: crate::tint::Palette) -> gpui::Div {
+    footer_surface(palette).h(px(FOOTER)).child(sized(move |bounds, window, cx| {
+        footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.accent, palette.text_4, window, cx)
+    }))
 }
 
 /// A key cap of a footer hint.

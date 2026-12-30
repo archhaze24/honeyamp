@@ -530,7 +530,7 @@ Motion without a recording · Switch tabs, then switch back. Watch the underline
 
 **Check** Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ. At 150%, use Shift and the mouse wheel to scroll sideways. Select bands with h and l.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7) · [eq](commands.md#eq)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L18) · [eq](commands.md#eq)
 
 Motion without a recording · Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place.
 
@@ -546,7 +546,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Response** Drag for frequency and gain, scroll on a point for Q or type a value. Elsewhere the wheel scrolls the page. A treble adjustment leaves a low notch in place.
 
-**Check** Drag a point and undo. For a preset change during a drag, first run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal. Keep dragging. The new preset must stay intact.
+**Check** Run `:ui-scale 150` in the main window. In Sound, check the selected point still shows its value. Drag a point and undo. For a preset change during a drag, first run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal. Keep dragging. The new preset must stay intact.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L170) · [eq](commands.md#eq)
 
@@ -658,13 +658,13 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 `p · Tab · Enter`
 
-**Start** Type `:eq` in the main window and press Enter. In Sound, press `s`, choose Equalizer only and save as Amber.
+**Start** In the main window run `:eq preset Afterglow`, then `:eq`. In Sound, press `s`, choose Equalizer only and save as Amber.
 
 **Event** Press `p`. Use Tab to reach Export, then Enter. Choose Equalizer only. Export twice to a new folder, first as Test.txt and then as Test.json.
 
 **Response** Use `p` → Import to preview either file. Test.txt shows Test and Test.json shows Amber. Apply saves a preset and changes the sound. Esc cancels.
 
-**Check** Copy both files elsewhere. Change Gain and replace only Test.json. Compare with the copies in a text editor. Only Test.json should differ. Update its copy. Preview Test.json and press Esc. Import Test.txt and choose Apply. Both files should now match their copies. Press `p` and select Amber to restore its saved gain. Import a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`. Expect an error on line 3. If another output has its own EQ, switch to it in system settings during preview. Cancel and check that its assigned EQ stays active. Export must never replace sound.json, the file that stores all presets.
+**Check** Copy both files elsewhere. Change Gain on the first band and replace only Test.json. Compare with the copies in a text editor. Only Test.json should differ. Update its copy. Preview Test.json and press Esc. Import Test.txt and choose Apply. Both files should now match their copies. Press `p` and select Amber to restore its saved gain. If another output has its own EQ, switch to it in system settings during preview. Cancel and check that its assigned EQ stays active. Export must never replace sound.json, the file that stores all presets.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 
@@ -695,3 +695,21 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 **Check** Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L293)
+
+### R41
+
+**Dismiss an import error**
+
+`p · Esc · Tab`
+
+**Start** Play a song. In Settings → Appearance, note Reduce Motion and interface size. Set the size to 150%. In the main window, run `:eq preset Afterglow`, then `:eq`. Shrink Sound to its smallest size. Press `k` to raise gain. Note the outlined band's number, frequency and gain. Count the bands and scroll down to read Preamp. Scroll back to the graph.
+
+**Event** Press `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.
+
+**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.
+
+**Check** Click Dismiss. Retry and press Esc. Both restore the bottom key hints without changing the selected band or its values. Retry and press Tab. The message clears and the + button gets the outline. Check both Reduce Motion settings. Restore your original settings.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L593) · [eq](commands.md#eq) · [ui-scale](commands.md#ui-scale) · [Settings](settings.md)
+
+Motion without a recording · The message fades in with either motion setting.
