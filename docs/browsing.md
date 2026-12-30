@@ -339,15 +339,21 @@ For these services, play a song through while connected, then look for it in **O
    to check the new count.
 3. To retry an interrupted download, choose **Update offline music** in **Offline**.
    To stop one in progress, open the item menu and choose **Stop downloading**.
-   If a track stays missing after a successful update, play it online. The player cannot
-   save files over 256 MiB or recordings the service prohibits storing.
+   Check the message below the track title in **Offline**. For an album or playlist, open it first.
+   **File exceeds 256 MiB** and **No copy available to save** mean the current file cannot
+   be saved. You can listen online in another tab of the service. When the service offers
+   a smaller file or allows saving, choose **Update offline music** to retry all missing tracks.
+
+When you reconnect, the player retries interrupted downloads unless **Data Saver** is on.
+It skips files with either restriction above until the saved track details change,
+for example the format or bitrate.
 
 The player checks saved playlists when you reconnect. If the connection drops during an update,
 the previous list stays available. With **Data Saver** on, choose **Update offline music**
 yourself to fetch changes.
 
 The service sets time limits for your account and individual recordings. The player shows
-**Unavailable offline** beside expired and incomplete tracks, without a date or a reason.
+**Unavailable offline** beside expired or interrupted downloads.
 If the copy playing now expires, playback pauses. Press `]` for the next available song.
 The player never switches an offline copy to streaming.
 If account access expires or the service denies it, **Unavailable offline** replaces the list.

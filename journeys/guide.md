@@ -48,7 +48,7 @@
 
 ### [browsing / listen offline](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline)
 
-[U72 · Keep music offline](service.md#u72) · [U73 · Open Offline](service.md#u73) · [U74 · Play available tracks](service.md#u74) · [U76 · Update a saved playlist](service.md#u76) · [U77 · Remove an offline copy](service.md#u77) · [U78 · Choose what to keep](service.md#u78) · [U79 · Retry an edit after connecting](service.md#u79) · [U82 · Retry offline access](service.md#u82)
+[U72 · Keep music offline](service.md#u72) · [U73 · Open Offline](service.md#u73) · [U74 · Play available tracks](service.md#u74) · [U76 · Update a saved playlist](service.md#u76) · [U77 · Remove an offline copy](service.md#u77) · [U78 · Choose what to keep](service.md#u78) · [U79 · Retry an edit after connecting](service.md#u79) · [U82 · Retry offline access](service.md#u82) · [U83 · Check a missing download](service.md#u83)
 
 ### [browsing / local library](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library)
 

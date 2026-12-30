@@ -1168,6 +1168,26 @@ saved recording's deadline. Choose **Update offline music** for expired download
 cache-only tracks, play them through online again.
 The player cannot save responses marked `no-store`, `no-cache` or `must-revalidate`.
 
+A short read, decoding error or malformed range response shows **Unavailable offline**.
+Examples include HTTP 200 instead of 206, a mismatched range or a missing range total.
+The player retries these transfers on reconnect unless **Data Saver** is on.
+
+A missing or invalid `Content-Length` on a whole response counts as a storage restriction.
+It shows **No copy available to save**. After a size or storage restriction, the player
+does not request another stream for the same saved track in the background. Refreshing a saved playlist can change its stored track
+details, such as the title, duration, bitrate or format. A change lets the player try again.
+The URL and HTTP file size come later, so changing only those requires **Update offline music**.
+
+To test recovery, save an album with three tracks. Send a file larger than 256 MiB for one
+and a response marked `no-store` for another. For the third, send a valid `Content-Length`
+and close the connection halfway through the body. Wait for **Some tracks cannot be saved**.
+Open the album in **Offline** and check the messages under all three titles.
+Turn off **Data Saver** and run `:network off`, then `:network on` in the main window.
+Keep the same replies to `metadata`.
+The player should call `resolve` for a new stream only for the interrupted track.
+Supply a complete recording for it. For the other two, offer cacheable files below the limit
+and choose **Update offline music**. Check that the whole album plays with network access off.
+
 Offline playback skips `resolve` and the source's `honeyamp.playback-events` calls.
 Plugins that [subscribe to `player.changed`](#playback-notifications) still receive playback updates.
 

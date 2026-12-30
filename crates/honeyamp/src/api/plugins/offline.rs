@@ -5,7 +5,7 @@ use super::{BrowseHost, Directory, PlayerHost, Remote, SourceId, active_session,
 use gpui::App;
 use honeyamp_core::{
     media_cache::MediaCache,
-    net::offline::{Error, Grant, Pin, Refresh, Result},
+    net::offline::{Error, Grant, Pin, Refresh, Restriction, Result},
 };
 use honeyamp_plugins::{
     Registry,
@@ -35,6 +35,7 @@ pub(crate) struct Library {
     pub(crate) available: Vec<Remote>,
     pub(crate) can_pin: bool,
     pub(crate) pending: usize,
+    pub(crate) restrictions: HashMap<String, Restriction>,
     pub(crate) valid_until: u64,
 }
 
@@ -56,6 +57,7 @@ pub(crate) struct Outcome {
     pub(crate) library: Library,
     pub(crate) offer: bool,
     pub(crate) failed: bool,
+    pub(crate) restricted: bool,
 }
 
 pub(crate) fn supported(source: &SourceId, cx: &App) -> bool {
@@ -122,7 +124,10 @@ impl Worker {
                 let tracks = store.tracks(&pin)?;
                 lists.push((pin, tracks));
             }
-            Ok(Library { lists, available, can_pin: grant.rights().pin, pending: store.pending()?.len(), valid_until })
+            let jobs = store.pending()?;
+            let pending = jobs.len();
+            let restrictions = jobs.into_iter().filter_map(|job| Some((job.track.id, job.restriction?))).collect();
+            Ok(Library { lists, available, can_pin: grant.rights().pin, pending, restrictions, valid_until })
         })
     }
 
@@ -168,11 +173,12 @@ impl Worker {
         let mut promote = false;
         let mut offer = false;
         let mut failed = false;
+        let mut restricted = false;
         let mut only = None;
         match change {
             Change::Remove(pin) => {
                 self.media.offline_if(&db, &grant, available, |store| store.unpin(&pin))?;
-                return Ok(Outcome { library: self.snapshot(&db, &grant)?, offer, failed });
+                return Ok(Outcome { library: self.snapshot(&db, &grant)?, offer, failed, restricted });
             }
             Change::Keep(item) => {
                 if !grant.rights().pin {
@@ -235,6 +241,12 @@ impl Worker {
                 if only.as_ref().is_some_and(|ids| !ids.contains(&job.track.id)) {
                     continue;
                 }
+                if automatic && job.restriction.is_some() {
+                    // A later stream may have populated the cache. Use it without
+                    // asking for a response the service already declined to store.
+                    self.media.offline_if(&db, &grant, &active, |store| store.promote_cached(&job, &cancelled))?;
+                    continue;
+                }
                 if job.needs_metadata() {
                     if !manual {
                         failed = true;
@@ -257,14 +269,19 @@ impl Worker {
                     };
                     job = updated;
                 }
-                if self.media.download_offline(&grant, &job, active.clone(), cancelled.clone()).is_err() {
-                    failed = true;
+                match self.media.download_offline(&grant, &job, active.clone(), cancelled.clone()) {
+                    Ok(()) => {}
+                    Err(Error::Restricted(reason)) => {
+                        self.media.offline_if(&db, &grant, &active, |store| store.record_restriction(&job, reason))?;
+                        restricted = true;
+                    }
+                    Err(_) => failed = true,
                 }
             }
         }
         let library = self.snapshot(&db, &grant)?;
-        offer |= automatic && self.host.0.online.saving_data() && library.pending != 0;
-        Ok(Outcome { library, offer, failed })
+        offer |= automatic && self.host.0.online.saving_data() && library.pending > library.restrictions.len();
+        Ok(Outcome { library, offer, failed, restricted })
     }
 
     // Preserve every occurrence, even if a playlist uses one recording twice. Commit

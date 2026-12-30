@@ -5,7 +5,10 @@ use super::{Browser, Command, Context, MainWindow, Window, api, player, tr};
 use crate::api::offline::{Change, Library, Worker};
 use gpui::{App, AppContext, Task};
 use honeyamp_core::{
-    net::{offline::Pin, playback::Remote},
+    net::{
+        offline::{Pin, Restriction},
+        playback::Remote,
+    },
     player::Request as PlayerRequest,
     queue::Placement,
     store::PlaylistTrack,
@@ -129,15 +132,17 @@ fn count(available: usize, total: usize) -> String {
     honeyamp_i18n::format("offline-available", &[("count", available.into()), ("total", total.into())])
 }
 
-fn track_item(track: &Remote, available: bool) -> Item {
+fn track_item(track: &Remote, available: bool, library: &Library) -> Item {
     let mut row = api::offline::item(track);
     if !available {
-        row.play = false;
-        row.subtitle = Some(if track.artist.is_empty() {
-            tr("offline-unavailable").into()
-        } else {
-            format!("{} · {}", tr("offline-unavailable"), track.artist)
+        let reason = tr(match library.restrictions.get(&track.id) {
+            Some(Restriction::TooLarge) => "offline-too-large",
+            Some(Restriction::NotCacheable) => "offline-not-cacheable",
+            None => "offline-unavailable",
         });
+        row.play = false;
+        row.subtitle =
+            Some(if track.artist.is_empty() { reason.into() } else { format!("{reason} · {}", track.artist) });
     }
     row
 }
@@ -176,7 +181,7 @@ fn render(library: &Library, req: &Request, busy: bool) -> Option<Reply> {
             for (pin, tracks) in &library.lists {
                 if pin.kind == Kind::Track {
                     if let Some(track) = tracks.first().filter(|t| !ready(t)) {
-                        page.items.push(track_item(track, false));
+                        page.items.push(track_item(track, false, library));
                     }
                 } else {
                     let playable = tracks.iter().filter(|t| ready(t)).count();
@@ -186,7 +191,11 @@ fn render(library: &Library, req: &Request, busy: bool) -> Option<Reply> {
             page.items.extend(library.available.iter().map(api::offline::item));
             if !library.lists.is_empty() || busy {
                 let label = if busy { "offline-cancel" } else { "offline-update" };
-                let subtitle = (library.pending > 0).then(|| tr("offline-incomplete").into());
+                let subtitle = if library.pending > library.restrictions.len() {
+                    Some(tr("offline-incomplete").into())
+                } else {
+                    (!library.restrictions.is_empty()).then(|| tr("offline-restricted").into())
+                };
                 page.items.push(folder(UPDATE.into(), Kind::Collection, tr(label).into(), subtitle));
             }
         }
@@ -198,7 +207,7 @@ fn render(library: &Library, req: &Request, busy: bool) -> Option<Reply> {
                 subtitle: Some(count(playable, tracks.len())),
                 artwork: None,
             });
-            page.items.extend(tracks.iter().map(|track| track_item(track, ready(track))));
+            page.items.extend(tracks.iter().map(|track| track_item(track, ready(track), library)));
         }
         _ => return None,
     }
@@ -368,6 +377,8 @@ impl MainWindow {
                     this.source.offline.set(Some(result.library), cx);
                     if result.offer {
                         this.notify_plugin(tr("offline-offer").into(), false, cx);
+                    } else if result.restricted {
+                        this.notify_error(tr("offline-restricted").into(), cx);
                     } else if result.failed {
                         this.notify_error(tr("offline-incomplete").into(), cx);
                     } else if !automatic {
@@ -685,8 +696,39 @@ mod tests {
     }
 
     #[test]
+    fn only_missing_copies_show_their_storage_restriction() {
+        let library = Library {
+            available: vec![],
+            lists: vec![],
+            can_pin: true,
+            pending: 3,
+            restrictions: HashMap::from([
+                ("long".into(), Restriction::TooLarge),
+                ("live".into(), Restriction::NotCacheable),
+            ]),
+            valid_until: 1,
+        };
+        for (id, label) in
+            [("long", "offline-too-large"), ("live", "offline-not-cacheable"), ("paused", "offline-unavailable")]
+        {
+            let item = track(id);
+            let missing = track_item(&item, false, &library);
+            assert!(!missing.play);
+            assert_eq!(missing.subtitle.unwrap(), format!("{} · Sky", tr(label)));
+            assert_eq!(track_item(&item, true, &library), api::offline::item(&item));
+        }
+    }
+
+    #[test]
     fn selections_keep_occurrences_and_skip_missing_ids() {
-        let mut library = Library { available: vec![], lists: vec![], can_pin: true, pending: 0, valid_until: 1 };
+        let mut library = Library {
+            available: vec![],
+            lists: vec![],
+            can_pin: true,
+            pending: 0,
+            restrictions: HashMap::new(),
+            valid_until: 1,
+        };
         let selection = Selection {
             source: ("demo".into(), [1; 32]),
             session: 3,
@@ -739,7 +781,14 @@ mod tests {
     fn a_cache_only_service_never_suggests_unavailable_pin_actions() {
         let mut b = super::super::tests::browser();
         for can_pin in [true, false] {
-            b.offline.library = Some(Library { lists: vec![], available: vec![], can_pin, pending: 0, valid_until: 1 });
+            b.offline.library = Some(Library {
+                lists: vec![],
+                available: vec![],
+                can_pin,
+                pending: 0,
+                restrictions: HashMap::new(),
+                valid_until: 1,
+            });
             let message = if can_pin { "offline-empty" } else { "offline-cache-empty" };
             assert_eq!(b.offline_empty(), tr(message));
         }

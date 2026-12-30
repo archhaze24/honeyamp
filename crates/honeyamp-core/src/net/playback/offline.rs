@@ -1,7 +1,7 @@
 //! A local queue entry never falls through to the service resolver.
 
 use super::{Access, MediaSource, Registry, Remote, Source, StreamRequest};
-use crate::net::{stream, unix_now};
+use crate::net::{offline, stream, unix_now};
 use std::{
     io::{self, Read, Seek, SeekFrom},
     path::Path,
@@ -138,14 +138,15 @@ pub(in crate::net) fn download(
     track: &Remote,
     online: impl Fn() -> bool + Send + Sync + 'static,
     cancelled: Arc<AtomicBool>,
-) -> io::Result<(Vec<u8>, u64, Access)> {
+) -> offline::Result<(Vec<u8>, u64, Access)> {
+    let denied = || offline::Error::Transfer(io::ErrorKind::PermissionDenied.into());
     if !online() || cancelled.load(Ordering::Acquire) {
-        return Err(io::ErrorKind::PermissionDenied.into());
+        return Err(denied());
     }
     let request = StreamRequest {
         provider: track.provider.clone(),
         digest: track.digest,
-        session: track.session.ok_or(io::ErrorKind::PermissionDenied)?,
+        session: track.session.ok_or_else(denied)?,
         id: track.id.clone(),
         revoked: Arc::default(),
         media_cache: None,
@@ -154,7 +155,7 @@ pub(in crate::net) fn download(
     let (stream, allowed, targets) =
         request.resolve(path, online, &cancelled, Instant::now() + Duration::from_secs(10))?;
     if stream.extension != track.extension || !allowed() {
-        return Err(io::ErrorKind::PermissionDenied.into());
+        return Err(denied());
     }
     let single = stream.sequential || stream.buffered;
     let (data, expires) = stream::download(stream.url, single, allowed.clone(), cancelled, targets)?;

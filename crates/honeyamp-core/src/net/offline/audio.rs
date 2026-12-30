@@ -1,6 +1,6 @@
 use super::{
-    Connection, Error, Grant, Offline, OptionalExtension, Part, Remote, Result, cache, initialized, key, params,
-    unix_now,
+    Connection, Error, Grant, Offline, OptionalExtension, Part, Remote, Restriction, Result, cache, initialized, key,
+    params, unix_now,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -17,6 +17,7 @@ pub fn pinned_bytes(db: &Connection) -> Result<u64> {
 #[derive(Clone, Debug)]
 pub struct Download {
     pub track: Remote,
+    pub restriction: Option<Restriction>,
     pub(super) ticket: i64,
     pub(super) grant: i64,
 }
@@ -189,6 +190,7 @@ impl Offline<'_> {
             if !grant.rights.pin {
                 return Ok(Vec::new());
             }
+            let restrictions = restrictions(db, grant)?;
             let mut query = db.prepare(
                 "SELECT ticket,id,metadata FROM offline_tracks LEFT JOIN offline_audio USING(ticket)
                  WHERE scope=?1 AND (expires IS NULL OR expires<=?2 OR size<=0 OR size!=length(data)
@@ -198,9 +200,35 @@ impl Offline<'_> {
             let mut pending = Vec::new();
             while let Some(row) = rows.next()? {
                 let track = grant.restore(&row.get::<_, String>(1)?, &row.get::<_, Vec<u8>>(2)?)?;
-                pending.push(Download { track, ticket: row.get(0)?, grant: grant.revision });
+                let ticket = row.get(0)?;
+                let restriction = restrictions.get(&ticket).copied();
+                pending.push(Download { track, ticket, grant: grant.revision, restriction });
             }
             Ok(pending)
+        })
+    }
+
+    /// Keep a storage restriction only for this version of a pending recording.
+    pub fn record_restriction(&mut self, job: &Download, reason: Restriction) -> Result<()> {
+        self.run(true, |db, grant| {
+            if grant.revision != job.grant || job.needs_metadata() {
+                return Err(Error::Stale);
+            }
+            db.execute_batch(RESTRICTIONS)?;
+            let code = match reason {
+                Restriction::TooLarge => "size",
+                Restriction::NotCacheable => "storage",
+            };
+            let stored = db.execute(
+                "INSERT OR REPLACE INTO offline_restrictions(ticket,reason)
+                 SELECT ticket,?1 FROM offline_tracks WHERE ticket=?2 AND scope=?3 AND id=?4 AND metadata=?5
+                 AND NOT EXISTS(SELECT 1 FROM offline_audio WHERE ticket=?2 AND expires>?6)",
+                params![code, job.ticket, grant.scope, job.track.id, grant.metadata(&job.track)?, unix_now() as i64],
+            )?;
+            if stored != 1 {
+                return Err(Error::Stale);
+            }
+            Ok(())
         })
     }
 
@@ -287,6 +315,37 @@ impl Offline<'_> {
             Ok(())
         })
     }
+}
+
+// Create these only after the first rejection. Existing offline libraries can
+// open and play without a schema update or a connection to the service.
+const RESTRICTIONS: &str = "
+CREATE TABLE IF NOT EXISTS offline_restrictions (ticket INTEGER PRIMARY KEY, reason TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS offline_restriction_removed AFTER DELETE ON offline_tracks
+BEGIN DELETE FROM offline_restrictions WHERE ticket=OLD.ticket; END;
+CREATE TRIGGER IF NOT EXISTS offline_restriction_changed AFTER UPDATE OF metadata ON offline_tracks
+WHEN OLD.metadata <> NEW.metadata
+BEGIN DELETE FROM offline_restrictions WHERE ticket=OLD.ticket; END;
+CREATE TRIGGER IF NOT EXISTS offline_restriction_resolved AFTER INSERT ON offline_audio
+BEGIN DELETE FROM offline_restrictions WHERE ticket=NEW.ticket; END;";
+
+fn restrictions(db: &Connection, grant: &Grant) -> Result<HashMap<i64, Restriction>> {
+    let mut result = HashMap::new();
+    if db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='offline_restrictions')", [], |r| r.get(0))? {
+        let mut query = db.prepare(
+            "SELECT ticket,reason FROM offline_restrictions JOIN offline_tracks USING(ticket) WHERE scope=?1",
+        )?;
+        let mut rows = query.query([grant.scope])?;
+        while let Some(row) = rows.next()? {
+            let reason = match row.get::<_, String>(1)?.as_str() {
+                "size" => Restriction::TooLarge,
+                "storage" => Restriction::NotCacheable,
+                _ => continue,
+            };
+            result.insert(row.get(0)?, reason);
+        }
+    }
+    Ok(result)
 }
 
 fn save(db: &Connection, grant: &Grant, job: &Download, data: &[u8], checksum: [u8; 32], expires: u64) -> Result<()> {

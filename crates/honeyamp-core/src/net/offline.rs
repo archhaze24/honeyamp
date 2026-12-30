@@ -48,6 +48,15 @@ BEGIN DELETE FROM offline_audio WHERE ticket=OLD.ticket; END;
 CREATE TRIGGER IF NOT EXISTS offline_audio_changed AFTER UPDATE OF data,checksum,size ON offline_audio
 BEGIN DELETE FROM offline_audio WHERE ticket=OLD.ticket; END;";
 
+/// The same response cannot be saved by retrying an interrupted download.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Restriction {
+    #[error("The recording exceeds the offline size limit")]
+    TooLarge,
+    #[error("The recording cannot be stored offline")]
+    NotCacheable,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("Offline access is unavailable")]
@@ -58,6 +67,8 @@ pub enum Error {
     Invalid,
     #[error("The recording is incomplete or expired")]
     Incomplete,
+    #[error(transparent)]
+    Restricted(#[from] Restriction),
     #[error(transparent)]
     Database(#[from] rusqlite::Error),
     #[error(transparent)]

@@ -4,14 +4,14 @@ use crate::{
     net::{
         NetworkSwitch,
         fixture::Fixtures,
-        offline::{Grant, Rights},
+        offline::{Error, Grant, Rights},
         unix_now,
     },
 };
 use honeyamp_plugins::source::Kind;
 use serde_json::json;
 use std::{
-    io::{Read, Seek, SeekFrom},
+    io::{ErrorKind, Read, Seek, SeekFrom},
     sync::{Arc, atomic::AtomicBool},
     time::{Duration, Instant},
 };
@@ -87,9 +87,10 @@ fn offline_download_uses_the_resolver_without_an_ordinary_cache_and_stops_at_log
             })
             .unwrap();
         let cache = &service.cache;
-        assert!(cache.download_from(&path, &grant, &job, || false, Arc::default()).is_err());
+        let offline = cache.download_from(&path, &grant, &job, || false, Arc::default());
+        assert!(matches!(offline, Err(Error::Transfer(e)) if e.kind() == ErrorKind::PermissionDenied));
         let cancelled = Arc::new(AtomicBool::new(true));
-        assert!(cache.download_from(&path, &grant, &job, || true, cancelled).is_err());
+        assert!(matches!(cache.download_from(&path, &grant, &job, || true, cancelled), Err(Error::Stale)));
         assert!(service.available(&grant).is_empty());
         cache.download_from(&path, &grant, &job, || true, Arc::default()).unwrap();
         assert_eq!(cache.usage().unwrap().audio_bytes, 0);

@@ -486,6 +486,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - No clip · Open the menu on another track and start a station. · [U80 · Start track radio](service.md#u80)
 - No clip · Watch the queue change while the seek bar stays in place. · [U81 · Keep the current track](service.md#u81)
 - No clip · The old rows disappear. The retry button fades in. After approval, the list fades back in. · [U82 · Retry offline access](service.md#u82)
+- No clip · The download notice fades out. The messages under the track titles stay visible. · [U83 · Check a missing download](service.md#u83)
 
 ## Yandex Music
 

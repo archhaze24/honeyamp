@@ -29,7 +29,8 @@ impl Offline<'_> {
         })
     }
 
-    fn promote_cached(&mut self, job: &Download, cancelled: &AtomicBool) -> Result<bool> {
+    /// Save a complete ordinary cache hit without requesting another copy.
+    pub fn promote_cached(&mut self, job: &Download, cancelled: &AtomicBool) -> Result<bool> {
         self.check_job(job)?;
         let store = self.cache;
         let generation = store.generation();

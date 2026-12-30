@@ -1709,7 +1709,7 @@
     },
     {
       "id": "area-20",
-      "box": [-788, 23496, 4910, 1096],
+      "box": [-788, 23496, 5620, 1096],
       "group": "20 / Keep a playlist offline"
     },
     {
@@ -1767,14 +1767,14 @@
       "event": "U82"
     },
     {
-      "id": "r20-b-3-U77",
-      "box": [2840, 24112, 480, 410],
+      "id": "r20-b-4-U77",
+      "box": [3550, 24112, 480, 410],
       "color": "2",
       "event": "U77"
     },
     {
-      "id": "r20-b-4-U78",
-      "box": [3550, 24112, 480, 410],
+      "id": "r20-b-5-U78",
+      "box": [4260, 24112, 480, 410],
       "color": "4",
       "event": "U78"
     },
@@ -1789,6 +1789,12 @@
       "box": [1420, 15432, 480, 410],
       "color": "5",
       "event": "Y60"
+    },
+    {
+      "id": "r20-b-3-U83",
+      "box": [2840, 24112, 480, 410],
+      "color": "2",
+      "event": "U83"
     }
   ],
   "edges": [
@@ -4483,16 +4489,16 @@
     {
       "id": "link-281",
       "fromNode": "r20-b-2-U82",
-      "toNode": "r20-b-3-U77",
+      "toNode": "r20-b-3-U83",
       "fromSide": "right",
       "toSide": "left",
       "color": "2",
-      "label": "Remove"
+      "label": "Missing track"
     },
     {
       "id": "link-280",
-      "fromNode": "r20-b-3-U77",
-      "toNode": "r20-b-4-U78",
+      "fromNode": "r20-b-4-U77",
+      "toNode": "r20-b-5-U78",
       "fromSide": "right",
       "toSide": "left",
       "color": "4",
@@ -4515,6 +4521,15 @@
       "toSide": "left",
       "color": "4",
       "label": "Next batch"
+    },
+    {
+      "id": "e-r20-b-3-U83-r20-b-4-U77",
+      "fromNode": "r20-b-3-U83",
+      "toNode": "r20-b-4-U77",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Remove"
     }
   ],
   "routes": {
@@ -4748,6 +4763,7 @@
         "U46",
         "U76",
         "U82",
+        "U83",
         "U77",
         "U78"
       ]

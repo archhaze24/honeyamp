@@ -467,6 +467,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+W · Ctrl+Shift+Enter`   [U80 · Start track radio](service.md#u80)
 - `Right click · Shift+W`   [U81 · Keep the current track](service.md#u81)
 - `F5 · Enter`   [U82 · Retry offline access](service.md#u82)
+- `Enter · Esc`   [U83 · Check a missing download](service.md#u83)
 
 ## Yandex Music
 

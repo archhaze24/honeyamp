@@ -162,4 +162,4 @@
 
 [U72 · Keep music offline](service.md#u72) → [S47 · Network access](settings.md#s47) → [U73 · Open Offline](service.md#u73) → [U74 · Play available tracks](service.md#u74) → [U75 · Search offline](service.md#u75)
 
-**Refresh with Data Saver, retry after a denial and sign out** · [U72 · Keep music offline](service.md#u72) → [U46 · Save data](service.md#u46) → [U76 · Update a saved playlist](service.md#u76) → [U82 · Retry offline access](service.md#u82) → [U77 · Remove an offline copy](service.md#u77) → [U78 · Choose what to keep](service.md#u78)
+**Refresh with Data Saver, retry after a denial and sign out** · [U72 · Keep music offline](service.md#u72) → [U46 · Save data](service.md#u46) → [U76 · Update a saved playlist](service.md#u76) → [U82 · Retry offline access](service.md#u82) → [U83 · Check a missing download](service.md#u83) → [U77 · Remove an offline copy](service.md#u77) → [U78 · Choose what to keep](service.md#u78)

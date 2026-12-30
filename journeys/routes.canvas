@@ -2876,7 +2876,7 @@
       "type": "group",
       "x": -788,
       "y": 23496,
-      "width": 4910,
+      "width": 5620,
       "height": 1096,
       "label": "20 / Keep a playlist offline"
     },
@@ -2898,7 +2898,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Keep music offline\n\n`Shift+F10 · Enter`\n\nSelect a track, album or playlist. Open its menu and choose Keep offline.\n\n**Response** Preparing offline music appears during the download. Settings → Network shows the size of saved copies.\n\n◌ Open the menu and stop the transfer after the first track arrives. · [[service#U72|U72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L327) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Keep music offline\n\n`Shift+F10 · Enter`\n\nSelect a track, album or playlist. Open its menu and choose Keep offline.\n\n**Response** Preparing offline music appears during the download. Settings → Network shows the size of saved copies.\n\n◌ Open the menu and stop the transfer after the first track arrives. · [[service#U72|U72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L336) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r20-a-1-S47",
@@ -2918,7 +2918,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open Offline\n\n`gt · Enter · Esc`\n\nChoose the Offline tab. Open a saved album or playlist.\n\n**Response** The count drops as copies expire. Missing tracks and repeated songs remain in the list.\n\n◌ Keep the album open until one copy expires. Check the count and selected row. · [[service#U73|U73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L170) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Open Offline\n\n`gt · Enter · Esc`\n\nChoose the Offline tab. Open a saved album or playlist.\n\n**Response** The count drops as copies expire. Missing tracks stay visible with a reason when known. Repeated songs keep their places.\n\n◌ Keep the album open until one copy expires. Check the count and selected row. · [[service#U73|U73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L175) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r20-a-3-U74",
@@ -2928,7 +2928,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Play available tracks\n\n`Enter · Esc`\n\nSelect a song and press Enter. Check the number offered.\n\n**Response** Esc keeps the current queue. Enter plays only the available tracks, in order.\n\n◌ Let a copy expire with the confirmation open. It closes. Choose Play again and check the new count. · [[service#U74|U74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L555) · [[queue.canvas|Queue]] · [[playback.canvas|Playback and audio]] · [[routes#Route 20|↗20]]"
+      "text": "### Play available tracks\n\n`Enter · Esc`\n\nSelect a song and press Enter. Check the number offered.\n\n**Response** Esc keeps the current queue. Enter plays only the available tracks, in order.\n\n◌ Let a copy expire with the confirmation open. It closes. Choose Play again and check the new count. · [[service#U74|U74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L566) · [[queue.canvas|Queue]] · [[playback.canvas|Playback and audio]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r20-a-4-U75",
@@ -2958,7 +2958,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Update a saved playlist\n\n`:network on · :data-saver on`\n\nReconnect. Repeat with Data Saver on and choose Update offline music in Offline.\n\n**Response** The saved playlist updates automatically unless Data Saver is on.\n\n◌ The update notice fades in above the playback bar. · [[service#U76|U76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L288) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Update a saved playlist\n\n`:network on · :data-saver on`\n\nReconnect. Repeat with Data Saver on and choose Update offline music in Offline.\n\n**Response** The saved playlist updates automatically unless Data Saver is on.\n\n◌ The update notice fades in above the playback bar. · [[service#U76|U76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L297) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "r20-b-2-U82",
@@ -2968,22 +2968,22 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Retry offline access\n\n`F5 · Enter`\n\nWhile connected, press F5 or Enter, or click Try again.\n\n**Response** The player checks access again. After approval, the lists return. Data Saver still waits for a manual update.\n\n◌ The old rows disappear. The retry button fades in. After approval, the list fades back in. · [[service#U82|U82]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L305) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
+      "text": "### Retry offline access\n\n`F5 · Enter`\n\nWhile connected, press F5 or Enter, or click Try again.\n\n**Response** The player checks access again. After approval, the lists return. Data Saver still waits for a manual update.\n\n◌ The old rows disappear. The retry button fades in. After approval, the list fades back in. · [[service#U82|U82]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L314) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
     },
     {
-      "id": "r20-b-3-U77",
+      "id": "r20-b-4-U77",
       "type": "text",
-      "x": 2840,
+      "x": 3550,
       "y": 24112,
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L505) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L516) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
-      "id": "r20-b-4-U78",
+      "id": "r20-b-5-U78",
       "type": "text",
-      "x": 3550,
+      "x": 4260,
       "y": 24112,
       "width": 480,
       "height": 410,
@@ -3009,6 +3009,16 @@
       "height": 410,
       "color": "5",
       "text": "### [Y60 · Start My Wave from a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y60)"
+    },
+    {
+      "id": "r20-b-3-U83",
+      "type": "text",
+      "x": 2840,
+      "y": 24112,
+      "width": 480,
+      "height": 410,
+      "color": "2",
+      "text": "### Check a missing download\n\n`Enter · Esc`\n\nTurn off Data Saver. Open Offline, then the album or playlist. Read the message under the missing track.\n\n**Response** A reconnect retries interrupted downloads and skips files with either restriction.\n\n◌ The download notice fades out. The messages under the track titles stay visible. · [[service#U83|U83]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L135) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
     }
   ],
   "edges": [
@@ -5703,16 +5713,16 @@
     {
       "id": "link-281",
       "fromNode": "r20-b-2-U82",
-      "toNode": "r20-b-3-U77",
+      "toNode": "r20-b-3-U83",
       "fromSide": "right",
       "toSide": "left",
       "color": "2",
-      "label": "Remove"
+      "label": "Missing track"
     },
     {
       "id": "link-280",
-      "fromNode": "r20-b-3-U77",
-      "toNode": "r20-b-4-U78",
+      "fromNode": "r20-b-4-U77",
+      "toNode": "r20-b-5-U78",
       "fromSide": "right",
       "toSide": "left",
       "color": "4",
@@ -5735,6 +5745,15 @@
       "toSide": "left",
       "color": "4",
       "label": "Next batch"
+    },
+    {
+      "id": "e-r20-b-3-U83-r20-b-4-U77",
+      "fromNode": "r20-b-3-U83",
+      "toNode": "r20-b-4-U77",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Remove"
     }
   ]
 }

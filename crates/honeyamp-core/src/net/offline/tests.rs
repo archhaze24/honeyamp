@@ -544,6 +544,62 @@ fn renewed_permissions_and_revoked_sessions_reject_old_replies_even_during_reads
 }
 
 #[test]
+fn restrictions_follow_the_recording_across_restarts_but_not_replacements() {
+    let mut f = Fixture::new();
+    let mut tracks = f.tracks(&["a", "b", "c"]);
+    let list = f.open().pin(Kind::Playlist, "mix", "Mix", &tracks).unwrap();
+    let single = f.open().pin(Kind::Track, "b", "B", &tracks[1..2]).unwrap();
+    let jobs = f.open().pending().unwrap();
+    assert!(jobs.iter().all(|job| job.restriction.is_none()));
+    f.open().record_restriction(&jobs[0], Restriction::TooLarge).unwrap();
+    f.open().record_restriction(&jobs[1], Restriction::NotCacheable).unwrap();
+    f.open().record_restriction(&jobs[2], Restriction::NotCacheable).unwrap();
+
+    let mut fresh = Connection::open(f.db.path().unwrap()).unwrap();
+    let grant = Grant::resume(&fresh, &f.registry, "music", f.grant.digest).unwrap();
+    let pending = grant.open(&mut fresh, &f.registry, &f.cache.audio, &|| true).pending().unwrap();
+    assert_eq!(pending[0].restriction, Some(Restriction::TooLarge));
+    assert_eq!(pending[1].restriction, Some(Restriction::NotCacheable));
+    f.open().unpin(&single).unwrap();
+    tracks[0].title = "New edition".into();
+    let updated = f.open().refresh(&list, "Mix", &tracks).unwrap();
+    let pending = f.open().pending().unwrap();
+    assert_eq!(pending[0].restriction, None);
+    assert_eq!(pending[1].restriction, Some(Restriction::NotCacheable));
+    assert!(matches!(f.open().record_restriction(&jobs[0], Restriction::TooLarge), Err(Error::Stale)));
+
+    f.open().save(&pending[1], b"abc", 3, unix_now() + 60).unwrap();
+    assert!(matches!(f.open().record_restriction(&jobs[1], Restriction::TooLarge), Err(Error::Stale)));
+    f.db.execute("UPDATE offline_audio SET expires=0", []).unwrap();
+    assert_eq!(f.open().pending().unwrap()[1].restriction, None);
+    f.open().unpin(&updated).unwrap();
+    f.open().pin(Kind::Playlist, "mix", "Mix", &tracks).unwrap();
+    assert!(matches!(f.open().record_restriction(&jobs[2], Restriction::TooLarge), Err(Error::Stale)));
+    assert_eq!(f.db.query_row("SELECT count(*) FROM offline_restrictions", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+}
+
+#[test]
+fn a_cancelled_or_stale_response_cannot_block_a_future_download() {
+    let mut f = Fixture::new();
+    let tracks = f.tracks(&["a"]);
+    f.open().pin(Kind::Track, "a", "A", &tracks).unwrap();
+    let job = f.open().pending().unwrap().remove(0);
+    let cancel = Cell::new(false);
+    let record = f.cache.offline_if(
+        &f.registry,
+        &f.grant,
+        || !cancel.replace(true),
+        |store| store.record_restriction(&job, Restriction::TooLarge),
+    );
+    assert!(matches!(record, Err(Error::Stale)));
+    assert_eq!(f.open().pending().unwrap()[0].restriction, None);
+    let changed = Rights { cache: false, ..rights() };
+    f.grant = authorize(&mut f.db, &f.registry, "music", "listener-one", changed).unwrap();
+    assert!(matches!(f.open().record_restriction(&job, Restriction::NotCacheable), Err(Error::Stale)));
+    assert_eq!(f.open().pending().unwrap()[0].restriction, None);
+}
+
+#[test]
 fn damaged_expired_or_interrupted_downloads_remain_retryable() {
     let mut f = Fixture::new();
     let tracks = f.tracks(&["a"]);

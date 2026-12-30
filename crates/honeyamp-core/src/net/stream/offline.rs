@@ -1,7 +1,10 @@
 //! Validate the complete HTTP representation before a service pin is committed.
 
-use super::{Access, Allowed, Body, Response, StreamReader, Targets, buffered, invalid, sequential};
-use crate::net::{offline::MAX_BYTES, unix_now};
+use super::{Access, Allowed, Body, Framing, Response, StreamReader, Targets, buffered, framing, sequential};
+use crate::net::{
+    offline::{Error, MAX_BYTES, Restriction, Result},
+    unix_now,
+};
 use std::{
     io::{self, ErrorKind, Read},
     sync::{Arc, atomic::AtomicBool},
@@ -13,7 +16,7 @@ pub(in crate::net) fn download(
     allowed: Allowed,
     cancelled: Arc<AtomicBool>,
     targets: Targets,
-) -> io::Result<(Vec<u8>, u64)> {
+) -> Result<(Vec<u8>, u64)> {
     if single {
         let access = Access { allowed, cancelled };
         #[cfg(test)]
@@ -33,49 +36,66 @@ pub(in crate::net) fn download(
     ranges(StreamReader::open_granted(url, allowed, cancelled, targets)?)
 }
 
-fn whole(response: Response<Body>, access: Access) -> io::Result<(Vec<u8>, u64)> {
+fn recording_buffer(expected: u64, expires: Option<u64>) -> Result<(Vec<u8>, u64)> {
+    if expected > MAX_BYTES {
+        return Err(Error::Restricted(Restriction::TooLarge));
+    }
+    if expected == 0 {
+        return Err(Error::Restricted(Restriction::NotCacheable));
+    }
+    let expires = expires.ok_or(Restriction::NotCacheable)?;
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(expected as usize).map_err(|_| io::Error::from(ErrorKind::OutOfMemory))?;
+    Ok((bytes, expires))
+}
+
+fn whole(response: Response<Body>, access: Access) -> Result<(Vec<u8>, u64)> {
+    // The sequential reader rejects zero or invalid lengths before it exposes remaining().
+    if response.status() == 200 && matches!(framing::content_length(response.headers()), Err(Framing::FullLength)) {
+        access.check()?;
+        return Err(Error::Restricted(Restriction::NotCacheable));
+    }
     let expires = buffered::expiry(response.headers(), unix_now(), true);
     let mut reader = sequential::Reader::from_response(response, access.clone())?;
-    let expires = expires.ok_or_else(invalid)?;
-    let expected = reader.remaining().filter(|n| *n <= MAX_BYTES).ok_or_else(invalid)?;
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(expected as usize).map_err(|_| ErrorKind::OutOfMemory)?;
+    let expected = reader.remaining().ok_or(Restriction::NotCacheable)?;
+    let (mut bytes, expires) = recording_buffer(expected, expires)?;
     reader.read_to_end(&mut bytes)?;
     access.check()?;
     if bytes.len() as u64 != expected || expires <= unix_now() {
-        return Err(invalid());
+        return Err(Error::Incomplete);
     }
     Ok((bytes, expires))
 }
 
-fn ranges(mut reader: StreamReader) -> io::Result<(Vec<u8>, u64)> {
+fn ranges(mut reader: StreamReader) -> Result<(Vec<u8>, u64)> {
+    reader.access.check()?;
     let expected = reader.len_bytes();
-    if expected == 0 || expected > MAX_BYTES {
-        return Err(invalid());
-    }
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(expected as usize).map_err(|_| ErrorKind::OutOfMemory)?;
-    let mut expires = u64::MAX;
+    let (mut bytes, mut expires) = recording_buffer(expected, reader.chunk.expires)?;
     loop {
-        reader.access.check()?;
-        expires = expires.min(reader.chunk.expires.ok_or_else(invalid)?);
         if expires <= unix_now() {
-            return Err(invalid());
+            return Err(Error::Incomplete);
         }
         bytes.extend_from_slice(&reader.chunk.data);
         if bytes.len() as u64 == expected {
             return Ok((bytes, expires));
         }
         reader.chunk = reader.range(bytes.len() as u64)?;
+        reader.access.check()?;
+        expires = expires.min(reader.chunk.expires.ok_or(Restriction::NotCacheable)?);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{CHUNK, Fetch};
     use super::*;
 
     fn access() -> Access {
         Access { allowed: Arc::new(|| true), cancelled: Arc::default() }
+    }
+
+    fn http_error(status: u16) -> Response<Body> {
+        Response::builder().status(status).header("cache-control", "no-store").body(Body::builder().data(b"")).unwrap()
     }
 
     #[test]
@@ -93,15 +113,26 @@ mod tests {
     }
 
     #[test]
-    fn one_response_needs_a_complete_finite_body_and_live_storage_permission() {
-        for (size, directive) in
-            [(Some(3), "no-store"), (Some(3), "max-age=0"), (Some(4), "private"), (None, "private")]
-        {
-            let mut builder = Response::builder().header("cache-control", directive);
-            if let Some(size) = size {
-                builder = builder.header("content-length", size);
-            }
-            assert!(whole(builder.body(Body::builder().data(b"abc")).unwrap(), access()).is_err());
+    fn whole_distinguishes_the_size_limit_from_storage_restrictions() {
+        let reply =
+            Response::builder().header("content-length", MAX_BYTES + 1).body(Body::builder().data(b"")).unwrap();
+        assert!(matches!(whole(reply, access()), Err(Error::Restricted(Restriction::TooLarge))));
+        for directive in ["no-store", "no-cache", "must-revalidate", "max-age=0"] {
+            let reply = Response::builder()
+                .header("content-length", 3)
+                .header("cache-control", directive)
+                .body(Body::builder().data(b"abc"))
+                .unwrap();
+            assert!(matches!(whole(reply, access()), Err(Error::Restricted(Restriction::NotCacheable))));
+        }
+        for builder in [
+            Response::builder(),
+            Response::builder().header("transfer-encoding", "chunked"),
+            Response::builder().header("content-length", 0),
+            Response::builder().header("content-length", "unknown"),
+        ] {
+            let reply = builder.body(Body::builder().data(b"abc")).unwrap();
+            assert!(matches!(whole(reply, access()), Err(Error::Restricted(Restriction::NotCacheable))));
         }
         let reply = Response::builder()
             .header("content-length", 3)
@@ -114,30 +145,85 @@ mod tests {
     }
 
     #[test]
+    fn whole_keeps_http_errors_revocation_and_short_reads_as_transfer_failures() {
+        assert!(matches!(whole(http_error(503), access()), Err(Error::Transfer(_))));
+        let denied = Access { allowed: Arc::new(|| false), ..access() };
+        let reply = Response::new(Body::builder().data(b"abc"));
+        assert!(matches!(whole(reply, denied), Err(Error::Transfer(e)) if e.kind() == ErrorKind::PermissionDenied));
+        let reply = Response::builder().header("content-length", 4).body(Body::builder().data(b"abc")).unwrap();
+        assert!(matches!(whole(reply, access()), Err(Error::Transfer(e)) if e.kind() == ErrorKind::ConnectionAborted));
+    }
+
+    fn partial(start: u64, total: u64, directive: &str) -> Response<Body> {
+        let count = CHUNK.min(total - start);
+        let end = start + count - 1;
+        Response::builder()
+            .status(206)
+            .header("content-range", format!("bytes {start}-{end}/{total}"))
+            .header("content-length", count)
+            .header("cache-control", directive)
+            .header("etag", "\"one\"")
+            .body(Body::builder().data(vec![3; count as usize]))
+            .unwrap()
+    }
+
+    fn reader(fetch: Fetch) -> StreamReader {
+        StreamReader::new(fetch, Arc::new(|| true), Arc::default(), None).unwrap()
+    }
+
+    #[test]
+    fn ranges_reject_oversized_or_uncacheable_recordings_after_the_first_chunk() {
+        let first = |total, directive: &'static str| {
+            reader(Arc::new(move |start, _, _| {
+                assert_eq!(start, 0);
+                Ok(partial(start, total, directive))
+            }))
+        };
+        assert!(matches!(ranges(first(MAX_BYTES + 1, "private")), Err(Error::Restricted(Restriction::TooLarge))));
+        assert!(matches!(ranges(first(MAX_BYTES, "no-store")), Err(Error::Restricted(Restriction::NotCacheable))));
+    }
+
+    #[test]
     fn every_range_must_allow_storage_until_the_earliest_expiration() {
-        use super::super::{CHUNK, Fetch};
-        for directive in ["no-store", "no-cache", "max-age=20"] {
-            let fetch: Fetch = Arc::new(move |start, last, _| {
-                let end = last.min(CHUNK);
-                let count = end + 1 - start;
-                Ok(Response::builder()
-                    .status(206)
-                    .header("content-range", format!("bytes {start}-{end}/{}", CHUNK + 1))
-                    .header("content-length", count)
-                    .header("cache-control", if start == 0 { "max-age=3600" } else { directive })
-                    .header("etag", "\"one\"")
-                    .body(Body::builder().data(vec![3; count as usize]))
-                    .unwrap())
-            });
-            let reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default(), None).unwrap();
-            let response = ranges(reader);
+        for directive in ["no-store", "no-cache", "must-revalidate", "max-age=20"] {
+            let response = ranges(reader(Arc::new(move |start, _, _| {
+                Ok(partial(start, CHUNK + 1, if start == 0 { "max-age=3600" } else { directive }))
+            })));
             if directive == "max-age=20" {
                 let (data, expires) = response.unwrap();
                 assert_eq!(data.len() as u64, CHUNK + 1);
                 assert!(expires > unix_now() && expires <= unix_now() + 20);
             } else {
-                assert!(response.is_err());
+                assert!(matches!(response, Err(Error::Restricted(Restriction::NotCacheable))));
             }
         }
+    }
+
+    #[test]
+    fn ranges_keep_interrupted_transfers_and_http_errors_distinct_from_storage_policy() {
+        let dropped = reader(Arc::new(|start, _, _| {
+            if start != 0 {
+                return Err(ErrorKind::ConnectionReset.into());
+            }
+            Ok(partial(start, CHUNK + 1, "private"))
+        }));
+        assert!(matches!(ranges(dropped), Err(Error::Transfer(e)) if e.kind() == ErrorKind::ConnectionReset));
+        let failed = reader(Arc::new(|start, _, _| {
+            if start == 0 {
+                return Ok(partial(start, CHUNK + 1, "private"));
+            }
+            Ok(http_error(403))
+        }));
+        assert!(matches!(ranges(failed), Err(Error::Transfer(_))));
+    }
+
+    #[test]
+    fn ranges_recheck_access_and_expiration_after_receiving_a_chunk() {
+        let mut revoked = reader(Arc::new(|_, _, _| Ok(partial(0, 3, "no-store"))));
+        revoked.access.allowed = Arc::new(|| false);
+        assert!(matches!(ranges(revoked), Err(Error::Transfer(e)) if e.kind() == ErrorKind::PermissionDenied));
+        let mut elapsed = reader(Arc::new(|_, _, _| Ok(partial(0, 3, "private"))));
+        elapsed.chunk.expires = Some(unix_now());
+        assert!(matches!(ranges(elapsed), Err(Error::Incomplete)));
     }
 }
