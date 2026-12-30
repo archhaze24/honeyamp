@@ -1464,9 +1464,9 @@ Motion without a recording · Watch the queue change while the seek bar stays in
 
 **Event** While connected, press F5 or Enter, or click Try again.
 
-**Response** The lists return if the service grants access. If it refuses, check your account on the service's website.
+**Response** The lists return if the service grants access. Otherwise check the account and its offline permissions.
 
-**Check** If access ends during playback, check that the song pauses and the queue stays intact. Retry. Once the song is available offline again, press Space to resume at the same position.
+**Check** If access ends during playback, press Space. The song stays paused at the same position. Retry access. When the song is available offline again, press Space to resume.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L314) · [network](commands.md#network) · [Settings](settings.md) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
 

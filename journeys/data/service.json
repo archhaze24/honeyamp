@@ -1795,8 +1795,8 @@
       "title": "Retry offline access",
       "trigger": "While connected, press F5 or Enter, or click Try again.",
       "state": "Offline shows Unavailable offline in place of the entire list.",
-      "response": "The lists return if the service grants access. If it refuses, check your account on the service's website.",
-      "check": "If access ends during playback, check that the song pauses and the queue stays intact. Retry. Once the song is available offline again, press Space to resume at the same position.",
+      "response": "The lists return if the service grants access. Otherwise check the account and its offline permissions.",
+      "check": "If access ends during playback, press Space. The song stays paused at the same position. Retry access. When the song is available offline again, press Space to resume.",
       "keys": "F5 · Enter",
       "commands": [
         "network"

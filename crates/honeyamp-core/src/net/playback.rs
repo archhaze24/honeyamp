@@ -636,7 +636,15 @@ impl StreamSource for Source {
 
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
         if self.item.offline_only() {
-            return self.open_saved(cancelled);
+            // A retry can lose access before there is a reader to signal
+            // revocation. Keep that entry paused instead of skipping it.
+            return self.open_saved(cancelled.clone()).inspect_err(|error| {
+                if matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound)
+                    && !cancelled.load(Ordering::Acquire)
+                {
+                    self.revoked.store(true, Ordering::Release);
+                }
+            });
         }
         if let Some(buffer) = self.open_buffer(cancelled.clone())? {
             return buffer.reader();

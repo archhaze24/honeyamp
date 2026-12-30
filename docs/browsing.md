@@ -344,7 +344,8 @@ For these services, play a song through while connected, then look for it in **O
    be saved. You can listen online in another tab of the service. When the service offers
    a smaller file or allows saving, choose **Update offline music** to retry all missing tracks.
 
-When you reconnect, the player retries interrupted downloads unless **Data Saver** is on.
+When you reconnect, the player retries interrupted downloads unless **Data Saver** is on
+in **Settings → Network**.
 It skips files with either restriction above until the saved track details change,
 for example the format or bitrate.
 
@@ -357,18 +358,26 @@ queue and position. It never switches to streaming. Press `]` to skip to the nex
 available song, or stay on this song and reconnect.
 
 - If **Unavailable offline** replaces the list, press F5 or click **Try again**.
-  Check your account on the service's website if access is still denied.
-  Your position stays in the queue, but you need offline access to resume.
-- If only the song says **Unavailable offline**, choose **Update offline music**.
-  This retries all copies you chose to keep, including songs in saved playlists.
+  If access is still denied, open your account on the service's website. Check the
+  account name and its offline permissions. Pressing Play while access is blocked
+  keeps your song paused at the same position.
+- If the list opens, look for the song in **Offline**, including inside saved albums
+  and playlists. An expired copy you chose to keep stays listed as **Unavailable offline**.
+  Choose **Update offline music**. While the player is downloading, this changes to
+  **Stop downloading**. If the song is still unavailable when the update ends,
+  check for a restriction below its title or retry after checking your connection.
+- If the song is missing even from saved albums and playlists, its only copy may have
+  expired in the ordinary cache. Find the same track in the service and choose **Keep offline**
+  if offered. This leaves your queue intact.
 
-When **Unavailable offline** disappears from the current song, press Space to resume
-where you paused, even with **Data Saver** on.
+Once [offline search](search.md#music-service-results) finds the song, press Space
+outside the search field to resume the paused queue at the saved position.
 
-If the song was only in the ordinary cache and its copy expired, you need to play it
-through online again. Starting it in another tab of the service replaces your queue
-and starts the song from the beginning.
-[Offline search](search.md#music-service-results) shows only complete tracks you can still play.
+If the song is missing and its menu in the online tab offers neither **Keep offline**
+nor **Remove from offline**, check the service's website before starting over.
+Some services allow only caching. To cache a song again, play it through online.
+Starting it in another tab replaces your queue and starts the song from the beginning.
+Press `u` outside text fields to undo the replacement and return to the paused queue.
 
 To like a song or add it to a playlist, connect and open the song in another tab of the service.
 Press Shift+L to like it or Shift+P to pick a playlist. The player does not queue offline edits.

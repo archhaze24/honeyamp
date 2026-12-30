@@ -161,6 +161,44 @@ fn offline_cache_requires_a_grant_and_preserves_a_complete_copy_through_promotio
 }
 
 #[test]
+fn unavailable_copies_suspend_retries_before_the_first_read() {
+    let service = Service::new(false, true);
+    let grant = service.grant(true).unwrap();
+    service.play();
+    let track = Arc::new(service.available(&grant).pop().unwrap());
+    let open = || track.source(Some(service.gate.clone()));
+
+    // The listener presses Play again before access returns. A failed
+    // opening must preserve the queue entry just like a revoked reader.
+    let denied = service.cache.authorize_offline(
+        &service.registry,
+        "music",
+        service.track.digest,
+        grant.session(),
+        "test-listener",
+        Rights::default(),
+    );
+    assert!(matches!(denied, Err(Error::Denied)));
+    let retry = open();
+    assert!(matches!(retry.open(), Err(e) if e.kind() == ErrorKind::PermissionDenied));
+    assert!(retry.session_revoked());
+
+    // The grant is back but the ordinary cache no longer holds the song.
+    service.grant(true).unwrap();
+    let missing = open();
+    assert!(matches!(missing.open(), Err(e) if e.kind() == ErrorKind::NotFound));
+    assert!(missing.session_revoked());
+
+    // Cancelling an obsolete decoder must not retire an otherwise valid source.
+    service.play();
+    let ready = open();
+    assert!(ready.open_cancellable(Arc::new(AtomicBool::new(true))).is_err());
+    assert!(!ready.session_revoked());
+    ready.open().unwrap();
+    assert!(!ready.session_revoked());
+}
+
+#[test]
 fn decoded_copies_stop_on_denial_even_without_another_read() {
     let service = Service::new(false, true);
     let grant = service.grant(true).unwrap();
