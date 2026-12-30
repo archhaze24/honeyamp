@@ -172,14 +172,14 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Shift+Down moves Song 02 below Song 03. Remove it with x and restore it with u](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f507b322c22b46098dc6ddcbd75a706c42f40b50/clips/queue-move.gif) · [Q12 · Move with the keyboard](queue.md#q12) · [Q15 · Remove queue items](queue.md#q15)
 - [The playback indicator moves to the next playing row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif) · [Q07 · Jump to a track](queue.md#q07) · [R03 · Change tracks](playback.md#r03)
 - [Undo removes a randomly added album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-random.gif) · [Q03 · Add a random album](queue.md#q03)
-- [Press V and hold j to mark tracks across discs. Press Esc to clear the marks.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-range-scroll.gif) · [Q10 · Mark a queue range](queue.md#q10)
+- [Press Shift+V and hold j to mark tracks across discs. Press Esc to clear the marks.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-range-scroll.gif) · [Q10 · Mark a queue range](queue.md#q10)
 - [Drag Song 02 to the end of the queue, press Delete and restore it with u](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f507b322c22b46098dc6ddcbd75a706c42f40b50/clips/queue-reach.gif) · [Q15 · Remove queue items](queue.md#q15)
 - [Undo restores a single song to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [Q15 · Remove queue items](queue.md#q15) · [Q18 · Undo a queue change](queue.md#q18)
 - [Cancel a drag while Song 01 keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-cancel.gif) · [Q13 · Drag a queue item](queue.md#q13)
 - [Undo restores two tracks without overlapping rows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif) · [Q18 · Undo a queue change](queue.md#q18)
 - [Before the fix, queue rows overlap during Undo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range.gif) · [Q18 · Undo a queue change](queue.md#q18)
 - No clip · Hold j or k to move through a long album. Once the list starts scrolling, the outline stays near the edge. It skips disc headings in both directions. · [Q04 · Focus the queue](queue.md#q04)
-- No clip · Press V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it. · [Q10 · Mark a queue range](queue.md#q10)
+- No clip · Press Shift+V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it. · [Q10 · Mark a queue range](queue.md#q10)
 - No clip · Press `u` just as a different album starts. If the previous queue is still visible, it fades back in without disappearing. · [Q18 · Undo a queue change](queue.md#q18)
 
 ## Playback and audio

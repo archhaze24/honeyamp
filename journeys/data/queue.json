@@ -107,7 +107,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1090",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1091",
       "clips": [
         "queue-fold.gif",
         "queue-disc-step.gif",
@@ -129,7 +129,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1265",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1266",
       "see": [
         "library"
       ]
@@ -149,7 +149,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1284",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1285",
       "clips": [
         "queue-fold.gif"
       ]
@@ -168,7 +168,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1265",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1266",
       "see": [
         "playback"
       ],
@@ -192,7 +192,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1625",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1628",
       "see": [
         "library"
       ]
@@ -211,27 +211,27 @@
         "visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L434"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L483"
     },
     {
       "id": "Q10",
       "box": [2560, 1110, 452, 358],
       "title": "Mark a queue range",
-      "trigger": "The user extends the selection with arrows or clicks with Shift held.",
-      "state": "Press V on the first track or album header.",
-      "response": "Marks span the rows or blocks through the current position.",
-      "check": "Press V again to keep the marks and move freely. Esc clears the marks.",
-      "keys": "V → j k or ↑ ↓ · Shift + click",
+      "trigger": "Use Shift+V and the arrows, or mark the first row and Shift-click the last while both are visible.",
+      "state": "Focus a queue track or an album header.",
+      "response": "Shift-click also works from the outlined row. The range stays selected as the outline fades.",
+      "check": "A quick click and a long press select the same rows. Esc clears the marks.",
+      "keys": "Shift + V · ↑ ↓ · Shift + click",
       "commands": [
         "visual-range"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L445",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L494",
       "clips": [
         "queue-marks.gif",
         "queue-range-scroll.gif"
       ],
-      "motion": "Press V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it."
+      "motion": "Press Shift+V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it."
     },
     {
       "id": "Q11",
@@ -267,7 +267,7 @@
         "queue-move-up"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L217",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L218",
       "clips": [
         "queue-move.gif"
       ]
@@ -283,7 +283,7 @@
       "check": "Drop a song at the end. Delete removes the outlined song you just moved. Press u to restore it there.",
       "keys": "Drag",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L296",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L298",
       "clips": [
         "queue-drag.gif",
         "queue-blocks.gif",
@@ -345,7 +345,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1250",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1251",
       "clips": [
         "interrupt-reveal.gif"
       ]

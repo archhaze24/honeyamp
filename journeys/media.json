@@ -1122,7 +1122,7 @@
     "size": [310, 572]
   },
   "queue-range-scroll.gif": {
-    "caption": "Press V and hold j to mark tracks across discs. Press Esc to clear the marks.",
+    "caption": "Press Shift+V and hold j to mark tracks across discs. Press Esc to clear the marks.",
     "revision": "cef2ffe190fde5a31135926726dd882cf8fbb9fc",
     "sha256": "cace196be9a3384a474de9ccddb1db8d6636eba01edf997577764cb6f671e485",
     "size": [320, 506]

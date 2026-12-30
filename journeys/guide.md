@@ -76,7 +76,7 @@
 
 ### [browsing / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue)
 
-[Q01 · Append to the queue](queue.md#q01) · [Q02 · Insert after the current track](queue.md#q02) · [Q03 · Add a random album](queue.md#q03) · [Q04 · Focus the queue](queue.md#q04) · [Q05 · Leave an empty queue](queue.md#q05) · [Q06 · Resize a block](queue.md#q06) · [Q07 · Jump to a track](queue.md#q07) · [Q08 · Follow a queue link](queue.md#q08) · [Q13 · Drag a queue item](queue.md#q13) · [Q14 · Open a selection menu](queue.md#q14) · [Q15 · Remove queue items](queue.md#q15) · [Q16 · Reveal a hidden row](queue.md#q16) · [Q17 · Clear the queue](queue.md#q17) · [Q18 · Undo a queue change](queue.md#q18)
+[Q01 · Append to the queue](queue.md#q01) · [Q02 · Insert after the current track](queue.md#q02) · [Q03 · Add a random album](queue.md#q03) · [Q04 · Focus the queue](queue.md#q04) · [Q05 · Leave an empty queue](queue.md#q05) · [Q06 · Resize a block](queue.md#q06) · [Q07 · Jump to a track](queue.md#q07) · [Q08 · Follow a queue link](queue.md#q08) · [Q10 · Mark a queue range](queue.md#q10) · [Q13 · Drag a queue item](queue.md#q13) · [Q14 · Open a selection menu](queue.md#q14) · [Q15 · Remove queue items](queue.md#q15) · [Q16 · Reveal a hidden row](queue.md#q16) · [Q17 · Clear the queue](queue.md#q17) · [Q18 · Undo a queue change](queue.md#q18)
 
 ### [browsing / track lists in music services](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services)
 
@@ -256,7 +256,7 @@
 
 ### [keyboard / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue)
 
-[Q09 · Mark a queue item](queue.md#q09) · [Q10 · Mark a queue range](queue.md#q10) · [Q11 · Play the first marked track](queue.md#q11) · [Q12 · Move with the keyboard](queue.md#q12)
+[Q09 · Mark a queue item](queue.md#q09) · [Q11 · Play the first marked track](queue.md#q11) · [Q12 · Move with the keyboard](queue.md#q12)
 
 ### [keyboard / the search popup](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup)
 

@@ -595,12 +595,17 @@ available. Quitting discards it.
 With nothing marked, Enter on a track plays it and `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
 [Playback](playback.md#playing-and-the-queue).
 
-Use the [same marking keys and mouse shortcuts](#selecting-several-albums-or-tracks) in the queue.
-Start on an album or playlist header to mark whole blocks, or on a track to mark tracks.
-You can mix whole albums and individual tracks.
-Press `V` to start a range. Use ↑ and ↓ or `k` and `j` to extend it. Press `V` again to keep the marks
-and move freely. Track ranges cross album boundaries and unfold albums as you enter them. With no cursor outline,
-Shift-click the first header or track to set the starting point.
+Press `v` to mark or unmark a row. With the mouse, use ⌘-click on macOS or Ctrl-click on Windows and Linux.
+Mark an album or playlist header to select all its tracks. You can mix headers and individual tracks.
+
+- **Mouse.** Mark the first row, then Shift-click the last while both are visible. If the first row
+  already has the keyboard outline, just Shift-click the last. Marked rows stay shaded when the outline fades.
+  For a longer range, scroll until the last row you clicked is near the top but still visible.
+  Shift-click farther down and repeat to add more tracks.
+- **Keyboard.** On the first row, press Shift+V. Use ↑ and ↓ or `k` and `j` to extend the range.
+  Press Shift+V again to keep the marks and move freely. Track ranges open each album so you can stop on any track.
+- **Switch to the keyboard.** After a Shift-click, press Shift+V to start a new range at that
+  row. Use the arrows to extend or shrink it. Earlier marks stay selected.
 
 Enter plays from the topmost marked track (the first song of a marked album), even with shuffle on. It keeps the queue.
 `x`, `dd` or Delete removes all marked entries, even if the cursor is elsewhere. Removing the playing track
@@ -618,8 +623,7 @@ to drop a track between its songs. Hold near the top or bottom to scroll. Press 
 
 Dragging keeps keyboard focus where it was. To remove an item with the mouse, right-click it and choose **Remove from queue**.
 To use Delete, focus the queue first with `g` then `q` or Ctrl+L. The keyboard outline follows the item you drag.
-Delete removes the outlined item. Without that outline, Delete acts in the area that has focus.
-Press `u` to undo your last action.
+With nothing marked, Delete removes the outlined item. Without that outline, Delete acts in the area that has focus.
 
 Moving the playing track keeps your place in the song. Playback continues in the new order.
 Move a song above the playing track to skip it, or move an earlier song below it to hear it again.

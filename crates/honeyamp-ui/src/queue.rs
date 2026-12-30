@@ -1013,6 +1013,7 @@ impl QueueView {
     }
 
     fn set_cursor(&mut self, album: usize, stop: usize) {
+        self.visual.clear_pointer_mark();
         self.cursor = Some((self.albums[album].id, Geometry::track_of(stop)));
     }
 
@@ -1414,6 +1415,7 @@ impl QueueView {
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let _work = crate::debug::ui_work(cx, "input: queue scroll");
+        self.reorder.selection_press = None;
         let clock = Clock::global(cx);
         let max = self.geometry.max_scroll(self.viewport);
         match event.delta {
@@ -1593,8 +1595,9 @@ impl QueueView {
                 continue;
             }
             let current = playing.is_some_and(|(playing, _)| playing == block);
+            let header_area = top..top + layout.height.min(BLOCK_TOP + BLOCK_HEAD);
             if self.reflow.is_some() {
-                self.reorder.record(top..top + layout.height.min(BLOCK_TOP + BLOCK_HEAD), block, None);
+                self.reorder.record(header_area.clone(), block, None);
             }
             let entry = album.id;
             let target = QueueMenuTarget::Album(entry);
@@ -1631,10 +1634,10 @@ impl QueueView {
                             return;
                         }
                         cx.stop_propagation();
-                        this.reorder.cancel();
                         if !this.visual_click(entry, None, event, window, cx) {
                             cx.emit(QueueEvent::Link { entry, link });
                         }
+                        this.reorder.cancel();
                     }));
                 HoverTint::new(target, palette.white(0.0), palette.white(0.12))
             };
@@ -1753,6 +1756,9 @@ impl QueueView {
 
             let collapsing = folded && layout.height > FOLDED + 0.1;
             let marked = self.visual.alpha(block, None, now, window, cx);
+            if marked > 0.0 {
+                self.visual.paint_mark(block, None, header_area, height);
+            }
             // A pointer that stays on an unfolded album starts its time to fold
             // again, and so does leaving it.
             let attend = cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx));
@@ -1830,13 +1836,17 @@ impl QueueView {
                             .child(div().flex_1().h(px(1.0)).bg(palette.white(0.16))),
                     );
                 }
+                let area = top + y..top + (y + row_height).min(layout.height);
                 if self.reflow.is_some() {
-                    self.reorder.record(top + y..top + (y + row_height).min(layout.height), block, Some(row));
+                    self.reorder.record(area.clone(), block, Some(row));
                 }
                 let target = QueueMenuTarget::Track { entry, track: row };
                 let track_cursor = cursor == Some((block, 1 + row));
                 let is_playing = playing == Some((block, row));
                 let selected = self.visual.alpha(block, Some(row), now, window, cx);
+                if selected > 0.0 {
+                    self.visual.paint_mark(block, Some(row), area, height);
+                }
                 let past = playing.is_some() && !is_playing && track.upcoming.is_none();
                 let fades = window.use_keyed_state(("queue-emphasis", track.id), cx, |_, _| {
                     (RowFade::new(is_playing), RowFade::new(past))
@@ -1990,7 +2000,6 @@ impl QueueView {
             content.push(element.into_any_element());
         }
 
-        self.visual.painted_cursor = None;
         let fading = self.cursor_ring.as_ref().is_some_and(|ring| ring.shown.value(now) > 0.0);
         if let Some((album, stop)) = cursor.or_else(|| fading.then(|| self.cursor_stop()).flatten()) {
             let shape = self.geometry.cursor_shape(album, stop);
@@ -2019,8 +2028,9 @@ impl QueueView {
             // Shift-click starts at the visible ring, including during reflow.
             let [top, size, inset, corner] = ring.shape.each_ref().map(|spring| spring.value(now));
             let ring_top = top + offset - scroll;
-            if alpha > 0.0 && cursor.is_some() && ring_top < height && ring_top + size > 0.0 {
-                self.visual.painted_cursor = self.cursor;
+            let opacity = alpha * ring.shown.value(now);
+            if opacity > 0.0 && cursor.is_some() && ring_top < height && ring_top + size > 0.0 {
+                self.visual.paint_cursor(album, stop);
             }
             content.push(
                 div()
@@ -2031,7 +2041,7 @@ impl QueueView {
                     .h(px(size))
                     .rounded(px(corner))
                     .border_1()
-                    .border_color(palette.white(0.6 * alpha * ring.shown.value(now)))
+                    .border_color(palette.white(0.6 * opacity))
                     .into_any_element(),
             );
         } else {

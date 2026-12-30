@@ -4,7 +4,7 @@ use super::*;
 use crate::album_grid::mark_modifiers;
 pub(super) use crate::album_grid::toggle_modifier;
 use crate::motion::Tween;
-use gpui::ClickEvent;
+use gpui::{ClickEvent, MouseDownEvent};
 use std::collections::{BTreeSet, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -262,8 +262,22 @@ pub(super) struct Visual {
     // earlier marks, including marks inside the part that just disappeared.
     span: Option<Span>,
     pub(super) label: Option<SharedString>,
-    pub(super) painted_cursor: Option<(u64, Option<usize>)>,
+    painted_cursor: Option<Stop>,
+    pointer_mark: Option<Stop>,
     highlights: HashMap<Stop, (Tween, bool)>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SelectionPress {
+    pub(super) position: Point<Pixels>,
+    anchor: Option<Stop>,
+}
+
+impl SelectionPress {
+    fn range(self, cursor: Option<Stop>, hit: Stop, albums: &[QueueAlbum]) -> Span {
+        let anchor = self.anchor.filter(|&at| Some(at) == cursor).unwrap_or(hit);
+        Span::extend(anchor, hit, albums)
+    }
 }
 
 impl Visual {
@@ -338,6 +352,7 @@ impl Visual {
     }
 
     pub(super) fn relocate(&mut self, old: &[QueueAlbum], new: &[QueueAlbum]) {
+        self.reset_anchor();
         if let Some(span) = self.span {
             if let Some(moved) = span.relocate(old, new) {
                 self.span = Some(moved);
@@ -358,8 +373,42 @@ impl Visual {
     }
 
     pub(super) fn tick(&mut self) {
+        self.painted_cursor = None;
         // Only keep animation state for rows seen on the last frame.
         self.highlights.retain(|_, (_, seen)| std::mem::take(seen));
+    }
+
+    fn reset_anchor(&mut self) {
+        self.painted_cursor = None;
+        self.pointer_mark = None;
+    }
+
+    pub(super) fn clear_pointer_mark(&mut self) {
+        // Toggling a mark with v can leave the outline on the same row until the next paint.
+        if self.pointer_mark.is_some() {
+            self.reset_anchor();
+        }
+    }
+
+    pub(super) fn paint_cursor(&mut self, block: usize, stop: usize) {
+        self.painted_cursor = Some(Stop { block, row: Geometry::track_of(stop) });
+    }
+
+    pub(super) fn paint_mark(&mut self, block: usize, row: Option<usize>, area: Range<f32>, height: f32) {
+        let at = Stop { block, row };
+        if self.pointer_mark == Some(at) && area.start < height && area.end > 0.0 {
+            self.painted_cursor = Some(at);
+        }
+    }
+
+    fn press(&mut self, event: &MouseDownEvent, cursor: Option<Stop>) -> SelectionPress {
+        // The window hides the outline on press. The next frame may arrive before the click.
+        let anchor = self.painted_cursor.take().filter(|&at| event.modifiers.shift && Some(at) == cursor);
+        SelectionPress { position: event.position, anchor }
+    }
+
+    fn remember_click(&mut self, end: Stop) {
+        self.pointer_mark = self.marks.items.contains(&end).then_some(end);
     }
 
     fn highlight(&mut self, at: Stop, now: Time, clock: &Clock) -> Tween {
@@ -455,6 +504,7 @@ impl QueueView {
 
     /// Clear all marks and the range without moving the cursor.
     pub fn clear_visual(&mut self, cx: &mut Context<Self>) -> bool {
+        self.visual.reset_anchor();
         if !self.visual_active() {
             return false;
         }
@@ -577,6 +627,11 @@ impl QueueView {
         }
     }
 
+    pub(super) fn press_selection(&mut self, event: &MouseDownEvent, window: &Window) {
+        let cursor = self.visual_cursor().filter(|_| self.focus.is_focused(window));
+        self.reorder.selection_press = Some(self.visual.press(event, cursor));
+    }
+
     pub(super) fn visual_click(
         &mut self,
         entry: u64,
@@ -593,21 +648,24 @@ impl QueueView {
             self.clear_visual(cx);
             return false;
         }
+        // A scroll or queue edit can cancel the press before the row receives the click.
+        let Some(press) = self.reorder.selection_press.take() else { return true };
         let Some(block) = self.position_of(entry) else { return true };
         let hit = Stop { block, row };
-        let anchor = self
-            .visual_cursor()
-            .filter(|_| self.focus.is_focused(window) && self.visual.painted_cursor == self.cursor)
-            .unwrap_or(hit);
+        let cursor = self.visual_cursor().filter(|_| self.focus.is_focused(window));
         let scroll = self.scroll;
         let height = self.geometry.total();
         window.focus(&self.focus, cx);
-        if modifiers.shift {
+        let end = if modifiers.shift {
+            let span = press.range(cursor, hit, &self.albums);
             self.commit_range(cx);
-            self.select_span(Span::extend(anchor, hit, &self.albums), true, cx);
+            self.select_span(span, true, cx);
+            span.end
         } else {
             self.toggle_mark(hit, cx);
-        }
+            hit
+        };
+        self.visual.remember_click(end);
         if self.geometry.total() == height {
             self.scroll = scroll;
         }
@@ -636,6 +694,126 @@ mod tests {
 
     fn header(block: usize) -> Stop {
         Stop { block, row: None }
+    }
+
+    fn shift_press() -> MouseDownEvent {
+        MouseDownEvent { modifiers: Modifiers { shift: true, ..Default::default() }, ..Default::default() }
+    }
+
+    #[test]
+    fn shift_click_keeps_the_outlined_occurrence_across_repaints() {
+        let albums = [album(&[12, 4, 17]), album(&[21, 8, 3])];
+        let start = track(0, 1);
+        let end = track(1, 1);
+        for frames in [0, 1, 10] {
+            for marked in [false, true] {
+                let mut visual = Visual::default();
+                visual.paint_cursor(0, 2);
+                if marked {
+                    visual.marks.toggle(start, &albums);
+                    visual.clear_pointer_mark();
+                }
+                let press = visual.press(&shift_press(), Some(start));
+                for _ in 0..frames {
+                    visual.tick();
+                }
+                let span = press.range(Some(start), end, &albums);
+                visual.marks.commit(span, &albums);
+                assert_eq!(visual.marks.entries(&albums).collect::<Vec<_>>(), [4, 17, 21, 8]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_visible_pointer_mark_starts_the_next_range_without_an_outline() {
+        let albums = [album(&[1, 2, 3, 4, 5, 6, 7])];
+        let start = track(0, 4);
+        let end = track(0, 1);
+        for toggle in [false, true] {
+            let mut visual = Visual::default();
+            visual.marks.toggle(track(0, 6), &albums);
+            if toggle {
+                visual.marks.toggle(start, &albums);
+            } else {
+                let first = visual.press(&shift_press(), None).range(None, start, &albums);
+                visual.marks.commit(first, &albums);
+            }
+            visual.remember_click(start);
+            visual.tick();
+            visual.paint_mark(0, start.row, 10.0..35.0, 200.0);
+            let press = visual.press(&shift_press(), Some(start));
+            visual.tick();
+            visual.marks.commit(press.range(Some(start), end, &albums), &albums);
+            assert_eq!(visual.marks.entries(&albums).collect::<Vec<_>>(), [2, 3, 4, 5, 7]);
+        }
+    }
+
+    #[test]
+    fn only_a_visible_header_can_anchor_a_block_range() {
+        let albums = [album(&[1, 2]), album(&[3, 4]), album(&[5, 6])];
+        let mut visual = Visual::default();
+        let start = header(0);
+        let hit = track(1, 0);
+        visual.marks.toggle(start, &albums);
+        visual.remember_click(start);
+        for area in [-70.0..0.0, 100.0..170.0] {
+            visual.tick();
+            visual.paint_mark(0, None, area, 100.0);
+            let press = visual.press(&shift_press(), Some(start));
+            assert_eq!(press.range(Some(start), hit, &albums).anchor, hit);
+        }
+        visual.paint_mark(0, None, -10.0..60.0, 100.0);
+        let press = visual.press(&shift_press(), Some(start));
+        visual.tick();
+        let span = press.range(Some(start), hit, &albums);
+        assert_eq!(span.end, header(1));
+        assert_eq!(span.entries(&albums).collect::<Vec<_>>(), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_hidden_moved_or_unmarked_cursor_cannot_start_a_range() {
+        let albums = [album(&[1, 2, 3, 4])];
+        let mut visual = Visual::default();
+        let start = track(0, 1);
+        let hit = track(0, 3);
+        visual.paint_cursor(0, 2);
+        visual.tick();
+        let hidden = visual.press(&shift_press(), Some(start));
+        assert_eq!(hidden.range(Some(start), hit, &albums).anchor, hit);
+        visual.paint_cursor(0, 2);
+        let press = visual.press(&shift_press(), Some(start));
+        assert_eq!(press.range(None, hit, &albums).anchor, hit);
+        assert_eq!(press.range(Some(track(0, 2)), hit, &albums).anchor, hit);
+        visual.marks.toggle(start, &albums);
+        visual.paint_mark(0, start.row, 20.0..45.0, 100.0);
+        assert!(visual.press(&shift_press(), Some(start)).anchor.is_none());
+        visual.remember_click(start);
+        visual.marks.toggle(start, &albums);
+        visual.remember_click(start);
+        visual.paint_mark(0, start.row, 20.0..45.0, 100.0);
+        assert!(visual.press(&shift_press(), Some(start)).anchor.is_none());
+    }
+
+    #[test]
+    fn a_queue_edit_cancels_the_press_before_another_copy_takes_the_same_row() {
+        let old = [album(&[1, 2, 3, 4])];
+        let new = [album(&[1, 3, 2, 4])];
+        let mut visual = Visual::default();
+        let mut reorder = reorder::Reorder::default();
+        let start = track(0, 1);
+        visual.marks.toggle(start, &old);
+        visual.remember_click(start);
+        visual.paint_mark(0, start.row, 10.0..35.0, 200.0);
+        reorder.selection_press = Some(visual.press(&shift_press(), Some(start)));
+        reorder.begin_frame(0.0);
+        assert_eq!(reorder.selection_press.unwrap().anchor, Some(start));
+
+        visual.relocate(&old, &new);
+        reorder.cancel();
+        assert!(reorder.selection_press.is_none());
+        assert_eq!(visual.marks.entries(&new).collect::<Vec<_>>(), [2]);
+        visual.paint_mark(0, start.row, 10.0..35.0, 200.0);
+        assert!(visual.press(&shift_press(), Some(start)).anchor.is_none());
     }
 
     #[test]

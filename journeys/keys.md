@@ -140,7 +140,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter · Click`   [Q07 · Jump to a track](queue.md#q07)
 - `Click a label`   [Q08 · Follow a queue link](queue.md#q08)
 - `v · ⌘/Ctrl + click`   [Q09 · Mark a queue item](queue.md#q09)
-- `V → j k or ↑ ↓ · Shift + click`   [Q10 · Mark a queue range](queue.md#q10)
+- `Shift + V · ↑ ↓ · Shift + click`   [Q10 · Mark a queue range](queue.md#q10)
 - `Enter`   [Q11 · Play the first marked track](queue.md#q11)
 - `Shift+↑ · Shift+↓`   [Q12 · Move with the keyboard](queue.md#q12)
 - `Drag`   [Q13 · Drag a queue item](queue.md#q13)

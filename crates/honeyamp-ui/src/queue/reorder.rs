@@ -25,7 +25,7 @@ pub(super) struct Reorder {
     // Keep the source dim until the player accepts the drop. If the
     // request is rejected, fade it back in at its original position.
     released: Option<(Selection, Tween)>,
-    selection_press: Option<Point<Pixels>>,
+    pub(super) selection_press: Option<visual::SelectionPress>,
     last_frame: Option<Time>,
     pub(super) dragged: bool,
     pub(super) reveal: bool,
@@ -180,11 +180,12 @@ impl QueueView {
 
     /// Stop a pointer move without activating the row under the button.
     pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.reorder.press.is_none() {
+        let moving = self.reorder.press.is_some();
+        self.reorder.cancel();
+        if !moving {
             return false;
         }
         self.reorder.dragged = true;
-        self.reorder.cancel();
         cx.notify();
         true
     }
@@ -236,7 +237,7 @@ impl QueueView {
         }
     }
 
-    pub(super) fn press_queue(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn press_queue(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.reorder.dragged = false;
         self.reorder.cancel();
         let y = f32::from(event.position.y - self.reorder.bounds.origin.y);
@@ -252,7 +253,7 @@ impl QueueView {
             if hit.is_none() && !marking {
                 self.clear_visual(cx);
             }
-            self.reorder.selection_press = Some(event.position);
+            self.press_selection(event, window);
             return;
         }
         if let Some(source) = hit {
@@ -261,7 +262,8 @@ impl QueueView {
     }
 
     pub(super) fn drag_queue(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(start) = self.reorder.press.map(|(point, _)| point).or(self.reorder.selection_press) else { return };
+        let selection = self.reorder.selection_press.map(|press| press.position);
+        let Some(start) = self.reorder.press.map(|(point, _)| point).or(selection) else { return };
         if event.pressed_button != Some(MouseButton::Left) {
             self.reorder.cancel();
             cx.notify();
