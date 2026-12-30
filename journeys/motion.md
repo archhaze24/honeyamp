@@ -214,7 +214,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Open the mini player from the tray, click the waveform to seek and press Esc](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
 - No clip · Press f during playback. The glow fades out as Play/Pause moves into full screen. Press f again to bring it back. Reverse the move halfway and check for flashes. · [R02 · Follow the music](playback.md#r02)
-- No clip · Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade. · [R29 · Open Sound](playback.md#r29)
+- No clip · Switch tabs and reverse direction. Check the sliding underline and the album tint. Connecting or disconnecting a device fades in the new view. Reduce Motion keeps the fade. · [R29 · Open Sound](playback.md#r29)
 - No clip · Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation. · [R30 · Set graphic bands](playback.md#r30)
 - No clip · Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [R33 · Change speed and pitch](playback.md#r33)
 - No clip · The suggestion rises above the player bar and fades. With Reduce Motion it only fades. · [R35 · Preview a headphone profile](playback.md#r35)

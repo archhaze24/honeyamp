@@ -474,7 +474,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Spotify pauses. The local queue returns paused at 0:30, with the same lyrics and timing.
 
-**Check** Restart Spotify playback. Run `connect-session` again and double click × during the fade. Both players stay paused. Space resumes locally. Reconnect and quit to pause the phone.
+**Check** Restart Spotify playback. Run `:plugin honeyamp.spotify connect-session` again and double click × during the fade. Both players stay paused. Space resumes locally. Reconnect and quit to pause the phone.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [plugin](commands.md#plugin) · [stop](commands.md#stop) · [quit](commands.md#quit) · [Plugins](plugins.md) · [CLI and API](automation.md) · [Search and commands](search.md)
 
@@ -502,19 +502,19 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Open Sound**
 
-`1 · [ ] · ? · Esc`
+`:eq · 1 · [ ] · ? · p · Esc`
 
 **Start** Player bar or full-screen lyrics.
 
 **Event** Click the equalizer next to volume or type :eq.
 
-**Response** A separate window opens with the current accent. Repeating the command brings it forward.
+**Response** A separate window opens in the player's accent color. Repeating the command brings it forward.
 
-**Check** Change albums. Press Esc to return to the player. When another device plays the track, check the explanation.
+**Check** Open Presets with p. In the main window, connect Spotify as in R27. The list closes. Look for the service name above the instructions. Disconnect in the player. The previous preset returns. Esc closes Sound.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
 
-Motion without a recording · Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade.
+Motion without a recording · Switch tabs and reverse direction. Check the sliding underline and the album tint. Connecting or disconnecting a device fades in the new view. Reduce Motion keeps the fade.
 
 ### R30
 
@@ -648,7 +648,7 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 **Check** Switch headphones in your system sound settings. Check the new rate and delay. A song that still supports seeking keeps its place. Esc returns to EQ.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L486) · [dsp](commands.md#dsp)
 
 ### R38
 

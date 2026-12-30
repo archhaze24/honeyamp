@@ -87,11 +87,12 @@ the [plugin page](plugins.md#open-a-plugin), check that the source is enabled an
 
 ### Playback on another device
 
-Check your music plugin's guide for device support. Here's how to use Spotify Connect.
+A music service can let you control playback on another device. For example, Spotify Connect
+controls a song you start in Spotify. Your local song and its position stay in honeyamp.
 
 1. [Open the Spotify plugin](plugins.md#open-a-plugin), sign in and choose **Spotify Connect** under **Playback device**.
 2. In the Spotify app, use the same account. Select the device and play a song. Spotify remembers which device is active.
-3. In honeyamp, type `:plugin` followed by a space. Choose **Spotify Connect · Use player controls** and press Enter.
+3. In the main honeyamp window, type `:plugin` followed by a space. Choose **Spotify Connect · Use player controls** and press Enter.
 
 If the song doesn't appear, check that the plugin is enabled and the song is playing on the selected device.
 To retry, disconnect with × if it's visible on the playback bar, then repeat steps 2 and 3.
@@ -104,10 +105,10 @@ The queue you were listening to in honeyamp stays paused, even if you're browsin
   When available, `s` shuffles tracks and `R` cycles through repeat all, repeat one and off.
   Adjust the volume on the device if `+` and `-` are unavailable.
 - Press `a` on a track in the same service or Shift+Enter on a [search result](search.md#music-service-results)
-  to add it to the end of the device's queue. You cannot queue whole albums, insert a track next or edit the saved queue.
+  to add it to the end of the device's queue. You cannot queue whole albums, insert a track next or edit your paused honeyamp queue.
 
 Click × in the playback bar or press `,x` to disconnect. When your previous track reappears,
-press Space to resume it at the saved position. You don't need to rescan.
+press Space to resume it at the saved position.
 
 Disconnecting or quitting honeyamp asks the device to pause. If the connection drops,
 check the device. It may keep playing. Use `:stop` if × is still visible.
@@ -129,9 +130,18 @@ with more than 24 bits and Opus files with more than two channels are not suppor
 
 Click the equalizer beside the volume control or type `:eq` and press Enter. Edits take effect while
 you listen. Closing Sound returns you to the player and keeps your changes. For a quick change of preset,
-open **Settings → Audio → Preset**. When [another device plays the music](#playback-on-another-device),
-it controls the sound. To use the equalizer here, disconnect the other device with × in the playback bar
-and resume playback in honeyamp.
+open **Settings → Audio → Preset**.
+
+Sound affects only audio that honeyamp plays. If you [control Spotify](#playback-on-another-device),
+use Spotify's own sound settings, even when both apps use the same headphones.
+
+When Spotify's track appears in the main playback bar, Sound closes unfinished edits.
+Before choosing **Use player controls**, press Enter to confirm a number or choose **Apply**
+in a preview. Slider changes apply immediately and survive the switch without saving a preset.
+Sound shows the service name and instructions for disconnecting.
+
+Click × in the playback bar of the main window. The controls in Sound return automatically.
+Press Space in the main window to resume your local queue.
 
 ### Equalizer
 

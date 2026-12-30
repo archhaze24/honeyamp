@@ -159,9 +159,13 @@ impl SoundWindow {
         honeyamp_ui::spectrum::observe(cx);
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
-        cx.observe_global::<Sound>(|view, cx| {
+        cx.observe_global_in::<Sound>(window, |view, window, cx| {
             view.sync(cx);
-            cx.notify();
+            if external(cx) {
+                view.dismiss(window, cx);
+            } else {
+                cx.notify();
+            }
         })
         .detach();
         let mut view = Self {
@@ -239,6 +243,39 @@ impl SoundWindow {
 
     fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = palette(window, cx);
+        preferences::header()
+            .h(px(53.))
+            .pt(px(4.))
+            .pl(px(20.))
+            .border_color(p.white(0.))
+            .pr(px(13.))
+            .gap(px(4.))
+            .child(
+                shell::drag_area()
+                    .flex()
+                    .items_center()
+                    .flex_1()
+                    .min_w(px(82.))
+                    .child(preferences::title(tr("sound-title")).text_size(px(19.)).line_height(px(25.))),
+            )
+            .when(!external(cx), |header| self.output_controls(header, window, cx))
+            .child(
+                button_surface("sound-close", p.white(0.), p.white(0.09), window, cx)
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(29.))
+                    .rounded(px(radius::ROW))
+                    .cursor_pointer()
+                    .child(icon(Icon::Close, 16., rgb(DIM)))
+                    .tooltip(|_, cx| Tooltip::view(tr("ui-close"), cx))
+                    .on_click(|_, window, _| window.remove_window()),
+            )
+    }
+
+    fn output_controls(&self, header: Div, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let p = palette(window, cx);
         let sound = cx.global::<Sound>();
         let output = match &sound.signal.device {
             Some(device) if device.device_id.is_none() && device.name == "null" => tr("sound-info").to_owned(),
@@ -247,7 +284,7 @@ impl SoundWindow {
         let rate = sound.signal.device.as_ref().map(|d| khz(d.sample_rate));
         let matches = sound.catalogue.matched.clone();
         let assigned = sound.session.assigned();
-        let can_assign = sound.session.output.is_some() && !external(cx);
+        let can_assign = sound.session.output.is_some();
         let label = if assigned { "sound-unassign" } else { "sound-assign" };
         let device = button_surface("sound-device", p.white(0.), p.white(0.09), window, cx)
             .flex()
@@ -276,21 +313,7 @@ impl SoundWindow {
             .child(icon(Icon::ChevronRight, 13., rgb(DIM)))
             .tooltip(|_, cx| Tooltip::view(tr("sound-info"), cx))
             .on_click(cx.listener(|view, _, _, cx| view.page(SoundPage::Info, cx)));
-        preferences::header()
-            .h(px(53.))
-            .pt(px(4.))
-            .pl(px(20.))
-            .border_color(p.white(0.))
-            .pr(px(13.))
-            .gap(px(4.))
-            .child(
-                shell::drag_area()
-                    .flex()
-                    .items_center()
-                    .flex_1()
-                    .min_w(px(82.))
-                    .child(preferences::title(tr("sound-title")).text_size(px(19.)).line_height(px(25.))),
-            )
+        header
             .when_some(matches, |d, model| {
                 d.child(
                     button_surface("sound-match", p.accent_wash(0.14), p.accent_wash(0.25), window, cx)
@@ -338,19 +361,6 @@ impl SoundWindow {
                     .child(Glyph::Keyboard.draw(p.text_2).size(px(19.)))
                     .tooltip(|_, cx| Tooltip::view(tr("sound-help"), cx))
                     .on_click(cx.listener(|view, _, window, cx| view.modal(Modal::Help, window, cx))),
-            )
-            .child(
-                button_surface("sound-close", p.white(0.), p.white(0.09), window, cx)
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(29.))
-                    .rounded(px(radius::ROW))
-                    .cursor_pointer()
-                    .child(icon(Icon::Close, 16., rgb(DIM)))
-                    .tooltip(|_, cx| Tooltip::view(tr("ui-close"), cx))
-                    .on_click(|_, window, _| window.remove_window()),
             )
     }
 
@@ -566,39 +576,51 @@ impl Render for SoundWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let p = frame.palette;
-        let remote = external(cx);
+        let device = crate::api::external::provider(cx);
+        let remote = device.is_some();
         if self.dismissing && self.sheet.done(frame.now) {
             self.finish_dismiss();
         }
         let modal = self.modal.is_some() || self.browser.is_some() || self.editor.is_some();
-        let page = if remote {
-            column(14.)
-                .w_full()
-                .h(px(404.))
-                .justify_center()
+        let body = if let Some((_, name)) = device {
+            column(9.)
+                .flex_1()
                 .items_center()
-                .child(div().max_w(px(390.)).text_center().child(tr("sound-external")))
+                .justify_center()
+                .child(
+                    div()
+                        .max_w(px(390.))
+                        .truncate()
+                        .text_size(px(18.))
+                        .line_height(px(24.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.accent_soft)
+                        .child(name.to_owned()),
+                )
+                .child(div().max_w(px(365.)).text_center().text_color(p.text_2).child(tr("sound-external")))
         } else {
-            self.panels(&frame, window, cx)
+            let page = self.panels(&frame, window, cx);
+            column(0.)
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .max_w(px(1030.))
+                .px(px(20.))
+                .child(self.navigation(window, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .id("sound-scroll")
+                        .overflow_y_scroll()
+                        .child(div().py(px(15.)).w_full().child(page)),
+                )
         };
         if !self.fade.done(frame.now) || !self.transition.done(frame.now) || (modal && !self.sheet.done(frame.now)) {
             honeyamp_ui::debug::animate(window, cx, "sound window");
         }
-        let body = column(0.)
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .max_w(px(1030.))
-            .px(px(20.))
-            .when(!remote, |d| d.child(self.navigation(window, cx)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .id("sound-scroll")
-                    .overflow_y_scroll()
-                    .child(div().py(px(15.)).w_full().child(page)),
-            );
+        let connection = focus_fade("sound-external", remote, window, cx);
+        let body = body.opacity(if remote { connection } else { 1. - connection });
         let content = column(0.)
             .size_full()
             .child(self.header(window, cx))

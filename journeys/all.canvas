@@ -2990,7 +2990,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Open Sound\n\n`1 · [ ] · ? · Esc`\n\nClick the equalizer next to volume or type :eq.\n\n**Response** A separate window opens with the current accent. Repeating the command brings it forward.\n\n◌ Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
+      "text": "### Open Sound\n\n`:eq · 1 · [ ] · ? · p · Esc`\n\nClick the equalizer next to volume or type :eq.\n\n**Response** A separate window opens in the player's accent color. Repeating the command brings it forward.\n\n◌ Switch tabs and reverse direction. Check the sliding underline and the album tint. Connecting or disconnecting a device fades in the new view. Reduce Motion keeps the fade. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
     },
     {
       "id": "R30",
@@ -3062,7 +3062,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`4 · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476)"
+      "text": "### Check the signal path\n\n`4 · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L486)"
     },
     {
       "id": "R38",

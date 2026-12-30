@@ -603,7 +603,7 @@
       "trigger": "Press `,` then `x`, run `:stop` or click × in the playback bar.",
       "state": "Pause locally at 0:30. With the Spotify plugin signed in, play a song in Spotify on your phone. Enter `:plugin honeyamp.spotify connect-session`. Look for the song and × on the bar.",
       "response": "Spotify pauses. The local queue returns paused at 0:30, with the same lyrics and timing.",
-      "check": "Restart Spotify playback. Run `connect-session` again and double click × during the fade. Both players stay paused. Space resumes locally. Reconnect and quit to pause the phone.",
+      "check": "Restart Spotify playback. Run `:plugin honeyamp.spotify connect-session` again and double click × during the fade. Both players stay paused. Space resumes locally. Reconnect and quit to pause the phone.",
       "keys": ",x · :stop · ×",
       "commands": [
         "plugin",
@@ -655,16 +655,16 @@
       "title": "Open Sound",
       "trigger": "Click the equalizer next to volume or type :eq.",
       "state": "Player bar or full-screen lyrics.",
-      "response": "A separate window opens with the current accent. Repeating the command brings it forward.",
-      "check": "Change albums. Press Esc to return to the player. When another device plays the track, check the explanation.",
-      "keys": "1 · [ ] · ? · Esc",
+      "response": "A separate window opens in the player's accent color. Repeating the command brings it forward.",
+      "check": "Open Presets with p. In the main window, connect Spotify as in R27. The list closes. Look for the service name above the instructions. Disconnect in the player. The previous preset returns. Esc closes Sound.",
+      "keys": ":eq · 1 · [ ] · ? · p · Esc",
       "commands": [
         "eq",
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L72",
-      "motion": "Switch tabs and reverse direction. Check the sliding underline and the album tint. Reduce Motion keeps the fade.",
+      "motion": "Switch tabs and reverse direction. Check the sliding underline and the album tint. Connecting or disconnecting a device fades in the new view. Reduce Motion keeps the fade.",
       "see": [
         "window",
         "settings",
@@ -806,7 +806,7 @@
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L486"
     },
     {
       "id": "R38",

@@ -29,6 +29,13 @@ impl SoundWindow {
             window.remove_window();
             return;
         }
+        if external(cx) {
+            if key == Key::Escape {
+                cx.stop_propagation();
+                window.remove_window();
+            }
+            return;
+        }
         if let Some(editor) = &self.editor {
             let value = match key {
                 Key::Enter if !event.is_held => Some(editor.text(cx)),
@@ -72,8 +79,6 @@ impl SoundWindow {
             self.modal(Modal::Help, window, cx);
         } else if key == Key::Char(':') || (key == Key::Char(';') && mods.shift) {
             self.commands(window, cx);
-        } else if external(cx) {
-            return;
         } else {
             let eq = self.page == SoundPage::Equalizer;
             let speed = self.page == SoundPage::Speed;
