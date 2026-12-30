@@ -416,7 +416,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Stop playback on another device\n\n`,x · :stop · ×`\n\nPress `,x`, run `:stop` or click × in the playback bar.\n\n**Response** The device pauses. Its warnings fade. The previous queue returns paused at 0:30 with the same lyrics source and timing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/2aeae15a6a6224da1fecbbff41291e863240925c/clips/bar-device-stop.gif) · [[playback#R27|R27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [[plugins.canvas|Plugins]] · [[automation.canvas|CLI and API]] · [[search.canvas|Search and commands]]"
+      "text": "### Stop playback on another device\n\n`,x · :stop · ×`\n\nPress `,` then `x`, run `:stop` or click × in the playback bar.\n\n**Response** Spotify pauses. The local queue returns paused at 0:30, with the same lyrics and timing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/2aeae15a6a6224da1fecbbff41291e863240925c/clips/bar-device-stop.gif) · [[playback#R27|R27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [[plugins.canvas|Plugins]] · [[automation.canvas|CLI and API]] · [[search.canvas|Search and commands]]"
     },
     {
       "id": "R28",

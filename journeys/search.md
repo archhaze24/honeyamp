@@ -288,13 +288,13 @@ Search results, the command palette and the desktop popup.
 
 `: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`
 
-**Start** Main window, including lyrics and setup.
+**Start** Main window, lyrics or setup. For the click test, pause a local track in the main window.
 
-**Event** Press `:` once.
+**Event** Press and hold `:`, then release it.
 
-**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.
+**Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.
 
-**Check** Hold : and release it. The field stays empty. Click Play or press Esc to dismiss. Reopen during the fade. Gamepad navigation leaves the field empty.
+**Check** Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Click Play on the bar to dismiss. A second click during the fade resumes playback.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3772) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 

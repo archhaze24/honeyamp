@@ -468,13 +468,13 @@ Transport controls, output devices, frame rates and session recovery.
 
 `,x · :stop · ×`
 
-**Start** Pause at 0:30. Play a song on another device. Type `:plugin` and a space, then select the device action.
+**Start** Pause locally at 0:30. With the Spotify plugin signed in, play a song in Spotify on your phone. Enter `:plugin honeyamp.spotify connect-session`. Look for the song and × on the bar.
 
-**Event** Press `,x`, run `:stop` or click × in the playback bar.
+**Event** Press `,` then `x`, run `:stop` or click × in the playback bar.
 
-**Response** The device pauses. Its warnings fade. The previous queue returns paused at 0:30 with the same lyrics source and timing.
+**Response** Spotify pauses. The local queue returns paused at 0:30, with the same lyrics and timing.
 
-**Check** Space resumes locally. Reconnect and double click ×. Only one stop request reaches the device. Quitting also asks it to pause.
+**Check** Restart Spotify playback. Run `connect-session` again and double click × during the fade. Both players stay paused. Space resumes locally. Reconnect and quit to pause the phone.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [plugin](commands.md#plugin) · [stop](commands.md#stop) · [quit](commands.md#quit) · [Plugins](plugins.md) · [CLI and API](automation.md) · [Search and commands](search.md)
 

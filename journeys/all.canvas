@@ -1477,7 +1477,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress `:` once.\n\n**Response** The palette opens with frequent commands below an empty field. Type the command without another colon.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3772) · [[start.canvas|First launch]]"
+      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress and hold `:`, then release it.\n\n**Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3772) · [[start.canvas|First launch]]"
     },
     {
       "id": "F18",
@@ -2962,7 +2962,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Stop playback on another device\n\n`,x · :stop · ×`\n\nPress `,x`, run `:stop` or click × in the playback bar.\n\n**Response** The device pauses. Its warnings fade. The previous queue returns paused at 0:30 with the same lyrics source and timing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/2aeae15a6a6224da1fecbbff41291e863240925c/clips/bar-device-stop.gif) · [[playback#R27|R27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [[plugins.canvas|Plugins]] · [[automation.canvas|CLI and API]] · [[search.canvas|Search and commands]]"
+      "text": "### Stop playback on another device\n\n`,x · :stop · ×`\n\nPress `,` then `x`, run `:stop` or click × in the playback bar.\n\n**Response** Spotify pauses. The local queue returns paused at 0:30, with the same lyrics and timing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/2aeae15a6a6224da1fecbbff41291e863240925c/clips/bar-device-stop.gif) · [[playback#R27|R27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playback-on-another-device) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L376) · [[plugins.canvas|Plugins]] · [[automation.canvas|CLI and API]] · [[search.canvas|Search and commands]]"
     },
     {
       "id": "R28",

@@ -3806,21 +3806,21 @@ impl MainWindow {
             .on_pick(move |pick, window, cx| {
                 entity.update(cx, |this, cx| this.pick_suggestion(pick, window, cx));
             });
-        // Dismiss on the backdrop without activating the control beneath it.
+        // Consume the dismissing click. Once the palette closes, the bar
+        // can already show a new device and must accept its first click.
         let backdrop = div()
             .absolute()
             .inset_0()
-            .occlude()
             .when(self.welcome.is_some(), |layer| {
                 layer.bg(honeyamp_ui::controls::palette(window, cx).black(0.42 * shown))
             })
-            .on_any_mouse_down(cx.listener(|this, _, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-                if this.command_open {
+            .when(self.command_open, |layer| {
+                layer.occlude().on_any_mouse_down(cx.listener(|this, _, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
                     this.close_command_line(window, cx);
-                }
-            }));
+                }))
+            });
         let card = div()
             .w(px(card_width))
             .relative()
