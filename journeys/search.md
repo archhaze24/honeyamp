@@ -121,7 +121,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.
 
-**Check** Both search windows show shortcuts for the selected result, including assigned gamepad buttons.
+**Check** Try in-player and global search. With Gamepad 0.5.3, the default Start action stays hidden. Assign Shift+Enter to LB and check that the hint shows LB and the result joins the queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1064) · [move](commands.md#move) · [Route 03](routes.md#route-03)
 
@@ -294,7 +294,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.
 
-**Check** Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Click Play on the bar to dismiss. A second click during the fade resumes playback.
+**Check** Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Only active buttons appear below the field. Click Play on the bar to dismiss. A second click during the fade resumes playback.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3836) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
@@ -371,7 +371,7 @@ Search results, the command palette and the desktop popup.
 
 **Event** Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.
 
-**Response** Current keys first. In Playlists, `r` finds Rename. File actions follow the cursor. Gamepad hints follow your last input.
+**Response** Current keys first. In Playlists, `r` finds Rename. File actions follow the cursor. Gamepad hints follow your last input and the context listed for each shortcut.
 
 **Check** Hold ? to open help once. Try `pick-result` for numbered keys or `w` on a device with no track length. Esc clears the search, then closes help. Clicking outside dismisses help without another action.
 

@@ -153,7 +153,7 @@
       "trigger": "Move with the arrow keys, then scroll the selected row out of sight.",
       "state": "Search results.",
       "response": "The selection stays on that result. Enter brings it back into view. Press Enter again to use it.",
-      "check": "Both search windows show shortcuts for the selected result, including assigned gamepad buttons.",
+      "check": "Try in-player and global search. With Gamepad 0.5.3, the default Start action stays hidden. Assign Shift+Enter to LB and check that the hint shows LB and the result joins the queue.",
       "keys": "↑ ↓ · Ctrl+N/P · Ctrl+J/K",
       "commands": [
         "move"
@@ -353,7 +353,7 @@
       "trigger": "Press and hold `:`, then release it.",
       "state": "Main window, lyrics or setup. For the click test, pause a local track in the main window.",
       "response": "The palette shows frequent commands. Type a name without the colon, or press Esc to close.",
-      "check": "Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Click Play on the bar to dismiss. A second click during the fade resumes playback.",
+      "check": "Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Only active buttons appear below the field. Click Play on the bar to dismiss. A second click during the fade resumes playback.",
       "keys": ": · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere",
       "commands": [
         "command-palette"
@@ -446,7 +446,7 @@
       "title": "Find a shortcut",
       "trigger": "Press `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.",
       "state": "Any pane or either setup step.",
-      "response": "Current keys first. In Playlists, `r` finds Rename. File actions follow the cursor. Gamepad hints follow your last input.",
+      "response": "Current keys first. In Playlists, `r` finds Rename. File actions follow the cursor. Gamepad hints follow your last input and the context listed for each shortcut.",
       "check": "Hold ? to open help once. Try `pick-result` for numbered keys or `w` on a device with no track length. Esc clears the search, then closes help. Clicking outside dismisses help without another action.",
       "keys": "? · :help",
       "commands": [

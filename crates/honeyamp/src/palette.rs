@@ -733,7 +733,7 @@ impl Palette {
             let mut content = self.keys_content(text, controller);
             // Keys mode handles Escape before command-line bindings, even when rebound.
             let escape = match controller {
-                Some(cx) => crate::controller::hint(cx, &[KeyStroke::plain(Key::Escape)]),
+                Some(cx) => crate::controller::hint(cx, Context::CommandLine, &[KeyStroke::plain(Key::Escape)]),
                 None => Some("esc".into()),
             };
             shortcuts.close = escape.map(|key| honeyamp_ui::search_popup::SearchShortcutHint {
@@ -843,7 +843,7 @@ impl Palette {
                     .iter()
                     .enumerate()
                     .filter_map(|(index, strokes)| {
-                        Some((shortcut_text(strokes, controller)?, row.hits.contains(&index)))
+                        Some((shortcut_text(row.context, strokes, controller)?, row.hits.contains(&index)))
                     })
                     .collect();
                 // The keys found first (the sort is stable), then the simplest.
@@ -1182,7 +1182,7 @@ fn result_hint(keymap: &Keymap, command: &Command, controller: Option<&App>) -> 
         return PaletteHint::Usage(honeyamp_i18n::tr("app-bind-result").into());
     }
     let label = bindings
-        .filter_map(|(keys, _)| Some((effort(keys), shortcut_text(keys.strokes(), controller)?)))
+        .filter_map(|(keys, _)| Some((effort(keys), shortcut_text(Context::Search, keys.strokes(), controller)?)))
         .min_by_key(|(effort, _)| *effort);
     let reason = honeyamp_i18n::tr("app-result");
     PaletteHint::Usage(label.map_or_else(|| reason.into(), |(_, keys)| format!("{keys} · {reason}").into()))
@@ -1217,7 +1217,7 @@ fn suggestion_shortcuts(
         if exact.is_none() && shown.iter().any(|(_, seen)| *seen == bound) {
             continue;
         }
-        let Some(label) = shortcut_text(keys.strokes(), controller) else { continue };
+        let Some(label) = shortcut_text(context, keys.strokes(), controller) else { continue };
         shown.push((label, bound));
         if shown.len() == KEYS_SHOWN {
             break;
@@ -1226,9 +1226,9 @@ fn suggestion_shortcuts(
     shown.into_iter().map(|(label, _)| label).collect()
 }
 
-fn shortcut_text(strokes: &[KeyStroke], controller: Option<&App>) -> Option<String> {
+fn shortcut_text(context: Context, strokes: &[KeyStroke], controller: Option<&App>) -> Option<String> {
     match controller {
-        Some(cx) => crate::controller::hint(cx, strokes).map(|label| label.to_string()),
+        Some(cx) => crate::controller::hint(cx, context, strokes).map(|label| label.to_string()),
         None => Some(keys_text(strokes)),
     }
 }

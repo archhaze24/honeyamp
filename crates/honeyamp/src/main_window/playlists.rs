@@ -677,7 +677,7 @@ impl MainWindow {
             }
             let rename =
                 if crate::controller::active(cx) && navigation::f2_renames(&app::state(cx).config.keymap, in_tracks) {
-                    crate::controller::binding(cx, "f2")
+                    crate::controller::binding(cx, context.is_text_input(), "f2")
                 } else {
                     fixed("r")
                 };

@@ -1517,7 +1517,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a shortcut\n\n`? · :help`\n\nPress `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.\n\n**Response** Current keys first. In Playlists, `r` finds Rename. File actions follow the cursor. Gamepad hints follow your last input.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]] · [[playlists.canvas|Selections and playlists]] · [[playback.canvas|Playback and audio]]"
+      "text": "### Find a shortcut\n\n`? · :help`\n\nPress `?` and type an action, `gp`, `g p`, `Space` or `<leader>f`.\n\n**Response** Current keys first. In Playlists, `r` finds Rename. File actions follow the cursor. Gamepad hints follow your last input and the context listed for each shortcut.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif) · [[search#F21|F21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]] · [[playlists.canvas|Selections and playlists]] · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "F22",

@@ -73,8 +73,8 @@ pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) ->
         return keymap
             .effective_bindings(context)
             .filter(|(_, bound)| *bound == command)
-            .find_map(|(keys, _)| crate::controller::hint(cx, keys.strokes()))
-            .or_else(|| crate::controller::binding(cx, command.name()));
+            .find_map(|(keys, _)| crate::controller::hint(cx, context, keys.strokes()))
+            .or_else(|| crate::controller::binding(cx, context.is_text_input(), command.name()));
     }
     let (keys, _) = keymap
         .effective_bindings(context)

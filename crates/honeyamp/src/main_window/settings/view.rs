@@ -1679,7 +1679,7 @@ impl MainWindow {
                 };
                 let caps = buttons
                     .split_whitespace()
-                    .filter_map(|name| crate::controller::binding(cx, name))
+                    .filter_map(|name| crate::controller::binding(cx, state.editing_text(), name))
                     .collect::<Vec<_>>();
                 (!caps.is_empty())
                     .then(|| (rank, caps.iter().map(|s| s.as_ref()).collect::<Vec<&str>>().join(" "), label))

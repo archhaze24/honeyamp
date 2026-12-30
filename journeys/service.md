@@ -803,7 +803,7 @@ Motion without a recording · Tab moves
 
 **Response** Shift appends the item. Ctrl plays it next. A custom Enter action changes neither shortcut.
 
-**Check** A playlist adds all playable tracks in order. An external player only accepts individual tracks at the end. On a browsing source, neither action appears.
+**Check** With Shift+Enter bound to LB, queue the highlighted result in both windows. A playlist adds playable tracks in order. External players only append individual tracks. Neither action appears on a source without playback.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/actions.rs#L103) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 

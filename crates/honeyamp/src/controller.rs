@@ -1,12 +1,17 @@
 //! Input devices describe their bindings, never the text or markup of a hint.
 use gpui::{App, Global, SharedString};
-use honeyamp_core::keys::KeyStroke;
+use honeyamp_core::{keymap::Context, keys::KeyStroke};
 use honeyamp_plugins::native::ActionStop;
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
 
+type Bindings = BTreeMap<String, SharedString>;
+
 #[derive(Default, PartialEq, Eq)]
-pub(crate) struct Buttons(BTreeMap<String, SharedString>);
+pub(crate) struct Buttons {
+    general: Bindings,
+    editing: Option<Bindings>,
+}
 
 impl Buttons {
     pub(crate) fn parse(value: &Value) -> Option<Self> {
@@ -16,19 +21,35 @@ impl Buttons {
             "xbox" => false,
             _ => return None,
         };
-        let mut buttons = BTreeMap::new();
-        for (binding, code) in map {
-            if binding == "layout" || binding.len() > 128 {
-                continue;
+        let bindings = |map: &serde_json::Map<String, Value>| {
+            let mut buttons = Bindings::new();
+            for (binding, code) in map {
+                if matches!(binding.as_str(), "layout" | "editing") || binding.len() > 128 {
+                    continue;
+                }
+                if let Some(label) = code.as_str().and_then(|code| button(code, ps)) {
+                    buttons.insert(binding.clone(), label);
+                }
             }
-            if let Some(label) = code.as_str().and_then(|code| button(code, ps)) {
-                buttons.insert(binding.clone(), label);
-            }
-        }
-        (!buttons.is_empty()).then_some(Self(buttons))
+            buttons
+        };
+        let general = bindings(map);
+        let editing = match map.get("editing") {
+            Some(fields) => Some(bindings(fields.as_object().filter(|map| map.len() <= 80)?)),
+            None => None,
+        };
+        (!general.is_empty() || editing.as_ref().is_some_and(|map| !map.is_empty()))
+            .then_some(Self { general, editing })
     }
 
-    fn lookup(&self, strokes: &[KeyStroke]) -> Option<SharedString> {
+    // The key that opened a field can also supply its first set of hints.
+    // An empty field map explicitly hides every general shortcut.
+    fn bindings(&self, editing: bool) -> &Bindings {
+        if editing { self.editing.as_ref().unwrap_or(&self.general) } else { &self.general }
+    }
+
+    fn lookup(&self, context: Context, strokes: &[KeyStroke]) -> Option<SharedString> {
+        let buttons = self.bindings(context.is_text_input());
         let mut binding = String::new();
         for stroke in strokes {
             if !binding.is_empty() {
@@ -42,11 +63,11 @@ impl Buttons {
             }
             binding.push_str(&stroke.key_name());
         }
-        self.0
+        buttons
             .get(&binding)
             .or_else(|| {
                 let modifier = if cfg!(target_os = "macos") { "cmd+" } else { "alt+" };
-                self.0.get(&binding.replace(modifier, "app+"))
+                buttons.get(&binding.replace(modifier, "app+"))
             })
             .cloned()
     }
@@ -102,12 +123,12 @@ pub(crate) fn active(cx: &App) -> bool {
     cx.try_global::<State>().is_some_and(|s| s.current.is_some())
 }
 
-pub(crate) fn hint(cx: &App, strokes: &[KeyStroke]) -> Option<SharedString> {
-    cx.try_global::<State>()?.current.as_ref()?.1.lookup(strokes)
+pub(crate) fn hint(cx: &App, context: Context, strokes: &[KeyStroke]) -> Option<SharedString> {
+    cx.try_global::<State>()?.current.as_ref()?.1.lookup(context, strokes)
 }
 
-pub(crate) fn binding(cx: &App, name: &str) -> Option<SharedString> {
-    cx.try_global::<State>()?.current.as_ref()?.1.0.get(name).cloned()
+pub(crate) fn binding(cx: &App, editing: bool, name: &str) -> Option<SharedString> {
+    cx.try_global::<State>()?.current.as_ref()?.1.bindings(editing).get(name).cloned()
 }
 
 fn refresh(cx: &mut App) {
@@ -157,15 +178,52 @@ pub(crate) fn dispatch(cx: &mut App, send: impl FnOnce(&mut App) -> bool) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use honeyamp_core::keys::Key;
+    use honeyamp_core::keys::{Key, Modifiers};
     use serde_json::json;
+
+    #[test]
+    fn fields_only_offer_bindings_that_work_while_typing() {
+        let map = Buttons::parse(&json!({
+            "layout":"ps", "shift+enter":"start", "f2":"y",
+            "editing":{"shift+enter":"lb", "f2":"fake", "enter":"a"}
+        }))
+        .unwrap();
+        let play = [KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Enter)];
+        let rename = [KeyStroke::plain(Key::F(2))];
+        for field in [Context::Search, Context::CommandLine, Context::Filter] {
+            assert_eq!(map.lookup(field, &play).as_deref(), Some("L1"));
+            assert_eq!(map.lookup(field, &[KeyStroke::plain(Key::Enter)]).as_deref(), Some("✕"));
+            assert!(map.lookup(field, &rename).is_none());
+        }
+        assert_eq!(map.lookup(Context::Album, &play).as_deref(), Some("Options"));
+        assert_eq!(map.lookup(Context::Queue, &rename).as_deref(), Some("△"));
+    }
+
+    #[test]
+    fn only_a_missing_field_map_inherits_the_general_bindings() {
+        let enter = [KeyStroke::plain(Key::Enter)];
+        let mut spec = json!({"layout":"xbox", "enter":"a"});
+        assert_eq!(Buttons::parse(&spec).unwrap().lookup(Context::Search, &enter).as_deref(), Some("Ⓐ"));
+        spec["editing"] = json!({});
+        assert!(Buttons::parse(&spec).unwrap().lookup(Context::Search, &enter).is_none());
+        spec["editing"] = json!("anything");
+        assert!(Buttons::parse(&spec).is_none());
+        spec["editing"] = json!({});
+        for i in 0..81 {
+            spec["editing"][format!("k{i}")] = json!("a");
+        }
+        assert!(Buttons::parse(&spec).is_none());
+    }
 
     #[test]
     fn hints_follow_remaps_and_reject_arbitrary_labels() {
         let map = Buttons::parse(&json!({"layout":"ps","enter":"y","g t":"rb","escape":"fake"})).unwrap();
-        assert_eq!(map.lookup(&[KeyStroke::plain(Key::Enter)]).as_deref(), Some("△"));
-        assert_eq!(map.lookup(&['g', 't'].map(|c| KeyStroke::plain(Key::Char(c)))).as_deref(), Some("R1"));
-        assert!(map.lookup(&[KeyStroke::plain(Key::Escape)]).is_none());
+        assert_eq!(map.lookup(Context::Grid, &[KeyStroke::plain(Key::Enter)]).as_deref(), Some("△"));
+        assert_eq!(
+            map.lookup(Context::Grid, &['g', 't'].map(|c| KeyStroke::plain(Key::Char(c)))).as_deref(),
+            Some("R1")
+        );
+        assert!(map.lookup(Context::Grid, &[KeyStroke::plain(Key::Escape)]).is_none());
         assert!(Buttons::parse(&json!({"layout":"unknown","enter":"a"})).is_none());
     }
 }

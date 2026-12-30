@@ -41,6 +41,13 @@ in the popup. If you're browsing a music service, the same command opens the mai
 Type a query and use Down or Up to select a result. Press Esc or click outside to cancel.
 The separate window also closes when it loses focus by default.
 
+In honeyamp 0.6.0 or later with [Gamepad](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad#type-with-the-controller) 0.5.3 or later,
+both search windows show your buttons for choosing results. If you typed with the controller,
+click either stick to return to navigation first. The default **Play selection** button stays
+inactive in search. To add a result to the queue, assign **Shortcut 1** to a button and set
+the shortcut to `shift+enter`. Outside search the button also sends Shift+Enter,
+which can replace the queue. Press a key on your keyboard to see keyboard shortcuts again.
+
 You can still play or queue tracks from global search while a dialog or
 [plugin panel](plugins.md#interactive-panels) is open in the main window.
 If you try to open a result there, the popup keeps your query and explains why it can't open the result.

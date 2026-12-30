@@ -1317,7 +1317,7 @@
       "trigger": "The user presses Shift+Enter or Ctrl+Enter on a result.",
       "state": "Grouped results.",
       "response": "Shift appends the item. Ctrl plays it next. A custom Enter action changes neither shortcut.",
-      "check": "A playlist adds all playable tracks in order. An external player only accepts individual tracks at the end. On a browsing source, neither action appears.",
+      "check": "With Shift+Enter bound to LB, queue the highlighted result in both windows. A playlist adds playable tracks in order. External players only append individual tracks. Neither action appears on a source without playback.",
       "keys": "Shift+Enter · Ctrl+Enter",
       "commands": [
         "play-next",

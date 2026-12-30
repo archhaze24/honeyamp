@@ -1198,12 +1198,12 @@ fn shortcut_hint(
 ) -> Option<SearchShortcutHint> {
     let bindings = keymap.effective_bindings(context).filter(|(_, command)| **command == wanted);
     let (keys, caps) = if let Some(cx) = controller {
-        bindings.filter_map(|(keys, _)| Some((keys, vec![crate::controller::hint(cx, keys.strokes())?]))).min_by_key(
-            |(keys, _)| {
+        bindings
+            .filter_map(|(keys, _)| Some((keys, vec![crate::controller::hint(cx, context, keys.strokes())?])))
+            .min_by_key(|(keys, _)| {
                 let arrows = matches!(keys.strokes(), [stroke] if matches!(stroke.key, Key::Up | Key::Down));
                 (!arrows, keys.strokes().len())
-            },
-        )?
+            })?
     } else {
         let (keys, _) = bindings.min_by_key(|(keys, _)| keys.strokes().len())?;
         (keys, key_caps(keys.strokes()))

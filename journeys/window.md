@@ -152,7 +152,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu.
 
-**Check** Try Shift+F10 in search results. With the Gamepad plugin, press a controller button to see its shortcuts. A keystroke brings back the keys.
+**Check** Try Shift+F10 in search. With Gamepad, only show shortcuts available in a text field. A keyboard press brings back the keys.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/menu_scroll.rs#L65) · [context-menu](commands.md#context-menu)
 

@@ -478,10 +478,35 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
 - If `context.controller_hints` is true, you can include a `controller` map in the parameters
   of `input.key` or `playback.command`. For example, `{"layout":"ps","enter":"a","escape":"b","g t":"rb"}`
   shows Cross for Enter, Circle for Escape and R1 for the next library tab. Use `xbox` for Xbox labels.
+  Omit `controller` if `context.controller_hints` is missing or false.
   Use space-separated key names with modifiers in `cmd+ctrl+alt+shift+` order.
-  Buttons are `a b x y start back lb rb lt rt ls rs` or `up down left right`.
+  Match the keys you send. For example, Gamepad's `app` sends `cmd+` on macOS and
+  `alt+` elsewhere. Buttons are `a b x y start back lb rb lt rt ls rs` or `up down left right`.
+  Use `ls` and `rs` for clicks on the left and right sticks.
   Prefix directions with `l-` or `r-` for sticks. Prefix a control with `with-` for Back or `hold-` for a long press.
   Send the current bindings on each press. The next keyboard press restores keyboard hints.
+- Starting with honeyamp 0.6.0, check `context.controller_field_hints`. When true,
+  include an `editing` object with every binding available in text fields.
+  For example, this [host call](#call-the-host) sends Shift+Enter and shows LB for
+  that shortcut in search and Start in the library.
+
+  ```json
+  {"$call":{"method":"input.key","params":{
+    "key":"enter","shift":true,
+    "controller":{"layout":"xbox","enter":"a","shift+enter":"start",
+                  "editing":{"enter":"a","shift+enter":"lb"}}
+  },"state":"key"}}
+  ```
+
+  In `resume`, `params.state` carries your label `"key"` and `params.result.accepted`
+  tells you whether the player handled the key. These maps only control hints.
+  Your plugin decides which actions to send when `context.editing` is true. For example,
+  Gamepad blocks **Play selection** in a field but lets the user assign Shift+Enter
+  explicitly. Choose one working button per binding in each map. Both maps use the
+  same layout. In a binding, `cmd+` corresponds to
+  `"platform":true`. An empty `editing` object hides all field shortcuts. Omit it to use
+  the same bindings everywhere. If only `context.controller_hints` is true, send one
+  map based on `context.editing`.
 - To type into a specific field, wait for `context.editing` and send `input.text` with
   `{"focus_id":42,"text":"a"}`, using the current `context.focus_id`. Send one printable
   character per call. A successful reply includes `accepted:true` and a `replace_id`.

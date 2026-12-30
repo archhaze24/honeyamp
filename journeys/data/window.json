@@ -212,7 +212,7 @@
       "trigger": "Press Shift+F10 on a cover, row or heading. Use j, k or the pointer to choose an action.",
       "state": "Row, tile or heading.",
       "response": "Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu.",
-      "check": "Try Shift+F10 in search results. With the Gamepad plugin, press a controller button to see its shortcuts. A keystroke brings back the keys.",
+      "check": "Try Shift+F10 in search. With Gamepad, only show shortcuts available in a text field. A keyboard press brings back the keys.",
       "keys": "Shift+F10 → j k → Enter",
       "commands": [
         "context-menu"

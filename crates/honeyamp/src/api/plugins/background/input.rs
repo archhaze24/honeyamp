@@ -160,6 +160,7 @@ impl Worker {
     pub(super) fn input_context(&mut self, context: &mut Value) {
         self.input.controller_hints = true;
         context["controller_hints"] = true.into();
+        context["controller_field_hints"] = true.into();
         let reply = self.request_input(Request::Focus).unwrap_or(Reply::Rejected);
         let (focus, blocked) = reply.context();
         context["input_blocked"] = blocked.into();
