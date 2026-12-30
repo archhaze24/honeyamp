@@ -120,7 +120,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Return to installed plugins\n\n`]`\n\nPress `]` on Catalogs or click Installed.\n\n**Response** The tabs wrap to Installed. Switching by key from a list keeps focus in the list. Clicking a tab focuses the sidebar.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P04|P04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1591)"
+      "text": "### Return to installed plugins\n\n`]`\n\nPress `]` on Catalogs or click Installed.\n\n**Response** The tabs wrap to Installed. Switching by key from a list keeps focus in the list. Clicking a tab focuses the sidebar.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P04|P04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1599)"
     },
     {
       "id": "P05",
@@ -325,7 +325,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. External plugins show a red warning about your computer permissions. Check Background notifications, any sites the plugin can send data to and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. External plugins show a red warning about your computer permissions. Check Background notifications, any sites the plugin can send data to and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "P25",
@@ -598,7 +598,7 @@
       "y": 5940,
       "width": 452,
       "height": 358,
-      "text": "### Enter app details\n\n`Enter`\n\nCheck the address against the service's documentation. Enter your app's Client ID and the secret if required.\n\n**Response** The form masks the secret. Enter moves to the next field, then to Apply.\n\n[[plugins#P52|P52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311)"
+      "text": "### Enter app details\n\n`Enter`\n\nCheck the address against the service's documentation. Enter your app's Client ID and the secret if required.\n\n**Response** The form masks the secret. Enter moves to the next field, then to Apply.\n\n[[plugins#P52|P52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330)"
     },
     {
       "id": "P53",

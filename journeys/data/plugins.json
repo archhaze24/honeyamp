@@ -110,7 +110,7 @@
       "check": "Clicking the current tab keeps the row and scroll position. Press `l` to focus the list again.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1591",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1599",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -429,7 +429,7 @@
       "check": "Check which sites receive sign-in details, whether the plugin can read them and where it can redirect playback. Try a lyrics plugin with extra permissions. Any approval checkbox stays visible as you scroll. Tab reaches the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330",
       "clips": [
         "settings-service-review.gif"
       ]
@@ -859,7 +859,7 @@
       "check": "Tab changes fields. Esc cancels and closes Settings only if a sign-in command opened it.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330"
     },
     {
       "id": "P53",

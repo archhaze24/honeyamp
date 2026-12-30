@@ -28,6 +28,7 @@ use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_i18n::tr;
 use honeyamp_ui::highlight::highlighted;
 use honeyamp_ui::images::{self, ImageStore};
+use honeyamp_ui::keyboard_cursor;
 use honeyamp_ui::lyrics_visual::{Bands, MusicLight};
 use honeyamp_ui::motion::{Clock, Easing, Motion, Spring, Time, Tween};
 use honeyamp_ui::theme::{self, Frame, tabular};
@@ -543,7 +544,13 @@ impl MainWindow {
     /// A key pressed while the About card or the Thanks card is shown. Returns whether
     /// it was the card's: the keys that choose and open links, and Escape. Other keys
     /// (Space, the volume) go on as usual.
-    pub(super) fn about_key(&mut self, stroke: KeyStroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn about_key(
+        &mut self,
+        stroke: KeyStroke,
+        pressed: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let shift = Modifiers { shift: true, ..Modifiers::NONE };
         let plain = |key| stroke == KeyStroke::plain(key);
         let char = |c| stroke == KeyStroke::plain(Key::Char(c));
@@ -551,6 +558,9 @@ impl MainWindow {
             plain(Key::Left) || plain(Key::Up) || char('h') || char('k') || stroke == KeyStroke::new(shift, Key::Tab);
         let on = plain(Key::Right) || plain(Key::Down) || char('l') || char('j') || plain(Key::Tab);
         let state = &mut self.about_state;
+        if back || on || state.page == Page::Thanks && (plain(Key::Home) || plain(Key::End)) {
+            keyboard_cursor::show(window, cx);
+        }
         match state.page {
             Page::About => {
                 if plain(Key::Escape) {
@@ -581,6 +591,10 @@ impl MainWindow {
                 } else if plain(Key::Home) || plain(Key::End) {
                     state.row = Some(if plain(Key::Home) { 0 } else { rows.saturating_sub(1) });
                     state.follow_row(previous, cx);
+                } else if (back || on) && previous.is_some() && state.glide.is_none() && !state.selected_row_visible() {
+                    // The wheel cancels the glide. Let keyboard scrolling finish normally.
+                    state.follow_row(previous, cx);
+                    cx.default_global::<crate::keyseq::ShortcutPress>().capture(pressed);
                 } else if back || on {
                     state.row = match (state.row, on) {
                         (None, true) => Some(0),
@@ -593,6 +607,9 @@ impl MainWindow {
                     // A wheel scroll can hide the chosen link. Reveal it before
                     // handing anything to the browser on a fresh press.
                     if !state.accepts_links(Page::Thanks, Clock::global(cx).now()) || !state.selected_row_visible() {
+                        if previous.is_some() {
+                            keyboard_cursor::show(window, cx);
+                        }
                         state.follow_row(previous, cx);
                     } else if let Some(url) =
                         state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
@@ -712,6 +729,7 @@ impl MainWindow {
         }
         // Lay out the destination under the visible page as soon as the turn starts.
         // Never rewrap text to fit an intermediate width.
+        let show_cursor = keyboard_cursor::visible(window, cx);
         for page in [other, visible] {
             if page != visible && (!turning || measured) {
                 continue;
@@ -723,8 +741,8 @@ impl MainWindow {
             fades.resize(count, Tween::fixed(0.0));
             let clock = Clock::global(cx);
             for (index, fade) in fades.iter_mut().enumerate() {
-                let target = f32::from(selected == Some(index));
-                if clock.reduce_motion() {
+                let target = f32::from(show_cursor && selected == Some(index));
+                if !show_cursor || clock.reduce_motion() {
                     *fade = Tween::fixed(target);
                 } else if fade.target() != target {
                     *fade = clock.tween_at(now, fade.value(now), target, Motion { seconds: 0.11, ..Motion::FADE });

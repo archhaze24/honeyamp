@@ -91,13 +91,13 @@
       "trigger": "Open Language with `g`. Hold `/`, release it and type a name or language code.",
       "state": "Either step of setup.",
       "response": "The search starts empty. Enter previews the language. Esc closes the list.",
-      "check": "Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.",
+      "check": "Scroll past the highlighted language. Tab shows it again. Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.",
       "keys": "g → / → ↑ ↓ → Enter",
       "commands": [
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L558",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L573",
       "clips": [
         "settings-intro-language.gif",
         "settings-intro-preview.gif"
@@ -113,7 +113,7 @@
       "response": "Adding a folder starts a scan, reveals the last row and selects Continue. Press ↑ and Enter to toggle automatic builds.",
       "check": "Cancel keeps the list. Removing a folder leaves files on disk. After picking with a mouse, Enter still activates Continue. Try ? and Esc first.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L361",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L357",
       "see": [
         "files"
       ],
@@ -134,7 +134,7 @@
       "response": "The switch unlocks separate choices for lyrics and photos. Enabled plugins may look up the whole library during automatic builds. Nothing goes online until confirmation.",
       "check": "Try :network on. It leaves the switch alone. Going back keeps choices on screen. If you turn off network access elsewhere, finishing setup keeps it off and grants no new access. Both catalog options save your choices.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L487",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L483",
       "see": [
         "settings",
         "plugins"

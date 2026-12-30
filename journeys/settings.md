@@ -20,7 +20,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Finish setup or close any playlist dialog or plugin panel first. A second command cannot hide a confirmation.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L80) · [settings](commands.md#settings) · [Route 08](routes.md#route-08) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L80) · [settings](commands.md#settings) · [Route 08](routes.md#route-08) · [Route 10](routes.md#route-10)
 
 - GIF · [Settings starts to close, reopens and fades back to the library](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/settings-open.gif)
 
@@ -38,7 +38,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Switch back mid-transition. The visible page keeps its position and opacity. Reduced motion switches instantly.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L106) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L106) · [Route 08](routes.md#route-08)
 
 - GIF · [Settings switches sections in both directions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-panel.gif)
 - GIF · [Sections switch before the previous transition finishes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-quick.gif)
@@ -57,7 +57,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** The user selects a section with the arrow keys and Enter or clicks it. Esc or a click outside cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330)
 
 - GIF · [The section selection changes in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-narrow.gif)
 
@@ -75,7 +75,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** At the top level, Left, `h` or Esc returns to the sections. On a plugin page, the same keys return to its original list or search result.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311) · [Plugins](plugins.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330) · [Plugins](plugins.md)
 
 - GIF · [The focus outline resizes as it moves from sections to settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif)
 
@@ -91,9 +91,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The outline follows the selection as the list scrolls. Moving past the last row returns to the first.
 
-**Check** Click a setting name. The outline moves to the sidebar. Tab returns to that setting. After gamepad input the footer shows assigned buttons until you press a key.
+**Check** Click a setting name. The outline disappears. Tab returns to that setting. After gamepad input the footer shows assigned buttons until you press a key.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L79)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L79)
 
 - GIF · [The focus outline resizes as it moves from sections to settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif)
 - GIF · [Holding j scrolls through Gamepad settings and Home returns to the first row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/64ffe4c40197e9b671f1ca1df69160e19ae0053c/clips/settings-scroll.gif)
@@ -102,15 +102,17 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Scroll a column**
 
-**Start** Selected section.
+**Start** A section or a setting has keyboard focus.
 
 **Event** The user scrolls a column with a mouse wheel or trackpad.
 
-**Response** The wheel scrolls smoothly. The list follows finger movements immediately.
+**Response** The wheel scrolls smoothly. The list follows the trackpad. If the selection is off screen, the first arrow key, j, k or Tab reveals it.
 
-**Check** Scroll past the selection. Enter, `l` or `r` reveals the row. Repeat to act. After End, Enter works immediately.
+**Check** Hold j after scrolling past the selection. Release it and press j again to move. The same rule applies to Enter or l to edit and r to reset.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265)
+
+Motion without a recording · In Appearance, click Waveform and press Tab. The outline returns to Waveform. Press Home, scroll past the first setting and hold j. The list returns to that setting and stops.
 
 ### S07
 
@@ -126,7 +128,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Scroll before typing. Esc restores the original position. A query hides the Plugins tabs and actions such as Clear cached music.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1132) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1132) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
 
 - GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
 
@@ -144,7 +146,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** With no matches, focus stays in the field. Left or `h` returns to the query. Enter on a plugin opens its page. Enter on a matching setting edits that setting directly.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
 
 - GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
 
@@ -162,7 +164,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** After opening a plugin result, press Esc to restore the query and Esc again to leave search. In Modified, reset a different setting above the original row through search. Esc should return to the original setting.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L138) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L138) · [Route 08](routes.md#route-08)
 
 - GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
 
@@ -180,7 +182,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L986)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L986)
 
 - GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
 
@@ -198,7 +200,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Scroll the editor off screen and type. The field returns with your draft. Esc cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L846) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L846) · [Route 08](routes.md#route-08)
 
 - GIF · [Typing replaces the selected number](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-settings-selection-after.gif)
 - GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-number.gif)
@@ -218,7 +220,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Try 99999 in Previous restarts after. The editor stays open. Enter 7 instead and press Tab. The editor shrinks over 140 ms.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1616) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1624) · [Route 08](routes.md#route-08)
 
 - GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-number.gif)
 

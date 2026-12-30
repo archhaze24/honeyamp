@@ -2479,7 +2479,7 @@ impl MainWindow {
 
     fn overlay_key(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let stroke = keyseq::read(key, keyseq::layout(cx), false);
-        if !self.command_open && stroke.is_some_and(|(s, _)| navigation_key(s.key)) {
+        if !self.command_open && !self.about && stroke.is_some_and(|(s, _)| navigation_key(s.key)) {
             keyboard_cursor::show(window, cx);
         }
         if self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
@@ -2500,7 +2500,7 @@ impl MainWindow {
             return true;
         }
         let handled = if self.about {
-            self.about_key(stroke, window, cx)
+            self.about_key(stroke, &key.key, window, cx)
         } else if self.confirming() && !self.command_open {
             self.cache_card_key(stroke, cx) || self.history_card_key(stroke, cx)
         } else {
@@ -2708,18 +2708,13 @@ impl MainWindow {
             return;
         }
         if self.playlists.dialog.is_some() {
-            if keyseq::read(&event.keystroke, keyseq::layout(cx), self.editing_dialog_text())
-                .is_some_and(|(s, _)| navigation_key(s.key) && (!self.editing_dialog_text() || s.key == Key::Tab))
-            {
-                keyboard_cursor::show(window, cx);
-            }
             self.playlist_dialog_key(&event.keystroke, event.is_held, window, cx);
             return;
         }
         if let Some(settings) = &self.settings {
             let editing = settings.editing_text();
             if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
-                if self.settings_key(stroke, event.is_held, window, cx) {
+                if self.settings_key(stroke, event, window, cx) {
                     cx.stop_propagation();
                 } else if !editing && stroke == honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Space) {
                     self.handle_key(&event.keystroke, event.is_held, KeyContext::Grid, window, cx);
@@ -2734,7 +2729,7 @@ impl MainWindow {
         if let Some(welcome) = &self.welcome {
             let editing = welcome.editing_text();
             if let Some((stroke, alternate)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
-                if self.welcome_key(stroke, alternate, event.is_held, window, cx) {
+                if self.welcome_key(stroke, alternate, event, window, cx) {
                     if self.command_open {
                         self.awaiting_key_up = Some(event.keystroke.key.clone());
                     }
@@ -3936,13 +3931,32 @@ pub(crate) fn keys_placeholder() -> &'static str {
 }
 
 impl MainWindow {
-    /// Takes trackpad pinches, and Control-scroll on Windows and Linux, as zoom steps
-    /// anywhere in the window. Claimed swipes leave the scrolled view alone.
-    fn zoom_gestures(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// A Div's capture listener misses presses on children that occlude it.
+    /// Observe the window before child controls handle the press.
+    fn window_input(&self, gestures: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity().downgrade();
         canvas(
             |_, _, _| (),
             move |_area, _, window, _| {
+                let click = entity.clone();
+                window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
+                    keyboard_cursor::hide(window, cx);
+                    if gestures {
+                        let _ = click.update(cx, |this, _cx| {
+                            this.cancel_playlist_picker();
+                            #[cfg(not(target_os = "macos"))]
+                            if this.panel_swipe.is_some() {
+                                this.cancel_pointer_swipe(_cx);
+                            }
+                        });
+                    }
+                });
+                if !gestures {
+                    return;
+                }
                 let pinch = entity.clone();
                 window.on_mouse_event(move |event: &PinchEvent, phase, _, cx| {
                     if phase != DispatchPhase::Capture {
@@ -3956,18 +3970,6 @@ impl MainWindow {
                     });
                     zoom_by(steps.unwrap_or(0), cx);
                     cx.stop_propagation();
-                });
-                let click = entity.clone();
-                window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let _ = click.update(cx, |this, _cx| {
-                            this.cancel_playlist_picker();
-                            #[cfg(not(target_os = "macos"))]
-                            if this.panel_swipe.is_some() {
-                                this.cancel_pointer_swipe(_cx);
-                            }
-                        });
-                    }
                 });
                 let scroll = entity.clone();
                 window.on_mouse_event(move |_event: &ScrollEvent, phase, _window, cx| {
@@ -4226,13 +4228,18 @@ impl Render for MainWindow {
                 this.dismiss_menu(cx);
             }))
         });
+        let gestures = !self.about
+            && !self.command_open
+            && !confirming
+            && self.search.is_none()
+            && self.settings.is_none()
+            && self.welcome.is_none();
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // palette (commands and keys) and the About card.
         let content = div()
             .size_full()
             .relative()
-            .capture_any_mouse_down(|_, window, cx| keyboard_cursor::hide(window, cx))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                 if let [path] = paths.0.as_slice()
                     && path.is_absolute()
@@ -4251,15 +4258,7 @@ impl Render for MainWindow {
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(crate::profile::phase_marks())
-            .when(
-                !self.about
-                    && !self.command_open
-                    && !confirming
-                    && self.search.is_none()
-                    && self.settings.is_none()
-                    && self.welcome.is_none(),
-                |content| content.child(self.zoom_gestures(cx)),
-            )
+            .child(self.window_input(gestures, cx))
             .child(self.shell.clone())
             .children(playing_details)
             .children(share)
@@ -4413,17 +4412,11 @@ fn current_filter(query: &str, shown: &str, view: &str, tiles_view: &str) -> boo
 }
 
 fn navigation_key(key: Key) -> bool {
-    matches!(
-        key,
-        Key::Left
-            | Key::Right
-            | Key::Up
-            | Key::Down
-            | Key::Home
-            | Key::End
-            | Key::Tab
-            | Key::Char('h' | 'j' | 'k' | 'l')
-    )
+    moves_focus(key) || matches!(key, Key::Home | Key::End)
+}
+
+fn moves_focus(key: Key) -> bool {
+    matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::Char('h' | 'j' | 'k' | 'l'))
 }
 
 fn navigates_cursor(command: &Command) -> bool {

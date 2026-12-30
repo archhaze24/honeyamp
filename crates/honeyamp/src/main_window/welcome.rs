@@ -18,7 +18,7 @@ use honeyamp_ui::{
     text_input::{TextInput, TextInputEvent},
 };
 
-use super::MainWindow;
+use super::{MainWindow, moves_focus};
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Action {
@@ -55,10 +55,6 @@ enum Control {
     Back,
     Skip,
     Primary,
-}
-
-fn moves_focus(key: Key) -> bool {
-    matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::Char('h' | 'j' | 'k' | 'l'))
 }
 
 fn setup_control(stroke: KeyStroke) -> bool {
@@ -555,6 +551,25 @@ impl Welcome {
         self.error = Some(error);
     }
 
+    fn reveal_hidden_focus(&self) -> bool {
+        if let Some(picker) = &self.picker {
+            let Some(row) = picker.scroll.bounds_for_item(picker.index) else { return false };
+            let pane = picker.scroll.bounds();
+            let offset = picker.scroll.offset().y;
+            if row.top() + offset >= pane.top() - gpui::px(0.5)
+                && row.bottom() + offset <= pane.bottom() + gpui::px(0.5)
+            {
+                return false;
+            }
+            picker.scroll.scroll_to_item(picker.index);
+        } else if self.focus.hidden(self.cursor) {
+            self.focus.follow();
+        } else {
+            return false;
+        }
+        true
+    }
+
     fn key(&mut self, stroke: KeyStroke, repeat: bool, pointer: Point<Pixels>) -> Option<Action> {
         let KeyStroke { key, modifiers } = stroke;
         if self.closing.is_some() || !setup_control(stroke) || repeat && !moves_focus(key) {
@@ -594,12 +609,6 @@ impl Welcome {
             }
             Key::Char('g') => {
                 self.open_picker();
-                None
-            }
-            // A wheel gesture can move the selected row out of view. A fresh
-            // press reveals it before any folder or permission can change.
-            Key::Enter if self.focus.hidden(self.cursor) => {
-                self.focus.follow();
                 None
             }
             Key::Enter => self.activate(self.cursor),
@@ -680,10 +689,11 @@ impl MainWindow {
         &mut self,
         stroke: KeyStroke,
         alternate: Option<KeyStroke>,
-        repeat: bool,
+        press: &gpui::KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let repeat = press.is_held;
         if !repeat && self.welcome_shortcut(stroke, alternate, window, cx) {
             return true;
         }
@@ -706,13 +716,14 @@ impl MainWindow {
             }
         }
         if setup_control(stroke)
-            && super::navigation_key(stroke.key)
-            && honeyamp_ui::keyboard_cursor::show(window, cx)
             && let Some(state) = self.welcome.as_mut()
         {
-            state.motion.jump();
-            if state.picker.is_none() && state.focus.hidden(state.cursor) {
-                state.focus.follow();
+            let reveal = (moves_focus(stroke.key) || stroke.key == Key::Enter) && state.reveal_hidden_focus();
+            if (super::navigation_key(stroke.key) || reveal) && honeyamp_ui::keyboard_cursor::show(window, cx) {
+                state.motion.jump();
+            }
+            if reveal {
+                cx.default_global::<crate::keyseq::ShortcutPress>().capture(&press.keystroke.key);
                 cx.notify();
                 return true;
             }

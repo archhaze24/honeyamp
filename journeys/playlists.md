@@ -85,9 +85,9 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Open album.
 
-**Event** The user presses V and moves the cursor or clicks a row with Shift held.
+**Event** Press Shift+V and move with the arrows, or Shift-click a row.
 
-**Response** The outline moves and rows light up in display order, even when moving backward.
+**Response** Rows light up in display order. A click hides the keyboard outline and keeps the marks visible.
 
 **Check** Moving backward adds tracks in display order without duplicate marks.
 
@@ -332,7 +332,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Esc cancels even while loading and keeps marks. Press Shift+P as the picker closes to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L166) · [add-to-playlist](commands.md#add-to-playlist) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L172) · [add-to-playlist](commands.md#add-to-playlist) · [Route 05](routes.md#route-05)
 
 - GIF · [Saving three marked tracks creates Winter with all three in order](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif)
 - GIF · [The playlist picker reopens with New playlist selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/playlist-picker-reopen.gif)
@@ -345,9 +345,9 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Playlist picker.
 
-**Event** Choose an existing playlist and press Enter.
+**Event** Use the arrows to choose an existing playlist.
 
-**Response** If you scrolled past the selection, Enter shows it again. Press Enter to add the tracks. The picker closes.
+**Response** If you scroll past the selection, an arrow, Tab or Enter reveals it without saving. Press Enter on the selected playlist to add the tracks and close the list.
 
 **Check** A click adds to the clicked playlist. Each copy gets a separate row.
 
@@ -367,7 +367,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** An empty name prevents saving. Esc cancels entry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L220) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L226) · [Route 05](routes.md#route-05)
 
 - GIF · [Saving three marked tracks creates Winter with all three in order](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif)
 
@@ -774,7 +774,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Hold `r`. The name stays selected. Tab selects Cancel. Hold `h` to return to the name without replacing it. Esc cancels. Renaming keeps marks and undo history.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L220) · [Search and commands](search.md) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L226) · [Search and commands](search.md) · [Route 05](routes.md#route-05)
 
 - GIF · [An empty playlist gets a new name](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-rename.gif)
 - GIF · [On a playlist track, the shortcut guide finds Rename for r. Enter opens the name field, and the new name appears on the cover and the open playlist.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/201a298ae3247a6641b74a0d89f73420c8f827e1/clips/search-playlist-rename.gif)
@@ -793,7 +793,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** In `?`, type `D` to find Delete playlist. In the confirmation, Tab or → selects Delete. ← selects Cancel. Esc closes the dialog.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L273)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L279)
 
 - GIF · [Cancel keeps Autumn. Confirming deletion removes its tile while the queued copy plays on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-delete.gif)
 

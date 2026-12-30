@@ -1308,13 +1308,33 @@ impl Settings {
         None
     }
 
+    fn reveal_hidden_focus(&self) -> bool {
+        if let Some(menu) = &self.menu {
+            return menu.scroll.reveal_hidden(menu.index);
+        }
+        if let Some(dialog) = &self.dialog {
+            // Only fields and folder rows scroll. The action buttons stay pinned.
+            return (dialog.index < dialog.prompt.field_count()
+                || matches!(&dialog.prompt, Prompt::Folders(folders) if dialog.index <= folders.len()))
+                && dialog.scroll.reveal_hidden(dialog.index + 1);
+        }
+        match self.focus {
+            Focus::Sidebar => self.sidebar.reveal_hidden(self.section_index()),
+            Focus::Row if self.visible.get(self.index) != Some(&Item::AddPlugin) => {
+                self.scroll.reveal_hidden(self.scroll_index())
+            }
+            _ => false,
+        }
+    }
+
     fn key(
         &mut self,
         stroke: KeyStroke,
-        repeat: bool,
+        press: &gpui::KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<MainWindow>,
     ) -> (bool, Option<Action>) {
+        let repeat = press.is_held;
         let KeyStroke { key, modifiers } = stroke;
         let shift = modifiers.shift;
         let vertical = matches!(key, Key::Up | Key::Down | Key::Char('j' | 'k') | Key::Home | Key::End);
@@ -1359,22 +1379,19 @@ impl Settings {
             }
             return (false, None);
         }
-        if vertical || left || right || matches!(key, Key::Enter | Key::Escape | Key::Tab) {
-            if (vertical || left || right || key == Key::Tab) && honeyamp_ui::keyboard_cursor::show(window, cx) {
-                self.motion.jump();
-                let reveal = if let Some(menu) = &self.menu {
-                    menu.scroll.reveal_hidden(menu.index)
-                } else if let Some(dialog) = &self.dialog {
-                    dialog.scroll.reveal_hidden(dialog.index + 1)
-                } else {
-                    self.focus == Focus::Row && self.scroll.reveal_hidden(self.scroll_index())
-                };
-                if reveal {
-                    return handled;
-                }
-            }
+        let editing = self.editing_text();
+        let navigating = navigates_settings(key, self.focus, editing);
+        if navigating || matches!(key, Key::Enter | Key::Escape) {
             self.hovered.set(None);
             self.keyboard_pointer.set(Some(window.mouse_position()));
+            let reveal = (navigating && super::moves_focus(key) || activate && !editing) && self.reveal_hidden_focus();
+            if (navigating || reveal) && honeyamp_ui::keyboard_cursor::show(window, cx) {
+                self.motion.jump();
+            }
+            if reveal {
+                cx.default_global::<crate::keyseq::ShortcutPress>().capture(&press.keystroke.key);
+                return handled;
+            }
         }
         let event = if key == Key::Escape {
             Event::Cancel
@@ -1382,7 +1399,7 @@ impl Settings {
             if key == Key::Char('/') && menu.unfiltered.is_some() {
                 Event::MenuSearch
             } else if key == Key::Enter {
-                if menu.choices.is_empty() || menu.scroll.reveal_hidden(menu.index) {
+                if menu.choices.is_empty() {
                     return handled;
                 }
                 Event::Choose(menu.index)
@@ -1428,11 +1445,6 @@ impl Settings {
                     3
                 })
             } else if activate && !repeat {
-                if matches!(&dialog.prompt, Prompt::Folders(folders) if dialog.index <= folders.len())
-                    && dialog.scroll.reveal_hidden(dialog.index + 1)
-                {
-                    return handled;
-                }
                 Event::Dialog(dialog.index)
             } else if vertical || left || right || key == Key::Tab {
                 dialog.index = destination(dialog.index, dialog.button_count(), key, shift);
@@ -1527,15 +1539,11 @@ impl Settings {
         };
         if matches!(
             event,
-            Event::Activate(_)
-                | Event::Author(_)
-                | Event::Access(_)
-                | Event::PickPath(_)
-                | Event::OpenSound(_)
-                | Event::Reset(_)
-        ) && self.visible.get(self.index) != Some(&Item::AddPlugin)
-            && self.scroll.reveal_hidden(self.scroll_index())
+            Event::Author(_) | Event::Access(_) | Event::PickPath(_) | Event::OpenSound(_) | Event::Reset(_)
+        ) && self.reveal_hidden_focus()
         {
+            honeyamp_ui::keyboard_cursor::show(window, cx);
+            cx.default_global::<crate::keyseq::ShortcutPress>().capture(&press.keystroke.key);
             return handled;
         }
         let action = self.event(event, window, cx);
@@ -1661,13 +1669,13 @@ impl MainWindow {
     pub(super) fn settings_key(
         &mut self,
         stroke: KeyStroke,
-        repeat: bool,
+        press: &gpui::KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(state) = self.settings.as_mut() else { return false };
 
-        let (handled, action) = state.key(stroke, repeat, window, cx);
+        let (handled, action) = state.key(stroke, press, window, cx);
         if handled {
             self.settings_dispatch(action, window, cx);
         }
@@ -1675,9 +1683,32 @@ impl MainWindow {
     }
 }
 
+fn navigates_settings(key: Key, focus: Focus, editing: bool) -> bool {
+    if editing {
+        key == Key::Tab || focus == Focus::Search && matches!(key, Key::Up | Key::Down)
+    } else {
+        super::navigation_key(key)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_and_caret_movement_leave_the_keyboard_outline_hidden() {
+        for key in [Key::Left, Key::Right, Key::Home, Key::End].into_iter().chain("hjkl".chars().map(Key::Char)) {
+            assert!(!navigates_settings(key, Focus::Search, true));
+            assert!(!navigates_settings(key, Focus::Edit, true));
+            assert!(navigates_settings(key, Focus::Row, false));
+        }
+        for key in [Key::Up, Key::Down] {
+            assert!(navigates_settings(key, Focus::Search, true));
+            assert!(!navigates_settings(key, Focus::Edit, true));
+        }
+        assert!(navigates_settings(Key::Tab, Focus::Edit, true));
+        assert!(!navigates_settings(Key::Space, Focus::Row, false));
+    }
 
     #[test]
     fn feedback_holds_the_last_error_through_a_reversal_and_clears_at_rest() {

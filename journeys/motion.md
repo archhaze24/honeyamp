@@ -155,6 +155,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The playlist picker reopens with New playlist selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/playlist-picker-reopen.gif) · [L19 · Choose a playlist](playlists.md#l19)
 - [Undo restores a playlist entry 60 ms after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [L41 · Undo a playlist edit](playlists.md#l41)
 - [On a playlist track, the shortcut guide finds Rename for r. Enter opens the name field, and the new name appears on the cover and the open playlist.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/201a298ae3247a6641b74a0d89f73420c8f827e1/clips/search-playlist-rename.gif) · [F21 · Find a shortcut](search.md#f21) · [L44 · Rename a playlist](playlists.md#l44)
+- No clip · Click the heading. The outline disappears and the row stays shaded. Scroll past the row, hold j to bring it back, then release j and press Esc to cancel. · [L20 · Add to a playlist](playlists.md#l20)
 
 ## Queue
 
@@ -365,6 +366,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [A sample link disappears after confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-unlink.gif) · [S63 · Remove a link](settings.md#s63)
 - [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [S73 · Show synced lyrics only](settings.md#s73) · [T57 · Hide untimed lyrics](lyrics.md#t57)
 - No clip · Hold j until the list scrolls. The outline grows to fit taller rows without jumping up or down. Reverse with k, then try quick taps. · [S05 · Move between settings](settings.md#s05)
+- No clip · In Appearance, click Waveform and press Tab. The outline returns to Waveform. Press Home, scroll past the first setting and hold j. The list returns to that setting and stops. · [S06 · Scroll a column](settings.md#s06)
 
 ## Plugins
 

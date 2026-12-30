@@ -181,11 +181,14 @@ If you [marked any items](#selecting-several-albums-or-tracks), even one, Shift+
 To add to an existing playlist, press ↓ to choose it and Enter to add the tracks in selection order, including duplicates.
 You can also right-click an album or track and choose **Add to playlist…**. On a marked item this adds
 all marked items. Right-clicking an unmarked item clears the marks and selects only that item.
-Clicking a playlist saves immediately.
+Clicking a playlist saves immediately. Clicking the **Add to playlist** heading hides the outline.
+The selected playlist stays shaded. To restore the outline without saving, press ↓ then ↑.
+On the last playlist, ↓ moves to **Cancel** and ↑ takes you back.
 
 With nothing marked, the first Shift+P brings a track or album you scrolled past back into view.
-Press Shift+P again to choose a playlist. If you scroll past the highlighted playlist, Enter shows
-it again. A second Enter adds the tracks.
+Press Shift+P again to choose a playlist. If you scroll past the highlighted playlist,
+press ↓, ↑, `j`, `k`, Tab or Enter to bring it back into view. Release the key before moving
+on. Once the playlist you want is highlighted, press Enter to add the tracks.
 
 Press Esc to cancel. Marks you made with `v` before Shift+P stay in place.
 If you move to another track or tab while the list loads, the picker stays closed.

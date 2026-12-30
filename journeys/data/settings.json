@@ -66,7 +66,7 @@
       "commands": [
         "settings"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L80",
       "clips": [
         "settings-open.gif"
@@ -82,7 +82,7 @@
       "response": "The current page fades out before the next heading appears. A full transition takes 250 ms.",
       "check": "Switch back mid-transition. The visible page keeps its position and opacity. Reduced motion switches instantly.",
       "keys": "j k · ↑ ↓ · Home · End",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L106",
       "clips": [
         "settings-panel.gif",
@@ -99,8 +99,8 @@
       "response": "The section menu opens. Scroll past the highlighted section and press Enter to bring it back into view.",
       "check": "The user selects a section with the arrow keys and Enter or clicks it. Esc or a click outside cancels.",
       "keys": "Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330",
       "clips": [
         "settings-narrow.gif"
       ]
@@ -115,8 +115,8 @@
       "response": "The focus ring moves to the current setting or stays on the section if the list is empty.",
       "check": "At the top level, Left, `h` or Esc returns to the sections. On a plugin page, the same keys return to its original list or search result.",
       "keys": "→ · l · Tab · Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330",
       "clips": [
         "settings-cursor.gif"
       ],
@@ -132,9 +132,9 @@
       "trigger": "Use j, Down or Tab to move down. Use k, Up or Shift+Tab to move up. Home and End select the first and last rows.",
       "state": "Setting row.",
       "response": "The outline follows the selection as the list scrolls. Moving past the last row returns to the first.",
-      "check": "Click a setting name. The outline moves to the sidebar. Tab returns to that setting. After gamepad input the footer shows assigned buttons until you press a key.",
+      "check": "Click a setting name. The outline disappears. Tab returns to that setting. After gamepad input the footer shows assigned buttons until you press a key.",
       "keys": "j k · Tab · Shift+Tab · Home · End",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L79",
       "clips": [
         "settings-cursor.gif",
@@ -147,11 +147,12 @@
       "box": [-640, 1080, 452, 358],
       "title": "Scroll a column",
       "trigger": "The user scrolls a column with a mouse wheel or trackpad.",
-      "state": "Selected section.",
-      "response": "The wheel scrolls smoothly. The list follows finger movements immediately.",
-      "check": "Scroll past the selection. Enter, `l` or `r` reveals the row. Repeat to act. After End, Enter works immediately.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265"
+      "state": "A section or a setting has keyboard focus.",
+      "response": "The wheel scrolls smoothly. The list follows the trackpad. If the selection is off screen, the first arrow key, j, k or Tab reveals it.",
+      "check": "Hold j after scrolling past the selection. Release it and press j again to move. The same rule applies to Enter or l to edit and r to reset.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L265",
+      "motion": "In Appearance, click Waveform and press Tab. The outline returns to Waveform. Press Home, scroll past the first setting and hold j. The list returns to that setting and stops."
     },
     {
       "id": "S07",
@@ -163,7 +164,7 @@
       "response": "The field starts empty. Search finds labels, configuration keys, installed plugins and individual plugin settings.",
       "check": "Scroll before typing. Esc restores the original position. A query hides the Plugins tabs and actions such as Clear cached music.",
       "keys": "/ · ⌘/Ctrl+F",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1132",
       "clips": [
         "settings-search.gif"
@@ -181,8 +182,8 @@
       "response": "Enter, Tab and Down select the first match. Shift+Tab and Up select the last.",
       "check": "With no matches, focus stays in the field. Left or `h` returns to the query. Enter on a plugin opens its page. Enter on a matching setting edits that setting directly.",
       "keys": "Enter · Tab · Shift+Tab · ↓ ↑",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330",
       "clips": [
         "settings-search.gif"
       ],
@@ -200,7 +201,7 @@
       "response": "Focus returns to the original row and scroll position, even after a scale change. If the row disappeared, focus returns to the sections.",
       "check": "After opening a plugin result, press Esc to restore the query and Esc again to leave search. In Modified, reset a different setting above the original row through search. Esc should return to the original setting.",
       "keys": "Esc",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L138",
       "clips": [
         "settings-search.gif"
@@ -216,7 +217,7 @@
       "response": "The menu marks the current option. Esc closes it and restores focus to the row.",
       "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
       "keys": "Enter · → · l",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L986",
       "clips": [
         "settings-choice.gif"
@@ -232,7 +233,7 @@
       "response": "The player selects the value before the first frame. The field expands over 140 ms. Typing replaces the entire value.",
       "check": "Scroll the editor off screen and type. The field returns with your draft. Esc cancels.",
       "keys": "Enter · → · l",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L846",
       "clips": [
         "replay-settings-selection-after.gif",
@@ -250,8 +251,8 @@
       "response": "Focus stays on the saved row. Its outline grows to fit the default value. Press `r` to restore it.",
       "check": "Try 99999 in Previous restarts after. The editor stays open. Enter 7 instead and press Tab. The editor shrinks over 140 ms.",
       "keys": "Enter · Tab · r",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1616",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1624",
       "clips": [
         "settings-number.gif"
       ]

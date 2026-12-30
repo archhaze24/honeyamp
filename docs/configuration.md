@@ -8,8 +8,12 @@ Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+,
   In the search field or results, Esc restores
   your selection before the search. If that row disappeared, focus returns to the section list.
 - Use `j` and `k` to move down and up. Press `l` to enter the settings list and `h` to return to the sections.
-  Press Enter to flip a switch, edit a field or open a menu. If you scroll the selected row out of view,
-  Enter brings it back first.
+  Press Enter to flip a switch, edit a field or open a menu.
+- Clicking a setting name hides the outline and leaves the keyboard in the section list.
+  Press Tab to return to the setting you clicked or ↓ to select the next section.
+  If you scrolled the current section out of view, the first Tab reveals the section. Press Tab again for the setting.
+- If you scroll past the selected setting while navigating the settings list,
+  an arrow key, `j`, `k`, Tab or Enter reveals it. Release the key and press again to move or edit.
 - Under **Plugins**, use `[` and `]` to switch between **Installed**, **Find plugins** and **Catalogs**.
   Open an [installed plugin](plugins.md#open-a-plugin) to sign in, change settings or review permissions.
   Press Esc on the page to return to the same plugin in the list or search results.

@@ -261,11 +261,11 @@
       "title": "About the player",
       "trigger": "Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.",
       "state": "Main window.",
-      "response": "Use `j` or ↓ for the next link, `k` or ↑ for the previous one. Home and End go to the first and last links. Enter opens the outlined link in your browser.",
+      "response": "Use j or ↓ for the next link and k or ↑ for the previous one. Home and End select the first and last. Enter opens the link in your browser. If you scrolled past it, press once to reveal it.",
       "motion": "During a loud passage, scroll down in Thanks. The glow around the logo should have no sharp edge above the list. With Reduce motion on in Settings, the icon beside the author's name and the word \"you\" stay still. Thanks opens without a size animation.",
       "check": "The thank-you message stays below the list as you scroll. Press Esc to return to About with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.",
       "keys": ":about · Enter · h · Enter · Esc · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L622",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L639",
       "commands": [
         "about"
       ],
@@ -490,7 +490,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3235",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230",
       "see": [
         "yandex"
       ],

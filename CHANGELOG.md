@@ -23,7 +23,7 @@ All notable changes to honeyamp are documented here. The format follows
 ### Changed
 
 - [MusicBrainz tag warnings](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
-- Clicking hides the outline around the item selected with the keyboard. An arrow key or Tab brings it back. If the item is off screen, the first press scrolls to it.
+- Clicking hides the keyboard outline. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
 
 ### Fixed
 
@@ -47,6 +47,7 @@ All notable changes to honeyamp are documented here. The format follows
 - Resizing the window while dragging the volume slider or seek bar no longer changes the volume or position on release.
 - In [full-screen lyrics](docs/playback.md#lyrics), the album and links no longer cover the playback controls in short windows.
 - The [command palette in search](docs/search.md#commands-in-the-popup) honors custom shortcuts for closing a window and quitting honeyamp.
+- Shift-clicking a [queue entry](docs/browsing.md#the-queue) selects the same range even if the keyboard outline fades before you release the mouse button.
 
 ## [0.5.0] - 2026-12-29
 

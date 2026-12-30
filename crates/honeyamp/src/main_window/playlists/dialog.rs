@@ -6,6 +6,7 @@ use honeyamp_core::keys::Key;
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::hover_surface,
+    keyboard_cursor,
     motion::{Clock, Motion, Tween},
     text_input::{TextInput, TextInputEvent},
     theme::{Frame, radius},
@@ -13,7 +14,8 @@ use honeyamp_ui::{
 };
 
 use super::{Board, Change, MainWindow, PlaylistSummary, PlaylistTrack};
-use crate::{keyseq, main_window::popup_motion::PopupMotion};
+use crate::keyseq;
+use crate::main_window::{PopupMotion, moves_focus};
 
 #[path = "rules.rs"]
 mod rules;
@@ -24,9 +26,9 @@ use rules::{Cell, Rules};
 const ROW: f32 = 36.0;
 const MAX_ROWS: usize = 8;
 
-fn choice_hidden(index: usize, offset: f32, height: f32) -> bool {
+fn reveal_choice(key: Key, index: usize, offset: f32, height: f32) -> bool {
     let top = index as f32 * ROW + offset;
-    height > 0.0 && (top < -0.5 || top + ROW > height + 0.5)
+    (moves_focus(key) || key == Key::Enter) && height > 0.0 && (top < -0.5 || top + ROW > height + 0.5)
 }
 
 pub(super) enum Kind {
@@ -109,11 +111,15 @@ impl Dialog {
         }
     }
 
-    fn hidden_destination(&self) -> bool {
+    fn hidden_destination(&self, key: Key) -> bool {
         let Focus::Row(index) = self.focus else { return false };
         let state = self.scroll.0.borrow();
+        // A second key can arrive before GPUI lays out the previous keyboard move.
+        if state.deferred_scroll_to_item.as_ref().is_some_and(|pending| pending.item_index == index) {
+            return false;
+        }
         let scroll = &state.base_handle;
-        choice_hidden(index, scroll.offset().y.into(), scroll.bounds().size.height.into())
+        reveal_choice(key, index, scroll.offset().y.into(), scroll.bounds().size.height.into())
     }
 
     fn focus(&mut self, focus: Focus, window: &mut Window, cx: &mut Context<MainWindow>) {
@@ -291,8 +297,11 @@ impl MainWindow {
             Key::Escape => action = Some(Focus::Cancel),
             _ if mods.ctrl || mods.cmd || mods.alt => return,
             Key::Enter if typing => action = Some(Focus::Confirm),
-            // After wheel scrolling, reveal the destination before appending.
-            Key::Enter if dialog.hidden_destination() => focus = Some(dialog.focus),
+            // A wheel gesture can hide the row. Wait for a new press before moving or appending.
+            _ if dialog.hidden_destination(stroke.key) => {
+                cx.default_global::<keyseq::ShortcutPress>().capture(&key.key);
+                focus = Some(dialog.focus);
+            }
             Key::Enter => action = Some(dialog.focus),
             Key::Tab => focus = Some(dialog.step(mods.shift, true, cx)),
             Key::Up => focus = Some(dialog.rule_vertical(true, cx)),
@@ -310,7 +319,9 @@ impl MainWindow {
             _ => {}
         }
         if let Some(focus) = focus {
-            if held {
+            if keyboard_cursor::show(window, cx) {
+                dialog.motion.jump();
+            } else if held {
                 dialog.motion.follow();
             }
             dialog.focus(focus, window, cx);
@@ -618,16 +629,25 @@ impl Dialog {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_ROWS, ROW, choice_hidden};
+    use super::{Key, MAX_ROWS, ROW, reveal_choice};
 
     #[test]
-    fn the_picker_reveals_a_scrolled_or_clipped_destination_before_activation() {
+    fn the_picker_reveals_the_same_destination_before_moving_or_appending() {
         let height = MAX_ROWS as f32 * ROW;
-        assert!(choice_hidden(1, -13.0 * ROW, height));
-        assert!(!choice_hidden(13, -13.0 * ROW, height));
-        assert!(!choice_hidden(20, -13.0 * ROW, height));
-        assert!(choice_hidden(13, -13.0 * ROW - 1.0, height));
-        assert!(choice_hidden(20, -13.0 * ROW + 1.0, height));
-        assert!(!choice_hidden(0, 0.0, 0.0));
+        for key in [Key::Up, Key::Down, Key::Left, Key::Right, Key::Tab, Key::Enter]
+            .into_iter()
+            .chain("hjkl".chars().map(Key::Char))
+        {
+            assert!(reveal_choice(key, 0, -13.0 * ROW, height));
+            assert!(reveal_choice(key, 1, -13.0 * ROW, height));
+            assert!(!reveal_choice(key, 13, -13.0 * ROW, height));
+            assert!(!reveal_choice(key, 20, -13.0 * ROW, height));
+            assert!(reveal_choice(key, 13, -13.0 * ROW - 1.0, height));
+            assert!(reveal_choice(key, 20, -13.0 * ROW + 1.0, height));
+            assert!(!reveal_choice(key, 0, 0.0, 0.0));
+        }
+        for key in [Key::Home, Key::End, Key::Escape, Key::Space] {
+            assert!(!reveal_choice(key, 1, -13.0 * ROW, height));
+        }
     }
 }
