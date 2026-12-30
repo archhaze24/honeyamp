@@ -1,6 +1,9 @@
 //! The three strings beside the instrumental label grow wider as they speed up.
 
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    sync::LazyLock,
+};
 
 use gpui::{Context, PathBuilder, Rgba, Window, canvas, point, prelude::*, px};
 
@@ -58,6 +61,10 @@ impl Strings {
     }
 }
 
+/// The two fixed ends give all three strings the same envelope at every phase.
+static ENVELOPE: LazyLock<[f32; 65]> =
+    LazyLock::new(|| std::array::from_fn(|step| (PI * (step as f32 / 64.0)).sin().max(0.0).powf(1.4)));
+
 impl Render for Strings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::sample(window, cx);
@@ -74,12 +81,12 @@ impl Render for Strings {
                 let height = f32::from(bounds.size.height);
                 let half = if width < 60.0 { 0.65 } else { 0.95 };
                 let amplitude = height * amplitude;
+                let envelope = &*ENVELOPE;
                 for (i, alpha) in [1.0, 0.66, 0.42].into_iter().enumerate().rev() {
                     let offset = phase + i as f32 * 1.15;
                     let points: [_; 65] = std::array::from_fn(|step| {
                         let t = step as f32 / 64.0;
-                        let envelope = (PI * t).sin().max(0.0).powf(1.4);
-                        let y = amplitude * envelope * (8.5 * t + offset).sin();
+                        let y = amplitude * envelope[step] * (8.5 * t + offset).sin();
                         bounds.origin + point(px(t * width), px(height * 0.5 + y))
                     });
                     let mut path = PathBuilder::fill();

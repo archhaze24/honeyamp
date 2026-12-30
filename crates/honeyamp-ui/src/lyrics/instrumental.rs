@@ -3,7 +3,30 @@ use gpui::{App, Div, FontWeight, Rgba, SharedString, Window, div, prelude::*, px
 use super::InstrumentalStyle;
 use crate::spectrum;
 
-pub(crate) fn panel(label: SharedString, color: Rgba, style: Option<InstrumentalStyle>) -> Div {
+/// The illustration animates without laying out the cover and track details.
+#[derive(Clone, Default)]
+pub struct PanelMark(crate::sized::LiveSlot<(InstrumentalStyle, f32)>);
+
+impl PanelMark {
+    pub(crate) fn clear(&self) {
+        self.0.clear();
+    }
+
+    /// Draw beside the cached panel, within the space reserved by its label.
+    pub fn overlay(&self) -> gpui::AnyElement {
+        self.0.overlay(|(style, opacity), _, _| {
+            div().id("now-playing-illustration").size_full().opacity(opacity).child(Mark(style)).into_any_element()
+        })
+    }
+}
+
+pub(crate) fn panel(
+    label: SharedString,
+    color: Rgba,
+    style: Option<InstrumentalStyle>,
+    overlay: Option<&PanelMark>,
+    opacity: f32,
+) -> Div {
     div()
         .absolute()
         .inset_0()
@@ -23,7 +46,10 @@ pub(crate) fn panel(label: SharedString, color: Rgba, style: Option<Instrumental
                 .w(px(if style == InstrumentalStyle::Pulse { 108.0 } else { 120.0 }))
                 .h(px(if style == InstrumentalStyle::Pulse { 50.0 } else { 54.0 }))
                 .min_h_0()
-                .child(Mark(style))
+                .child(match overlay {
+                    Some(mark) => mark.0.placeholder((style, opacity)).size_full().into_any_element(),
+                    None => Mark(style).into_any_element(),
+                })
         }))
         .child(label)
 }

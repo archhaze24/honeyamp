@@ -390,6 +390,7 @@ pub struct NowPlaying {
     fades: Option<PanelFrame>,
     lyrics: Option<AnyView>,
     note: Option<LyricsNote>,
+    mark: Option<crate::lyrics::PanelMark>,
     credit: Option<SharedString>,
     link_cursor: Option<usize>,
     on_link: Option<LinkHandler>,
@@ -407,6 +408,7 @@ impl NowPlaying {
             fades: None,
             lyrics: None,
             note: None,
+            mark: None,
             credit: None,
             link_cursor: None,
             on_link: None,
@@ -446,6 +448,12 @@ impl NowPlaying {
     /// Shows a lyrics view in the rest of the panel.
     pub fn lyrics(mut self, lyrics: Option<AnyView>) -> Self {
         self.lyrics = lyrics;
+        self
+    }
+
+    /// Draw the instrumental mark in a separate layer of the shell.
+    pub fn panel_mark(mut self, mark: crate::lyrics::PanelMark) -> Self {
+        self.mark = Some(mark);
         self
     }
 
@@ -775,6 +783,9 @@ fn type_of(shape: Shape) -> (TextSize, TextSize) {
 impl RenderOnce for NowPlaying {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
+        if let Some(mark) = &self.mark {
+            mark.clear();
+        }
         let fades = self.fades.clone().unwrap_or_else(|| PanelFrame::still(&self.track));
         for (cover, _) in &fades.covers {
             ImageStore::track_option(cx, cover.hero.as_ref());
@@ -858,8 +869,14 @@ impl RenderOnce for NowPlaying {
                                 LyricsNote::Missing(text) => text,
                                 LyricsNote::Illustrated(label, style) => {
                                     return area.child(
-                                        crate::lyrics::instrumental::panel(label, palette.accent_soft, style)
-                                            .opacity(opacity),
+                                        crate::lyrics::instrumental::panel(
+                                            label,
+                                            palette.accent_soft,
+                                            style,
+                                            self.mark.as_ref(),
+                                            opacity * arrival,
+                                        )
+                                        .opacity(opacity),
                                     );
                                 }
                             };

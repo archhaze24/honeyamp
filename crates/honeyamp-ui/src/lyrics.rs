@@ -335,6 +335,7 @@ pub fn has_words(lines: &[LyricLine]) -> bool {
 }
 
 pub(crate) mod instrumental;
+pub use instrumental::PanelMark;
 mod pulse;
 mod strings;
 

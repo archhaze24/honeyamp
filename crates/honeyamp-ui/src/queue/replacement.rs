@@ -137,7 +137,7 @@ impl QueueView {
         if phase < 1.0
             && let Some(marker) = &self.marker
         {
-            marker.set(None);
+            marker.clear();
         }
         phase
     }

@@ -7,7 +7,6 @@
 //! heights, and only what intersects the viewport becomes elements.
 
 use std::{
-    cell::Cell,
     collections::{HashMap, HashSet},
     ops::Range,
     rc::Rc,
@@ -39,19 +38,10 @@ use crate::{
     motion::{Clock, Motion, Spring, Time, Tween, follow_track},
     playing_bars::{self, PlayingBars},
     scrollbar,
-    sized::sized,
+    sized::{LiveSlot, sized},
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
     tint::{ColorFade, CoverColors, Palette, mix},
 };
-
-/// The row supplies the actual marker bounds and clip during prepaint. They
-/// stay valid for as long as GPUI reuses that row's cached scene.
-#[derive(Clone, Copy)]
-struct Marker {
-    bounds: Bounds<Pixels>,
-    mask: gpui::ContentMask<Pixels>,
-    color: Rgba,
-}
 
 /// Paint the moving item last. Hit testing scans the painted order in reverse.
 fn paint_order(range: Range<usize>, lifted: impl Fn(usize) -> bool + Copy) -> impl Iterator<Item = usize> {
@@ -702,7 +692,7 @@ pub struct QueueView {
     crossfade: bool,
     /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
-    marker: Option<Rc<Cell<Option<Marker>>>>,
+    marker: Option<LiveSlot<Rgba>>,
     /// The playing entry and its marker colour.
     playing_accent: Option<Rgba>,
     marker_color: Option<(u64, ColorFade)>,
@@ -784,37 +774,20 @@ impl QueueView {
     /// Install this beside the cached queue in the shell. A spectrum tick
     /// then repaints three bars without laying out the queue's text again.
     pub fn marker_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
-        let slot = Rc::new(Cell::new(None::<Marker>));
+        let slot = LiveSlot::default();
         self.marker = Some(slot.clone());
         let bars = Rc::new(PlayingBars::default());
         move || {
             let bars = bars.clone();
-            let slot = slot.clone();
-            gpui::canvas(
-                move |_, window, cx| {
-                    let Marker { bounds, mask, color } = slot.get()?;
-                    let bars = bars.heights(window, cx);
-                    let mut element = playing_bars::marker(bars, 12.0, color).into_any_element();
-                    window.with_content_mask(Some(mask), |window| {
-                        element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
-                    });
-                    Some((element, mask))
-                },
-                |_, marker, window, cx| {
-                    if let Some((mut element, mask)) = marker {
-                        window.with_content_mask(Some(mask), |window| element.paint(window, cx));
-                    }
-                },
-            )
-            .absolute()
-            .size_full()
-            .into_any_element()
+            slot.overlay(move |color, window, cx| {
+                playing_bars::marker(bars.heights(window, cx), 12.0, color).into_any_element()
+            })
         }
     }
 
     /// Whether the last frame showed the marker of the playing track.
     pub fn shows_playing_marker(&self) -> bool {
-        self.bars.is_drawn() || self.marker.as_ref().is_some_and(|slot| slot.get().is_some())
+        self.bars.is_drawn() || self.marker.as_ref().is_some_and(LiveSlot::visible)
     }
 
     /// Whether the album at `index` starts folded: it is queued whole and does not play.
@@ -1550,7 +1523,7 @@ impl QueueView {
         // Keep the marker inside its row during fades and drag operations:
         // the row can be translucent or painted underneath a lifted item.
         if let Some(slot) = &self.marker {
-            slot.set(None);
+            slot.clear();
         }
         let overlay = self.marker.as_ref().filter(|_| {
             self.reflow.is_none()
@@ -1561,19 +1534,7 @@ impl QueueView {
         });
         let marker = || {
             if let Some(slot) = overlay {
-                let slot = slot.clone();
-                gpui::canvas(
-                    move |bounds, window, _| {
-                        let mask = window.content_mask();
-                        if bounds.intersects(&mask.bounds) {
-                            slot.set(Some(Marker { bounds, mask, color: marker_color }));
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .size(px(12.0))
-                .flex_none()
-                .into_any_element()
+                slot.placeholder(marker_color).size(px(12.0)).flex_none().into_any_element()
             } else {
                 self.bars.drew();
                 playing_bars::marker(bars, 12.0, marker_color).into_any_element()

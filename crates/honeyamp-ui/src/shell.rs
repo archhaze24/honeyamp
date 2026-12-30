@@ -203,6 +203,16 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> imp
         ))
 }
 
+/// A full-size view containing native title-bar hitboxes. GPUI 0.3 replays
+/// the visuals of a cached view without re-registering Windows drag regions.
+pub fn title_view(view: AnyView) -> gpui::AnyElement {
+    if cfg!(target_os = "windows") {
+        view.into_any_element()
+    } else {
+        view.cached(StyleRefinement::default().size_full()).into_any_element()
+    }
+}
+
 /// An empty stretch of the title strip: dragging it moves the window, a double click
 /// zooms it. Use it for the free space between the controls of a title bar.
 pub fn drag_area() -> Div {
@@ -643,6 +653,7 @@ impl CoverFlight {
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
+    left_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     right_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     bottom_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     bottom_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
@@ -713,6 +724,7 @@ impl Shell {
         .detach();
         Self {
             slots,
+            left_overlay: None,
             right_overlay: None,
             bottom_overlay: None,
             bottom_underlay: None,
@@ -831,6 +843,11 @@ impl Shell {
     /// on screen once its animation is over.
     pub fn left_visible(&self) -> bool {
         self.left.target() > 0.0
+    }
+
+    /// Paint a moving detail above the cached left panel.
+    pub fn set_left_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
+        self.left_overlay = Some(Box::new(overlay));
     }
 
     /// Paint a moving detail above the cached right panel without invalidating
@@ -1329,7 +1346,7 @@ impl Render for Shell {
                 ),
             )
             .child(drag_area().w(px(TITLE_AFTER_LEFT_BUTTON)).flex_none())
-            .child(div().flex_1().min_w_0().h_full().child(self.slots.title.clone()))
+            .child(div().flex_1().min_w_0().h_full().child(title_view(self.slots.title.clone())))
             .child(
                 div().flex().flex_none().child(
                     IconButton::new("toggle-right", Icon::PanelRight)
@@ -1343,8 +1360,14 @@ impl Render for Shell {
 
         let focused = self.focused.filter(|_| crate::keyboard_cursor::visible(window, cx));
         let outline = |width: f32| div().absolute().top_0().bottom(px(BAR_GAP)).w(px(width)).rounded(px(radius::CARD));
-        let panel_overlay =
-            |side| self.right_overlay.as_ref().filter(|_| side == ShellSide::Right).map(|build| build());
+        let panel_overlay = |side| {
+            match side {
+                ShellSide::Left => &self.left_overlay,
+                ShellSide::Right => &self.right_overlay,
+            }
+            .as_ref()
+            .map(|build| build())
+        };
         let card = |view: &AnyView, width: f32, side: ShellSide| {
             // The panel with the keyboard says so with a lit edge.
             let lit = focused == Some(side);

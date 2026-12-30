@@ -2,7 +2,75 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{AnyElement, App, Bounds, Canvas, ContentMask, Pixels, Styled, Window, canvas, point, size};
+use gpui::{AnyElement, App, Bounds, Canvas, ContentMask, IntoElement, Pixels, Styled, Window, canvas, point, size};
+
+/// An animated detail drawn by the parent beside a cached view. Its placeholder
+/// supplies the same bounds and clip until the view is laid out again.
+#[derive(Clone)]
+pub struct LiveSlot<T: Copy>(Rc<Cell<Option<Placement<T>>>>);
+
+#[derive(Clone, Copy)]
+struct Placement<T> {
+    bounds: Bounds<Pixels>,
+    mask: ContentMask<Pixels>,
+    data: T,
+}
+
+impl<T: Copy> Default for LiveSlot<T> {
+    fn default() -> Self {
+        Self(Rc::new(Cell::new(None)))
+    }
+}
+
+impl<T: Copy + 'static> LiveSlot<T> {
+    /// Clear the previous placement when rebuilding the view, even if the
+    /// detail has scrolled out or must paint inline under another layer.
+    pub fn clear(&self) {
+        self.0.set(None);
+    }
+
+    /// Whether the last layout placed the detail inside the viewport.
+    pub fn visible(&self) -> bool {
+        self.0.get().is_some()
+    }
+
+    /// Reserve the same space the detail would occupy inline.
+    pub fn placeholder(&self, data: T) -> Canvas<()> {
+        let slot = self.clone();
+        canvas(
+            move |bounds, window, _| {
+                let mask = window.content_mask();
+                if bounds.intersects(&mask.bounds) {
+                    slot.0.set(Some(Placement { bounds, mask, data }));
+                }
+            },
+            |_, _, _, _| {},
+        )
+    }
+
+    /// Mount after the cached sibling. Only visible details request frames.
+    pub fn overlay(&self, build: impl FnOnce(T, &mut Window, &mut App) -> AnyElement + 'static) -> AnyElement {
+        let slot = self.clone();
+        canvas(
+            move |_, window, cx| {
+                let Placement { bounds, mask, data } = slot.0.get()?;
+                let mut element = build(data, window, cx);
+                window.with_content_mask(Some(mask), |window| {
+                    element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+                });
+                Some((element, mask))
+            },
+            |_, placed, window, cx| {
+                if let Some((mut element, mask)) = placed {
+                    window.with_content_mask(Some(mask), |window| element.paint(window, cx));
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
+    }
+}
 
 /// How much wider a view will be once its container has finished animating.
 ///
