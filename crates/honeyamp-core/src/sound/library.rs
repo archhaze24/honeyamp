@@ -72,25 +72,26 @@ impl SoundLibrary {
             Err(e) => return Err(e.to_string()),
         };
         let mut library: Self = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        library.settings.validate()?;
-        for preset in &library.presets {
-            preset.validate()?;
-        }
-        for output in library.outputs.values() {
-            let mut s = SoundSettings::default();
-            output.restore(&mut s);
-            s.validate()?;
-        }
+        library.validate()?;
         library.settings = library.settings.for_restart();
         Ok(library)
     }
 
-    /// Keep a damaged or oversized library from replacing the last good copy.
-    pub fn save(&self, path: &Path) -> Result<(), String> {
+    fn validate(&self) -> Result<(), &'static str> {
         self.settings.validate()?;
         for preset in &self.presets {
             preset.validate()?;
         }
+        for output in self.outputs.values() {
+            output.graphic.validate(EqMode::Graphic, self.settings.compressor)?;
+            output.parametric.validate(EqMode::Parametric, self.settings.compressor)?;
+        }
+        Ok(())
+    }
+
+    /// Keep a damaged or oversized library from replacing the last good copy.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        self.validate()?;
         let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
         if bytes.len() > LIBRARY_BYTES {
             return Err("Too many saved sound profiles".into());
@@ -312,6 +313,41 @@ mod tests {
         assert_eq!(SoundLibrary::load(&path).unwrap(), library);
         std::fs::write(&path, "broken").unwrap();
         assert!(SoundLibrary::load(&path).is_err());
+    }
+
+    #[test]
+    fn saving_rejects_an_invalid_eq_for_an_inactive_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("sound.json");
+        let mut library = SoundLibrary::default();
+        let mut settings = library.settings.clone();
+        library.assign("desk", &settings).unwrap();
+        library.save(&path).unwrap();
+        let previous = library.clone();
+
+        settings.eq_mut().bands.clear();
+        library.remember(Some("desk"), &settings);
+        assert!(library.save(&path).is_err());
+        assert_eq!(SoundLibrary::load(&path).unwrap(), previous);
+    }
+
+    #[test]
+    fn exporting_a_preset_leaves_nearby_files_alone_even_if_replacement_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Saved.json");
+        let folder = dir.path().join("Saved.txt");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&file, "old").unwrap();
+        let nearby = file.with_extension(format!("tmp{}-0", std::process::id()));
+        std::fs::write(&nearby, "keep").unwrap();
+
+        let preset = Preset::capture("Saved", &SoundSettings::default(), PresetScope::Eq);
+        preset.export(&file).unwrap();
+        assert_eq!(Preset::read(&file).unwrap(), preset);
+        assert!(preset.export(&folder).is_err());
+        assert_eq!(std::fs::read_to_string(&nearby).unwrap(), "keep");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+        assert!(folder.is_dir());
     }
 
     #[test]

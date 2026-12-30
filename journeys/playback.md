@@ -658,13 +658,13 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 `p · Tab · Enter`
 
-**Start** Sound, Presets.
+**Start** Type `:eq` in the main window and press Enter. In Sound, press `s`, choose Equalizer only and save as Amber.
 
-**Event** Use Import or Export in Presets.
+**Event** Press `p`. Use Tab to reach Export, then Enter. Choose Equalizer only. Export twice to a new folder, first as Test.txt and then as Test.json.
 
-**Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.
+**Response** Use `p` → Import to preview either file. Test.txt shows Test and Test.json shows Amber. Apply saves a preset and changes the sound. Esc cancels.
 
-**Check** Import an exported .txt. Check the name in JSON. Put a bad filter after blank lines and verify the line number. In a test profile, exporting to sound.json must preserve presets. Switching outputs during preview keeps the new EQ.
+**Check** Copy both files elsewhere. Change Gain and replace only Test.json. Compare with the copies in a text editor. Only Test.json should differ. Update its copy. Preview Test.json and press Esc. Import Test.txt and choose Apply. Both files should now match their copies. Press `p` and select Amber to restore its saved gain. Import a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`. Expect an error on line 3. If another output has its own EQ, switch to it in system settings during preview. Cancel and check that its assigned EQ stays active. Export must never replace sound.json, the file that stores all presets.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 
