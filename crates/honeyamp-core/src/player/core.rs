@@ -193,11 +193,18 @@ fn entry_of(id: &honeyamp_audio::TrackId) -> EntryId {
     EntryId(id.0 & (REPEAT_BIT - 1))
 }
 
-/// The listening of the entry the engine plays.
+/// Each play of a repeated entry has its own engine ID. The previous play
+/// can still be audible after the engine has started the next one.
 struct Listening {
-    entry: EntryId,
+    id: honeyamp_audio::TrackId,
     listen: Listen,
     stream: Option<Run>,
+}
+
+impl Listening {
+    fn entry(&self) -> EntryId {
+        entry_of(&self.id)
+    }
 }
 
 /// One request owns the saved queue until the library has checked its files.
@@ -213,7 +220,7 @@ struct PendingResume {
 /// device's latency, and what is shown switches when the position gets there.
 struct PendingStart {
     stream: Option<Run>,
-    entry: EntryId,
+    id: honeyamp_audio::TrackId,
     length: Option<Duration>,
     since: Instant,
     /// The entry still heard (and shown) meanwhile, when it is another one.
@@ -953,8 +960,7 @@ impl Core {
             self.next_lyrics_dirty = false;
             self.want_next_lyrics();
         }
-        *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) =
-            self.shown_entry().zip(self.position()).map(|(entry, time)| self.progress(entry, time));
+        *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = self.current_progress();
         if !self.state_dirty {
             return;
         }
@@ -1097,7 +1103,7 @@ impl Core {
                 format: self
                     .listening
                     .as_ref()
-                    .filter(|l| l.entry == entry)
+                    .filter(|l| l.entry() == entry)
                     .and_then(|l| l.stream.as_ref())
                     .map(|run| run.format.clone())
                     .unwrap_or_default(),
@@ -1537,10 +1543,10 @@ impl Core {
                 self.follow_output_latency();
                 if let Some(listen) = &self.listening
                     && listen.stream.is_some()
-                    && self.shown_entry() == Some(listen.entry)
-                    && let Some(source) = self.streams.borrow().get(&listen.entry)
+                    && self.shown_entry() == Some(listen.entry())
+                    && let Some(source) = self.streams.borrow().get(&listen.entry())
                     && let Some(waveform) =
-                        source.waveform(listen.entry, self.config.network.stream_analysis, &self.input)
+                        source.waveform(listen.entry(), self.config.network.stream_analysis, &self.input)
                 {
                     self.send(Update::Waveform(Arc::new(waveform)));
                 }
@@ -1578,8 +1584,9 @@ impl Core {
         }
     }
 
-    fn progress(&self, entry: EntryId, position: Duration) -> super::PlaybackProgress {
-        let listen = self.listening.as_ref().filter(|l| l.entry == entry);
+    fn progress(&self, id: honeyamp_audio::TrackId, position: Duration) -> super::PlaybackProgress {
+        let entry = entry_of(&id);
+        let listen = self.listening.as_ref().filter(|l| l.id == id);
         super::PlaybackProgress { entry, position, listen: listen.map(|l| (l.listen.id, l.listen.heard())) }
     }
 
@@ -1589,14 +1596,14 @@ impl Core {
         let entry = entry_of(&position.id);
         let time = position.time();
         // The renderer can advance before TrackStarted reaches us. Publish that position with its listen.
-        let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) else { return };
+        let Some(listening) = self.listening.as_mut().filter(|l| l.id == position.id) else { return };
         listening.listen.reached(time);
         self.report_stream(StreamPhase::Started);
         self.count_play();
         if self.shown_entry() == Some(entry) && self.last_position != Some((entry, time)) {
             self.last_position = Some((entry, time));
             self.session_dirty = true;
-            *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.progress(entry, time));
+            *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.progress(position.id, time));
             if self.position_updates {
                 self.send(Update::Position { entry, position: time });
             }
@@ -1608,15 +1615,21 @@ impl Core {
         self.deferred_start.filter(|(entry, _)| Some(*entry) == self.shown_entry()).map(|(_, at)| at)
     }
 
-    fn position(&self) -> Option<Duration> {
+    fn current_progress(&self) -> Option<super::PlaybackProgress> {
         let entry = self.shown_entry()?;
-        if !self.engine_active {
-            return self.deferred_position();
-        }
-        match self.engine.position() {
-            Some(position) if entry_of(&position.id) == entry => Some(position.time()),
-            _ => self.start_position.filter(|(start, _)| *start == entry).map(|(_, at)| at),
-        }
+        let position = if self.engine_active {
+            if let Some(position) = self.engine.position().filter(|p| entry_of(&p.id) == entry) {
+                return Some(self.progress(position.id, position.time()));
+            }
+            self.start_position.filter(|(start, _)| *start == entry)?.1
+        } else {
+            self.deferred_position()?
+        };
+        Some(super::PlaybackProgress { entry, position, listen: None })
+    }
+
+    fn position(&self) -> Option<Duration> {
+        self.current_progress().map(|progress| progress.position)
     }
 
     // The engine.
@@ -1996,7 +2009,7 @@ impl Core {
             Event::Seeked { id, position } => {
                 // While paused there is no position tick to schedule a session save.
                 self.session_dirty = true;
-                if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry_of(&id)) {
+                if let Some(listening) = self.listening.as_mut().filter(|l| l.id == id) {
                     listening.listen.landed(position);
                     self.report_stream(StreamPhase::Seeked);
                 }
@@ -2020,8 +2033,7 @@ impl Core {
                     _ => {}
                 }
                 let at = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
-                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.entry == entry_of(&id)), at)
-                {
+                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.id == id), at) {
                     listening.listen.landed(at);
                 }
             }
@@ -2096,7 +2108,7 @@ impl Core {
             }
             Run::new(item, id, format)
         });
-        self.pending_start = Some(PendingStart { entry, stream, length, since: Instant::now(), shown });
+        self.pending_start = Some(PendingStart { id, stream, length, since: Instant::now(), shown });
         self.switch_when_heard();
         if self.repeat == Repeat::Off && self.queue.upcoming().next().is_none() {
             self.continue_after_last();
@@ -2108,7 +2120,7 @@ impl Core {
     /// [`MAX_SWITCH_DELAY`] and the output delay.
     fn switch_when_heard(&mut self) {
         let Some(pending) = &self.pending_start else { return };
-        let heard = self.engine.position().is_some_and(|position| entry_of(&position.id) == pending.entry);
+        let heard = self.engine.position().is_some_and(|position| position.id == pending.id);
         let patience = MAX_SWITCH_DELAY + self.engine.presentation_delay();
         if (heard || self.engine.state() != PlaybackState::Playing || pending.since.elapsed() >= patience)
             && let Some(pending) = self.pending_start.take()
@@ -2119,7 +2131,7 @@ impl Core {
 
     /// The track the engine started is heard: its listen begins and it is shown.
     fn heard(&mut self, pending: PendingStart) {
-        let entry = pending.entry;
+        let entry = entry_of(&pending.id);
         self.state_dirty = true;
         // A manual start already published this entry. A delayed transition
         // or a stream metadata refresh still needs a new queue snapshot.
@@ -2130,9 +2142,10 @@ impl Core {
             _ => Duration::ZERO,
         };
         if let Some(track) = self.queue.track(index) {
-            match self.carried.take().filter(|carried| carried.entry == entry) {
+            match self.carried.take().filter(|carried| carried.entry() == entry) {
                 Some(mut carried) => {
                     // The same entry, restarted in place: the listen goes on from there.
+                    carried.id = pending.id;
                     carried.listen.landed(start);
                     carried.listen.set_length(pending.length);
                     if let (Some(run), Some(next)) = (&mut carried.stream, pending.stream) {
@@ -2151,7 +2164,7 @@ impl Core {
                     );
                     listen.set_tempo(self.engine.speed().tempo_factor());
                     listen.set_length(pending.length);
-                    self.listening = Some(Listening { entry, listen, stream: pending.stream });
+                    self.listening = Some(Listening { id: pending.id, listen, stream: pending.stream });
                 }
             }
             if track.remote.is_none() {
@@ -2173,8 +2186,9 @@ impl Core {
 
     fn report_stream(&mut self, phase: StreamPhase) {
         let Some(listening) = self.listening.as_mut() else { return };
+        let entry = listening.entry();
         let Some(run) = listening.stream.as_mut() else { return };
-        if let Some(event) = run.event(listening.entry, &listening.listen, phase) {
+        if let Some(event) = run.event(entry, &listening.listen, phase) {
             self.send(Update::Event(PlayerEvent::Stream(event)));
         }
     }
@@ -2191,10 +2205,7 @@ impl Core {
 
     fn end_listen(&mut self, id: honeyamp_audio::TrackId, position: Option<Duration>) {
         let entry = entry_of(&id);
-        let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) else { return };
-        if listening.stream.as_ref().is_some_and(|run| run.id != id) {
-            return;
-        }
+        let Some(listening) = self.listening.as_mut().filter(|l| l.id == id) else { return };
         match position {
             Some(position) => listening.listen.reached(position),
             None => listening.listen.finished(),
@@ -3248,9 +3259,10 @@ impl Core {
     /// The current track is played again from its start on purpose: what was heard is
     /// counted now, and hearing it again is a new listen that may count again.
     fn restart_listen(&mut self) {
-        let now = self.position();
-        if let (Some(listening), Some(now)) = (self.listening.as_mut(), now) {
-            listening.listen.reached(now);
+        if let Some(listening) = self.listening.as_mut()
+            && let Some(position) = self.engine.position().filter(|p| p.id == listening.id)
+        {
+            listening.listen.reached(position.time());
         }
         self.count_play();
         self.close_stream(StreamPhase::Skipped);
@@ -3298,8 +3310,8 @@ impl Core {
         }
         self.reach_pending();
         let Some(id) = self.current_engine_id() else { return };
-        let now = self.position();
-        if let Some(listening) = self.listening.as_mut() {
+        if let Some(listening) = self.listening.as_mut().filter(|l| l.id == id) {
+            let now = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
             listening.listen.seek_from(now);
         }
         // Once started, let the engine apply relative seeks in command order.
@@ -4107,10 +4119,12 @@ impl Core {
             // The playing file moved: carry on from the same place in its new location,
             // with the same listen.
             self.reach_pending();
-            let position = self.position().unwrap_or_default();
+            let progress = self.current_progress();
+            let position = progress.as_ref().map(|p| p.position).unwrap_or_default();
             let paused = self.is_paused();
             if let Some(mut listening) = self.listening.take() {
-                listening.listen.seek_from(Some(position));
+                let heard = progress.filter(|p| p.listen.is_some()).map(|p| p.position);
+                listening.listen.seek_from(heard);
                 self.carried = Some(listening);
             }
             self.failed.clear();
@@ -4311,7 +4325,7 @@ impl Core {
     fn shutdown(&mut self) {
         self.close_stream(StreamPhase::Stopped);
         if let Some(listening) = self.listening.as_mut()
-            && let Some(position) = self.engine.position().filter(|p| entry_of(&p.id) == listening.entry)
+            && let Some(position) = self.engine.position().filter(|p| p.id == listening.id)
         {
             listening.listen.reached(position.time());
         }

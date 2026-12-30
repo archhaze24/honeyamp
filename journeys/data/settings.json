@@ -641,7 +641,7 @@
       "check": "Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.",
       "keys": "Enter · Esc · - · + · Space · m · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2886",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2897",
       "clips": [
         "settings-toggle-reset.gif"
       ],
@@ -1211,7 +1211,7 @@
       "see": [
         "automation"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3836"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3848"
     },
     {
       "id": "S74",
@@ -1227,7 +1227,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3072",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3083",
       "clips": [
         "network-save-session.gif"
       ]

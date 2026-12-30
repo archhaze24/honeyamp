@@ -617,6 +617,54 @@ fn quick_device_controls_are_applied_in_order() {
 }
 
 #[test]
+fn output_delay_never_credits_the_end_of_the_previous_repeat() {
+    use honeyamp_audio::PlaybackSpeed;
+    use honeyamp_core::queue::Repeat;
+
+    require_encoders!();
+    let fixture = Fixture::new(3000);
+    let mut config = fixture.config();
+    config.playback.output_delay = OutputDelaySetting::Fixed(250);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    for tempo in [1.0, 1.6] {
+        for repeat in [Repeat::All, Repeat::One] {
+            h.player.command(Command::Repeat(Some(repeat))).unwrap();
+            let speed = PlaybackSpeed { tempo, pitch_semitones: -2.0 };
+            h.player.send(Request::Sound { profiles: Default::default(), speed });
+            h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+            h.sync_playback();
+            let target = 3000 - (500.0 * tempo) as i64;
+            h.player.command(Command::Seek(Change::To(target))).unwrap();
+            h.sync_playback();
+            let first = h.player.progress().unwrap();
+            let counted = h.plays_counted();
+
+            // The decoder has started the next play. The output is still 150 ms
+            // away from it, even when both plays refer to the same queue entry.
+            audio.advance(&mut h, 600);
+            h.settle(Duration::from_millis(100));
+            h.sync_playback();
+            let old = h.player.progress().unwrap();
+            assert_eq!(old.entry, first.entry);
+            assert!(old.listen.is_none_or(|(id, _)| id == first.listen.unwrap().0), "{repeat:?}, {tempo}: {old:?}");
+            assert_eq!(h.plays_counted(), counted);
+
+            audio.advance(&mut h, 300);
+            h.settle(Duration::from_millis(100));
+            h.sync_playback();
+            let next = h.player.progress().unwrap();
+            assert_eq!(first.entry == next.entry, repeat == Repeat::One);
+            let (id, heard) = next.listen.unwrap();
+            assert_ne!(id, first.listen.unwrap().0);
+            assert!(next.position.as_millis().abs_diff((tempo * 150.0) as u128) <= 1, "{next:?}");
+            assert!(heard.as_millis().abs_diff(150) <= 1, "{next:?}");
+            assert_eq!(h.plays_counted(), counted);
+        }
+    }
+}
+
+#[test]
 fn repeated_device_loss_keeps_one_listen() {
     require_encoders!();
     let fixture = Fixture::new(3000);

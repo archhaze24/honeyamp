@@ -371,11 +371,16 @@ limiter alone keeps the sound from clipping. `preamp_db` is added to every tagge
 By default, honeyamp records a play after half the track or four minutes, whichever comes first.
 To change either threshold, set `play_count_fraction` or `play_count_after_seconds` in
 [`[playback]`](configuration.md#playback). Pauses and time skipped by seeking do not count.
-Muted playback and [`--null-audio`](cli.md#command-line) count as usual.
+When you repeat a song, each play has to reach the threshold on its own.
+Muted playback and playback without an audio device using [`--null-audio`](cli.md#command-line) count as usual.
 To test a file without recording a play, run `:stop` before you reach either threshold.
 There is no command to undo a play.
 
-**Recently played** lists albums by their last play. Tracks you play often rank higher in
+Press `g`, then `h`, in your local library to see **Recently played**. A counted play moves the album to the top.
+This list shows each album once. It doesn't show individual plays or totals.
+If you already [sync listening history](#sync-listening-history), look in the shared folder under
+`.honeyamp/history` for one new file per counted play.
+Tracks you play often rank higher in
 [search](search.md#order).
 
 ## Sync listening history

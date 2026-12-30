@@ -18,7 +18,7 @@ fn station() -> (Player, EntryId, Remote) {
     let anchor = core.shown_entry().unwrap();
     let seed = core.queue.current().unwrap().remote.clone().unwrap();
     core.heard(PendingStart {
-        entry: anchor,
+        id: core.engine_id(anchor),
         stream: Some(Run::new(seed.clone(), core.engine_id(anchor), String::new())),
         length: None,
         since: Instant::now(),
@@ -106,8 +106,13 @@ fn track_radio_does_not_cross_a_gapless_switch_to_another_copy() {
     let index = core.queue.insert_track(duplicate, Placement::Next);
     core.queue.move_cursor_to(index);
     let next = core.queue.entry_id(index).unwrap();
-    core.pending_start =
-        Some(PendingStart { entry: next, stream: None, length: None, since: Instant::now(), shown: Some(anchor) });
+    core.pending_start = Some(PendingStart {
+        id: core.engine_id(next),
+        stream: None,
+        length: None,
+        since: Instant::now(),
+        shown: Some(anchor),
+    });
     let before = core.queue.snapshot();
     core.request(open(anchor, first.clone()));
     core.request(open(next, first));

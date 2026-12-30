@@ -82,7 +82,13 @@ impl Player {
 
     fn local_result(&mut self) -> (Arc<AtomicBool>, Arc<Waveform>) {
         let entry = self.core.shown_entry().unwrap();
-        self.core.heard(PendingStart { entry, stream: None, length: None, since: Instant::now(), shown: None });
+        self.core.heard(PendingStart {
+            id: self.core.engine_id(entry),
+            stream: None,
+            length: None,
+            since: Instant::now(),
+            shown: None,
+        });
         let recv = || self.inputs.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(matches!(recv(), Input::Peak(_, _)));
         let Input::WaveformReady(cancel, wave) = recv() else { panic!("expected the local waveform") };
@@ -111,7 +117,7 @@ fn a_gapless_stream_replaces_the_local_waveform_only_when_heard() {
     assert_eq!(core.shown_entry(), Some(local.entry), "the offline request was refused");
     core.queue.move_cursor_to(1);
     core.pending_start = Some(PendingStart {
-        entry,
+        id: core.engine_id(entry),
         stream: Some(Run::new(remote, core.engine_id(entry), String::new())),
         length: None,
         since: Instant::now(),
