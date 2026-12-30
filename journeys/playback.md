@@ -129,11 +129,11 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user hovers over the seek bar, clicks or drags.
 
-**Response** The left time label previews the position under the pointer. Esc or a track change cancels the drag, including a skip with a media key.
+**Response** The left time previews the target. Esc, a track change or a resize that moves or stretches the bar cancels the drag.
 
-**Check** In an open album, press Enter on a track, then i to play it again next. Start dragging on the first copy. Press ] and release. The second copy should start at zero. The bar should keep its width at 10:00 and 1:00:00.
+**Check** Queue a track twice. Start dragging on the first copy. Press ] or Next Track and release. The second copy starts at zero. Drag again, switch to full screen and release. A new click or drag seeks. Check time labels at 10:00 and 1:00:00.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L485) · [seek](commands.md#seek) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/waveform.rs#L421) · [seek](commands.md#seek) · [Route 18](routes.md#route-18)
 
 - GIF · [Dragging the waveform seeks forward. Pressing w goes back ten seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif)
 - GIF · [Esc cancels a drag and restores the position at 0:24](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cancel.gif)
@@ -259,11 +259,11 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user drags the slider or presses a volume key.
 
-**Response** The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.
+**Response** The slider follows the pointer. Each keypress changes volume by five points. If an external player doesn't report volume, `:volume` tells you to use that device.
 
-**Check** Check the same volume in full-screen lyrics. On a narrow window click the speaker first. If zero pauses playback, raise the volume and press Space.
+**Check** Hold the slider at 50%. Press F11 or Ctrl+⌘+F on Mac to switch to full screen. Release. The level stays at 50%. With `pause_at_zero_volume` on, turn down to zero, raise the volume and press Space.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845) · [volume](commands.md#volume)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar/volume.rs#L74) · [volume](commands.md#volume)
 
 - GIF · [The slider sets the volume. Unmuting restores that level](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif)
 - GIF · [The volume notification fades after an adjustment](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-toast.gif)
@@ -279,9 +279,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses m or clicks the speaker.
 
-**Response** Audio goes silent. Both volume controls show mute. Holding `m` or clicking the slider without dragging leaves it muted.
+**Response** The speaker shows mute and the slider dims. Hold the slider still, press m to mute and release. Sound stays off until you unmute or press the slider again.
 
-**Check** Unmute restores the last level or 25% on a device connected muted. If it stops reporting volume, `m` explains where to change it.
+**Check** Hold m. It toggles once. Unmute restores the saved level or 25% if an external player first reported zero. If it stops reporting volume, m tells you where to change it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845) · [mute](commands.md#mute)
 

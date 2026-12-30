@@ -833,8 +833,8 @@
       "title": "Seek and adjust volume",
       "trigger": "Click the waveform at the bottom or use the speaker to its right.",
       "state": "Full screen lyrics.",
-      "response": "Seeking moves the lyrics to the new position. In a narrow window the speaker opens the volume slider and mute button.",
-      "check": "Change volume. Press Esc to close the slider and f to leave full screen. The main bar shows the same level.",
+      "response": "Seeking moves the lyrics to the new position. Click the speaker to toggle mute. If the slider won't fit, the speaker opens the slider and mute button. Esc closes them.",
+      "check": "Hold the slider at 50%, press m, toggle full screen with F11 or Ctrl+⌘+F on Mac and release. Sound stays muted at 50%. Drag the waveform, toggle full screen and release. The track must not jump.",
       "keys": "m · + · - · Esc",
       "commands": [
         "volume",

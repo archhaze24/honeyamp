@@ -2699,7 +2699,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Seek with the pointer\n\n`Click or drag`\n\nThe user hovers over the seek bar, clicks or drags.\n\n**Response** The left time label previews the position under the pointer. Esc or a track change cancels the drag, including a skip with a media key.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif) · [[playback#R07|R07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L485) · [[routes#Route 18|↗18]]"
+      "text": "### Seek with the pointer\n\n`Click or drag`\n\nThe user hovers over the seek bar, clicks or drags.\n\n**Response** The left time previews the target. Esc, a track change or a resize that moves or stretches the bar cancels the drag.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif) · [[playback#R07|R07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/waveform.rs#L421) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "R08",
@@ -2776,7 +2776,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust volume\n\n`+ · = · −`\n\nThe user drags the slider or presses a volume key.\n\n**Response** The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif) · [[playback#R14|R14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845)"
+      "text": "### Adjust volume\n\n`+ · = · −`\n\nThe user drags the slider or presses a volume key.\n\n**Response** The slider follows the pointer. Each keypress changes volume by five points. If an external player doesn't report volume, `:volume` tells you to use that device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif) · [[playback#R14|R14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar/volume.rs#L74)"
     },
     {
       "id": "R15",
@@ -2786,7 +2786,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Mute playback\n\n`m`\n\nThe user presses m or clicks the speaker.\n\n**Response** Audio goes silent. Both volume controls show mute. Holding `m` or clicking the slider without dragging leaves it muted.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif) · [[playback#R15|R15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845)"
+      "text": "### Mute playback\n\n`m`\n\nThe user presses m or clicks the speaker.\n\n**Response** The speaker shows mute and the slider dims. Hold the slider still, press m to mute and release. Sound stays off until you unmute or press the slider again.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif) · [[playback#R15|R15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845)"
     },
     {
       "id": "R16",
@@ -3608,7 +3608,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Seek and adjust volume\n\n`m · + · - · Esc`\n\nClick the waveform at the bottom or use the speaker to its right.\n\n**Response** Seeking moves the lyrics to the new position. In a narrow window the speaker opens the volume slider and mute button.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-control.gif) · [[lyrics#T30|T30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L555) · [[playback.canvas|Playback and audio]]"
+      "text": "### Seek and adjust volume\n\n`m · + · - · Esc`\n\nClick the waveform at the bottom or use the speaker to its right.\n\n**Response** Seeking moves the lyrics to the new position. Click the speaker to toggle mute. If the slider won't fit, the speaker opens the slider and mute button. Esc closes them.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-control.gif) · [[lyrics#T30|T30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L555) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "lyrics-timing",
@@ -4094,7 +4094,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Full screen\n\n`Ctrl+⌘+F / F11`\n\nThe user switches the app to full screen.\n\n**Response** The system expands the window and the grid resizes.\n\n[[window#W14|W14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
+      "text": "### Full screen\n\n`Ctrl+⌘+F / F11`\n\nPress Ctrl+⌘+F on macOS or F11 on Windows and Linux.\n\n**Response** The system expands the window and the grid resizes.\n\n[[window#W14|W14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[lyrics.canvas|Lyrics and Now Playing]] · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "window-mac",

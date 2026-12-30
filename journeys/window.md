@@ -254,13 +254,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** App window.
 
-**Event** The user switches the app to full screen.
+**Event** Press Ctrl+⌘+F on macOS or F11 on Windows and Linux.
 
 **Response** The system expands the window and the grid resizes.
 
-**Check** Hold the shortcut. The window stays full screen until you press it again. The `f` key opens lyrics separately.
+**Check** Hold the shortcut. Full screen stays on until you press it again. The f key opens lyrics separately. Hold the volume slider, mute with m and restore the window. Release. Sound stays off.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [toggle-fullscreen](commands.md#toggle-fullscreen)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [toggle-fullscreen](commands.md#toggle-fullscreen) · [Lyrics and Now Playing](lyrics.md) · [Playback and audio](playback.md)
 
 ### W15
 

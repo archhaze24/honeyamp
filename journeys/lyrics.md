@@ -533,9 +533,9 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Event** Click the waveform at the bottom or use the speaker to its right.
 
-**Response** Seeking moves the lyrics to the new position. In a narrow window the speaker opens the volume slider and mute button.
+**Response** Seeking moves the lyrics to the new position. Click the speaker to toggle mute. If the slider won't fit, the speaker opens the slider and mute button. Esc closes them.
 
-**Check** Change volume. Press Esc to close the slider and f to leave full screen. The main bar shows the same level.
+**Check** Hold the slider at 50%, press m, toggle full screen with F11 or Ctrl+⌘+F on Mac and release. Sound stays muted at 50%. Drag the waveform, toggle full screen and release. The track must not jump.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L555) · [volume](commands.md#volume) · [mute](commands.md#mute) · [seek](commands.md#seek) · [Playback and audio](playback.md)
 

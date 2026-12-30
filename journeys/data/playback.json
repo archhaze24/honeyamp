@@ -176,14 +176,14 @@
       "title": "Seek with the pointer",
       "trigger": "The user hovers over the seek bar, clicks or drags.",
       "state": "A seekable track is playing or paused.",
-      "response": "The left time label previews the position under the pointer. Esc or a track change cancels the drag, including a skip with a media key.",
-      "check": "In an open album, press Enter on a track, then i to play it again next. Start dragging on the first copy. Press ] and release. The second copy should start at zero. The bar should keep its width at 10:00 and 1:00:00.",
+      "response": "The left time previews the target. Esc, a track change or a resize that moves or stretches the bar cancels the drag.",
+      "check": "Queue a track twice. Start dragging on the first copy. Press ] or Next Track and release. The second copy starts at zero. Drag again, switch to full screen and release. A new click or drag seeks. Check time labels at 10:00 and 1:00:00.",
       "keys": "Click or drag",
       "commands": [
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L485",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/waveform.rs#L421",
       "clips": [
         "bar-seek.gif",
         "bar-cancel.gif",
@@ -326,14 +326,14 @@
       "title": "Adjust volume",
       "trigger": "The user drags the slider or presses a volume key.",
       "state": "Player bar.",
-      "response": "The slider follows the pointer. Each keypress changes volume by five points. If a device omits volume, `:volume` suggests using the device instead of showing 0%.",
-      "check": "Check the same volume in full-screen lyrics. On a narrow window click the speaker first. If zero pauses playback, raise the volume and press Space.",
+      "response": "The slider follows the pointer. Each keypress changes volume by five points. If an external player doesn't report volume, `:volume` tells you to use that device.",
+      "check": "Hold the slider at 50%. Press F11 or Ctrl+⌘+F on Mac to switch to full screen. Release. The level stays at 50%. With `pause_at_zero_volume` on, turn down to zero, raise the volume and press Space.",
       "keys": "+ · = · −",
       "commands": [
         "volume"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2845",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar/volume.rs#L74",
       "clips": [
         "bar-slider.gif",
         "bar-toast.gif",
@@ -347,8 +347,8 @@
       "title": "Mute playback",
       "trigger": "The user presses m or clicks the speaker.",
       "state": "Sound on.",
-      "response": "Audio goes silent. Both volume controls show mute. Holding `m` or clicking the slider without dragging leaves it muted.",
-      "check": "Unmute restores the last level or 25% on a device connected muted. If it stops reporting volume, `m` explains where to change it.",
+      "response": "The speaker shows mute and the slider dims. Hold the slider still, press m to mute and release. Sound stays off until you unmute or press the slider again.",
+      "check": "Hold m. It toggles once. Unmute restores the saved level or 25% if an external player first reported zero. If it stops reporting volume, m tells you where to change it.",
       "keys": "m",
       "commands": [
         "mute"

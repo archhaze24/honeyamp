@@ -312,15 +312,19 @@
       "box": [1280, 0, 452, 358],
       "color": "4",
       "title": "Full screen",
-      "trigger": "The user switches the app to full screen.",
+      "trigger": "Press Ctrl+⌘+F on macOS or F11 on Windows and Linux.",
       "state": "App window.",
       "response": "The system expands the window and the grid resizes.",
-      "check": "Hold the shortcut. The window stays full screen until you press it again. The `f` key opens lyrics separately.",
+      "check": "Hold the shortcut. Full screen stays on until you press it again. The f key opens lyrics separately. Hold the volume slider, mute with m and restore the window. Release. Sound stays off.",
       "keys": "Ctrl+⌘+F / F11",
       "commands": [
         "toggle-fullscreen"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
+      "see": [
+        "lyrics",
+        "playback"
+      ]
     },
     {
       "id": "window-mac",

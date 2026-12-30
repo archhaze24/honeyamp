@@ -282,7 +282,7 @@ pub struct Waveform {
     stale: bool,
     hover: Option<f32>,
     preview: Preview,
-    drag: Option<f32>,
+    drag: Option<pointer::Drag>,
     // Position before release and when the command went out. Older decoder
     // ticks can arrive until the requested range has been read.
     seeking: Option<(f32, std::time::Instant)>,
@@ -382,7 +382,7 @@ impl Waveform {
 
     /// The position under the pointer, while it is over the bar or dragging.
     pub fn pointer_position(&self) -> Option<f32> {
-        self.drag.or(self.hover)
+        self.drag.map(|drag| drag.at).or(self.hover)
     }
 
     /// Escape cancels a held seek, but a simple hover must not eat the key.
@@ -411,16 +411,21 @@ impl Waveform {
         changed
     }
 
-    fn pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
-        if let Some(event) = self.handle_pointer(pointer) {
+    fn pointer(&mut self, pointer: Pointer, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        if let Some(event) = self.handle_pointer_at(pointer, bounds) {
             cx.emit(event);
             cx.notify();
         }
     }
 
-    fn handle_pointer(&mut self, pointer: Pointer) -> Option<WaveformEvent> {
+    fn handle_pointer_at(&mut self, pointer: Pointer, bounds: Bounds<Pixels>) -> Option<WaveformEvent> {
         if self.seek_mode == SeekMode::Disabled {
             return None;
+        }
+        if !matches!(pointer, Pointer::Down(_)) && self.drag.is_some_and(|drag| drag.displaced(bounds)) {
+            self.drag = None;
+            self.preview = Preview::off();
+            return Some(WaveformEvent::Hover(None));
         }
         match pointer {
             Pointer::Down(at) => {
@@ -428,11 +433,12 @@ impl Waveform {
                 if self.seek_mode == SeekMode::Immediate {
                     self.preview = Preview::off();
                 }
-                self.drag = Some(at);
+                self.drag = Some(pointer::Drag::new(at, bounds));
                 Some(WaveformEvent::Scrub(at))
             }
             Pointer::Move { at, .. } if self.drag.is_some() => {
-                (self.drag.replace(at) != Some(at)).then_some(WaveformEvent::Scrub(at))
+                let previous = self.drag.replace(pointer::Drag::new(at, bounds))?;
+                (previous.at != at).then_some(WaveformEvent::Scrub(at))
             }
             Pointer::Move { inside, at } => {
                 let hover = inside.then_some(at);
@@ -459,7 +465,7 @@ impl Waveform {
         if self.seek_mode == SeekMode::Buffered {
             (self.progress, self.pointer_position())
         } else {
-            (self.drag.unwrap_or(self.progress), self.hover)
+            (self.drag.map_or(self.progress, |drag| drag.at), self.hover)
         }
     }
 
@@ -568,11 +574,12 @@ impl Waveform {
                 let exited = entity.clone();
                 window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
                     if phase == DispatchPhase::Bubble && exited.read(cx).hover.is_some() {
-                        exited.update(cx, |this, cx| this.pointer(Pointer::Move { inside: false, at: 0.0 }, cx));
+                        exited
+                            .update(cx, |this, cx| this.pointer(Pointer::Move { inside: false, at: 0.0 }, bounds, cx));
                     }
                 });
                 pointer::track(&hitbox, window, move |pointer, _, cx| {
-                    entity.update(cx, |this, cx| this.pointer(pointer, cx));
+                    entity.update(cx, |this, cx| this.pointer(pointer, bounds, cx));
                 });
             },
         )
@@ -594,6 +601,36 @@ impl Render for Waveform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Waveform {
+        fn handle_pointer(&mut self, pointer: Pointer) -> Option<WaveformEvent> {
+            self.handle_pointer_at(pointer, Bounds::default())
+        }
+    }
+
+    #[test]
+    fn moving_the_waveform_under_a_held_pointer_cancels_the_preview() {
+        let bounds = Bounds::new(point(px(100.), px(15.)), size(px(120.), px(20.)));
+        for mode in [SeekMode::Immediate, SeekMode::Buffered] {
+            for event in [Pointer::Move { inside: false, at: 1. }, Pointer::Up { inside: true, at: 0.1 }] {
+                let mut bar = Waveform::empty();
+                bar.seek_mode = mode;
+                bar.progress = 0.25;
+                bar.handle_pointer_at(Pointer::Down(0.5), bounds);
+                let mut resized = bounds;
+                resized.size.width += px(100.);
+                assert_eq!(bar.handle_pointer_at(event, resized), Some(WaveformEvent::Hover(None)));
+                assert_eq!(bar.pointer_position(), None);
+                assert_eq!(bar.handle_pointer_at(Pointer::Up { inside: true, at: 0.1 }, resized), None);
+                assert_eq!(bar.progress, 0.25);
+                bar.handle_pointer_at(Pointer::Down(0.6), resized);
+                assert_eq!(
+                    bar.handle_pointer_at(Pointer::Up { inside: true, at: 0.7 }, resized),
+                    Some(WaveformEvent::Seek(0.7))
+                );
+            }
+        }
+    }
 
     #[test]
     fn only_the_span_between_playhead_and_pointer_changes_including_its_edges() {

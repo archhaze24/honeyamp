@@ -25,6 +25,25 @@ pub(crate) enum Pointer {
     Up { inside: bool, at: f32 },
 }
 
+/// The same physical press must not move the playhead or unmute audio
+/// when resizing the window puts another part of the track under the pointer.
+#[derive(Clone, Copy)]
+pub(crate) struct Drag {
+    pub at: f32,
+    left: Pixels,
+    width: Pixels,
+}
+
+impl Drag {
+    pub fn new(at: f32, bounds: Bounds<Pixels>) -> Self {
+        Self { at, left: bounds.left(), width: bounds.size.width }
+    }
+
+    pub fn displaced(self, bounds: Bounds<Pixels>) -> bool {
+        self.left != bounds.left() || self.width != bounds.size.width
+    }
+}
+
 /// The horizontal position of a point inside bounds, from 0 to 1.
 pub(crate) fn fraction(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
     let width = f32::from(bounds.size.width);

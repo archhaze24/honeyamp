@@ -201,7 +201,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Full screen\n\n`Ctrl+⌘+F / F11`\n\nThe user switches the app to full screen.\n\n**Response** The system expands the window and the grid resizes.\n\n[[window#W14|W14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
+      "text": "### Full screen\n\n`Ctrl+⌘+F / F11`\n\nPress Ctrl+⌘+F on macOS or F11 on Windows and Linux.\n\n**Response** The system expands the window and the grid resizes.\n\n[[window#W14|W14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[lyrics.canvas|Lyrics and Now Playing]] · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "window-mac",

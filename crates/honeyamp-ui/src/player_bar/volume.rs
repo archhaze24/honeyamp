@@ -25,7 +25,7 @@ pub(crate) struct VolumeSlider {
     level: Tween,
     // Keep the latest backend level while the pointer controls the display.
     reported: f32,
-    drag: Option<f32>,
+    drag: Option<pointer::Drag>,
 }
 
 impl VolumeSlider {
@@ -71,10 +71,10 @@ impl VolumeSlider {
         true
     }
 
-    fn pointer(&mut self, pointer: Pointer, clock: &Clock) -> Option<f32> {
+    fn pointer(&mut self, pointer: Pointer, bounds: Bounds<Pixels>, clock: &Clock) -> Option<f32> {
         let at = match pointer {
             Pointer::Down(at) => {
-                self.drag = Some(at);
+                self.drag = Some(pointer::Drag::new(at, bounds));
                 if self.level.target() == at && !self.muted() {
                     return None;
                 }
@@ -82,12 +82,16 @@ impl VolumeSlider {
             }
             Pointer::Move { at, .. } | Pointer::Up { at, .. } => {
                 let previous = self.drag?;
+                if previous.displaced(bounds) {
+                    self.finish(clock);
+                    return None;
+                }
                 if matches!(pointer, Pointer::Up { .. }) {
                     self.finish(clock);
                 } else {
-                    self.drag = Some(at);
+                    self.drag = Some(pointer::Drag::new(at, bounds));
                 }
-                if previous == at {
+                if previous.at == at {
                     return None;
                 }
                 at
@@ -166,7 +170,7 @@ impl VolumeSlider {
                     entity.update(cx, |this, cx| {
                         let Some(slider) = this.active_volume() else { return };
                         let before = slider.level;
-                        if let Some(at) = slider.pointer(pointer, Clock::global(cx)) {
+                        if let Some(at) = slider.pointer(pointer, bounds, Clock::global(cx)) {
                             cx.emit(PlayerBarEvent::Volume(at));
                             cx.notify();
                         } else if before != slider.level {
@@ -206,18 +210,46 @@ fn speaker_icon(mute: f32, color: Rgba) -> impl IntoElement {
 mod tests {
     use super::*;
 
+    fn track() -> Bounds<Pixels> {
+        Bounds::new(gpui::point(px(100.), px(10.)), gpui::size(px(80.), px(20.)))
+    }
+
+    #[test]
+    fn a_moving_or_resized_slider_does_not_change_volume_or_unmute_on_release() {
+        let clock = Clock::new();
+        for pointer in [Pointer::Move { inside: false, at: 0. }, Pointer::Up { inside: true, at: 1. }] {
+            for shift in [false, true] {
+                let mut slider = VolumeSlider::new();
+                let mut bounds = track();
+                slider.pointer(Pointer::Down(0.5), bounds, &clock);
+                slider.set_muted(true, &clock);
+                slider.report(0.37, &clock);
+                if shift {
+                    bounds.origin.x += px(40.);
+                } else {
+                    bounds.size.width /= 2.;
+                }
+                assert_eq!(slider.pointer(pointer, bounds, &clock), None);
+                assert!(slider.drag.is_none());
+                assert!(slider.muted());
+                assert_eq!(slider.level.target(), 0.37);
+                assert_eq!(slider.pointer(Pointer::Down(0.8), bounds, &clock), Some(0.8));
+            }
+        }
+    }
+
     #[test]
     fn muting_during_a_stationary_press_survives_motion_and_release() {
         let clock = Clock::new();
         let mut slider = VolumeSlider::new();
-        assert_eq!(slider.pointer(Pointer::Down(0.5), &clock), Some(0.5));
+        assert_eq!(slider.pointer(Pointer::Down(0.5), track(), &clock), Some(0.5));
         assert!(slider.set_muted(true, &clock));
-        assert_eq!(slider.pointer(Pointer::Move { inside: false, at: 0.5 }, &clock), None);
-        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.5 }, &clock), None);
+        assert_eq!(slider.pointer(Pointer::Move { inside: false, at: 0.5 }, track(), &clock), None);
+        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.5 }, track(), &clock), None);
         assert!(slider.muted());
-        assert_eq!(slider.pointer(Pointer::Down(0.5), &clock), Some(0.5));
+        assert_eq!(slider.pointer(Pointer::Down(0.5), track(), &clock), Some(0.5));
         assert!(!slider.muted());
-        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.8 }, &clock), Some(0.8));
+        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.8 }, track(), &clock), Some(0.8));
     }
 
     #[test]
@@ -225,14 +257,14 @@ mod tests {
         let clock = Clock::new();
         for escape in [false, true] {
             let mut slider = VolumeSlider::new();
-            slider.pointer(Pointer::Down(0.5), &clock);
+            slider.pointer(Pointer::Down(0.5), track(), &clock);
             assert!(!slider.report(0.55, &clock));
             assert_eq!(slider.level.target(), 0.5);
             let release = Pointer::Up { inside: true, at: 0.5 };
             if escape {
                 assert!(slider.finish(&clock));
             }
-            assert_eq!(slider.pointer(release, &clock), None);
+            assert_eq!(slider.pointer(release, track(), &clock), None);
             assert_eq!(slider.level.target(), 0.55);
             assert!(slider.drag.is_none());
         }
@@ -242,11 +274,11 @@ mod tests {
     fn moving_the_slider_supersedes_an_earlier_volume_report() {
         let clock = Clock::new();
         let mut slider = VolumeSlider::new();
-        slider.pointer(Pointer::Down(0.5), &clock);
+        slider.pointer(Pointer::Down(0.5), track(), &clock);
         slider.report(0.55, &clock);
         slider.set_muted(true, &clock);
-        assert_eq!(slider.pointer(Pointer::Move { inside: true, at: 0.7 }, &clock), Some(0.7));
-        assert_eq!(slider.pointer(Pointer::Up { inside: true, at: 0.7 }, &clock), None);
+        assert_eq!(slider.pointer(Pointer::Move { inside: true, at: 0.7 }, track(), &clock), Some(0.7));
+        assert_eq!(slider.pointer(Pointer::Up { inside: true, at: 0.7 }, track(), &clock), None);
         assert_eq!(slider.level, Tween::fixed(0.7));
         assert!(!slider.muted());
     }
@@ -256,12 +288,12 @@ mod tests {
         let mut clock = Clock::new();
         clock.set_reduce_motion(true);
         let mut slider = VolumeSlider::new();
-        slider.pointer(Pointer::Down(0.7), &clock);
+        slider.pointer(Pointer::Down(0.7), track(), &clock);
         slider.report(0.42, &clock);
         assert!(slider.finish(&clock));
         assert!(!slider.finish(&clock));
-        assert_eq!(slider.pointer(Pointer::Move { inside: false, at: 1.0 }, &clock), None);
-        assert_eq!(slider.pointer(Pointer::Up { inside: true, at: 0.1 }, &clock), None);
+        assert_eq!(slider.pointer(Pointer::Move { inside: false, at: 1.0 }, track(), &clock), None);
+        assert_eq!(slider.pointer(Pointer::Up { inside: true, at: 0.1 }, track(), &clock), None);
         assert_eq!(slider.level.value(clock.now()), 0.42);
     }
 

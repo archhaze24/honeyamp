@@ -36,8 +36,14 @@ The queue groups tracks by album or by the playlist you queued. Its heading show
 Dimmed tracks are behind you in playback order. **Up next** on the full-screen lyrics screen
 shows the order you will hear.
 
-Click the speaker to mute or unmute. The dimmed slider shows the saved volume while muted.
-Moving the slider restores sound at the new level.
+In the main player bar, click the speaker to mute or unmute. The dimmed slider shows
+the saved volume. The speaker works the same way in [full-screen lyrics](#lyrics)
+unless the window is too narrow for the slider. Then click the speaker to open the slider
+and a separate mute button.
+
+Press `m` to mute or unmute in either view. If you mute while dragging the slider,
+release the mouse button without moving to stay muted, even after a resize. Clicking
+the slider, dragging it to a new level or pressing `+` or `-` restores sound.
 
 While the queue has keyboard focus, a track change keeps your selection in place, even when
 the next album starts. Esc clears all marks first. With nothing marked, Esc returns to the grid and follows playback again.
@@ -360,6 +366,10 @@ run `:history-sync` and select **Enable sync** for the same folder.
 The seek bar shows the track's waveform: its loudness from start to end as a row of bars, the played part lit, so you
 can see the quiet intro and the loud chorus. The waveform is computed in the background
 when a track starts. `,w` switches it off and on. Dots show progress while the waveform loads or when you turn it off. When another player such as Spotify plays the audio, honeyamp shows a solid bar. Hover over the bar to preview the time, then click or drag to seek.
+
+If resizing the window shifts or stretches the seek bar or volume slider under your pointer,
+honeyamp cancels the drag. The volume stays at the last level you set and the track keeps
+its position. Release the mouse button and start a new drag.
 
 Press `w` to go back ten seconds or `e` to skip ahead ten seconds.
 Some music services send a song in one download. If honeyamp says you can only seek in the part
