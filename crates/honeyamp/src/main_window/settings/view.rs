@@ -400,7 +400,8 @@ impl View<'_> {
                 .child(config);
         }
         let sidebar_focused = self.focused(Focus::Sidebar);
-        let fill = self.effects.value("sidebar-fill", !sidebar_focused);
+        let show_ring = sidebar_focused && honeyamp_ui::keyboard_cursor::visible(self.window, self.app);
+        let fill = self.effects.value("sidebar-fill", !show_ring);
         let nav = state.rows.sections.iter().map(String::as_str).enumerate().map(|(index, section)| {
             let active = section == state.menu_section() && state.query.trim().is_empty();
             let focused = section == state.menu_section() && sidebar_focused;

@@ -86,7 +86,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3123) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · j · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and tracks fade in. A click outlines the open cover immediately. Press j to move that outline to the first track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3123) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r01-a-6-B11",
@@ -214,7 +214,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3123) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · j · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and tracks fade in. A click outlines the open cover immediately. Press j to move that outline to the first track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3123) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r02-a-4-B10",
@@ -580,7 +580,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2183) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows. Mouse input leaves only the open cover outlined.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2183) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r04-b-3-Q04",
@@ -628,7 +628,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2183) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows. Mouse input leaves only the open cover outlined.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2183) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r05-a-1-L01",
@@ -1172,7 +1172,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nPress Esc in the section list.\n\n**Response** Settings fades out. The previous pane receives the next shortcut, even during the fade.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1423) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
+      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nPress Esc in the section list.\n\n**Response** Settings fades out. The previous pane receives the next shortcut, even during the fade.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1424) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "r08-a-8-R03",
@@ -1212,7 +1212,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Switch sections\n\n`j k · ↑ ↓ · Home · End`\n\nThe user selects another section with the arrow keys.\n\n**Response** The current page fades out before the next heading appears. A full transition takes 250 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-panel.gif) · [[settings#S02|S02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L106) · [[routes#Route 08|↗08]]"
+      "text": "### Switch sections\n\n`j k · ↑ ↓ · Home · End`\n\nClick a section or choose it with the arrow keys.\n\n**Response** The selected section stays highlighted with the mouse. The current page fades out before the next heading appears. A full transition takes 250 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a995f78302897dac77c182a5f25ea5abac5c81f0/clips/settings-panel.gif) · [[settings#S02|S02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L106) · [[routes#Route 08|↗08]]"
     },
     {
       "id": "r08-b-2-S66",
@@ -1242,7 +1242,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nPress Esc in the section list.\n\n**Response** Settings fades out. The previous pane receives the next shortcut, even during the fade.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1423) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
+      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nPress Esc in the section list.\n\n**Response** Settings fades out. The previous pane receives the next shortcut, even during the fade.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1424) · [[window.canvas|Window and focus]] · [[routes#Route 08|↗08]]"
     },
     {
       "id": "r08-b-5-R03",
@@ -1300,7 +1300,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open an album\n\n`Enter · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and track rows fade in.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3123) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · j · Esc`\n\nThe user clicks a closed cover or presses Enter.\n\n**Response** The grid opens below the row. The cover, heading and tracks fade in. A click outlines the open cover immediately. Press j to move that outline to the first track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3123) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r09-a-1-B10",
@@ -1478,7 +1478,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L873) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L874) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r10-a-4-P11",
@@ -2564,7 +2564,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L873) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Find plugins\n\n`]`\n\nPress `]` on Installed or connect a catalog during setup.\n\n**Response** The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L874) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "r17-a-5-P18",

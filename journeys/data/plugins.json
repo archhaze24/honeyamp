@@ -78,7 +78,7 @@
       "check": "The page moves up and fades. Press `[` to reverse the transition. Reduced motion skips the slide. A gamepad hides key hints. With network access off, check the message below the list.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L873",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L874",
       "clips": [
         "settings-tabs.gif"
       ]

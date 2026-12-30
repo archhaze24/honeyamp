@@ -63,7 +63,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Cycle focus\n\n`Tab · Shift+Tab`\n\nThe user presses Tab or Shift+Tab.\n\n**Response** Focus cycles between panels. A click hides the keyboard outline. Tab brings it back and moves focus. If the cursor is off screen, the first press reveals it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [[window#W01|W01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)"
+      "text": "### Cycle focus\n\n`Tab · Shift+Tab`\n\nThe user presses Tab or Shift+Tab.\n\n**Response** Focus cycles between panels. A click hides the keyboard cursor but keeps the open album outlined. Tab moves focus or reveals an offscreen cursor first.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [[window#W01|W01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)"
     },
     {
       "id": "W02",

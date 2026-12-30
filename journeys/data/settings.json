@@ -77,9 +77,9 @@
       "box": [0, 540, 452, 358],
       "color": "5",
       "title": "Switch sections",
-      "trigger": "The user selects another section with the arrow keys.",
+      "trigger": "Click a section or choose it with the arrow keys.",
       "state": "General section.",
-      "response": "The current page fades out before the next heading appears. A full transition takes 250 ms.",
+      "response": "The selected section stays highlighted with the mouse. The current page fades out before the next heading appears. A full transition takes 250 ms.",
       "check": "Switch back mid-transition. The visible page keeps its position and opacity. Reduced motion switches instantly.",
       "keys": "j k · ↑ ↓ · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
@@ -112,7 +112,7 @@
       "title": "Focus settings",
       "trigger": "The user presses Tab in the section list.",
       "state": "Selected section.",
-      "response": "The focus ring moves to the current setting or stays on the section if the list is empty.",
+      "response": "The focus ring moves to the current setting or stays on the section if the list is empty. The section stays shaded while you use the mouse.",
       "check": "At the top level, Left, `h` or Esc returns to the sections. On a plugin page, the same keys return to its original list or search result.",
       "keys": "→ · l · Tab · Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
@@ -218,7 +218,7 @@
       "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L986",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L987",
       "clips": [
         "settings-choice.gif"
       ]
@@ -274,7 +274,7 @@
       "check": "Esc backs out one level at a time. Ctrl+comma or ⌘+comma closes all of Settings. Press the same shortcut again during the fade. Settings reopens without a flash.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1423",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1424",
       "see": [
         "window"
       ],
@@ -930,7 +930,7 @@
       "check": "The size beside this button drops to 0 B and stays there. The music size stays the same.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L678"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L679"
     },
     {
       "id": "S54",
@@ -1257,7 +1257,7 @@
       "response": "After a delay a tooltip shows the full text.",
       "check": "Moving the pointer away hides the tooltip. Short button labels have no tooltip.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L466",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L467",
       "clips": [
         "settings-tip.gif"
       ]

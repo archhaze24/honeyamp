@@ -9,7 +9,7 @@ Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+,
   your selection before the search. If that row disappeared, focus returns to the section list.
 - Use `j` and `k` to move down and up. Press `l` to enter the settings list and `h` to return to the sections.
   Press Enter to flip a switch, edit a field or open a menu.
-- Clicking a setting name hides the outline and leaves the keyboard in the section list.
+- Clicking a setting name hides the keyboard outline. The current section stays highlighted.
   Press Tab to return to the setting you clicked or ↓ to select the next section.
   If you scrolled the current section out of view, the first Tab reveals the section. Press Tab again for the setting.
 - If you scroll past the selected setting while navigating the settings list,

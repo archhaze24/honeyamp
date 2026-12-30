@@ -3649,13 +3649,90 @@ impl Model {
     pub fn inner_shown(&self, now: Time) -> f32 {
         if self.focus() == GridFocus::Tiles { 0.0 } else { self.inner_shown.value(now) }
     }
+
+    /// Pointer input marks the open cover. Keep it as the starting shape for
+    /// the first keyboard move only if the cursor is still on that cover.
+    pub(super) fn cursor_frame(&mut self, keyboard_visible: bool, focused: bool, now: Time) -> CursorFrame {
+        use super::cursor::Target;
+        let focus = self.focus();
+        let mut frame = CursorFrame::default();
+        if keyboard_visible {
+            if focused {
+                frame.focus = Some(focus);
+                frame.target = match focus {
+                    GridFocus::Tiles => Some(Target::Tiles),
+                    GridFocus::Strip => Some(Target::Strip),
+                    GridFocus::Meta => Some(Target::Meta),
+                    GridFocus::Tracks => self.track_cursor().map(|(album, track)| Target::Track(album, track)),
+                };
+            }
+            if focus == GridFocus::Tiles && !self.albums.is_empty() {
+                let pulse = self.ring_pulse(now);
+                let opacity = if focused { 1. } else { 0.55 + 0.45 * pulse } * self.ring_shown(now);
+                frame.tile = Some(TileRing { album: self.selected, opacity, pulse });
+            }
+            return frame;
+        }
+
+        // Stop the old selection's springs so even an immediate keyboard
+        // step starts at the clicked cover.
+        self.ring.0.snap(0.);
+        self.ring.1.snap(0.);
+        if focus == GridFocus::Tiles {
+            self.ring_shown = Tween::fixed(1.);
+        } else if focus == GridFocus::Strip {
+            self.inner_shown = Tween::fixed(1.);
+        }
+        let selected = self.selected;
+        let Some(panel) = self.open_panel_mut() else { return frame };
+        if let Some(group) = panel.group_mut() {
+            group.ring.0.snap(0.);
+            group.ring.1.snap(0.);
+            if let Some((album, _)) = &group.open {
+                frame.group_album = Some(*album);
+                if focused && focus == GridFocus::Strip && *album == group.selected {
+                    frame.target = Some(Target::Strip);
+                }
+                return frame;
+            }
+            // Closing the album leaves the cursor in the group.
+            if focus != GridFocus::Tiles {
+                return frame;
+            }
+        }
+        frame.tile = Some(TileRing { album: panel.album, opacity: 1., pulse: 0. });
+        if focused && focus == GridFocus::Tiles && panel.album == selected {
+            frame.target = Some(Target::Tiles);
+        }
+        frame
+    }
+}
+
+#[derive(Default)]
+pub(super) struct CursorFrame {
+    /// Only keyboard focus enables marquees and cursors inside the panel.
+    pub focus: Option<GridFocus>,
+    /// The shape to remember for the next move, including a clicked cover.
+    pub target: Option<super::cursor::Target>,
+    pub tile: Option<TileRing>,
+    pub group_album: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct TileRing {
+    pub album: usize,
+    pub opacity: f32,
+    pub pulse: f32,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        album_grid::{AlbumTrack, GroupAlbum, MetaPart, TrackMark},
+        album_grid::{
+            AlbumTrack, GroupAlbum, MetaPart, TrackMark,
+            cursor::{Morph, Shape, Target},
+        },
         images,
         tint::{Palette, Rgb, mix},
     };
@@ -5387,6 +5464,104 @@ mod tests {
         assert_eq!(origin(&model, landed), first);
         assert!(model.step(GridStep::Right, &clock, landed));
         assert_eq!(origin(&model, landed), (geometry.cell_left(1), first.1));
+    }
+
+    #[test]
+    fn a_click_outlines_only_the_open_cover_until_it_closes() {
+        let (mut model, clock) = grid();
+        let cover = |album| Some(TileRing { album, opacity: 1., pulse: 0. });
+        let closed = model.cursor_frame(false, true, Time(0.));
+        assert_eq!(closed.tile, None);
+        assert_eq!(closed.target, None);
+
+        // Interrupt a keyboard step, switch along the row, then cross rows.
+        model.step(GridStep::Right, &clock, Time(1.));
+        for (album, now) in [(3, Time(1.02)), (2, Time(1.07)), (6, Time(1.12))] {
+            model.activate(album, &clock, now);
+            model.open(AlbumKey(album as u64), details(3), &clock, now);
+            model.prepare(now, WIDTH, HEIGHT, 0., &clock);
+            let frame = model.cursor_frame(false, true, now);
+            assert_eq!(frame.tile, cover(album));
+            assert_eq!(frame.focus, None);
+            assert_eq!(frame.target, Some(Target::Tiles));
+            assert_eq!(model.ring.0.value(now), 0.);
+            assert_eq!(model.ring.1.value(now), 0.);
+        }
+
+        let now = Time(2.);
+        model.focus_tile(7, &clock, now);
+        assert_eq!(model.cursor_frame(false, false, now).tile, cover(6));
+        assert_eq!(model.cursor_frame(false, true, now).target, None);
+        model.activate(6, &clock, now);
+        let closing = model.cursor_frame(false, true, now);
+        assert_eq!(closing.tile, None);
+        assert_eq!(closing.target, None);
+        assert_eq!(model.cursor_frame(true, true, now).tile, cover(6));
+        assert_eq!(model.cursor_frame(true, false, now).tile.unwrap().opacity, 0.55);
+    }
+
+    #[test]
+    fn a_click_in_a_group_outlines_the_open_album_until_the_card_closes() {
+        let (mut model, clock) = grid();
+        model.open_group(AlbumKey(0), group(1000..1004), &clock, Time(1.));
+        model.prepare(Time(2.), WIDTH, HEIGHT, 0., &clock);
+        for index in [1, 2] {
+            let now = Time(2. + index as f64 * 0.05);
+            model.activate_strip(index, &clock, now);
+            model.open_group_album(AlbumKey(0), AlbumKey(1000 + index as u64), details(3), &clock, now);
+            model.prepare(now, WIDTH, HEIGHT, 0., &clock);
+            let frame = model.cursor_frame(false, true, now);
+            assert_eq!(frame.tile, None);
+            assert_eq!(frame.group_album, Some(index));
+            assert_eq!(frame.target, Some(Target::Strip));
+            assert_eq!(frame.focus, None);
+        }
+        model.activate_strip(2, &clock, Time(3.));
+        let closing = model.cursor_frame(false, true, Time(3.));
+        assert_eq!(closing.tile, None);
+        assert_eq!(closing.group_album, None);
+        assert_eq!(closing.target, None);
+        assert_eq!(model.cursor_frame(true, true, Time(3.)).target, Some(Target::Strip));
+    }
+
+    #[test]
+    fn the_first_keyboard_step_after_a_click_starts_at_the_open_cover() {
+        for reduce in [false, true] {
+            let (mut model, mut clock) = grid();
+            clock.set_reduce_motion(reduce);
+            model.open(AlbumKey(0), details(3), &clock, Time(1.));
+            model.put_track_cursor(1, &clock, Time(2.));
+            model.prepare(Time(2.), WIDTH, HEIGHT, 0., &clock);
+            assert_eq!(model.cursor_frame(true, true, Time(2.)).tile, None);
+            assert_eq!(model.cursor_frame(false, true, Time(2.)).tile.unwrap().album, 0);
+
+            let click = Time(3.);
+            model.activate(1, &clock, click);
+            model.open(AlbumKey(1), details(3), &clock, click);
+            model.prepare(click, WIDTH, HEIGHT, 0., &clock);
+            let clicked = model.cursor_frame(false, true, click);
+            assert_eq!(clicked.tile, Some(TileRing { album: 1, opacity: 1., pulse: 0. }));
+            let from = clicked.target.unwrap();
+            assert_eq!(from, Target::Tiles);
+
+            let down = click.after(0.016);
+            assert!(!model.reveal_hidden_cursor(&clock, down));
+            assert!(model.step(GridStep::Down, &clock, down));
+            model.prepare(down, WIDTH, HEIGHT, 0., &clock);
+            let moved = model.cursor_frame(true, true, down);
+            let to = moved.target.unwrap();
+            assert_eq!(to, Target::Track(AlbumKey(1), 0));
+            assert_eq!(moved.tile, None);
+            let cover = Shape::ring(Default::default(), 12., 2., 1., 0.3);
+            let row = Shape::ring(Default::default(), 6., 1., 0.72, 0.);
+            let morph = Morph::retarget(None, from, to, cover, &clock, down).unwrap();
+            assert_eq!(morph.moving(down), !reduce);
+            assert_eq!(morph.at(&row, down), if reduce { row } else { cover });
+            let next = morph.at(&row, down.after(0.016));
+            if !reduce {
+                assert!(row.radius < next.radius && next.radius < cover.radius);
+            }
+        }
     }
 
     #[test]

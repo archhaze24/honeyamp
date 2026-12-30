@@ -540,7 +540,8 @@ in the title-bar menu (…), or run `:filter-clear`.
 
 The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears all marks.
 
-A click hides the keyboard outline. Press an arrow key, `h`, `j`, `k`, `l` or Tab to bring it back and move.
+A click hides the keyboard cursor. The open album keeps its outline. Press `j` to move it to the first track.
+Arrow keys, `h`, `j`, `k`, `l` and Tab bring the cursor back and move it.
 If you scrolled the cursor out of view, the first press shows it. Volume and playback keys leave the outline hidden.
 
 | Key | Goes to |

@@ -32,9 +32,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Start** General section.
 
-**Event** The user selects another section with the arrow keys.
+**Event** Click a section or choose it with the arrow keys.
 
-**Response** The current page fades out before the next heading appears. A full transition takes 250 ms.
+**Response** The selected section stays highlighted with the mouse. The current page fades out before the next heading appears. A full transition takes 250 ms.
 
 **Check** Switch back mid-transition. The visible page keeps its position and opacity. Reduced motion switches instantly.
 
@@ -71,7 +71,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user presses Tab in the section list.
 
-**Response** The focus ring moves to the current setting or stays on the section if the list is empty.
+**Response** The focus ring moves to the current setting or stays on the section if the list is empty. The section stays shaded while you use the mouse.
 
 **Check** At the top level, Left, `h` or Esc returns to the sections. On a plugin page, the same keys return to its original list or search result.
 
@@ -182,7 +182,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L986)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L987)
 
 - GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
 
@@ -238,7 +238,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Esc backs out one level at a time. Ctrl+comma or ⌘+comma closes all of Settings. Press the same shortcut again during the fade. Settings reopens without a flash.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1423) · [Window and focus](window.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1424) · [Window and focus](window.md) · [Route 08](routes.md#route-08)
 
 - GIF · [Settings starts to close, reopens and fades back to the library](https://raw.githubusercontent.com/archhaze24/honeyamp-media/897e8a9523c4b144f0fdbfd7bc7b80af6d1304eb/clips/settings-open.gif)
 
@@ -907,7 +907,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** The size beside this button drops to 0 B and stays there. The music size stays the same.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L678)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L679)
 
 ### S54
 
@@ -1226,7 +1226,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Moving the pointer away hides the tooltip. Short button labels have no tooltip.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L466)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L467)
 
 - GIF · [A tooltip reveals the full value of a truncated setting](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tip.gif)
 

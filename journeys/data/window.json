@@ -40,7 +40,7 @@
       "title": "Cycle focus",
       "trigger": "The user presses Tab or Shift+Tab.",
       "state": "Grid, queue or left panel.",
-      "response": "Focus cycles between panels. A click hides the keyboard outline. Tab brings it back and moves focus. If the cursor is off screen, the first press reveals it.",
+      "response": "Focus cycles between panels. A click hides the keyboard cursor but keeps the open album outlined. Tab moves focus or reveals an offscreen cursor first.",
       "check": "Switching panels clears the selection and keeps the queue. Esc returns to the grid. A dialog or plugin panel keeps focus after `honeyamp cmd focus-next`.",
       "keys": "Tab · Shift+Tab",
       "commands": [
@@ -59,7 +59,7 @@
       "trigger": "Press Ctrl+H for the left panel, Ctrl+L for the queue or Ctrl+J or Ctrl+K for the grid.",
       "state": "Main window.",
       "response": "The keyboard outline returns when you move with arrows, hjkl or a focus shortcut. Volume and pause keep it hidden after a click.",
-      "check": "The `gq` and `gl` shortcuts also locate the current song and lyric line respectively.",
+      "check": "Click a cover, then adjust the volume. Its outline stays bright. Press j and watch it move to the first track. Use gq and gl to find the playing song and lyric.",
       "keys": "Ctrl+H/L · Ctrl+J/K",
       "commands": [
         "focus",

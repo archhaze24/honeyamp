@@ -344,6 +344,8 @@ struct PanelPlace<'a> {
     shown: f32,
     /// Where the keyboard cursor is, while the grid has the keyboard.
     focus: Option<GridFocus>,
+    /// The open album to outline inside a group after a click.
+    group_album: Option<usize>,
 }
 
 /// The warning of an album with tag notes: its side, how far it sits from the cover's
@@ -758,8 +760,8 @@ pub struct AlbumGrid {
     /// being built: the music moves it only while it is on screen.
     bars: PlayingBars,
     bars_frame: [f32; playing_bars::BARS],
-    /// Where the keyboard cursor is drawn, noted as each frame is prepared, and the
-    /// position it was targeting in the last frame (`None` without the keyboard).
+    /// The last cursor shape and target, including the open cover where
+    /// keyboard navigation can resume after a click.
     cursor_mark: cursor::Mark,
     cursor_target: Option<cursor::Target>,
     cursor_origin: Pixels,
@@ -1867,10 +1869,15 @@ impl AlbumGrid {
         self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
-        let grid_focused =
-            self.cursor_enabled && self.focus.is_focused(window) && crate::keyboard_cursor::visible(window, cx);
-        // Where the selected cell is drawn this frame, for the ring to stay on it.
+        let keyboard_visible = crate::keyboard_cursor::visible(window, cx);
+        let model::CursorFrame { focus, target, tile: ring, group_album } = if self.cursor_enabled {
+            self.model.cursor_frame(keyboard_visible, self.focus.is_focused(window), now)
+        } else {
+            Default::default()
+        };
+        // The open cover and the selection can be different tiles.
         let mut selected_place = None;
+        let mut ring_place = None;
 
         // A stand-in moves from the previous shape to the new target's laid-out bounds.
         let origin = bounds.top() - px(scroll);
@@ -1883,20 +1890,10 @@ impl AlbumGrid {
         if let Some(morph) = &mut self.morph {
             morph.from.bounds.origin.y += delta;
         }
-        let focus = grid_focused.then(|| self.model.focus());
-        let target = match focus {
-            Some(GridFocus::Tiles) => Some(cursor::Target::Tiles),
-            Some(GridFocus::Strip) => Some(cursor::Target::Strip),
-            Some(GridFocus::Meta) => Some(cursor::Target::Meta),
-            Some(GridFocus::Tracks) => self
-                .model
-                .open_panel()
-                .and_then(Panel::album_body)
-                .map(|body| cursor::Target::Track(body.key, body.cursor)),
-            None => None,
-        };
         let clock = Clock::global(cx);
-        if target != self.cursor_target {
+        if !keyboard_visible {
+            self.morph = None;
+        } else if target != self.cursor_target {
             self.morph = match (self.cursor_target, target, last_shape, self.model.track_ring) {
                 (Some(cursor::Target::Track(a, _)), Some(cursor::Target::Track(b, _)), Some(shape), Some(ring))
                     if a == b =>
@@ -1908,8 +1905,8 @@ impl AlbumGrid {
                 }
                 _ => None,
             };
-            self.cursor_target = target;
         }
+        self.cursor_target = target;
         // A reordered track already carries its outline along its own path.
         let follows_row = self.playlist_editing
             && self
@@ -1934,7 +1931,7 @@ impl AlbumGrid {
         // Which titles are marquees this frame: the selected tile's (the cursor), the one
         // the pointer is on (which scrolls once it has rested there), and for a moment
         // the ones before them, gliding back to their start.
-        let cursor_tile = grid_focused.then(|| self.model.albums.get(selected).map(|album| album.key)).flatten();
+        let cursor_tile = focus.and_then(|_| self.model.key_at(selected));
         let mut marquee_tiles: Vec<AlbumKey> = cursor_tile.into_iter().collect();
         if let Some(pointer) = self.pointer_tile.filter(|key| Some(*key) != cursor_tile) {
             marquee_tiles.push(pointer);
@@ -2024,6 +2021,7 @@ impl AlbumGrid {
                 left: snap_x(self.model.metrics.pad_x),
                 shown: last.shown,
                 focus: None,
+                group_album: None,
             };
             let (panel, _, _) = self.render_panel(place, layout, &frame, window, cx);
             content
@@ -2032,6 +2030,9 @@ impl AlbumGrid {
         for (album, place, mut opacity) in tiles() {
             if album == selected {
                 selected_place = Some(place);
+            }
+            if ring.is_some_and(|r| r.album == album) {
+                ring_place = Some(place);
             }
             // An expanded panel can keep a row active long after its tiles left the viewport.
             if opacity == 0.0 || !place.visible_in(layout) {
@@ -2075,13 +2076,12 @@ impl AlbumGrid {
         // leaves its cell or blinks.
         let model = &self.model;
         let mut tile_ring = None;
-        let section = u8::from(self.cursor_enabled) as f32;
-        if section > 0. && !model.albums.is_empty() {
+        if let Some(model::TileRing { album, opacity, pulse }) = ring {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
-            let place = selected_place.unwrap_or(Place {
-                left: layout.column_left(selected % cols),
-                top: layout.row_top(layout.row_of(selected), false) - scroll,
+            let place = ring_place.unwrap_or(Place {
+                left: layout.column_left(album % cols),
+                top: layout.row_top(layout.row_of(album), false) - scroll,
                 side: layout.cover,
             });
             let left = snap_x(place.left + offset_x) - outset;
@@ -2090,7 +2090,7 @@ impl AlbumGrid {
             let top = if offset_y != 0. && model.reflow.done(now) {
                 let goal = model.scroll.target();
                 let remaining = (goal - prepared.scroll) + offset_y;
-                let target = layout.row_top(layout.row_of(selected), false) - goal;
+                let target = layout.row_top(layout.row_of(album), false) - goal;
                 // Once the grid catches up, roundoff can still alternate
                 // sides of a half pixel on every frame.
                 if remaining.abs() * scale < 0.25 { target } else { target + remaining }
@@ -2099,12 +2099,9 @@ impl AlbumGrid {
             };
             let top = snap_y(top) - outset;
             let side = place.side + 2.0 * outset;
-            // Bright while the keyboard is on the tile, dim while it is elsewhere, and
-            // gone while the cursor is inside a panel: one cursor on screen.
             let ring_radius = if self.portraits { side / 2.0 } else { radius::COVER + outset };
-            let shown = model.ring_shown(now) * section;
-            let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
-            if on_tile {
+            let in_view = top + side > 0.0 && top < height;
+            if target == Some(cursor::Target::Tiles) && (keyboard_visible || in_view) {
                 let ring = Bounds::new(
                     point(bounds.origin.x + px(left) + swipe, bounds.origin.y + px(top)),
                     gpui::size(px(side), px(side)),
@@ -2114,23 +2111,21 @@ impl AlbumGrid {
                 self.cursor_mark.set(Some(shape));
             }
             // While the cursor glides in from elsewhere, its stand-in is the ring.
-            if top + side > 0.0 && top < height && shown > 0.0 && !(on_tile && (morphing || self.page_morph)) {
+            if in_view && opacity > 0.0 && !(focus == Some(GridFocus::Tiles) && (morphing || self.page_morph)) {
                 // After a jump the ring swells a little and glows once, where the
                 // cursor landed; with reduced motion it only brightens.
-                let pulse = model.ring_pulse(now);
                 let clearance = top.min(height - top - side).min(left).min(width - left - side);
                 let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
                 let (grow, stroke) = ring_pulse_size(side, clearance, motion);
-                let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
                 tile_ring = clip_tile(
-                    selected,
+                    album,
                     top - grow..top + side + grow,
                     canvas(
                         |_, _, _| (),
                         move |bounds, _, window, _| {
-                            let glow = (0.3 + 0.35 * pulse) * visible;
-                            let ring = cursor::Shape::ring(bounds, ring_radius + grow, stroke, visible, glow);
-                            let border = Rgba { a: visible, ..palette.text };
+                            let glow = (0.3 + 0.35 * pulse) * opacity;
+                            let ring = cursor::Shape::ring(bounds, ring_radius + grow, stroke, opacity, glow);
+                            let border = Rgba { a: opacity, ..palette.text };
                             ring.paint_with_border(window, border, RING_BLUR + 12. * pulse);
                         },
                     )
@@ -2184,6 +2179,7 @@ impl AlbumGrid {
                 left: snap_x(model.metrics.pad_x),
                 shown,
                 focus,
+                group_album: group_album.filter(|_| !panel.closing),
             };
             if focus == Some(GridFocus::Tracks) {
                 scroll_fraction = place.scroll_fraction;
@@ -3487,8 +3483,7 @@ impl AlbumGrid {
         {
             let card_start = children.len();
             let card_width = GroupGeometry::card_width(width);
-            // A small notch joins the card to its album, as the panel's joins it to its
-            // tile: the album shows that it is open without a ring of its own.
+            // A small notch joins the card to its album even when the cursor moves away.
             let notch_x = geometry.cell_left(*open_index) + side / 2.0 - panel::PAD;
             let notch_color = palette.black(0.16);
             let notch = canvas(
@@ -3550,9 +3545,36 @@ impl AlbumGrid {
             }
         }
 
-        // The ring follows the selection above the covers, even while the selected
-        // row is still outside the viewport. The panel and grid clip it as they scroll.
-        if in_strip && let Some(album) = group.details.albums.get(group.selected) {
+        // A click marks the open cover. Only a visible cover can start a morph.
+        if let Some(index) = place.group_album {
+            let outset = RING_GAP + RING_WIDTH;
+            let left = geometry.cell_left(index) - outset;
+            let top = geometry.row_top(geometry.row_of(index)) - outset;
+            let size = side + 2. * outset;
+            if top < place.shown && place.top + top + size > 0. && place.top + top < self.model.viewport.1 {
+                let mut shape = cursor::Shape::ring(Bounds::default(), radius::COVER + outset, RING_WIDTH, 1., 0.3);
+                shape.border_color = palette.text;
+                let mark = (self.cursor_target == Some(cursor::Target::Strip)).then(|| self.cursor_mark.clone());
+                children.push(
+                    canvas(
+                        move |bounds, _, _| {
+                            let shape = shape.at(bounds);
+                            if let Some(mark) = &mark {
+                                mark.set(Some(shape));
+                            }
+                            shape
+                        },
+                        |_, shape, window, _| shape.paint(window),
+                    )
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .size(px(size))
+                    .into_any_element(),
+                );
+            }
+        } else if in_strip && let Some(album) = group.details.albums.get(group.selected) {
+            // Keyboard movement can start while the selected row is still off screen.
             let (left, mut top) = group.cursor_cover_origin(&geometry, now);
             if top != geometry.row_top(geometry.row_of(group.selected)) {
                 let scale = window.scale_factor();

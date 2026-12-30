@@ -16,7 +16,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user presses Tab or Shift+Tab.
 
-**Response** Focus cycles between panels. A click hides the keyboard outline. Tab brings it back and moves focus. If the cursor is off screen, the first press reveals it.
+**Response** Focus cycles between panels. A click hides the keyboard cursor but keeps the open album outlined. Tab moves focus or reveals an offscreen cursor first.
 
 **Check** Switching panels clears the selection and keeps the queue. Esc returns to the grid. A dialog or plugin panel keeps focus after `honeyamp cmd focus-next`.
 
@@ -36,7 +36,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The keyboard outline returns when you move with arrows, hjkl or a focus shortcut. Volume and pause keep it hidden after a click.
 
-**Check** The `gq` and `gl` shortcuts also locate the current song and lyric line respectively.
+**Check** Click a cover, then adjust the volume. Its outline stays bright. Press j and watch it move to the first track. Use gq and gl to find the playing song and lyric.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [focus](commands.md#focus) · [goto-lyrics](commands.md#goto-lyrics) · [goto-queue](commands.md#goto-queue)
 

@@ -24,7 +24,7 @@ All notable changes to honeyamp are documented here. The format follows
 ### Changed
 
 - [MusicBrainz tag warnings](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
-- Clicking hides the keyboard outline. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
+- Clicking hides the keyboard cursor. The open album keeps its outline and the selected settings section stays highlighted. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
 
 ### Fixed
 
