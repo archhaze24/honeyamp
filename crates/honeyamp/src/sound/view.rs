@@ -239,6 +239,7 @@ impl SoundWindow {
             fade: Tween::window_fade(window, cx, Motion::FADE, |view| &mut view.fade),
         };
         view.sync(cx);
+        view.focus = Some(view.keyboard_target());
         view
     }
 
@@ -727,6 +728,7 @@ impl SoundWindow {
                 .on_click(cx.listener(|view, _, window, cx| view.dismiss(window, cx)));
             return honeyamp_ui::search_popup::message_footer(message.clone(), dismiss, p).opacity(opacity);
         }
+        let mut alternate = None;
         let hints = if external(cx) {
             vec![(0, "escape", tr("ui-close"))]
         } else if self.page == SoundPage::Info {
@@ -755,16 +757,18 @@ impl SoundWindow {
         } else {
             let compact = page_width(window) < 500.;
             let editing = matches!(self.keyboard_target(), Control::Field(_) | Control::Band(_));
+            let (action, other) = if editing { ("settings-edit", "ui-select") } else { ("ui-select", "settings-edit") };
+            alternate = Some(("enter", tr(other)));
             vec![
                 (0, "h j k l", if compact { "" } else { tr("welcome-move") }),
-                (0, "enter", tr(if editing { "settings-edit" } else { "ui-select" })),
+                (0, "enter", tr(action)),
                 (1, "[ ]", tr("sound-tabs")),
                 (3, "p", tr("sound-presets")),
                 (4, "s", tr("sound-save")),
                 (2, "escape", tr("ui-close")),
             ]
         };
-        honeyamp_ui::search_popup::shortcut_footer(&hints, p, window, cx).opacity(opacity)
+        honeyamp_ui::search_popup::shortcut_footer(&hints, alternate, p, window, cx).opacity(opacity)
     }
 }
 
@@ -801,6 +805,13 @@ impl Render for SoundWindow {
                 .child(div().max_w(px(365.)).text_center().text_color(p.text_2).child(tr("sound-external")))
         } else {
             let page = self.panels(&frame, window, cx);
+            let fader = matches!(self.focus, Some(Control::Band(_)))
+                && self.settings.mode == honeyamp_core::sound::EqMode::Graphic;
+            let (radius, width, color) = if fader {
+                (7., 1.5, p.accent)
+            } else {
+                (radius::ROW, 1., if self.adjusting { p.accent_soft } else { p.white(0.7) })
+            };
             column(0.)
                 .flex_1()
                 .min_h_0()
@@ -815,7 +826,8 @@ impl Render for SoundWindow {
                         .restrict_scroll_to_axis()
                         .overflow_y_scroll()
                         // Leave the slide and each panel's shadow inside the scroll viewport.
-                        .child(div().py(px(15.)).px(px(20.)).w_full().child(page)),
+                        .child(div().py(px(15.)).px(px(20.)).w_full().child(page))
+                        .child(self.scroll.cursor.overlay(self.focus.clone(), radius, width, color)),
                 )
         };
         if !self.fade.done(frame.now) || !self.transition.done(frame.now) || (modal && !self.sheet.done(frame.now)) {

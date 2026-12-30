@@ -142,6 +142,16 @@ impl Results {
         }
     }
 
+    pub fn step(&mut self, down: bool) {
+        let last = self.visible.len().saturating_sub(1);
+        self.selected = match (down, self.selected) {
+            (false, 0) => last,
+            (false, i) => i - 1,
+            (true, i) if i < last => i + 1,
+            (true, _) => 0,
+        };
+    }
+
     pub fn select(&mut self, index: usize) {
         self.selected = index.min(self.visible.len().saturating_sub(1));
     }
@@ -175,6 +185,22 @@ impl Results {
 mod tests {
     use super::*;
     use honeyamp_core::sound::{PresetScope, SoundLibrary};
+
+    #[test]
+    fn stepping_wraps_inside_the_filtered_results_and_never_activates() {
+        let mut results = Results::new("");
+        let last = results.visible.len() - 1;
+        assert!(last > 0);
+        results.step(false);
+        assert_eq!(results.selected, last);
+        results.step(true);
+        assert_eq!(results.selected, 0);
+        results.search("no such preset");
+        results.step(true);
+        results.step(false);
+        assert!(results.selected().is_none());
+        assert_eq!(results.selected, 0);
+    }
 
     #[test]
     fn saved_presets_match_across_spacing_and_can_be_removed_only_in_their_own_list() {

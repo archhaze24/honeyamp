@@ -337,7 +337,7 @@ pub(super) fn graphic(
                 .rounded(px(7.))
                 .border(px(1.5))
                 .border_color(palette.accent_wash(if hot { 0.35 } else { 0. }))
-                .when_some(focused.filter(|_| hot), |d, focus| d.border_color(palette.accent).child(focus.marker(true)))
+                .when_some(focused.filter(|_| hot), |d, focus| d.child(focus.cursor.marker()).child(focus.marker(true)))
                 .bg(palette.white(if hot { 0.045 } else { 0. }))
                 .hover(move |d| d.bg(palette.white(0.065)))
                 .when(!band.enabled, |d| d.opacity(0.52))

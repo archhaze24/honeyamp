@@ -9,13 +9,14 @@ All notable changes to honeyamp are documented here. The format follows
 ### Added
 
 - [Check for updates](docs/getting-started.md#check-for-updates) daily or run `:check-updates`. Click `update` in the title bar to open the release in your browser.
-- [Start a radio station from a track](docs/browsing.md#track-radio) with Shift+W or Ctrl+Shift+Enter in search when the service supports it.
+- [Start a radio station from a track](docs/browsing.md#track-radio) with `W` in a track list or Ctrl+Shift+Enter in search when the service supports it.
 - [Keep music offline](docs/browsing.md#listen-offline) in services that allow it. Use **Available offline** in search. Both the results and the track count update as copies expire. The track list flags files that exceed 256 MiB or cannot be saved. If the service denies access, press F5 in **Offline** to try again.
 - Plugins can subscribe to library and playlist changes and read playlists during a rescan. When you update a plugin, [check **New access**](docs/plugins.md#check-a-plugin-before-installing) to see which notifications it wants to add. The [local API](docs/api.md#watch-for-changes) keeps a separate event history for each topic.
 - Music services can customize their [home and artist pages](docs/plugins.md#lay-out-a-service-page) and choose [actions in search](docs/search.md#music-service-results). Check the shortcuts below the selected result.
-- Press `ge` or choose **⋯ → Sound** to open the [equalizer](docs/playback.md#sound). Move between controls with `h`, `j`, `k`, `l`. In Parametric mode, press Enter on a band to move it on the graph. Press `B` to compare with EQ and compression off.
-- Preview a headphone profile with `gE`, [share presets](docs/playback.md#presets-and-headphones) or switch on Mono to listen with one earbud.
-- Adjust speed and pitch independently. Try `:speed nightcore` or `:speed daycore` and repeat the command to restore your previous settings.
+- Press `g` then `e` or choose **⋯ → Sound** to open the [equalizer](docs/playback.md#sound). It starts in Parametric mode with a band selected. Use `h` or `l` to choose another. Press Enter, use `h` or `l` for frequency and `j` or `k` for gain, then press Enter to keep the change or Esc to cancel.
+- The [preamp](docs/playback.md#equalizer) starts at 0 dB. In Sound, press `A` to lower the input level automatically as you boost frequencies. Press `B` to hear the song without EQ or compression and `B` again to switch back.
+- Press `g` then capital `E` to preview a headphone profile. [Share presets](docs/playback.md#presets-and-headphones) or switch on Mono to listen with one earbud.
+- Adjust speed with `:tempo 1.2` or pitch with `:pitch +3`. Use `:speed nightcore` to raise both or `:speed daycore` to lower both. Repeat the same `:speed` command to restore your previous settings.
 - [Build caches automatically](docs/commands.md#building-the-caches) after changes to your music folders. Large builds pause on battery. You can turn this on during setup or in **Settings → Library**.
 - Search the lyrics honeyamp saved from [LRCLIB](docs/playback.md#lyrics-from-lrclib) for your local tracks. The search popup and [tab filter](docs/browsing.md#the-live-filter) use the same lyrics as playback, even offline. Press `/` to filter the current tab.
 - Press `f` for full-screen lyrics and adjust volume beside the waveform. In a narrow window, click the speaker to open the slider.
@@ -25,10 +26,11 @@ All notable changes to honeyamp are documented here. The format follows
 ### Changed
 
 - [MusicBrainz tag warnings](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
-- Clicking hides the keyboard cursor. The open album keeps its outline and the selected settings section stays highlighted. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
+- Clicking hides the keyboard cursor. The open album keeps a dimmer outline and the selected settings section stays highlighted. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
 
 ### Fixed
 
+- With shuffle off, playback follows the [track list](docs/browsing.md#track-lists-in-music-services) on an artist's page. In a music service, open [search](docs/search.md#music-service-results) with Option+Space on macOS or Ctrl+Alt+Space elsewhere. Find the artist and use the shortcut shown to open their page. Select a song with the arrow keys and press Enter. Bars mark the playing song while the cursor stays on your selection.
 - The [search popup](docs/search.md#the-popup) keeps its shortcuts visible when you keep typing with no matches.
 - A controller shortcut interrupted by a disconnect no longer changes what the [next key](docs/keyboard.md#counts-and-sequences) on your keyboard does.
 - With the Gamepad plugin 0.5.3, the default Start action stays inactive in search and its hint disappears. [Assign Shift+Enter](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad#type-with-the-controller) to Start or another button to use it for **Add to queue**.

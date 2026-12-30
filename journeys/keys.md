@@ -182,7 +182,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `m · a · Enter · h j k l · J K · f · t · Del · Esc · R`   [R31 · Edit a filter](playback.md#r31)
 - `] · h j k l · Enter · Esc · b · c · B · o · R`   [R32 · Adjust compression and Mono](playback.md#r32)
 - `[ · n · D · R · x · M`   [R33 · Change speed and pitch](playback.md#r33)
-- `p · s · Enter · Esc`   [R34 · Load and save presets](playback.md#r34)
+- `p · Ctrl+J · Ctrl+K · Enter · s · Esc`   [R34 · Load and save presets](playback.md#r34)
 - `gE · Esc · p · Enter`   [R35 · Preview a headphone profile](playback.md#r35)
 - `d`   [R36 · Remember an output](playback.md#r36)
 - `i · j k · Home · End · Esc`   [R37 · Check the signal path](playback.md#r37)

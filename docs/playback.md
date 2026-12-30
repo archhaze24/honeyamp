@@ -139,13 +139,14 @@ Press `ge` in the player, `g` followed by `e`. You can also choose **⋯ → Sou
 or type `:eq` and press Enter. Hold Shift for a capital letter.
 Use `[` and `]` to switch tabs. Move left and right with `h` and `l`, down and up with `j` and `k`.
 The arrow keys work too. Moving between controls leaves the sound alone.
+Drag a window edge to give the graph more room. Sound remembers the size until you quit honeyamp.
 
 Press Enter on a number to see its limits at the bottom of Sound.
 Use `h` or `j` to lower it and `k` or `l` to raise it. Hold a key to move faster.
 To enter a value directly, start typing on the number without pressing Enter first.
 If it falls outside the limits, use Backspace to correct it.
 Press Enter to keep the change or Esc to cancel.
-Closing Sound discards an unfinished edit and keeps the track playing. Your equalizer (EQ) settings carry over to the next track.
+Press Esc again to close Sound. Closing the window discards an unfinished edit and keeps the track playing. Your equalizer (EQ) settings carry over to the next track.
 
 To switch presets without opening Sound, use **Settings → Audio → Preset**.
 Press `s` in Sound to save your edits before choosing another preset.
@@ -162,7 +163,7 @@ Press Space in the main window to resume your local queue.
 
 ### Equalizer
 
-Press `m` to switch between **Graphic** and **Parametric**.
+On first use, **Parametric** has five filters at 0 dB. They leave the sound unchanged. Press `m` to switch to **Graphic** or back.
 
 **Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass or on the right
 for more treble. To change the count, select **Bands**, type a number and press Enter.
@@ -178,10 +179,10 @@ To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf change
 by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
 for hiss or **Notch** to remove a single ringing frequency.
 Only the selected mode affects the sound. Switching modes preserves both sets of edits. [Assigning headphones](#presets-and-headphones)
-keeps both sets for that output. An EQ preset saves one mode and leaves the other untouched.
-To include the compressor, press `s` and choose **All effects**.
+keeps both sets for that output. Loading an EQ preset selects its mode and leaves the other mode untouched.
 
-On the band row, select a point with `h` or `l`. Press `f` for the filter menu. Choose a type with `j` or `k` and press Enter.
+Keyboard focus starts on the band row below the graph. Use `j` or `k` to return to it.
+Select a point with `h` or `l`. Press `f` for the filter menu. Choose a type with `j` or `k` and press Enter.
 Press Enter on the point to move it on the graph. Use `h` and `l` for frequency, `j` and `k` for gain
 and `J` and `K` to widen or narrow the affected range. Press Enter to keep the whole move as one edit
 or Esc to put the point back.
@@ -189,7 +190,7 @@ Each horizontal step covers more Hz at higher frequencies.
 For an exact value, move down to the field under the graph. Type `5000` in **Frequency** for 5 kHz.
 
 On the **Equalizer** tab, press `R` to reset the current EQ. Parametric returns to its five original filters.
-Graphic keeps your slider count and sets each gain to zero. Both restore automatic preamp.
+Graphic keeps your slider count and sets each gain to zero. Both resets turn off **Auto** and set the preamp to 0 dB.
 Undo the reset with Ctrl+Z or Command+Z before making another edit.
 
 Changing bands, applying a preset or switching outputs discards an unfinished entry.
@@ -197,9 +198,10 @@ Switching outputs also cancels a preset preview.
 If you switch presets during a drag, the point stops moving. Press Ctrl+Z or Command+Z to return
 to the previous EQ with the point where you left it.
 
-The preamp sets the level going into the EQ. **Auto** looks at the combined curve of the active bands.
-If the highest peak is +4 dB, Auto lowers the preamp to −4 dB. It lowers it by up to 18 dB.
-This leaves room for boosts and can make music sound quieter. Press `A` to switch to manual gain.
+The preamp sets the level going into the EQ. It starts at 0 dB and stays put as you edit bands.
+Built-in presets can set a lower level to leave room for boosts.
+Press `A` to turn on **Auto**. It lowers the preamp by the highest peak in the combined curve, up to 18 dB.
+For a +4 dB peak, the preamp drops to −4 dB. Press `A` again to keep that level as you edit.
 [ReplayGain](#loudness) adjusts track or album volume independently.
 
 After accepting or cancelling an edit, press `b` to toggle EQ, including its preamp. The button next to the reset arrow shows **EQ On** or **EQ Off**.
@@ -230,16 +232,18 @@ It releases gradually to keep a sustained bass note from changing volume between
 ### Presets and headphones
 
 In [Sound](#sound), press `p` to search built-in and saved presets.
+Use `Ctrl+j` and `Ctrl+k` to move down and up the results while typing. Press Enter to apply a preset or Esc to close the list.
 [AutoEq](https://github.com/jaakkopasanen/AutoEq)
 uses headphone measurements to suggest a correction for each model. Allow network access in
 **Settings → Network**. Back in **Sound**, choose **Presets → Find headphones** to load the list.
 Matching happens on your computer. Previously downloaded profiles work offline.
 
-If honeyamp recognizes your headphones, it can offer a match for 30 seconds. Click the suggestion
-or press `gE` to preview the curve. You can still press `gE` after the suggestion disappears.
-If there is no match, choose a model from the list. Peaks boost frequencies and dips lower them.
-Playback stays unchanged until you choose **Apply**, which saves the preset and lets you hear it.
-Press Esc to dismiss the suggestion or cancel the preview. With Data Saver on, use **Find headphones**
+If honeyamp recognizes your headphones, it can offer a match for 30 seconds. In the player,
+click the suggestion or press `gE` to preview the curve. The shortcut still works after the suggestion disappears.
+If there is no match, `gE` opens the headphone list. Type your model, select it with `Ctrl+j` or `Ctrl+k`
+and press Enter to preview it. Peaks boost frequencies and dips lower them.
+**Apply** is already selected. Press Enter to save the preset and hear the result.
+Press Esc to dismiss the suggestion or cancel the preview. If **Settings → Network → Data Saver** is on, use **Find headphones**
 to download the list manually.
 
 Outputs without an assignment share one EQ. In your system sound settings, check whether you can
@@ -285,7 +289,7 @@ Keep the same 128-character limit for that name. Save to a new file in your Docu
 
 - For the EQ alone, choose **Export → Equalizer only** and save a `.json` file. Applying it turns on the EQ.
 - To include the compressor, Mono, speed and pitch, choose **Export → All effects** and save a `.json` file.
-  Applying it restores the on or off state of both the EQ and compressor. The output limiter always stays on.
+  Applying it restores the on or off state of both the EQ and compressor. The [output limiter](#dynamics) always stays on.
 - To share the EQ with someone using Equalizer APO, choose **Export → Equalizer only** and end
   the filename with `.txt`. Honeyamp can also import stereo text files with `Preamp` and `Filter` lines.
 

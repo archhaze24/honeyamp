@@ -1660,8 +1660,10 @@ impl Render for SearchPopup {
 
 /// A popup footer with the live equalizer and shortcuts in display order.
 /// Each shortcut gives its priority (lowest rank stays longest), keys and label.
+/// Reserve space for both readings of a key whose action changes with focus.
 pub fn shortcut_footer(
     shortcuts: &[(u8, &str, &'static str)],
+    alternate: Option<(&str, &'static str)>,
     palette: crate::tint::Palette,
     window: &Window,
     cx: &App,
@@ -1670,7 +1672,9 @@ pub fn shortcut_footer(
         .iter()
         .map(|&(rank, keys, label)| {
             let caps = keys.split_whitespace().map(|key| HintKey::cap(key.to_owned().into())).collect();
-            FooterHint::new(rank, caps, label)
+            let mut hint = FooterHint::new(rank, caps, label);
+            hint.alternate = alternate.filter(|(key, _)| *key == keys).map(|(_, text)| text);
+            hint
         })
         .collect();
     footer(FooterHints { hints, name_rank: 3 }, footer_equalizer(window, cx), palette)
@@ -1756,6 +1760,7 @@ pub(crate) struct FooterHint {
     label: SharedString,
     /// Use the short label only if it makes room for another action.
     short: Option<&'static str>,
+    alternate: Option<&'static str>,
     /// Whether it is dimmed, for a key that does nothing for the selected result.
     dimmed: bool,
     /// More keys that do the same, shown after `keys` only while there is room for
@@ -1765,7 +1770,7 @@ pub(crate) struct FooterHint {
 
 impl FooterHint {
     pub(crate) fn new(rank: u8, keys: Vec<HintKey>, label: impl Into<SharedString>) -> Self {
-        Self { rank, keys, label: label.into(), short: None, dimmed: false, more: None }
+        Self { rank, keys, label: label.into(), short: None, alternate: None, dimmed: false, more: None }
     }
 
     /// Adds `keys` that do the same, shown after the hint's own keys while the footer
@@ -1917,6 +1922,7 @@ struct Fitted {
     shown: Vec<bool>,
     more: Vec<bool>,
     name: bool,
+    reserved: Option<(usize, f32)>,
 }
 
 /// Which hints of these widths (and ranks) fit in `width` with the equalizer, taken by
@@ -1930,8 +1936,13 @@ fn fit(hints: &[(u8, f32)], more: &[(usize, u8, f32)], name: (u8, f32), width: f
         Name,
     }
     let mut used = EQUALIZER_WIDTH;
-    let mut fitted =
-        Fitted { compact: false, shown: vec![false; hints.len()], more: vec![false; hints.len()], name: false };
+    let mut fitted = Fitted {
+        compact: false,
+        shown: vec![false; hints.len()],
+        more: vec![false; hints.len()],
+        name: false,
+        reserved: None,
+    };
     let mut ranks: Vec<(u8, Item)> =
         hints.iter().enumerate().map(|(index, (rank, _))| (*rank, Item::Hint(index))).collect();
     ranks.extend(more.iter().enumerate().map(|(index, (_, rank, _))| (*rank, Item::More(index))));
@@ -2035,10 +2046,19 @@ fn fit_labels(width: f32, hints: &FooterHints, measure: impl Fn(&SharedString, f
         HintKey::Text(label) => (measure(label, 11.0) + 10.0).max(20.0),
     };
     let keys_width = |keys: &[HintKey]| -> f32 { keys.iter().map(|key| cap(key) + HINT_INNER_GAP).sum() };
+    let mut reserved = None;
     let mut measured: Vec<(u8, f32)> = hints
         .hints
         .iter()
-        .map(|hint| (hint.rank, keys_width(&hint.keys) + measure(&hint.label, text::SMALL.size)))
+        .enumerate()
+        .map(|(index, hint)| {
+            let mut width = measure(&hint.label, text::SMALL.size);
+            if let Some(other) = hint.alternate {
+                width = width.max(measure(&other.into(), text::SMALL.size));
+                reserved = Some((index, width));
+            }
+            (hint.rank, keys_width(&hint.keys) + width)
+        })
         .collect();
     let more: Vec<(usize, u8, f32)> = hints
         .hints
@@ -2048,7 +2068,7 @@ fn fit_labels(width: f32, hints: &FooterHints, measure: impl Fn(&SharedString, f
         .collect();
     let name_width = measure(&FOOTER_NAME.into(), text::SMALL.size) + EQUALIZER_GAP;
     let name = (hints.name_rank, name_width);
-    let full = fit(&measured, &more, name, width);
+    let full = Fitted { reserved, ..fit(&measured, &more, name, width) };
     let missing = |fitted: &Fitted| {
         hints.hints.iter().zip(&fitted.shown).filter(|(hint, shown)| hint.short.is_some() && !**shown).count()
     };
@@ -2061,7 +2081,7 @@ fn fit_labels(width: f32, hints: &FooterHints, measure: impl Fn(&SharedString, f
         }
     }
     let compact = fit(&measured, &more, name, width);
-    if missing(&compact) < missing(&full) { Fitted { compact: true, ..compact } } else { full }
+    if missing(&compact) < missing(&full) { Fitted { compact: true, reserved, ..compact } } else { full }
 }
 
 fn footer_content(
@@ -2106,8 +2126,10 @@ fn footer_content(
         .iter()
         .zip(fitted.shown.iter().copied())
         .zip(fitted.more.iter().copied())
-        .filter(|((_, shown), _)| *shown);
-    let hints = shown.enumerate().map(|(index, ((hint, _), with_more))| {
+        .enumerate()
+        .filter(|(_, ((_, shown), _))| *shown);
+    // Keep a label's animation state even if an earlier hint stops fitting.
+    let hints = shown.map(|(index, ((hint, _), with_more))| {
         let more = hint.more.as_ref().filter(|_| with_more).map(|(_, keys)| keys.clone()).unwrap_or_default();
         let label = hint.short.filter(|_| fitted.compact).map_or_else(|| hint.label.clone(), SharedString::from);
         div()
@@ -2126,7 +2148,14 @@ fn footer_content(
                         .children(hint.keys.iter().cloned().chain(more).map(HintKey::kbd)),
                 )
             })
-            .child(crate::fades::LiveLabel::new(("footer-hint", index), label))
+            .child({
+                let text = crate::fades::LiveLabel::new(("footer-hint", index), label);
+                if let Some((_, width)) = fitted.reserved.filter(|(slot, _)| *slot == index) {
+                    div().w(px(width)).flex_none().child(text).into_any_element()
+                } else {
+                    text.into_any_element()
+                }
+            })
     });
     div()
         .w(px(width))
@@ -2723,6 +2752,25 @@ mod tests {
         let facets = search_hints(&shortcuts, &related, alt, 1, action, false);
         let labels: Vec<&str> = facets.hints.iter().map(|hint| hint.label.as_ref()).collect();
         assert_eq!(labels, ["Artist"]);
+    }
+
+    #[test]
+    fn changing_the_enter_action_never_moves_the_other_shortcuts() {
+        let fitted = |width, label: &'static str, other: &'static str| {
+            let mut enter = FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], label);
+            enter.alternate = Some(other);
+            let hints = FooterHints {
+                hints: vec![enter, FooterHint::new(4, vec![], "Save preset"), FooterHint::new(2, vec![], "Close")],
+                name_rank: 3,
+            };
+            fit_labels(width, &hints, |text, _| text.len() as f32 * 8.)
+        };
+        for width in 180..480 {
+            let edit = fitted(width as f32, "Edit", "Select");
+            let select = fitted(width as f32, "Select", "Edit");
+            assert_eq!(edit.reserved, Some((0, 48.)));
+            assert_eq!(edit, select);
+        }
     }
 
     #[test]

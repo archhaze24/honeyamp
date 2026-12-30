@@ -149,6 +149,10 @@ impl SoundWindow {
                     if phase == DispatchPhase::Capture {
                         let _ = view.update(cx, |view, cx| {
                             view.keys = WindowKeys::default();
+                            view.scroll.cursor.reset();
+                            if let Some(browser) = &view.browser {
+                                browser.reset_cursor();
+                            }
                             view.finish_adjustment(false, cx);
                         });
                     }

@@ -8,14 +8,16 @@ use gpui::{
     Context, Entity, FocusHandle, Focusable, KeyDownEvent, ScrollStrategy, UniformListScrollHandle, Window, prelude::*,
 };
 use honeyamp_core::{
-    keys::Key,
+    command::{Command, Direction},
+    keymap::{Context as KeyContext, KeyMatch, Keymap},
+    keys::{Key, KeyStroke, Modifiers},
     sound::{Preset, SoundLibrary, autoeq::Model},
 };
 use honeyamp_i18n::tr;
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 
 use super::SoundWindow;
-use crate::keyseq;
+use crate::{app, keyseq};
 use results::{Filter, Item, Results};
 
 pub(super) struct Data<'a> {
@@ -57,8 +59,28 @@ pub(super) struct Browser {
     handle: FocusHandle,
     focus: Focus,
     scroll: UniformListScrollHandle,
+    cursor: honeyamp_ui::controls::Outline<(Focus, Option<usize>)>,
     height: f32,
     results: Results,
+}
+
+// Share the popup's single Control shortcuts without treating typed text as navigation.
+fn result_move(map: &Keymap, stroke: KeyStroke) -> Option<Direction> {
+    if !stroke.modifiers.ctrl {
+        return None;
+    }
+    match map.lookup(KeyContext::Search, &[stroke]) {
+        KeyMatch::Command(Command::Move(direction @ (Direction::Up | Direction::Down))) => Some(*direction),
+        _ => None,
+    }
+}
+
+fn result_keys(map: &Keymap) -> impl Iterator<Item = KeyStroke> + '_ {
+    [(Direction::Down, ['j', 'n']), (Direction::Up, ['k', 'p'])].into_iter().filter_map(|(direction, keys)| {
+        keys.into_iter()
+            .map(|c| KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char(c)))
+            .find(|&stroke| result_move(map, stroke) == Some(direction))
+    })
 }
 
 impl Browser {
@@ -81,6 +103,7 @@ impl Browser {
             handle: cx.focus_handle(),
             focus: Focus::Search,
             scroll: UniformListScrollHandle::new(),
+            cursor: Default::default(),
             height: 0.,
             results: Results::new(query),
         }
@@ -97,6 +120,10 @@ impl Browser {
         self.results.search(self.input.read(cx).text());
         self.reveal();
         cx.notify();
+    }
+
+    pub(super) fn reset_cursor(&self) {
+        self.cursor.reset();
     }
 
     fn reveal(&self) {
@@ -173,7 +200,15 @@ impl Browser {
         let mods = stroke.modifiers;
         let key = stroke.key;
         if mods.ctrl || mods.alt || mods.cmd {
-            return None;
+            let direction = result_move(&app::state(cx).config.keymap, stroke)?;
+            self.results.step(direction == Direction::Down);
+            if typing || self.results.visible.is_empty() {
+                self.reveal();
+                cx.notify();
+            } else {
+                self.focus(Focus::List, window, cx);
+            }
+            return Some(Action::Handled);
         }
         match key {
             Key::Escape => return Some(Action::Dismiss),
@@ -201,14 +236,12 @@ impl Browser {
                 self.focus(focus, window, cx);
             }
             Key::Up | Key::Down | Key::PageUp | Key::PageDown => {
-                let delta = match key {
-                    Key::Up => -1,
-                    Key::Down => 1,
-                    Key::PageUp => -5,
-                    _ => 5,
-                };
-                let index = self.results.selected.saturating_add_signed(delta);
-                self.results.select(index);
+                if matches!(key, Key::Up | Key::Down) {
+                    self.results.step(key == Key::Down);
+                } else {
+                    let delta = if key == Key::PageUp { -5 } else { 5 };
+                    self.results.select(self.results.selected.saturating_add_signed(delta));
+                }
                 if typing {
                     self.reveal();
                 } else if !self.results.visible.is_empty() {
@@ -233,5 +266,26 @@ impl Browser {
         }
         cx.notify();
         Some(Action::Handled)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_movement_uses_the_popup_bindings_and_respects_text_entry() {
+        let map = Keymap::default();
+        for (key, direction) in
+            [("<C-j>", Direction::Down), ("<C-k>", Direction::Up), ("<C-n>", Direction::Down), ("<C-p>", Direction::Up)]
+        {
+            assert_eq!(result_move(&map, key.parse().unwrap()), Some(direction));
+        }
+        for key in ["j", "k", "<C-v>", "<D-j>", "<C-S-j>"] {
+            assert_eq!(result_move(&map, key.parse().unwrap()), None);
+        }
+        let custom = honeyamp_core::config::Config::from_toml("[keymap.search]\n'<C-j>' = ''\n").unwrap().config;
+        assert_eq!(result_move(&custom.keymap, "<C-j>".parse().unwrap()), None);
+        assert_eq!(result_keys(&custom.keymap).next().unwrap().key, Key::Char('n'));
     }
 }

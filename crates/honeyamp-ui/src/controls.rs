@@ -3,6 +3,10 @@
 //! All of them are plain elements: built where they are used, coloured from the
 //! current [`Palette`], and reporting clicks through a callback.
 
+mod outline;
+
+pub use outline::Outline;
+
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Context, ElementId, FontWeight, IntoElement, Rgba, SharedString, Window, div,
     prelude::*, px,

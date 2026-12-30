@@ -359,17 +359,14 @@ impl Page<'_, '_> {
             .gap(px(6.))
             .rounded(px(radius::ROW))
             .border_1()
-            .border_color(if focused && self.view.adjusting {
-                p.accent_soft
-            } else if focused {
-                p.white(0.7)
-            } else {
-                edge
-            })
+            .border_color(edge)
             .when(focused && self.view.adjusting, |d| d.bg(p.accent_wash(0.14)))
             .text_color(ink)
             .whitespace_nowrap()
-            .when(focused && self.current, |d| d.child(self.view.scroll.marker(matches!(control, Control::Band(_)))));
+            .when(focused && self.current, |d| {
+                d.child(self.view.scroll.cursor.marker())
+                    .child(self.view.scroll.marker(matches!(control, Control::Band(_))))
+            });
         if !enabled {
             return button;
         }
@@ -424,9 +421,11 @@ impl Page<'_, '_> {
             .px(px(6.))
             .rounded(px(radius::ROW))
             .border_1()
-            .border_color(p.white(if focused { 0.72 } else { 0. }))
+            .border_color(p.white(0.))
             .cursor_pointer()
-            .when(focused && self.current, |d| d.child(self.view.scroll.marker(false)))
+            .when(focused && self.current, |d| {
+                d.child(self.view.scroll.cursor.marker()).child(self.view.scroll.marker(false))
+            })
             .child(label)
             .child(Kbd::new(if matches!(control, Command(SoundCommand::Mono(_))) { "o" } else { "M" }))
             .child(crate::preferences::toggle(div().id("sound-switch"), p, amount))

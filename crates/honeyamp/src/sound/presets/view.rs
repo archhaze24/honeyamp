@@ -6,7 +6,7 @@ use gpui::{
 use honeyamp_core::sound::EqMode;
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
-    controls::{Tooltip, button_surface, focus_fade, palette},
+    controls::{Kbd, Tooltip, button_surface, focus_fade, palette},
     icon::{Icon, icon},
     theme::{radius, tabular, text},
     tint::{Palette, mix},
@@ -61,6 +61,20 @@ impl Browser {
                     .child(tr("sound-presets")),
             )
             .child(div().flex_1())
+            .when(size.width >= px(336.), |header| {
+                let mut keys = super::result_keys(&crate::app::state(cx).config.keymap).peekable();
+                if keys.peek().is_none() {
+                    return header;
+                }
+                header.child(
+                    row(5.)
+                        .flex_none()
+                        .text_color(p.text_2)
+                        .text_size(px(text::SMALL.size))
+                        .children(keys.map(|key| Kbd::new(crate::main_window::key_sheet::chord_text(&key))))
+                        .when(size.width >= px(400.), |r| r.child(tr("ui-select"))),
+                )
+            })
             .child(
                 self.button("preset-close", Focus::Close, p, window, cx)
                     .w(px(29.))
@@ -114,6 +128,12 @@ impl Browser {
             .child(filters)
             .child(list)
             .child(self.footer(p, window, cx))
+            .child(self.cursor.overlay(
+                (self.focus, matches!(self.focus, Focus::List | Focus::Delete).then_some(self.results.selected)),
+                if self.focus == Focus::Search { radius::COVER_SMALL } else { radius::ROW },
+                1.5,
+                p.accent,
+            ))
     }
 
     fn search_box(&self, p: Palette, cx: &mut Context<SoundWindow>) -> Stateful<Div> {
@@ -124,7 +144,8 @@ impl Browser {
             .bg(p.black(0.23))
             .rounded(px(radius::COVER_SMALL))
             .border(px(1.5))
-            .border_color(if self.focus == Focus::Search { p.accent } else { p.line })
+            .border_color(p.line)
+            .when(self.focus == Focus::Search, |d| d.child(self.cursor.marker()))
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
             .child(icon(Icon::Search, 16., p.text_2))
@@ -198,7 +219,8 @@ impl Browser {
             .min_w_0()
             .rounded(px(radius::ROW))
             .border(px(1.5))
-            .border_color(if self.focus == focus { p.accent } else { p.white(0.) })
+            .border_color(p.white(0.))
+            .when(self.focus == focus, |d| d.child(self.cursor.marker()))
             .text_color(mix(p.text_2, p.accent_soft, amount))
             .whitespace_nowrap()
             .on_click(cx.listener(move |view, _, window, cx| {
@@ -281,18 +303,17 @@ impl Browser {
                     view.browser_action(action, window, cx);
                 }))
             });
-        let edge = if selected && self.focus == Focus::List { p.accent } else { p.white(0.) };
         let mut result = row(3.)
             .w_full()
             .h_full()
             .rounded(px(radius::ROW))
             .bg(p.accent_wash(0.12 * amount))
             .border(px(1.5))
-            .border_color(edge)
+            .border_color(p.white(0.))
+            .when(selected && self.focus == Focus::List, |d| d.child(self.cursor.marker()))
             .child(choice);
         if let Item::Mine(i) = item {
             let name = results.mine[i].name.clone();
-            let edge = if selected && self.focus == Focus::Delete { p.accent } else { p.white(0.) };
             result = result.child(
                 button_surface(("preset-delete", index), p.white(0.), p.white(0.1), window, cx)
                     .size(px(30.))
@@ -303,7 +324,8 @@ impl Browser {
                     .justify_center()
                     .rounded(px(radius::ROW))
                     .border(px(1.5))
-                    .border_color(edge)
+                    .border_color(p.white(0.))
+                    .when(selected && self.focus == Focus::Delete, |d| d.child(self.cursor.marker()))
                     .tooltip(|_, cx| Tooltip::view(tr("sound-delete"), cx))
                     .child(svg().data(DELETE).size(px(15.)).text_color(p.text_2))
                     .on_click(cx.listener(move |view, _, window, cx| {

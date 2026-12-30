@@ -14,6 +14,7 @@ pub(super) fn short_window(window: &gpui::Window) -> bool {
 #[derive(Default)]
 pub(super) struct PageScroll {
     pub handle: ScrollHandle,
+    pub cursor: honeyamp_ui::controls::Outline<Option<super::pages::Control>>,
     measured: Rc<Cell<Option<Row>>>,
     clipped_band: Rc<Cell<bool>>,
     revealed: Cell<bool>,
