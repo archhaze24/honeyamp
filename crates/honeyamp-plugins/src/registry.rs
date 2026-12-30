@@ -505,11 +505,13 @@ impl Registry {
 
     // Resident actions can poll on every frame. Recheck the live grant on both
     // sides of every exchange, but validate a matching manifest only once.
+    // Both lookups need the covering index. A lookup by id alone can otherwise
+    // walk through the executable's overflow pages to reach the grant.
     pub(crate) fn resident_session(&self, package: &Package, verified: &OnceCell<Vec<u8>>) -> Result<Option<u64>> {
         let mut query = self.0.prepare_cached(
             "SELECT manifest, CASE WHEN coalesce(changing,0)=0 THEN coalesce(session,0) END,
                     digest=?2 AND approved IS digest
-             FROM packages LEFT JOIN media_epochs USING(id)
+             FROM packages INDEXED BY stream_grants LEFT JOIN media_epochs USING(id)
              WHERE id=?1",
         )?;
         let mut rows = query.query(params![package.manifest().id, package.digest()])?;
@@ -538,7 +540,8 @@ impl Registry {
 
     pub(crate) fn plugin_settings(&self, package: &Package) -> Result<BTreeMap<String, Value>> {
         let mut query = self.0.prepare_cached(
-            "SELECT overrides, digest=?2 AND approved IS digest FROM packages LEFT JOIN settings USING(id)
+            "SELECT overrides, digest=?2 AND approved IS digest
+             FROM packages INDEXED BY stream_grants LEFT JOIN settings USING(id)
              WHERE id=?1",
         )?;
         let mut rows = query.query(params![package.manifest().id, package.digest()])?;
