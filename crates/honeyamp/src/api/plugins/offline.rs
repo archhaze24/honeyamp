@@ -61,7 +61,7 @@ pub(crate) struct Outcome {
 }
 
 pub(crate) fn supported(source: &SourceId, cx: &App) -> bool {
-    cx.try_global::<Directory>().is_some_and(|d| d.offline && d.source.as_ref() == Some(source))
+    cx.try_global::<Directory>().is_some_and(|d| d.offline_provider && d.source.as_ref() == Some(source))
         && active_session(source, cx).is_some()
         && crate::main_window::setup::plugin_network(cx).server(&source.0).is_none()
 }

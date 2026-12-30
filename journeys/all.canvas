@@ -7123,7 +7123,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Search offline\n\n`, f · Tab · Enter`\n\nPress `,` then `f` or open desktop search. Turn on Available offline and type a title or artist.\n\n**Response** The popup lists complete local copies. As tracks disappear, it keeps the query and any selection still available.\n\n◌ Clear the cache or revoke access with the results open. Check that stale rows and their menus close. · [[service#U75|U75]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/offline.rs#L26) · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
+      "text": "### Search offline\n\n`, f · Tab · Enter`\n\nPress `,` then `f` or open desktop search. Check that Available offline is on before you type a title or artist.\n\n**Response** Only complete copies appear. Start track radio is absent from the menu. Ctrl+Shift+Enter leaves the queue alone.\n\n◌ Switch between offline and online results. Check that the query stays and that only online results can offer track radio. · [[service#U75|U75]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/offline.rs#L26) · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U76",
@@ -7173,7 +7173,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Start track radio\n\n`Shift+W · Ctrl+Shift+Enter`\n\nSelect a service track and press Shift+W. In search press Ctrl+Shift+Enter.\n\n**Response** The service receives the selected track. The first recommendation replaces the queue.\n\n◌ Open the menu on another track and start a station. · [[service#U80|U80]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L87) · [[queue.canvas|Queue]] · [[search.canvas|Search and commands]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 13|↗13]]"
+      "text": "### Start track radio\n\n`Shift+W · Ctrl+Shift+Enter`\n\nSelect a service track and press Shift+W. In search press Ctrl+Shift+Enter.\n\n**Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.\n\n◌ Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact. · [[service#U80|U80]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [[queue.canvas|Queue]] · [[search.canvas|Search and commands]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 13|↗13]]"
     },
     {
       "id": "U81",

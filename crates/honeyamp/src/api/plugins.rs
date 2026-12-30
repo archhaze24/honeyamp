@@ -440,7 +440,7 @@ struct Directory {
     sources: BTreeMap<String, String>,
     source: Option<SourceId>,
     resolver: bool,
-    offline: bool,
+    offline_provider: bool,
     source_settings: BTreeMap<String, Value>,
     approved: Approved,
     batched: BTreeSet<String>,
@@ -521,7 +521,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     directory.changes.automatic = false;
     let previous = directory.source.take();
     directory.resolver = false;
-    directory.offline = false;
+    directory.offline_provider = false;
     let previous_settings = std::mem::take(&mut directory.source_settings);
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
@@ -544,7 +544,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             if selected.get(source::SOURCE) == Some(&manifest.id) {
                 directory.source = Some((manifest.id.clone(), entry.digest));
                 directory.resolver = playback.is_some();
-                directory.offline = manifest.provides_offline();
+                directory.offline_provider = manifest.provides_offline();
                 directory.source_settings.clone_from(&entry.settings);
             }
         }

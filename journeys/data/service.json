@@ -1648,10 +1648,10 @@
       "box": [3840, 4320, 452, 358],
       "color": "5",
       "title": "Search offline",
-      "trigger": "Press `,` then `f` or open desktop search. Turn on Available offline and type a title or artist.",
-      "state": "The current service allows offline playback.",
-      "response": "The popup lists complete local copies. As tracks disappear, it keeps the query and any selection still available.",
-      "check": "With the network off, the switch starts on. Enter plays a copy here. If Tab has a custom binding, click the switch.",
+      "trigger": "Press `,` then `f` or open desktop search. Check that Available offline is on before you type a title or artist.",
+      "state": "In a track menu choose Keep offline. When the service's Offline tab shows the song is ready, turn off network access in Settings → Network.",
+      "response": "Only complete copies appear. Start track radio is absent from the menu. Ctrl+Shift+Enter leaves the queue alone.",
+      "check": "Enter plays a copy. Turn network access back on and try the same offline search. Press Tab to switch modes or click the switch if you reassigned Tab.",
       "keys": ", f · Tab · Enter",
       "commands": [],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
@@ -1659,7 +1659,7 @@
       "see": [
         "search"
       ],
-      "motion": "Clear the cache or revoke access with the results open. Check that stale rows and their menus close."
+      "motion": "Switch between offline and online results. Check that the query stays and that only online results can offer track radio."
     },
     {
       "id": "U76",
@@ -1751,21 +1751,21 @@
       "color": "5",
       "title": "Start track radio",
       "trigger": "Select a service track and press Shift+W. In search press Ctrl+Shift+Enter.",
-      "state": "Online, with track radio available.",
-      "response": "The service receives the selected track. The first recommendation replaces the queue.",
-      "check": "Right-click a different row or run :track-wave. Verify that the station follows that choice. A failed start leaves the queue intact.",
+      "state": "Play an album in an online service that offers Start track radio. Also try an account with streaming but no Keep offline action.",
+      "response": "The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.",
+      "check": "In the track list, select a different row, type :track-wave and press Enter. The queue title follows the selection. Right-click another song and choose Start track radio to use that song instead.",
       "keys": "Shift+W · Ctrl+Shift+Enter",
       "commands": [
         "track-wave"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L87",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121",
       "see": [
         "queue",
         "search",
         "yandex"
       ],
-      "motion": "Open the menu on another track and start a station."
+      "motion": "Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact."
     },
     {
       "id": "U81",

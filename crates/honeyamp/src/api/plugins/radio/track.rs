@@ -1,4 +1,5 @@
 //! A track selected before opening a menu or starting an asynchronous radio call.
+use super::super::Directory;
 use super::{Playback, PlaybackChoice, RadioStart, Request, start_radio_job};
 use crate::api::{self, SourceId};
 use gpui::{App, AppContext};
@@ -14,17 +15,50 @@ pub(crate) struct TrackStation {
     title: String,
 }
 
+impl Directory {
+    // Offline storage is an independent capability. The views exclude offline rows,
+    // but Local can still show an online queue entry from the selected service.
+    fn supports_track_radio(&self, source: &SourceId) -> bool {
+        self.source.as_ref() == Some(source)
+            && self.resolver
+            && self.session(&source.0, source.1).is_some()
+            && self.external_service.get().is_some_and(Option::is_none)
+            && self.track_radio.get() == Some(&true)
+    }
+}
+
+#[test]
+fn online_radio_works_with_or_without_offline_storage() {
+    let source = ("music".to_owned(), [1; 32]);
+    let mut directory = Directory { source: Some(source.clone()), resolver: true, ..Default::default() };
+    directory.approved.insert(source.0.clone(), (source.1, 7));
+    assert!(!directory.supports_track_radio(&source));
+    directory.external_service.set(None).unwrap();
+    assert!(!directory.supports_track_radio(&source));
+    directory.track_radio.set(true).unwrap();
+    assert!(directory.supports_track_radio(&source));
+    directory.offline_provider = true;
+    assert!(directory.supports_track_radio(&source));
+    directory.local = true;
+    assert!(directory.supports_track_radio(&source));
+    assert!(!directory.supports_track_radio(&("other".to_owned(), source.1)));
+    assert!(!directory.supports_track_radio(&(source.0.clone(), [2; 32])));
+    directory.resolver = false;
+    assert!(!directory.supports_track_radio(&source));
+    directory.resolver = true;
+    directory.external_service = Default::default();
+    directory.external_service.set(Some("device".into())).unwrap();
+    assert!(!directory.supports_track_radio(&source));
+    directory.external_service = Default::default();
+    directory.external_service.set(None).unwrap();
+    directory.approved.clear();
+    assert!(!directory.supports_track_radio(&source));
+}
+
 impl TrackStation {
     pub(crate) fn available(source: &SourceId, cx: &App) -> bool {
-        let Some(directory) = cx.try_global::<super::super::Directory>() else { return false };
-        // Local browsing can still show a queued track from the selected service.
-        directory.source.as_ref() == Some(source)
-            && directory.resolver
-            && directory.session(&source.0, source.1).is_some()
-            && directory.external_service.get().is_some_and(Option::is_none)
+        cx.try_global::<Directory>().is_some_and(|directory| directory.supports_track_radio(source))
             && api::external::requested_owner(cx).is_none()
-            && !directory.offline
-            && directory.track_radio.get() == Some(&true)
             && crate::main_window::setup::plugin_network(cx).allowed()
     }
 

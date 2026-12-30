@@ -1334,17 +1334,17 @@ Motion without a recording · Let a copy expire with the confirmation open. It c
 
 `, f · Tab · Enter`
 
-**Start** The current service allows offline playback.
+**Start** In a track menu choose Keep offline. When the service's Offline tab shows the song is ready, turn off network access in Settings → Network.
 
-**Event** Press `,` then `f` or open desktop search. Turn on Available offline and type a title or artist.
+**Event** Press `,` then `f` or open desktop search. Check that Available offline is on before you type a title or artist.
 
-**Response** The popup lists complete local copies. As tracks disappear, it keeps the query and any selection still available.
+**Response** Only complete copies appear. Start track radio is absent from the menu. Ctrl+Shift+Enter leaves the queue alone.
 
-**Check** With the network off, the switch starts on. Enter plays a copy here. If Tab has a custom binding, click the switch.
+**Check** Enter plays a copy. Turn network access back on and try the same offline search. Press Tab to switch modes or click the switch if you reassigned Tab.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/offline.rs#L26) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
 
-Motion without a recording · Clear the cache or revoke access with the results open. Check that stale rows and their menus close.
+Motion without a recording · Switch between offline and online results. Check that the query stays and that only online results can offer track radio.
 
 ### U76
 
@@ -1424,17 +1424,17 @@ Motion without a recording · Try an edit while a song is playing and check that
 
 `Shift+W · Ctrl+Shift+Enter`
 
-**Start** Online, with track radio available.
+**Start** Play an album in an online service that offers Start track radio. Also try an account with streaming but no Keep offline action.
 
 **Event** Select a service track and press Shift+W. In search press Ctrl+Shift+Enter.
 
-**Response** The service receives the selected track. The first recommendation replaces the queue.
+**Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.
 
-**Check** Right-click a different row or run :track-wave. Verify that the station follows that choice. A failed start leaves the queue intact.
+**Check** In the track list, select a different row, type :track-wave and press Enter. The queue title follows the selection. Right-click another song and choose Start track radio to use that song instead.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L87) · [track-wave](commands.md#track-wave) · [Queue](queue.md) · [Search and commands](search.md) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 13](routes.md#route-13)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [track-wave](commands.md#track-wave) · [Queue](queue.md) · [Search and commands](search.md) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 13](routes.md#route-13)
 
-Motion without a recording · Open the menu on another track and start a station.
+Motion without a recording · Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact.
 
 ### U81
 
