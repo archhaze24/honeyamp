@@ -891,15 +891,12 @@ impl PopupWindow {
         if self.is_hiding() {
             return true;
         }
-        let layout = keyseq::layout(cx);
         if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
-            if let Some((stroke, _)) = keyseq::read(keystroke, layout, false) {
-                let consumed = mouse::menu_key(menu, stroke, KeyContext::Search, window, cx);
-                cx.notify();
-                return consumed;
-            }
-            return true;
+            let consumed = mouse::menu_key(menu, keystroke, KeyContext::Search, window, cx);
+            cx.notify();
+            return consumed;
         }
+        let layout = keyseq::layout(cx);
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
         let command_mode = self.palette.is_some();
@@ -1009,6 +1006,18 @@ impl PopupWindow {
             })
         });
         taken
+    }
+
+    pub(crate) fn native_close_binding(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        let context = if self.palette.is_some() { KeyContext::CommandLine } else { KeyContext::Search };
+        if !self.is_hiding()
+            && let Some(stroke) = keyseq::key_stroke(key)
+            && (self.context_menu.as_ref().is_some_and(ContextMenu::is_open)
+                || self.keys.binds(&app::state(cx).config.keymap, context, stroke))
+            && self.on_keystroke(key, window, cx)
+        {
+            cx.stop_propagation();
+        }
     }
 
     /// Carries out a command bound to a key: in the palette's context while the popup is
@@ -1150,6 +1159,13 @@ impl Render for PopupWindow {
         div()
             .size_full()
             .relative()
+            .when(cfg!(windows) && !self.embedded, |root| {
+                root.on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    if keyseq::pass_native_close(event, cx) && !event.is_held {
+                        this.native_close_binding(&event.keystroke, window, cx);
+                    }
+                }))
+            })
             .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {
                 cx.default_global::<keyseq::ShortcutPress>().release(&event.keystroke.key);
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
@@ -1287,6 +1303,9 @@ fn show_action(id: u64, facet: Option<Facet>) -> Action {
 /// [`App::intercept_keystrokes`].
 pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut App) {
     let Some(Some(popup)) = window.root::<PopupWindow>() else { return };
+    if keyseq::native_close_key(&event.keystroke) {
+        return;
+    }
     // Each window checks a physical press exactly once. Embedded search has
     // already gone through MainWindow's interceptor.
     if cx.default_global::<keyseq::ShortcutPress>().consume_repeat(&event.keystroke.key)

@@ -656,6 +656,26 @@ impl MainWindow {
         true
     }
 
+    pub(super) fn welcome_shortcut(
+        &mut self,
+        stroke: KeyStroke,
+        alternate: Option<KeyStroke>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Some(state) = self.welcome.as_mut()
+            && !state.editing_text()
+            && state.closing.is_none()
+            && let Some(shortcut) = state.shortcuts.read(stroke, alternate)
+        {
+            if let Shortcut::Open(mode) = shortcut {
+                self.open_palette(mode, window, cx);
+            }
+            return true;
+        }
+        false
+    }
+
     pub(super) fn welcome_key(
         &mut self,
         stroke: KeyStroke,
@@ -664,15 +684,7 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !repeat
-            && let Some(state) = self.welcome.as_mut()
-            && !state.editing_text()
-            && state.closing.is_none()
-            && let Some(shortcut) = state.shortcuts.read(stroke, alternate)
-        {
-            if let Shortcut::Open(mode) = shortcut {
-                self.open_palette(mode, window, cx);
-            }
+        if !repeat && self.welcome_shortcut(stroke, alternate, window, cx) {
             return true;
         }
         if stroke == KeyStroke::plain(Key::Space) {

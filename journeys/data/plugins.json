@@ -1046,7 +1046,7 @@
       "response": "The white stripe moves one place. All four stripes stay visible. Esc or the close button stops the task.",
       "check": "Hold a key, switch windows, release it and return. The key stays up. Run `honeyamp cmd view 2` and press Space. The command fails and the stripe still moves.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L344",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L347",
       "keys": ":plugin example.stripes show"
     },
     {

@@ -698,7 +698,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Use a plugin panel\n\n`:plugin example.stripes show`\n\nRun the command. Tap Space and resize the window.\n\n**Response** The white stripe moves one place. All four stripes stay visible. Esc or the close button stops the task.\n\n[[plugins#P62|P62]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L344)"
+      "text": "### Use a plugin panel\n\n`:plugin example.stripes show`\n\nRun the command. Tap Space and resize the window.\n\n**Response** The white stripe moves one place. All four stripes stay visible. Esc or the close button stops the task.\n\n[[plugins#P62|P62]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L347)"
     },
     {
       "id": "P63",

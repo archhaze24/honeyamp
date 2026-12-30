@@ -244,7 +244,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `,D · :debug`   [W12 · Diagnostics](window.md#w12)
 - `Ctrl+⌘+F / F11`   [W14 · Full screen](window.md#w14)
 - `⌘+M · ⌘+H`   [W15 · Hide on macOS](window.md#w15)
-- `⌘/Ctrl+W`   [W16 · Close the window](window.md#w16)
+- `⌘/Ctrl+W · Alt+F4 (Windows)`   [W16 · Close the window](window.md#w16)
 - `Click · Space · ← → · Esc`   [W17 · Mini player](window.md#w17)
 - `Right or middle mouse button`   [W18 · Icon menu](window.md#w18)
 - `:launch-at-login on`   [W19 · Launch at login](window.md#w19)

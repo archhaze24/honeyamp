@@ -35,14 +35,15 @@ fn field_copy_key() -> KeyStroke {
     KeyStroke::new(Modifiers { cmd: mac, ctrl: !mac, ..Modifiers::NONE }, Key::Char('c'))
 }
 
-/// Return false only when the focused field should handle native Copy.
+/// Leave native Copy and window shortcuts to the field or the system.
 pub(crate) fn menu_key(
     menu: &mut ContextMenu,
-    stroke: KeyStroke,
+    key: &gpui::Keystroke,
     context: KeyContext,
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
+    let Some((stroke, _)) = crate::keyseq::read(key, crate::keyseq::layout(cx), false) else { return true };
     match (stroke.modifiers, stroke.key) {
         (Modifiers::NONE, Key::Down | Key::Char('j')) => menu.navigate(true),
         (Modifiers::NONE, Key::Up | Key::Char('k')) => menu.navigate(false),
@@ -61,7 +62,7 @@ pub(crate) fn menu_key(
                 return false;
             }
         }
-        _ => {}
+        _ => return !crate::keyseq::native_close_key(key),
     }
     true
 }

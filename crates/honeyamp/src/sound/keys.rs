@@ -153,6 +153,16 @@ impl SoundWindow {
     }
 
     pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if keyseq::pass_native_close(event, cx) {
+            if !event.is_held
+                && let Some(stroke) = keyseq::key_stroke(&event.keystroke)
+                && self.keys.sequence.binds(&app::state(cx).config.keymap, KeyContext::Global, stroke)
+                && self.keys.handle(&event.keystroke.key, (stroke, None), self.has_sheet(), window, cx)
+            {
+                cx.stop_propagation();
+            }
+            return;
+        }
         // A departing sheet must not eat the next shortcut.
         if self.dismissing {
             self.finish_dismiss();

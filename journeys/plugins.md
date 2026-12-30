@@ -1081,7 +1081,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Hold a key, switch windows, release it and return. The key stays up. Run `honeyamp cmd view 2` and press Space. The command fails and the stripe still moves.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L344)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/panels.rs#L347)
 
 ### P63
 

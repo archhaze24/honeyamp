@@ -23,6 +23,33 @@ use honeyamp_core::command::{Command, Switch};
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
 
+/// GPUI passes WM_SYSKEYDOWN to Windows only if the app lets it propagate.
+/// Defer Alt+F4 to key down, where we can tell a repeat from a fresh press.
+pub(crate) fn native_close_key(key: &gpui::Keystroke) -> bool {
+    windows_close_key(key, cfg!(windows))
+}
+
+fn windows_close_key(key: &gpui::Keystroke, windows: bool) -> bool {
+    windows && key.key == "f4" && key.modifiers == (gpui::Modifiers { alt: true, ..Default::default() })
+}
+
+/// A repeat can arrive in a different window after the first one closes.
+/// Run a matching binding only on a fresh press. Otherwise Windows sends
+/// WM_CLOSE to the receiving window.
+pub(crate) fn pass_native_close(event: &gpui::KeyDownEvent, cx: &mut gpui::App) -> bool {
+    pass_close(event, cfg!(windows), || cx.stop_propagation())
+}
+
+fn pass_close(event: &gpui::KeyDownEvent, windows: bool, stop: impl FnOnce()) -> bool {
+    if !windows_close_key(&event.keystroke, windows) {
+        return false;
+    }
+    if event.is_held {
+        stop();
+    }
+    true
+}
+
 /// A press can start in one view and end in another. Check repeats before
 /// the new view can accept a confirmation or type into a search field.
 #[derive(Default)]
@@ -125,6 +152,14 @@ impl KeySequencer {
     /// A sequencer with nothing typed.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Let a system shortcut pass through an unrelated pending sequence.
+    pub(crate) fn binds(&self, map: &Keymap, context: Context, key: KeyStroke) -> bool {
+        map.lookup(context, &[key]) != KeyMatch::None
+            || self.pending().is_some_and(|(active, prefix)| {
+                active == context && map.lookup(context, &[prefix, &[key]].concat()) != KeyMatch::None
+            })
     }
 
     /// Forgets what was typed.
@@ -957,6 +992,63 @@ mod tests {
 
     fn gpui_keystroke(key: &str, key_char: Option<&str>, modifiers: gpui::Modifiers) -> gpui::Keystroke {
         gpui::Keystroke { modifiers, key: key.into(), key_char: key_char.map(Into::into) }
+    }
+
+    #[test]
+    fn windows_close_passes_alt_f4_once_even_if_focus_changes() {
+        let alt = gpui::Modifiers { alt: true, ..Default::default() };
+        let keystroke = gpui_keystroke("f4", None, alt);
+        assert_eq!(native_close_key(&keystroke), cfg!(windows));
+        let mut event = gpui::KeyDownEvent { keystroke, is_held: false, prefer_character_input: false };
+        for held in [false, true, true, false] {
+            event.is_held = held;
+            let mut stopped = false;
+            assert!(pass_close(&event, true, || stopped = true));
+            assert_eq!(stopped, held);
+            assert!(!pass_close(&event, false, || panic!("another platform")));
+        }
+    }
+
+    #[test]
+    fn windows_close_leaves_other_shortcuts_to_the_keymap() {
+        let alt = gpui::Modifiers { alt: true, ..Default::default() };
+        for (key, modifiers) in [
+            ("f4", gpui::Modifiers::default()),
+            ("f4", gpui::Modifiers { shift: true, ..alt }),
+            ("f4", gpui::Modifiers { control: true, ..alt }),
+            ("f4", gpui::Modifiers { platform: true, ..alt }),
+            ("f4", gpui::Modifiers { function: true, ..alt }),
+            ("f5", alt),
+            ("w", alt),
+            ("w", gpui::Modifiers { control: true, ..Default::default() }),
+        ] {
+            let keystroke = gpui_keystroke(key, None, modifiers);
+            let event = gpui::KeyDownEvent { keystroke, is_held: true, prefer_character_input: false };
+            assert!(!pass_close(&event, true, || panic!("consumed {event:?}")));
+        }
+    }
+
+    #[test]
+    fn windows_close_respects_the_focused_keymap_and_its_sequences() {
+        let close = stroke("<A-F4>");
+        let mut keys = KeySequencer::new();
+        let defaults = Keymap::default();
+        for context in Context::ALL {
+            assert!(!keys.binds(&defaults, context, close));
+        }
+        let map = keymap_with(
+            "[keymap.global]\n'<A-F4>' = 'pause'\n[keymap.search]\n'<F9>' = 'quit'\n'<F9> <A-F4>' = 'close-window'",
+        );
+        assert!(keys.binds(&map, Context::Grid, close));
+        assert_eq!(keys.feed(&map, Context::Grid, close, None), Step::Run(vec![once(Command::Pause)]));
+        assert!(!keys.binds(&map, Context::Search, close));
+        assert_eq!(keys.feed(&map, Context::Search, stroke("<F9>"), None), Step::Pending);
+        assert!(!keys.binds(&map, Context::CommandLine, close));
+        assert!(keys.binds(&map, Context::Search, close));
+        assert_eq!(keys.feed(&map, Context::Search, close, None), Step::Run(vec![once(Command::CloseWindow)]));
+        let unrelated = keymap_with("[keymap.global]\n'<F9>' = 'quit'\n'<F9> q' = 'close-window'");
+        assert_eq!(keys.feed(&unrelated, Context::Grid, stroke("<F9>"), None), Step::Pending);
+        assert!(!keys.binds(&unrelated, Context::Grid, close));
     }
 
     #[test]

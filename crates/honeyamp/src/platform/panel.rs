@@ -211,16 +211,20 @@ impl TrayPanel {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let native_close = crate::keyseq::pass_native_close(event, cx);
+        if native_close && (event.is_held || self.closing.is_some()) {
+            return;
+        }
         if self.closing.is_some() {
             cx.stop_propagation();
             return;
         }
         if let Some(menu) = self.artist_menu.as_mut().filter(|menu| menu.is_open()) {
-            if let Some((stroke, _)) = crate::keyseq::read(&event.keystroke, crate::keyseq::layout(cx), false) {
-                crate::main_window::mouse::menu_key(menu, stroke, honeyamp_core::keymap::Context::Global, window, cx);
-                cx.notify();
+            let context = honeyamp_core::keymap::Context::Global;
+            if crate::main_window::mouse::menu_key(menu, &event.keystroke, context, window, cx) {
+                cx.stop_propagation();
             }
-            cx.stop_propagation();
+            cx.notify();
             return;
         }
         let modifiers = &event.keystroke.modifiers;

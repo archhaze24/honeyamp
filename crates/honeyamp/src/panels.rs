@@ -323,6 +323,9 @@ fn capture_input(panel: &Panel) -> gpui::Div {
         .occlude()
         .track_focus(&panel.focus)
         .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            if crate::keyseq::native_close_key(&event.keystroke) {
+                return;
+            }
             cx.stop_propagation();
             let key = event.keystroke.key.as_str();
             if key == "escape" {

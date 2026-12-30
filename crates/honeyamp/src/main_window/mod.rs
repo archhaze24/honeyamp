@@ -2430,6 +2430,9 @@ impl MainWindow {
     /// Enter, Escape, clipboard actions or text editing shortcuts.
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
+        if keyseq::native_close_key(&event.keystroke) {
+            return;
+        }
         if crate::panels::active(cx) {
             cx.default_global::<keyseq::ShortcutPress>().release("enter");
             return;
@@ -2481,8 +2484,8 @@ impl MainWindow {
         }
         if self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
             let context = self.key_context(window, cx);
-            if let (Some((stroke, _)), Some(menu)) = (stroke, self.context_menu.as_mut()) {
-                let consumed = mouse::menu_key(menu, stroke, context, window, cx);
+            if let Some(menu) = self.context_menu.as_mut() {
+                let consumed = mouse::menu_key(menu, key, context, window, cx);
                 cx.notify();
                 return consumed;
             }
@@ -2521,9 +2524,12 @@ impl MainWindow {
                 | Command::Volume(_)
                 | Command::ToggleMute),
             ) = command
-                && (!keyseq::single_press_action(&command) || crate::file_share::claim_file_key(&key.key, window, cx))
             {
-                dispatch::post(Action::Command(command), Origin::Keymap, cx);
+                if !keyseq::single_press_action(&command) || crate::file_share::claim_file_key(&key.key, window, cx) {
+                    dispatch::post(Action::Command(command), Origin::Keymap, cx);
+                }
+            } else if keyseq::native_close_key(key) {
+                return false;
             }
         }
         true
@@ -2622,12 +2628,66 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if keyseq::pass_native_close(event, cx) {
+            if !event.is_held && !crate::panels::active(cx) {
+                self.native_close_binding(&event.keystroke, window, cx);
+            }
+            return;
+        }
         // Dialog shortcuts like rename and language search bypass the key
         // sequence handler. Leave ordinary repeats inside a field alone.
         let was_editing = self.editing_dialog_text();
         self.route_key_down(event, window, cx);
         if !was_editing && self.editing_dialog_text() {
             cx.default_global::<keyseq::ShortcutPress>().entering_field(&event.keystroke);
+        }
+    }
+
+    // Let only a shortcut available in the focused view override the system key.
+    // Modal handlers normally consume even the keys they do nothing with.
+    fn native_close_binding(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(stroke) = keyseq::key_stroke(key) else { return };
+        let quit = keyseq::modal_quit(&app::state(cx).config.keymap, stroke, None);
+        if crate::api::device::key(key, cx) {
+            // The device prompt posts Quit itself and ignores other Alt chords.
+            if quit {
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if self.dialog_open() && !self.palette_over_setup(cx) {
+            if quit {
+                cx.stop_propagation();
+                dispatch::post(Action::Command(Command::Quit), Origin::Keymap, cx);
+            } else if self.welcome_shortcut(stroke, None, window, cx) {
+                if self.command_open {
+                    self.awaiting_key_up = Some(key.key.clone());
+                }
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if let Some(search) = self.active_search(cx) {
+            search.update(cx, |popup, cx| popup.native_close_binding(key, window, cx));
+            return;
+        }
+        if self.about || self.confirming() || self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
+            if self.overlay_key(key, window, cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
+        let context = self.key_context(window, cx);
+        if !context.is_text_input() && self.source_field_key(key, window, cx) {
+            return;
+        }
+        let map = &app::state(cx).config.keymap;
+        if self.keys.sequence.binds(map, context, stroke)
+            || self.source.active
+                && !self.keys.sequence.is_pending()
+                && keyseq::source_tab_key(map, context, stroke).is_some()
+        {
+            self.handle_key(key, false, context, window, cx);
         }
     }
 

@@ -282,15 +282,15 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Close the window**
 
-`⌘/Ctrl+W`
+`⌘/Ctrl+W · Alt+F4 (Windows)`
 
 **Start** Main window.
 
-**Event** Click the close button or press the shortcut for close-window.
+**Event** Click × or press Ctrl+W. On Windows, press Alt+F4 even with Settings open. On macOS, use ⌘W.
 
-**Response** By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, every close-window shortcut keeps it running.
+**Response** By default the music keeps playing. Turn on Quit when closing the main window in Settings → General to quit instead. On macOS this option applies only to ×.
 
-**Check** Reopen the player. Hold the shortcut in Sound or a separate search window. Only that window closes, even with Quit enabled.
+**Check** Start a song and try each close action with the option off, then on. Launch honeyamp again to bring the main window back. In that window, type `:eq` and press Enter. Press p for presets in Sound. Hold the close shortcut. Only Sound should close. In a terminal, run `honeyamp search-popup` and press : in the new window for the command palette. Hold the shortcut again. Only search should close. In both tests, music should keep playing even with the quit option on. On Windows, test both Ctrl+W and Alt+F4. Open an album menu and check that Alt+F4 closes the main window too.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L33) · [close-window](commands.md#close-window) · [show-window](commands.md#show-window) · [Playback and audio](playback.md) · [Search and commands](search.md)
 
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3170) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 

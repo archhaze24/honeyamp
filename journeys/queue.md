@@ -253,7 +253,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Esc closes the menu. Clearing marks enables dragging. Right-click a single service track to check for Start track radio.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L347) · [context-menu](commands.md#context-menu) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L348) · [context-menu](commands.md#context-menu) · [Music services](service.md)
 
 ### Q15
 
