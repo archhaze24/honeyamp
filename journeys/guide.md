@@ -8,7 +8,7 @@
 
 ### [api / local json api](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api)
 
-[X07 · Discover the API](automation.md#x07)
+[X07 · Check the API and listening time](automation.md#x07)
 
 ### [api / music sources](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources)
 

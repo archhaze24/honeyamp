@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use super::opening::{Cancellation, Opening, Prepared};
 use super::timeline::{Mark, Position};
-use super::{Command, DeviceChange, EngineConfig, Place, PlaybackState, Shared, Track, TrackId};
+use super::{Command, DeviceChange, EngineConfig, Place, PlaybackState, SeekId, Shared, Track, TrackId};
 use crate::decode::{StereoMapper, StreamInput, TrackDecoder, TrackInfo, duration_to_frames, frames_to_duration};
 use crate::error::{DecodeError, OutputError};
 use crate::event::Event;
@@ -41,6 +41,8 @@ struct Queued {
     retry_at: Option<Instant>,
     /// Where in the track to start, when not at its beginning.
     start: Option<Place>,
+    /// Only the last seek queued before the stream opens can take effect.
+    start_request: Option<SeekId>,
     /// The track was playing already and is picked up again (after the output was reopened):
     /// it is not announced a second time.
     resumed: bool,
@@ -48,9 +50,14 @@ struct Queued {
     warmup: Option<pipeline::Warmup>,
 }
 
+enum Reposition {
+    Seek(Option<SeekId>),
+    SpeedChange { previous_end: u64 },
+}
+
 impl Queued {
     fn fresh(track: Track) -> Self {
-        Self { track, retained: None, start: None, resumed: false, retry_at: None, warmup: None }
+        Self { track, retained: None, start: None, start_request: None, resumed: false, retry_at: None, warmup: None }
     }
 
     fn from_flight(flight: Flight) -> Self {
@@ -912,12 +919,12 @@ impl Core {
     }
 
     fn start_track(&mut self, queued: Queued, remote: Option<Prepared>) {
-        let Queued { track, start, resumed, .. } = queued;
+        let Queued { track, start, start_request, resumed, .. } = queued;
         let mut seek_target = None;
         let opened = if let Some(prepared) = remote {
             match prepared.seek {
                 Some(Ok(frame)) => seek_target = Some(frame),
-                Some(Err(error)) => self.emit(Event::SeekFailed { id: track.id, error }),
+                Some(Err(error)) => self.emit(Event::SeekFailed { id: track.id, error, request: start_request }),
                 None => {}
             }
             prepared.opened.and_then(|decoder| {
@@ -949,7 +956,7 @@ impl Core {
             match decoder.seek(frame) {
                 Ok(reached) => seek_target = Some(reached),
                 Err(error) => {
-                    self.emit(Event::SeekFailed { id: track.id, error });
+                    self.emit(Event::SeekFailed { id: track.id, error, request: start_request });
                     // Whatever state the failed seek left behind, a fresh decoder starts clean.
                     match TrackDecoder::open_track(&track, &self.cancelled.all) {
                         Ok(fresh) => decoder = fresh,
@@ -985,6 +992,15 @@ impl Core {
             first_frame: decoder.position(),
             frames: info.frames,
         });
+        if let (Some(request), Some(reached)) = (start_request, seek_target) {
+            // Confirm the applied position before announcing the track. A newer
+            // seek may already be waiting in the player's command queue.
+            self.emit(Event::Seeked {
+                id: track.id,
+                position: frames_to_duration(reached, info.sample_rate),
+                request: Some(request),
+            });
+        }
         let retained = decoder.retained_stream();
         let mut decoding = Decoding::new(decoder, mapper, track.gain);
         decoding.seek_target = seek_target;
@@ -1126,16 +1142,18 @@ impl Core {
                 }
                 Command::Next => self.skip_to(None),
                 Command::JumpTo(id) => self.skip_to(Some(id)),
-                Command::Seek(Some(id), _) | Command::SeekByMillis(Some(id), _) if !self.can_seek(id) => continue,
-                Command::Seek(_, place) => self.seek(place),
-                Command::SeekByMillis(_, delta) => {
+                Command::Seek(Some(seek), _) | Command::SeekByMillis(Some(seek), _) if !self.can_seek(seek.track) => {
+                    continue;
+                }
+                Command::Seek(request, place) => self.seek(place, request),
+                Command::SeekByMillis(request, delta) => {
                     let at = match self.upcoming.front().and_then(|queued| queued.start) {
                         Some(Place::Time(at)) if self.flights.is_empty() => at,
                         _ => self.current_position(),
                     };
                     let step = Duration::from_millis(delta.unsigned_abs());
                     let to = if delta < 0 { at.saturating_sub(step) } else { at.saturating_add(step) };
-                    self.seek(Place::Time(to));
+                    self.seek(Place::Time(to), request);
                 }
                 Command::SetGain(id, gain) => self.set_gain(id, gain),
                 Command::SetSpeed(mut speed) => {
@@ -1306,7 +1324,7 @@ impl Core {
     fn skip_to(&mut self, target: Option<TrackId>) {
         if let Some(id) = target {
             if self.current_track() == Some(id) {
-                return self.seek(Place::Frame(0));
+                return self.seek(Place::Frame(0), None);
             }
             let queued = self.flights.iter().skip(1).any(|f| f.track.id == id)
                 || self.upcoming.iter().any(|q| q.track.id == id && !q.resumed);
@@ -1360,11 +1378,11 @@ impl Core {
         if let Some(position) = position
             && position.frames != Some(position.frame)
         {
-            self.seek_flight(index, position.frame, Some(end));
+            self.seek_flight(index, position.frame, Reposition::SpeedChange { previous_end: end });
         }
     }
 
-    fn seek(&mut self, place: Place) {
+    fn seek(&mut self, place: Place, request: Option<SeekId>) {
         let Some(front) = self.flights.front() else {
             // No stream: the current track waits at the head of the queue.
             let parked = self.shared.timeline().parked();
@@ -1375,7 +1393,10 @@ impl Core {
             queued.warmup = None;
             match parked {
                 // Where it would be is unknown: it starts there when the output is back.
-                None => queued.start = Some(place),
+                None => {
+                    queued.start = Some(place);
+                    queued.start_request = request;
+                }
                 Some(parked) => {
                     let frame = match place {
                         Place::Frame(frame) => frame,
@@ -1383,9 +1404,10 @@ impl Core {
                     };
                     let frame = parked.frames.map_or(frame, |total| frame.min(total));
                     queued.start = Some(Place::Frame(frame));
+                    queued.start_request = None;
                     let position = Position { frame, ..parked };
                     self.shared.timeline().park(Some(position));
-                    self.emit(Event::Seeked { id: position.id, position: position.time() });
+                    self.emit(Event::Seeked { id: position.id, position: position.time(), request });
                 }
             }
             return;
@@ -1394,12 +1416,16 @@ impl Core {
             Place::Frame(frame) => frame,
             Place::Time(time) => duration_to_frames(time, front.info.sample_rate),
         };
-        self.seek_flight(0, frame, None);
+        self.seek_flight(0, frame, Reposition::Seek(request));
     }
 
     /// A speed change continues the queue after `previous_end`. Only an explicit seek
     /// replaces the timeline immediately and sends a seek event.
-    fn seek_flight(&mut self, index: usize, frame: u64, previous_end: Option<u64>) {
+    fn seek_flight(&mut self, index: usize, frame: u64, reason: Reposition) {
+        let (previous_end, request) = match reason {
+            Reposition::Seek(request) => (None, request),
+            Reposition::SpeedChange { previous_end } => (Some(previous_end), None),
+        };
         let Some(target) = self.flights.get(index) else { return };
         let (id, rate, gain) = (target.track.id, target.info.sample_rate, target.track.gain);
         let boundary = previous_end.or(target.end);
@@ -1417,7 +1443,7 @@ impl Core {
                     Ok(decoding) => decoding,
                     Err(error) => {
                         // The audio already in the stream plays on.
-                        self.emit(Event::SeekFailed { id, error });
+                        self.emit(Event::SeekFailed { id, error, request });
                         return;
                     }
                 }
@@ -1429,7 +1455,7 @@ impl Core {
                 if reuse {
                     self.decoding = Some(decoding);
                 }
-                self.emit(Event::SeekFailed { id, error });
+                self.emit(Event::SeekFailed { id, error, request });
                 return;
             }
         };
@@ -1447,7 +1473,7 @@ impl Core {
         let begin = match stream.begin_track(rate, self.speed, &mut self.resampled) {
             Ok(begin) => begin,
             Err(error) => {
-                self.emit(Event::SeekFailed { id, error });
+                self.emit(Event::SeekFailed { id, error, request });
                 return;
             }
         };
@@ -1470,7 +1496,7 @@ impl Core {
         decoding.seek_target = Some(reached);
         self.decoding = Some(decoding);
         if previous_end.is_none() {
-            self.emit(Event::Seeked { id, position: frames_to_duration(reached, rate) });
+            self.emit(Event::Seeked { id, position: frames_to_duration(reached, rate), request });
         }
     }
 

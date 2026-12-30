@@ -37,8 +37,8 @@ mod wav;
 pub use crate::analysis::{Peaks, SpectrumTap, stream_peaks, stream_peaks_with_progress, waveform_peaks};
 pub use crate::decode::{StreamBuffer, StreamSource};
 pub use crate::engine::{
-    DeviceChange, Engine, EngineConfig, EngineReading, EngineStats, OutputDelay, PlaybackState, Position, Track,
-    TrackId,
+    DeviceChange, Engine, EngineConfig, EngineReading, EngineStats, OutputDelay, PlaybackState, Position, SeekId,
+    Track, TrackId,
 };
 pub use crate::error::{AnalysisError, DecodeError, EngineError, OutputError};
 pub use crate::event::Event;

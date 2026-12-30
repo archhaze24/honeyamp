@@ -92,15 +92,15 @@ Starting the app, sending commands and editing playlists from another program.
 
 ### X07
 
-**Discover the API**
+**Check the API and listening time**
 
-**Start** Local script.
+**Start** Start honeyamp at normal speed and pitch. Choose a local song longer than 30 seconds. Pause near the start and wait for the sound to fade.
 
-**Event** Run `honeyamp api api.info` and then `honeyamp api player.state`.
+**Event** In a terminal run `honeyamp api api.info` and `honeyamp api player.state`.
 
-**Response** The player returns the version, available methods and current state. Tempo and pitch describe the local queue. Track positions stay in source time.
+**Response** The first command lists the API version and methods. In the second result, `play_id` identifies this listen. `position_ms` measures time in the song and `played_ms` counts time spent playing, both in milliseconds. In the local queue, `tempo` starts at 1 and `pitch_semitones` at 0.
 
-**Check** For a service track, `current.album_artist` uses the album artist if supplied. On `not_running`, start honeyamp and retry the read.
+**Check** In honeyamp, press : to type a command and Enter to run it. Jump to 6 and 14 seconds with `:seek 6` and `:seek 14`. Run `honeyamp api player.state` again in the terminal. Expect `position_ms` of 14000 and no change to `played_ms` or `play_id`. Raise the pitch three semitones with `:pitch +3` and check again. Use `:speed reset` to restore speed and pitch. For a service track, check `current.album_artist` if supplied. On `not_running`, start honeyamp and retry.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [Route 15](routes.md#route-15)
 

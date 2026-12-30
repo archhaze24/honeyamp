@@ -45,7 +45,7 @@ mod stream_tests;
 mod timeline;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle, Thread};
@@ -68,6 +68,20 @@ use crate::speed::PlaybackSpeed;
 /// Give every queue entry its own id, also when the same file is queued twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TrackId(pub u64);
+
+/// Identifies one track-specific seek, including repeated seeks to the same position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeekId {
+    track: TrackId,
+    serial: u64,
+}
+
+impl SeekId {
+    /// The play this seek targets.
+    pub fn track(self) -> TrackId {
+        self.track
+    }
+}
 
 /// One entry of the queue.
 #[derive(Clone, Debug)]
@@ -235,8 +249,8 @@ pub(crate) enum Command {
     Stop(Arc<Cancellation>),
     Next,
     JumpTo(TrackId),
-    Seek(Option<TrackId>, Place),
-    SeekByMillis(Option<TrackId>, i64),
+    Seek(Option<SeekId>, Place),
+    SeekByMillis(Option<SeekId>, i64),
     SetGain(TrackId, f32),
     SetSpeed(PlaybackSpeed),
     SetDeviceChange(DeviceChange),
@@ -324,6 +338,7 @@ impl Shared {
 /// ```
 pub struct Engine {
     commands: Sender<Command>,
+    next_seek: AtomicU64,
     cancelled: Mutex<Arc<Cancellation>>,
     speed: Mutex<PlaybackSpeed>,
     thread: Thread,
@@ -359,6 +374,7 @@ impl Engine {
         let worker = thread::Builder::new().name("ha-decode".into()).spawn(move || core.run())?;
         Ok(Self {
             commands,
+            next_seek: AtomicU64::default(),
             cancelled: Mutex::new(cancelled),
             speed: Mutex::default(),
             thread: worker.thread().clone(),
@@ -476,10 +492,18 @@ impl Engine {
         self.send(Command::Seek(None, Place::Time(position)));
     }
 
+    fn seek_id(&self, track: TrackId) -> SeekId {
+        SeekId { track, serial: self.next_seek.fetch_add(1, Ordering::Relaxed) }
+    }
+
     /// Like [`seek`](Self::seek), but only while `id` is current on the engine thread.
-    /// A seek for a track that has already ended produces no event.
-    pub fn seek_for(&self, id: TrackId, position: Duration) {
-        self.send(Command::Seek(Some(id), Place::Time(position)));
+    /// Match the returned ID against [`Event::Seeked`] or [`Event::SeekFailed`].
+    /// A track that has already ended produces no seek event. When several
+    /// seeks precede opening the stream, only the last position takes effect.
+    pub fn seek_for(&self, id: TrackId, position: Duration) -> SeekId {
+        let request = self.seek_id(id);
+        self.send(Command::Seek(Some(request), Place::Time(position)));
+        request
     }
 
     /// Move relative to the position reached by earlier commands on the engine thread.
@@ -488,8 +512,11 @@ impl Engine {
     }
 
     /// Like [`seek_by_millis`](Self::seek_by_millis), but only while `id` is current on the engine thread.
-    pub fn seek_by_millis_for(&self, id: TrackId, delta: i64) {
-        self.send(Command::SeekByMillis(Some(id), delta));
+    /// The ID has the same meaning as in [`seek_for`](Self::seek_for).
+    pub fn seek_by_millis_for(&self, id: TrackId, delta: i64) -> SeekId {
+        let request = self.seek_id(id);
+        self.send(Command::SeekByMillis(Some(request), delta));
+        request
     }
 
     /// Like [`seek`](Self::seek), with the position as a frame of the current track.

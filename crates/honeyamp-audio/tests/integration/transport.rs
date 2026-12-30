@@ -171,7 +171,7 @@ fn seek_through_the_engine(encoder: Encoder, tolerance: f32) {
         let seen = settle(&engine, &events);
         let expected_time = Duration::from_nanos((target as u128 * 1_000_000_000).div_ceil(u128::from(rate)) as u64);
         assert!(
-            matches!(seen[..], [Event::Seeked { id: TrackId(7), position }] if position == expected_time),
+            matches!(seen[..], [Event::Seeked { id: TrackId(7), position, request: None }] if position == expected_time),
             "seek to {target}: {seen:?}"
         );
         // The position is the target at once, before a single frame of it was played.
@@ -463,9 +463,12 @@ fn a_failed_seek_leaves_playback_alone() {
     let mut heard = output.pull_exact(album.a - 20_000);
     engine.sync();
     std::fs::remove_file(&copy).unwrap();
-    engine.seek_to_frame(5);
+    let failed = engine.seek_for(TrackId(1), Duration::from_millis(5));
     let seen = settle(&engine, &events);
-    assert!(matches!(seen[..], [Event::SeekFailed { id: TrackId(1), .. }]), "{seen:?}");
+    assert!(
+        matches!(seen[..], [Event::SeekFailed { id: TrackId(1), request: Some(request), .. }] if request == failed),
+        "{seen:?}"
+    );
     // Go beyond the buffered prefix of the second track, which still needs its decoder.
     heard.extend(output.pull_to_end());
     assert_eq!(heard.len() / 2, album.b);
@@ -932,7 +935,10 @@ fn skipping_and_jumping() {
     assert!(settle(&engine, &events).is_empty());
     engine.jump_to(TrackId(3));
     let seen = settle(&engine, &events);
-    assert!(matches!(seen[..], [Event::Seeked { id: TrackId(3), position }] if position.is_zero()), "{seen:?}");
+    assert!(
+        matches!(seen[..], [Event::Seeked { id: TrackId(3), position, request: None }] if position.is_zero()),
+        "{seen:?}"
+    );
     assert!(output.pull_exact(500) == album.track(3)[..1000]);
 
     // Skipping the last track ends the queue.
@@ -1463,10 +1469,18 @@ fn targeted_seeks_follow_the_current_entry_without_a_device() {
     assert!(settle(&engine, &events).is_empty());
     assert_eq!(position(&engine), (1, 12_000));
 
-    engine.seek_for(TrackId(1), Duration::from_millis(500));
-    engine.seek_by_millis_for(TrackId(1), -100);
+    let absolute = engine.seek_for(TrackId(1), Duration::from_millis(500));
+    let relative = engine.seek_by_millis_for(TrackId(1), -100);
+    assert_ne!(absolute, relative);
     let seen = settle(&engine, &events);
-    assert!(matches!(seen[..], [Event::Seeked { id: TrackId(1), .. }, Event::Seeked { id: TrackId(1), .. }]));
+    assert!(
+        matches!(
+            seen[..],
+            [Event::Seeked { request: Some(first), .. }, Event::Seeked { request: Some(second), .. }]
+                if (first, second) == (absolute, relative)
+        ),
+        "{seen:?}"
+    );
     assert_eq!(position(&engine), (1, 17_640));
 
     engine.next();
@@ -1474,13 +1488,26 @@ fn targeted_seeks_follow_the_current_entry_without_a_device() {
     assert!(matches!(seen[..], [Event::TrackSkipped { id: TrackId(1), .. }]));
     assert!(engine.position().is_none());
     engine.seek_for(TrackId(2), Duration::from_millis(200));
-    engine.seek_by_millis_for(TrackId(2), 100);
+    let before_open = engine.seek_by_millis_for(TrackId(2), 100);
     engine.seek_for(TrackId(1), Duration::ZERO);
     engine.seek_by_millis_for(TrackId(1), -100);
     assert!(settle(&engine, &events).is_empty());
     output.set_unavailable(false);
     engine.resume();
-    assert_eq!(started(&settle(&engine, &events)), [2]);
+    let seen = settle(&engine, &events);
+    assert_eq!(started(&seen), [2]);
+    // The pending seeks collapse into a single starting position. Only the
+    // request for that position should be acknowledged, before TrackStarted.
+    let playback: Vec<_> =
+        seen.iter().filter(|e| matches!(e, Event::Seeked { .. } | Event::TrackStarted { .. })).collect();
+    assert!(
+        matches!(
+            playback[..],
+            [Event::Seeked { id: TrackId(2), request: Some(request), position }, Event::TrackStarted { .. }]
+                if *request == before_open && *position == Duration::from_millis(300)
+        ),
+        "{seen:?}"
+    );
     assert_eq!(position(&engine), (2, 13_230));
     assert!(output.pull_exact(1000) == album.slice(album.a + 13_230, album.a + 14_230));
 }
@@ -1517,7 +1544,10 @@ fn jumping_to_the_current_track_without_a_device_restarts_it() {
     let (engine, events, mut output, _) = engine_without_its_device(&album);
     engine.jump_to(TrackId(1));
     let seen = settle(&engine, &events);
-    assert!(matches!(seen[..], [Event::Seeked { id: TrackId(1), position: Duration::ZERO }]), "{seen:?}");
+    assert!(
+        matches!(seen[..], [Event::Seeked { id: TrackId(1), position: Duration::ZERO, request: None }]),
+        "{seen:?}"
+    );
     assert_eq!(position(&engine), (1, 0));
 
     output.set_unavailable(false);

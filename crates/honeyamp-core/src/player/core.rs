@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use honeyamp_audio::loudness::{LoudnessSource, MeasuredPeaks};
-use honeyamp_audio::{Engine, Event, OutputDelay, PlaybackState};
+use honeyamp_audio::{Engine, Event, OutputDelay, PlaybackState, SeekId};
 use honeyamp_i18n::tr;
 use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
@@ -56,6 +56,8 @@ use honeyamp_library::covers::{CoverCache, CoverOptions};
 
 mod preferences;
 mod restore;
+#[cfg(test)]
+mod seek_tests;
 #[cfg(test)]
 mod track_radio_tests;
 #[cfg(test)]
@@ -345,6 +347,9 @@ struct Core {
     /// The engine holds the queue's current track and the ones to come.
     engine_active: bool,
     listening: Option<Listening>,
+    /// Until the latest seek lands, the position may still reflect an older
+    /// request. Crossing a track boundary can discard a seek without a reply.
+    pending_seek: Option<SeekId>,
     /// The listen of an entry restarted in place (its file moved), to go on with.
     carried: Option<Listening>,
     /// Where the next track the engine starts begins, after a start mid-track.
@@ -563,6 +568,7 @@ impl Core {
             external_lyrics: None,
             engine_active: false,
             listening: None,
+            pending_seek: None,
             carried: None,
             start_position: None,
             deferred_start: None,
@@ -1804,6 +1810,7 @@ impl Core {
             gains.remove(&entry);
         }
         self.repeat_bit = 0;
+        self.pending_seek = None;
         self.awaiting_start = entry;
         let tracks: Vec<_> = self.engine_track(index).into_iter().chain(self.engine_upcoming()).collect();
         self.current_gain = entry.zip(tracks.first().map(|track| track.gain));
@@ -1918,10 +1925,18 @@ impl Core {
     // Engine events.
 
     fn engine_event(&mut self, event: Event) {
-        if let Event::Seeked { id, .. } | Event::SeekFailed { id, .. } = &event
-            && (!self.engine_active || self.current_engine_id() != Some(*id))
-        {
-            return;
+        if let Event::Seeked { id, request, .. } | Event::SeekFailed { id, request, .. } = &event {
+            if !self.engine_active || self.current_engine_id() != Some(*id) {
+                return;
+            }
+            // The engine can already be at B when we handle the reply for A.
+            // Reopening the listen at A would count the jump to B as playback.
+            if let Some(request) = request {
+                if self.pending_seek != Some(*request) {
+                    return;
+                }
+                self.pending_seek = None;
+            }
         }
         if let Event::TrackStarted { id, .. } | Event::TrackError { id, .. } | Event::StreamLimited { id, .. } = &event
             && id.0 >> START_SHIFT != self.start_generation
@@ -1965,6 +1980,7 @@ impl Core {
                 self.follow_position();
             }
             Event::TrackStarted { id, info } => {
+                self.pending_seek = self.pending_seek.filter(|seek| seek.track() == id);
                 self.repeat_bit = id.0 & REPEAT_BIT;
                 self.engine_started(id, &info);
             }
@@ -2006,7 +2022,10 @@ impl Core {
                     self.send(Update::Event(PlayerEvent::TrackFailed { path, error: error.to_string() }));
                 }
             }
-            Event::Seeked { id, position } => {
+            Event::Seeked { id, position, .. } => {
+                if self.awaiting_start == Some(entry_of(&id)) {
+                    self.start_position = Some((entry_of(&id), position));
+                }
                 // While paused there is no position tick to schedule a session save.
                 self.session_dirty = true;
                 if let Some(listening) = self.listening.as_mut().filter(|l| l.id == id) {
@@ -2014,7 +2033,7 @@ impl Core {
                     self.report_stream(StreamPhase::Seeked);
                 }
             }
-            Event::SeekFailed { id, error } => {
+            Event::SeekFailed { id, error, .. } => {
                 // A failed initial seek leaves the decoder at zero. TrackStarted
                 // follows this event, so the new listen must also start at zero.
                 if self.awaiting_start == Some(entry_of(&id)) {
@@ -2033,7 +2052,9 @@ impl Core {
                     _ => {}
                 }
                 let at = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
-                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.id == id), at) {
+                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.id == id), at)
+                    && self.pending_seek.is_none()
+                {
                     listening.listen.landed(at);
                 }
             }
@@ -2166,6 +2187,13 @@ impl Core {
                     listen.set_length(pending.length);
                     self.listening = Some(Listening { id: pending.id, listen, stream: pending.stream });
                 }
+            }
+            if self.pending_seek.is_some()
+                && let Some(listening) = &mut self.listening
+            {
+                // A manual seek overtook TrackStarted. Its destination is not
+                // the position of the audio the engine just announced.
+                listening.listen.seek_from(None);
             }
             if track.remote.is_none() {
                 self.waveforms.request(entry, track.path.clone());
@@ -3317,10 +3345,11 @@ impl Core {
         // Once started, let the engine apply relative seeks in command order.
         // Its previous seek may not have been reported to the player yet.
         if self.awaiting_start.is_none() {
-            match change {
+            let request = match change {
                 Change::To(ms) => self.engine.seek_for(id, Duration::from_millis(ms.max(0).unsigned_abs())),
                 Change::By(delta) => self.engine.seek_by_millis_for(id, delta),
-            }
+            };
+            self.pending_seek = Some(request);
             return;
         }
 
@@ -3337,7 +3366,7 @@ impl Core {
             self.session_dirty = true;
             self.state_dirty = true;
         }
-        self.engine.seek_for(id, target);
+        self.pending_seek = Some(self.engine.seek_for(id, target));
     }
 
     fn initial_seek(&self, index: usize, start: Duration, change: Change) -> Duration {

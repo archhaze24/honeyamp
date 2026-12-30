@@ -20,7 +20,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Press Space again to resume at the same spot. Muting with `m` while paused leaves the timer unchanged. Reopening honeyamp restores the queue and position on pause.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2860) · [pause](commands.md#pause) · [play](commands.md#play) · [play-pause](commands.md#play-pause) · [Route 01](routes.md#route-01) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 13](routes.md#route-13) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2888) · [pause](commands.md#pause) · [play](commands.md#play) · [play-pause](commands.md#play-pause) · [Route 01](routes.md#route-01) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 13](routes.md#route-13) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16) · [Route 18](routes.md#route-18)
 
 - GIF · [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif)
 - GIF · [Player buttons light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-hover.gif)
@@ -57,7 +57,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** By default, [ goes back within three seconds and restarts later, even after a stream exceeds its buffer limit. Press [ again right away to go back. Rapid skips play the last choice. Reduce motion skips the animation.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3156) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 02](routes.md#route-02) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3184) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 02](routes.md#route-02) · [Route 08](routes.md#route-08)
 
 - GIF · [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif)
 - GIF · [Three quick skips move the highlight from Song 02 to Song 05](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-skip.gif)
@@ -83,7 +83,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** At the start of an album, Previous reaches the preceding album. On a device, disconnect with `:stop` before switching albums.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3183) · [next-album](commands.md#next-album) · [previous-album](commands.md#previous-album) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3211) · [next-album](commands.md#next-album) · [previous-album](commands.md#previous-album) · [Queue](queue.md)
 
 - GIF · [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif)
 
@@ -101,7 +101,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Pause for 30 seconds to test a periodic save. Stop, quit and reopen honeyamp. Space starts the same track from the beginning.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1831) · [stop](commands.md#stop)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1838) · [stop](commands.md#stop)
 
 ### R06
 
@@ -117,7 +117,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Play a service while the local queue waits for files. Reconnect and rescan, then resume Local. R23 covers missing queues, R24 and R25 partial queues, and R26 revoked access.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4197) · [resume-library](commands.md#resume-library) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4226) · [resume-library](commands.md#resume-library) · [Music services](service.md)
 
 ### R07
 
@@ -152,9 +152,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Each step moves ten seconds on the song's timeline. For a local file, e past the end plays the next song from zero. If a device shows `--:--` for the length, w explains why seeking is unavailable.
 
-**Check** Pause with a minute left. Type 3e and 3w to go forward 30 seconds and back. Resume. Press w near the end. The next song should start only after the current one finishes. In text fields, Shift+Left and Shift+Right select text.
+**Check** Pause with a minute left. Press 3 then e to skip 30 seconds. Press 3 then w to return. Resume. Press w near the end. The next song should start only after the current one finishes. In text fields, Shift+Left and Shift+Right select text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3294) · [seek](commands.md#seek) · [Route 03](routes.md#route-03) · [Route 16](routes.md#route-16) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3322) · [seek](commands.md#seek) · [Route 03](routes.md#route-03) · [Route 16](routes.md#route-16) · [Route 18](routes.md#route-18)
 
 - GIF · [Dragging the waveform seeks forward. Pressing w goes back ten seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif)
 
@@ -283,7 +283,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Hold m. It toggles once. Unmute restores the saved level or 25% if an external player first reported zero. If it stops reporting volume, m tells you where to change it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2860) · [mute](commands.md#mute)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2888) · [mute](commands.md#mute)
 
 - GIF · [The volume level changes and the speaker switches off and back on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif)
 - GIF · [The slider sets the volume. Unmuting restores that level](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-slider.gif)
@@ -320,7 +320,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances in Repeat one. Check Recently played after a repeat in R21.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2860) · [repeat](commands.md#repeat)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2888) · [repeat](commands.md#repeat)
 
 - GIF · [The shuffle and repeat buttons cycle through modes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif)
 
@@ -336,7 +336,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** An early disconnect on a short response reports a playback error. Unusable files are skipped. Press ,x to stop manually.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2260) · [stop](commands.md#stop) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2288) · [stop](commands.md#stop) · [Settings](settings.md)
 
 ### R19
 
@@ -350,7 +350,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Changing gain in settings leaves files unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1710) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1716) · [Settings](settings.md)
 
 ### R20
 
@@ -366,7 +366,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Three +20 commands total 60 ms across outputs with the same name. The :output-delay reset command clears the correction. A fixed delay takes priority.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3386) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3415) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
 
 ### R21
 
@@ -396,7 +396,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Over three seconds with lyric fill, each marker should request about 90 updates, or about 36 at 12 fps. On an instrumental track, :fps visual 15 should give either animation about 45 updates even while the player bar redraws faster. Requests should stop after the pause fade.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2860) · [fps](commands.md#fps) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2888) · [fps](commands.md#fps) · [Settings](settings.md)
 
 ### R23
 
@@ -412,7 +412,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** The same track keeps playing. Start a local album, select the service with :source and run :resume-library. The earlier song resumes.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4197) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4226) · [resume-library](commands.md#resume-library)
 
 ### R24
 
@@ -428,7 +428,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Resume the service. Move One out too. Resume Local. Two plays because exactly half is enough. Put the files back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4197) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4226) · [resume-library](commands.md#resume-library)
 
 ### R25
 
@@ -444,7 +444,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** While the service plays, try moving Two out of the library. Put Two back, then move One and Three out instead. Resume Local before each scan. Neither attempt stops the service. Put the files back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4197) · [resume-library](commands.md#resume-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4226) · [resume-library](commands.md#resume-library)
 
 ### R26
 
@@ -460,7 +460,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Run `:network on`. Playback stays paused until you press Play. Repeat after disabling and enabling the plugin. Sign out during playback and sign in again. Starting the track from its page plays it from the beginning.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4197) · [network](commands.md#network) · [resume-library](commands.md#resume-library) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L4226) · [network](commands.md#network) · [resume-library](commands.md#resume-library) · [Route 18](routes.md#route-18)
 
 ### R27
 
@@ -694,4 +694,4 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check** Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L282)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L289)

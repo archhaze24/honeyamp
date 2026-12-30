@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::decode::TrackInfo;
-use crate::engine::TrackId;
+use crate::engine::{SeekId, TrackId};
 use crate::error::{DecodeError, OutputError};
 use crate::output::OutputInfo;
 
@@ -68,6 +68,8 @@ pub enum Event {
     },
     /// Playback moved to another place in the current track.
     Seeked {
+        /// The request ID for a track-specific seek, if any.
+        request: Option<SeekId>,
         /// The caller's id of the track.
         id: TrackId,
         /// The new position.
@@ -75,6 +77,8 @@ pub enum Event {
     },
     /// A seek could not be done. Playback goes on where it was.
     SeekFailed {
+        /// The request ID for a track-specific seek, if any.
+        request: Option<SeekId>,
         /// The caller's id of the track.
         id: TrackId,
         /// What went wrong.

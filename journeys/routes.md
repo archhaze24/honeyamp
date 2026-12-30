@@ -120,7 +120,7 @@
 
 **Playlist client**. A client reads the playlist version, resolves a conflict and starts playback.
 
-[X01 · Show the window](automation.md#x01) → [X07 · Discover the API](automation.md#x07) → [X08 · Read library entries](automation.md#x08) → [X11 · Playlist snapshot](automation.md#x11) → [X12 · Write a playlist](automation.md#x12) → [X13 · Play a playlist](automation.md#x13) → [X10 · Read events](automation.md#x10) → [R01 · Play or pause](playback.md#r01)
+[X01 · Show the window](automation.md#x01) → [X07 · Check the API and listening time](automation.md#x07) → [X08 · Read library entries](automation.md#x08) → [X11 · Playlist snapshot](automation.md#x11) → [X12 · Write a playlist](automation.md#x12) → [X13 · Play a playlist](automation.md#x13) → [X10 · Read events](automation.md#x10) → [R01 · Play or pause](playback.md#r01)
 
 **Version conflict** · [X12 · Write a playlist](automation.md#x12) → [X16 · API errors](automation.md#x16) → [X11 · Playlist snapshot](automation.md#x11) → [X12 · Write a playlist](automation.md#x12) → [X13 · Play a playlist](automation.md#x13) → [X10 · Read events](automation.md#x10)
 

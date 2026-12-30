@@ -115,7 +115,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Discover the API\n\nRun `honeyamp api api.info` and then `honeyamp api player.state`.\n\n**Response** The player returns the version, available methods and current state. Tempo and pitch describe the local queue. Track positions stay in source time.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
+      "text": "### Check the API and listening time\n\nIn a terminal run `honeyamp api api.info` and `honeyamp api player.state`.\n\n**Response** The first command lists the API version and methods. In the second result, `play_id` identifies this listen. `position_ms` measures time in the song and `played_ms` counts time spent playing, both in milliseconds. In the local queue, `tempo` starts at 1 and `pitch_semitones` at 0.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
     },
     {
       "id": "X08",

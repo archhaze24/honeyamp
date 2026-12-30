@@ -35,6 +35,7 @@ All notable changes to honeyamp are documented here. The format follows
 - [Gapless playback](docs/playback.md#gapless-playback) avoids a click when a continuous recording spans tracks with different sample rates.
 - Seeking or replacing the queue just before a song ends no longer plays a fragment of the next song.
 - Repeating a song with [output delay](docs/playback.md#output-delay) no longer adds an extra play to your history as the song starts over.
+- Seeking several times while paused or during startup no longer counts skipped time toward a [play](docs/playback.md#play-counts), even if you change speed or pitch.
 - Playback buttons respond while the command palette fades out.
 - Resizing the window while dragging the volume slider or seek bar no longer changes the volume or position on release.
 - In [full-screen lyrics](docs/playback.md#lyrics), the album and links no longer cover the playback controls in short windows.
