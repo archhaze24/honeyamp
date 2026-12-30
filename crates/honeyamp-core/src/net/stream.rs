@@ -1275,10 +1275,11 @@ mod playback_tests {
             let mut preload = reader.analysis_reader(Arc::default()).unwrap();
             let analysis = reader.analysis_reader(Arc::default()).unwrap();
             let entry = crate::queue::EntryId(1);
+            let (done, trimmed) = std::sync::mpsc::channel();
             if clear {
                 cache.clear(CacheKind::Audio).unwrap();
             } else {
-                cache.set_limit(0);
+                cache.set_limit_then(0, move || done.send(()).unwrap());
                 cache.set_limit(1);
             }
             assert!(reader.analysis_reader(Arc::default()).is_none());
@@ -1291,9 +1292,16 @@ mod playback_tests {
             reader.read_to_end(&mut replay).unwrap();
             assert_eq!(&replay[..], &bytes[..]);
             assert_eq!(requests.load(Ordering::Relaxed), 3);
+            // Keep the old reader live during the trim. Wait only before testing
+            // the new one. A busy writer can make it miss its first cache write
+            // and fetch that range again when the decoder seeks back.
+            if !clear {
+                trimmed.recv_timeout(Duration::from_secs(10)).unwrap();
+            }
+            assert_eq!(cache.usage().unwrap().audio_bytes, 0, "the old reader refilled the cache");
             let fresh = open().analysis_reader(Arc::default()).unwrap();
             assert!(fresh.analyse("wav", entry, false).is_some());
-            assert_eq!(requests.load(Ordering::Relaxed), 6, "the old reader did not refill the cache");
+            assert_eq!(requests.load(Ordering::Relaxed), 6, "a fresh reader needs all three ranges");
         }
     }
 
