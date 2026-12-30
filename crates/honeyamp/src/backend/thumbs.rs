@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
 use gpui::RenderImage;
-use honeyamp_core::library::covers::{CoverRequest, CoverSource, Variant};
+use honeyamp_core::library::covers::CoverSource;
 use honeyamp_core::library::{CoverKey, Rgb};
 use honeyamp_ui::album_grid::AlbumKey;
 use honeyamp_ui::tint::CoverColors;
@@ -108,14 +108,14 @@ impl Thumbs {
     }
 
     /// Grid first, then missing queue and popup covers. One request per version in this batch.
-    pub(super) fn requests(&self) -> Vec<CoverRequest> {
+    pub(super) fn sources(&self) -> Vec<CoverSource> {
         let grid = self.grid_sources.iter().filter(|source| self.grid_pending.contains_key(&source.key));
         let rows =
             self.visual.values().chain(self.queue.values().map(|(source, _)| source)).chain(self.search.values());
         let mut asked = HashSet::new();
         grid.chain(rows.filter(|source| !self.images.contains_key(&source.key)))
             .filter(|source| asked.insert(source.key))
-            .map(|source| CoverRequest::Image { source: source.clone(), variant: Variant::Small })
+            .cloned()
             .collect()
     }
 
@@ -208,14 +208,14 @@ mod tests {
             thumbs.visual.insert(key(id), source(id));
         }
         thumbs.replace_grid((1..=4).map(|id| (AlbumKey(id.into()), source(id))));
-        assert_eq!(thumbs.requests().len(), 6);
+        assert_eq!(thumbs.sources().len(), 6);
         for id in 1..=6 {
             thumbs.deliver(&thumbnail(id));
         }
         thumbs.replace_grid(std::iter::empty());
         thumbs.settle(0);
         assert_eq!(thumbs.len(), 6);
-        assert!(thumbs.requests().is_empty());
+        assert!(thumbs.sources().is_empty());
         thumbs.visual.clear();
         thumbs.settle(0);
         thumbs.deliver(&thumbnail(6));
@@ -241,7 +241,7 @@ mod tests {
         assert!(weak.upgrade().is_none());
         assert!(!thumbs.contains_key(&key(1)));
         assert!(thumbs.replace_grid([(AlbumKey(1), source(1))].into_iter()).is_empty());
-        assert_eq!(thumbs.requests().len(), 1);
+        assert_eq!(thumbs.sources().len(), 1);
         assert!(thumbs.grid_images.is_empty());
     }
 
@@ -253,10 +253,10 @@ mod tests {
         let ready = thumbs.replace_grid([(AlbumKey(7), source(1)), (AlbumKey(8), source(1))].into_iter());
         assert_eq!(ready.len(), 1);
         assert!(Arc::ptr_eq(&ready[0].image, &row.image));
-        assert!(thumbs.requests().is_empty());
+        assert!(thumbs.sources().is_empty());
         assert_eq!(thumbs.take_grid(&ready[0]), Some(vec![AlbumKey(7), AlbumKey(8)]));
         assert!(thumbs.replace_grid([(AlbumKey(7), source(2))].into_iter()).is_empty());
-        assert_eq!(thumbs.requests().len(), 1);
+        assert_eq!(thumbs.sources().len(), 1);
         assert!(thumbs.take_grid(&row).is_none());
         assert_eq!(thumbs.take_grid(&thumbnail(2)), Some(vec![AlbumKey(7)]));
     }
@@ -269,7 +269,7 @@ mod tests {
         thumbs.replace_grid([(album, source(2)), (AlbumKey(8), source(2))].into_iter());
         assert!(thumbs.failed(key(1)).is_none());
         assert_eq!(thumbs.failed(key(2)), Some(vec![album, AlbumKey(8)]));
-        assert!(thumbs.requests().is_empty());
+        assert!(thumbs.sources().is_empty());
 
         thumbs.replace_grid([(album, source(3))].into_iter());
         assert_eq!(thumbs.take_grid(&thumbnail(3)), Some(vec![album]));
@@ -281,14 +281,14 @@ mod tests {
         let mut thumbs = Thumbs::default();
         thumbs.queue.insert(key(1), (source(1), vec![3]));
         thumbs.replace_grid([(AlbumKey(1), source(1)), (AlbumKey(2), source(1))].into_iter());
-        assert_eq!(thumbs.requests().len(), 1, "one request for all three destinations");
+        assert_eq!(thumbs.sources().len(), 1, "one request for all three destinations");
         thumbs.replace_grid([(AlbumKey(4), source(2))].into_iter());
         let late = thumbnail(1);
         assert!(thumbs.take_grid(&late).is_none());
         assert_eq!(thumbs.deliver(&late), [3]);
-        assert_eq!(thumbs.requests().len(), 1);
+        assert_eq!(thumbs.sources().len(), 1);
         thumbs.replace_grid(std::iter::empty());
-        assert!(thumbs.requests().is_empty());
+        assert!(thumbs.sources().is_empty());
         assert!(thumbs.take_grid(&thumbnail(2)).is_none());
     }
 

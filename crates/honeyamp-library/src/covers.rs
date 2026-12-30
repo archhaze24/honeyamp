@@ -528,6 +528,14 @@ impl CoverRequest {
             CoverRequest::Image { source, .. } | CoverRequest::Prepare { source, .. } => source,
         }
     }
+
+    fn failed(&self, reason: String) -> CoverEvent {
+        let variant = match self {
+            Self::Image { variant, .. } => Some(*variant),
+            Self::Prepare { .. } => None,
+        };
+        CoverEvent::Failed { key: self.source().key, variant, reason }
+    }
 }
 
 /// What a [`CoverPool`] reports, on one of its worker threads.
@@ -553,6 +561,8 @@ pub enum CoverEvent {
     Failed {
         /// The cover.
         key: CoverKey,
+        /// The requested image, or `None` if background preparation failed.
+        variant: Option<Variant>,
         /// Why, in plain words.
         reason: String,
     },
@@ -567,10 +577,25 @@ struct Queues {
     /// Covers a worker is busy with. A cover is never worked on twice at a time: the
     /// second worker would decode the same original again.
     busy: HashSet<CoverKey>,
+    /// Viewport requests, including results the UI has yet to consume.
+    thumbnails: HashSet<CoverKey>,
     shutdown: bool,
 }
 
 impl Queues {
+    fn replace_thumbnails(&mut self, sources: Vec<CoverSource>) {
+        // Only requests still in this queue can be cancelled. Keep the others
+        // outstanding even if the user scrolls past them and back.
+        for request in self.urgent.drain(..) {
+            self.thumbnails.remove(&request.source().key);
+        }
+        for source in sources {
+            if self.thumbnails.insert(source.key) {
+                self.urgent.push_back(CoverRequest::Image { source, variant: Variant::Small });
+            }
+        }
+    }
+
     /// The next request to serve, and whether it is urgent.
     fn take(&mut self) -> Option<(CoverRequest, bool)> {
         for (queue, urgent) in [(&mut self.urgent, true), (&mut self.background, false)] {
@@ -644,9 +669,28 @@ impl CoverPool {
     /// on every scroll step.
     pub fn prioritize(&self, requests: Vec<CoverRequest>) {
         let mut queues = self.shared.queues();
+        queues.thumbnails.clear();
         queues.urgent = requests.into();
         drop(queues);
         self.shared.wake.notify_all();
+    }
+
+    /// Replace the viewport without decoding a thumbnail again while it is
+    /// on a worker or its result is waiting for the UI thread. Use this instead
+    /// of [`Self::prioritize`] when the urgent queue only serves small images.
+    pub fn prioritize_thumbnails(&self, sources: Vec<CoverSource>) {
+        let mut queues = self.shared.queues();
+        queues.replace_thumbnails(sources);
+        let work = !queues.urgent.is_empty();
+        drop(queues);
+        if work {
+            self.shared.wake.notify_all();
+        }
+    }
+
+    /// Acknowledge a thumbnail result, including a failure or a late arrival.
+    pub fn thumbnail_received(&self, key: CoverKey) {
+        self.shared.queues().thumbnails.remove(&key);
     }
 
     /// Adds requests to the background queue, skipping those already waiting in it.
@@ -693,11 +737,11 @@ fn serve(cache: &CoverCache, request: &CoverRequest) -> CoverEvent {
     match request {
         CoverRequest::Image { source, variant } => match cache.load(source, *variant) {
             Ok(loaded) => CoverEvent::Image { key, variant: *variant, loaded },
-            Err(error) => CoverEvent::Failed { key, reason: error.to_string() },
+            Err(error) => request.failed(error.to_string()),
         },
         CoverRequest::Prepare { source, need_colour } => match cache.prepare(source, *need_colour) {
             Ok(prepared) => CoverEvent::Prepared { key, prepared },
-            Err(error) => CoverEvent::Failed { key, reason: error.to_string() },
+            Err(error) => request.failed(error.to_string()),
         },
     }
 }
@@ -732,14 +776,21 @@ fn work(shared: &Shared) {
         // A decoder that panics on a strange image must not take the worker down, nor
         // leave the cover marked as busy for ever.
         let event = catch_unwind(AssertUnwindSafe(|| serve(&shared.cache, &request))).unwrap_or_else(|panic| {
-            CoverEvent::Failed { key, reason: format!("the image could not be processed: {}", panic_message(&panic)) }
+            request.failed(format!("the image could not be processed: {}", panic_message(&panic)))
         });
         // Report first, then release the cover: a request for it queued meanwhile then
         // finds the images in the cache.
-        if catch_unwind(AssertUnwindSafe(|| (shared.on_event)(event))).is_err() {
+        let lost = catch_unwind(AssertUnwindSafe(|| (shared.on_event)(event))).is_err();
+        let mut queues = shared.queues();
+        if lost {
+            // No acknowledgement will arrive for this request.
+            if urgent && matches!(request, CoverRequest::Image { variant: Variant::Small, .. }) {
+                queues.thumbnails.remove(&key);
+            }
             shared.callback_panics.fetch_add(1, Ordering::Relaxed);
         }
-        shared.queues().busy.remove(&key);
+        queues.busy.remove(&key);
+        drop(queues);
         // A request for the same cover may have been waiting for this one to finish.
         shared.wake.notify_all();
     }
@@ -985,6 +1036,78 @@ mod tests {
         assert!(cache.cached_path(kept.key, Variant::Small).is_file());
         assert!(!cache.cached_path(dead.key, Variant::Small).exists());
         assert_eq!(cache.prune(&live).expect("prune"), 0);
+    }
+
+    #[test]
+    fn failed_preparation_is_distinct_from_a_missing_thumbnail() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cover = dir.path().join("cover.png");
+        write_image(&cover, 128, 128, |x, y| [x as u8, 33, y as u8]);
+        let source = source(&cover, 4);
+        let cache = CoverCache::new(options(dir.path()));
+        cache.prepare(&source, true).expect("cache the original");
+        fs::remove_file(cache.cached_path(source.key, Variant::Large)).expect("remove the large image");
+        fs::remove_file(cover).expect("disconnect the original");
+        let background = CoverRequest::Prepare { source: source.clone(), need_colour: true };
+        let thumbnail = CoverRequest::Image { source: source.clone(), variant: Variant::Small };
+        assert!(matches!(serve(&cache, &background), CoverEvent::Failed { variant: None, .. }));
+        assert!(matches!(serve(&cache, &thumbnail), CoverEvent::Image { variant: Variant::Small, .. }));
+        fs::remove_file(cache.cached_path(source.key, Variant::Small)).expect("remove the small image");
+        assert!(matches!(serve(&cache, &thumbnail), CoverEvent::Failed { variant: Some(Variant::Small), .. }));
+    }
+
+    #[test]
+    fn only_a_lost_callback_reopens_its_thumbnail_request() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let sources: Vec<_> = (1..=3).map(|id| source(&dir.path().join("offline.png"), id)).collect();
+        let [a, b, c] = [sources[0].key, sources[1].key, sources[2].key];
+        let (sender, receiver) = mpsc::channel();
+        let first = std::sync::atomic::AtomicBool::new(true);
+        let pool = CoverPool::new(CoverCache::new(options(dir.path())), 1, move |event| {
+            let CoverEvent::Failed { key, .. } = event else { return };
+            if key == b && first.swap(false, Ordering::SeqCst) {
+                panic!("lose the middle callback");
+            }
+            sender.send(key).expect("send failure");
+        })
+        .expect("cover pool");
+        pool.prioritize_thumbnails(sources.clone());
+        let next = || receiver.recv_timeout(Duration::from_secs(30)).expect("receive a result");
+        assert_eq!([next(), next()], [a, c]);
+        assert_eq!(pool.callback_panics(), 1);
+        // Neither A nor C has been acknowledged. Only B may run again.
+        pool.prioritize_thumbnails(sources);
+        assert_eq!(next(), b);
+        for key in [a, b, c] {
+            pool.thumbnail_received(key);
+        }
+        assert!(pool.shared.queues().thumbnails.is_empty());
+    }
+
+    #[test]
+    fn scrolling_only_replaces_thumbnails_a_worker_has_not_started() {
+        let a = source(Path::new("a"), 1);
+        let b = source(Path::new("b"), 2);
+        let c = source(Path::new("c"), 3);
+        let mut queues = Queues::default();
+        queues.replace_thumbnails(vec![a.clone(), b.clone()]);
+        assert_eq!(queues.take().unwrap().0.source(), &a);
+
+        // A is being decoded. Replace B, then turn around before A arrives.
+        queues.replace_thumbnails(vec![c.clone()]);
+        queues.replace_thumbnails(vec![a.clone(), b.clone(), c.clone()]);
+        assert_eq!(queues.take().unwrap().0.source(), &b);
+        assert_eq!(queues.take().unwrap().0.source(), &c);
+        queues.busy.clear();
+        // The channel holds all three results but the UI has read none.
+        queues.replace_thumbnails(vec![c.clone(), a.clone(), b.clone()]);
+        assert!(queues.take().is_none());
+
+        // A failed or was evicted. It can now be requested again.
+        queues.thumbnails.remove(&a.key);
+        queues.replace_thumbnails(vec![b, a.clone(), c]);
+        assert_eq!(queues.take().unwrap().0, CoverRequest::Image { source: a, variant: Variant::Small });
+        assert!(queues.take().is_none());
     }
 
     #[test]

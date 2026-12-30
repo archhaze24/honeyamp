@@ -100,7 +100,8 @@ pub enum BackendError {
 enum Event {
     Update(Update),
     Thumbnail(Thumbnail),
-    CoverFailed(CoverKey),
+    ThumbnailFailed(CoverKey),
+    ColourFailed(CoverKey),
     Colour(CoverKey, LibraryRgb),
 }
 
@@ -142,14 +143,15 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     let pool = CoverPool::new(cache.clone(), COVER_WORKERS, move |event| {
         let event = match event {
             CoverEvent::Image { key, variant: Variant::Small, loaded } => {
-                Thumbnail::new(key, loaded).map_or(Event::CoverFailed(key), Event::Thumbnail)
+                Thumbnail::new(key, loaded).map_or(Event::ThumbnailFailed(key), Event::Thumbnail)
             }
-            CoverEvent::Failed { key, .. } => Event::CoverFailed(key),
+            CoverEvent::Failed { key, variant: Some(Variant::Small), .. } => Event::ThumbnailFailed(key),
+            CoverEvent::Failed { key, variant: None, .. } => Event::ColourFailed(key),
             CoverEvent::Prepared { key, prepared } => match prepared.colour {
                 Some(colour) => Event::Colour(key, colour),
                 None => return,
             },
-            CoverEvent::Image { .. } => return,
+            CoverEvent::Image { .. } | CoverEvent::Failed { .. } => return,
         };
         let _ = events.try_send(event);
     })?;
@@ -516,7 +518,7 @@ impl Shared {
     /// pool for those missing, after the grid's covers.
     fn request_thumbs(&mut self) {
         self.thumbs.settle(thumbs::SPARE);
-        self.pool.prioritize(self.thumbs.requests());
+        self.pool.prioritize_thumbnails(self.thumbs.sources());
     }
 
     fn send(&self, request: Request) {
@@ -879,10 +881,16 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::ArtistPicture { artist, picture, cached }) => {
             artist_picture(shared, artist, picture, cached, cx);
         }
-        Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
-        Event::CoverFailed(key) => {
+        Event::Thumbnail(thumbnail) => {
+            shared.borrow().pool.thumbnail_received(thumbnail.key);
+            deliver_cover(shared, thumbnail, cx);
+        }
+        Event::ColourFailed(key) => {
+            shared.borrow_mut().colours_pending.remove(&key);
+        }
+        Event::ThumbnailFailed(key) => {
             let mut state = shared.borrow_mut();
-            state.colours_pending.remove(&key);
+            state.pool.thumbnail_received(key);
             let Some(mut albums) = state.thumbs.failed(key) else { return };
             albums.retain(|album| state.cover_key(*album) == Some(key));
             drop(state);
