@@ -29,6 +29,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 - When you switch audio outputs, honeyamp keeps your place in a [buffered song](docs/playback.md#the-seek-bar-and-the-spectrum) that still supports seeking. Seeking and switching outputs keep the next song's buffered audio too.
 - Fixed distortion on loud peaks at 24-bit output and on bass notes that trigger the limiter.
+- Small EQ adjustments no longer cause sudden jumps in bass volume.
 - Playback buttons respond while the command palette fades out.
 
 ## [0.5.0] - 2026-12-29

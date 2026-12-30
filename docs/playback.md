@@ -147,22 +147,26 @@ Press Space in the main window to resume your local queue.
 ### Equalizer
 
 **Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass. Click **Bands**
-to change the count. **Parametric** lets you place up to 32 filters on the graph. Click a point and
-choose its type under **Filter**. Drag sideways to change frequency or vertically to change gain
+to change the count. **Parametric** lets you place up to 32 filters on the graph. Press `a` to add one.
+Click a point and choose its type under **Filter**. Drag sideways to change frequency or vertically to change gain
 where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
 To soften a narrow range, try a **Bell** and lower its gain. Scroll over the point
 to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value.
 To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
 by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
 for hiss or **Notch** to remove a single ringing frequency.
-Switching between Graphic and Parametric preserves both sets of edits. Assigning an output
-keeps both sets for that output. A preset saves one mode. Loading it leaves the other mode untouched.
+Switching between Graphic and Parametric preserves both sets of edits. [Assigning headphones](#presets-and-headphones)
+keeps both sets for that output. An EQ preset saves one mode and leaves the other untouched.
+To include the compressor, press `s` and choose **All effects**.
 
 Press Enter to confirm gain, frequency or Q. If you change bands, select a different preset or
 switch outputs in your system sound settings, Sound closes the field and drops the unfinished value.
 Switching outputs also cancels a preset preview.
 If you switch presets during a drag, the point stops moving. Press Ctrl+Z or Command+Z to return
 to the previous EQ with the point where you left it.
+
+Small changes take effect smoothly, even when you drag a bass slider through zero or adjust
+the treble while a notch cuts a low hum.
 
 The preamp sets the level going into the EQ. **Auto** lowers it to leave room for boosts, so music
 can sound quieter. [ReplayGain](#loudness) adjusts track or album volume independently.

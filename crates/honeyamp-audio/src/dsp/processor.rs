@@ -49,16 +49,38 @@ impl Chain {
 
     fn changed(&self, plan: DspPlan) -> Self {
         let mut next = Self::new(plan);
-        // Each filter's history also depends on every filter before it. Reuse the common
-        // prefix so a preamp or compressor edit leaves even long filter tails intact.
-        for (index, (a, b)) in self.plan.filters().iter().zip(plan.filters()).enumerate() {
-            if a != b {
-                break;
-            }
-            next.delays[index] = self.delays[index];
-        }
         if plan.dynamics.is_some_and(|dynamics| dynamics.exponent != 0.0) {
             next.gain = self.gain;
+        }
+        let old = self.plan.filters();
+        let new = plan.filters();
+        let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+        next.delays[..prefix].copy_from_slice(&self.delays[..prefix]);
+
+        // A slider drops out of the plan at zero gain. Align the remaining bands
+        // from the end so the filters after that slider keep their history.
+        let remaining = old.len().min(new.len()) - prefix;
+        if remaining == 0 {
+            return next;
+        }
+        let from = old.len() - remaining;
+        let to = new.len() - remaining;
+        let skipped = old[prefix..from].iter().chain(&new[prefix..to]);
+        if skipped.clone().any(|band| !band.kind.uses_gain()) {
+            return next;
+        }
+
+        // A large profile change can leave a substantial boost in later filters.
+        // Treat a combined change above 6 dB, weighted for shelf resonance, as a new profile.
+        let pairs = old[from..].iter().zip(&new[to..]);
+        let change = skipped.map(|band| band.weighted_gain.abs()).sum::<f32>()
+            + pairs.clone().map(|(a, b)| (a.weighted_gain - b.weighted_gain).abs()).sum::<f32>();
+        if change > 6.0 {
+            return next;
+        }
+        for (i, (a, b)) in pairs.enumerate() {
+            let Some(delays) = a.retune(b, self.delays[from + i]) else { break };
+            next.delays[to + i] = delays;
         }
         next
     }

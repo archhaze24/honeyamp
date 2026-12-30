@@ -524,9 +524,9 @@ Motion without a recording · Switch tabs and reverse direction. Check the slidi
 
 **Start** Sound, Equalizer.
 
-**Event** Select Graphic, change Bands and drag a slider.
+**Event** Select Graphic and set Bands. Drag a slider or select it with h or l. Press j or k to adjust gain.
 
-**Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.
+**Response** The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.
 
 **Check** Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ.
 
@@ -544,9 +544,9 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Event** Choose Parametric and press a to add a band.
 
-**Response** Drag a point for frequency and gain, scroll for Q or type an exact value.
+**Response** Drag for frequency and gain, scroll for Q or type a value. A small treble adjustment leaves a low notch in place.
 
-**Check** In a terminal that can run honeyamp, enter sleep 5 && honeyamp cmd eq preset Warm bass. Drag a point before the switch. Release, undo and verify its last position.
+**Check** Drag a point and undo. To test a preset switch mid-drag, run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal first. The new preset must stay intact.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166) · [eq](commands.md#eq)
 
@@ -558,7 +558,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Start** Sound, Dynamics.
 
-**Event** Open Dynamics and turn on the compressor.
+**Event** Press 2 for Dynamics and turn on the compressor.
 
 **Response** The graph shows how loud passages change. The output limiter still protects both channels.
 

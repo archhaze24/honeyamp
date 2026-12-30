@@ -675,9 +675,9 @@
       "id": "R30",
       "box": [0, 3240, 452, 358],
       "title": "Set graphic bands",
-      "trigger": "Select Graphic, change Bands and drag a slider.",
+      "trigger": "Select Graphic and set Bands. Drag a slider or select it with h or l. Press j or k to adjust gain.",
       "state": "Sound, Equalizer.",
-      "response": "The curve follows the gain. Auto lowers the preamp to leave room for boosts.",
+      "response": "The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.",
       "check": "Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ.",
       "keys": "h l · j k · b · Enter",
       "commands": [
@@ -693,8 +693,8 @@
       "title": "Edit a filter",
       "trigger": "Choose Parametric and press a to add a band.",
       "state": "Sound, Equalizer.",
-      "response": "Drag a point for frequency and gain, scroll for Q or type an exact value.",
-      "check": "In a terminal that can run honeyamp, enter sleep 5 && honeyamp cmd eq preset Warm bass. Drag a point before the switch. Release, undo and verify its last position.",
+      "response": "Drag for frequency and gain, scroll for Q or type a value. A small treble adjustment leaves a low notch in place.",
+      "check": "Drag a point and undo. To test a preset switch mid-drag, run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal first. The new preset must stay intact.",
       "keys": "a · Del · Tab · Enter",
       "commands": [
         "eq"
@@ -706,7 +706,7 @@
       "id": "R32",
       "box": [640, 3780, 452, 358],
       "title": "Set compression",
-      "trigger": "Open Dynamics and turn on the compressor.",
+      "trigger": "Press 2 for Dynamics and turn on the compressor.",
       "state": "Sound, Dynamics.",
       "response": "The graph shows how loud passages change. The output limiter still protects both channels.",
       "check": "Enter a threshold and a ratio. Type another threshold in Sound. Run :compressor threshold -24 in the player. The field closes and the value stays at −24 dB.",

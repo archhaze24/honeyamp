@@ -2999,7 +2999,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic, change Bands and drag a slider.\n\n**Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7)"
+      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic and set Bands. Drag a slider or select it with h or l. Press j or k to adjust gain.\n\n**Response** The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7)"
     },
     {
       "id": "R31",
@@ -3008,7 +3008,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and press a to add a band.\n\n**Response** Drag a point for frequency and gain, scroll for Q or type an exact value.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166)"
+      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and press a to add a band.\n\n**Response** Drag for frequency and gain, scroll for Q or type a value. A small treble adjustment leaves a low notch in place.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166)"
     },
     {
       "id": "R32",
@@ -3017,7 +3017,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Set compression\n\n`2 · Tab · Enter`\n\nOpen Dynamics and turn on the compressor.\n\n**Response** The graph shows how loud passages change. The output limiter still protects both channels.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L376)"
+      "text": "### Set compression\n\n`2 · Tab · Enter`\n\nPress 2 for Dynamics and turn on the compressor.\n\n**Response** The graph shows how loud passages change. The output limiter still protects both channels.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L376)"
     },
     {
       "id": "R33",

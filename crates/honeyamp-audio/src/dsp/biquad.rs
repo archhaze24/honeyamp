@@ -5,6 +5,10 @@ use super::{Band, FilterKind};
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Biquad {
     pub(super) frequency_hz: f32,
+    pub(super) kind: FilterKind,
+    pub(super) weighted_gain: f32,
+    q: f32,
+    history_gain: f64,
     b: [f64; 3],
     a: [f64; 2],
 }
@@ -50,7 +54,64 @@ impl Biquad {
             }
             FilterKind::Notch => ([1.0, -2.0 * cos, 1.0], denominator),
         };
-        Self { frequency_hz: band.frequency_hz, b: b.map(|value| value / a0), a: [a1 / a0, a2 / a0] }
+        Self {
+            frequency_hz: band.frequency_hz,
+            kind: band.kind,
+            // Near a shelf's resonance, Q magnifies even a small change in gain.
+            weighted_gain: match band.kind {
+                FilterKind::Peak => band.gain_db,
+                FilterKind::LowShelf | FilterKind::HighShelf => band.gain_db * band.q.max(1.0),
+                _ => 0.0,
+            },
+            q: band.q,
+            // For a tone at the center, the delays scale with (G - 1) / a0, where G
+            // is the linear gain there. Retuning already accounts for 1 / sqrt(a0).
+            history_gain: match band.kind {
+                FilterKind::Peak => (gain * gain - 1.0) / a0.sqrt(),
+                FilterKind::Notch => -1.0 / a0.sqrt(),
+                _ => 1.0,
+            },
+            b: b.map(|value| value / a0),
+            a: [a1 / a0, a2 / a0],
+        }
+    }
+
+    pub(super) fn retune(&self, next: &Self, mut delays: Delays) -> Option<Delays> {
+        if self == next {
+            return Some(delays);
+        }
+        if self.kind != next.kind {
+            return None;
+        }
+        // With zero input, (z1 + z2)^2 / (1 + a1 + a2) + (z1 - z2)^2 / (1 - a1 + a2)
+        // cannot grow. Preserve it across tuning changes before applying the new gain.
+        let [a1, a2] = self.a;
+        let [next_a1, next_a2] = next.a;
+        let sum = ((1.0 + next_a1 + next_a2) / (1.0 + a1 + a2)).sqrt();
+        let difference = ((1.0 - next_a1 + next_a2) / (1.0 - a1 + a2)).sqrt();
+        if !(0.5..=2.0).contains(&sum) || !(0.5..=2.0).contains(&difference) {
+            return None;
+        }
+        // A shelf or cut can ring far above the nominal gain. Start fresh if the
+        // resonance moves by more than its bandwidth or Q changes by over 2x.
+        if !matches!(self.kind, FilterKind::Peak | FilterKind::Notch) {
+            let shift = (sum - difference).abs() / sum.min(difference);
+            if !(0.5..=2.0).contains(&(next.q / self.q)) || shift * f64::from(self.q.max(next.q)) > 1.0 {
+                return None;
+            }
+        }
+        // Avoid magnifying roundoff when a peak starts at almost zero dB.
+        if self.history_gain.abs() < f64::from(f32::EPSILON) {
+            return Some(Delays::default());
+        }
+        let scale = (next.history_gain / self.history_gain).clamp(-2.0, 2.0) * 0.5;
+        for [z1, z2] in &mut delays.0 {
+            let half_sum = (*z1 + *z2) * sum * scale;
+            let half_difference = (*z1 - *z2) * difference * scale;
+            *z1 = half_sum + half_difference;
+            *z2 = half_sum - half_difference;
+        }
+        Some(delays)
     }
 
     pub(super) fn response_db(&self, sin: f64, cos: f64) -> f64 {
@@ -71,6 +132,11 @@ impl Biquad {
             let output = b0 * input + *z1;
             *z1 = b1 * input - a1 * output + *z2;
             *z2 = b2 * input - a2 * output;
+            // Drop both delays together before a decaying tail reaches f64 subnormals.
+            if !(1e-100..f64::INFINITY).contains(&(z1.abs() + z2.abs())) {
+                *z1 = 0.0;
+                *z2 = 0.0;
+            }
             *sample = output;
         }
     }
