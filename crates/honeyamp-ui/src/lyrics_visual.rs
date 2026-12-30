@@ -400,8 +400,13 @@ impl Cloud {
         let x = width * (self.home.0 + self.reach.0 * turn(self.speed.0, self.phase.0));
         let y = area * (self.home.1 + self.reach.1 * turn(self.speed.1, self.phase.1));
         let swell = 1.0 + 0.3 * part;
-        let (w, h) = (width * self.size.0 * swell, area * self.size.1 * swell);
-        let blur = (w.min(h) * 0.45).clamp(60.0, 220.0);
+        let (base_w, base_h) = (width * self.size.0, area * self.size.1);
+        let (w, h) = (base_w * swell, base_h * swell);
+        // Keep the cloud's bounds and opacity continuous. At either blur limit
+        // a fixed radius would change its texture on every small change of level.
+        // Scale the same texture through each 1% step, within 0.5% of the limit.
+        let reference = (swell * 100.0).round() / 100.0;
+        let blur = (base_w.min(base_h) * reference * 0.45).clamp(60.0, 220.0) * (swell / reference);
         let shape = centred(x + f32::from(bounds.origin.x), y + f32::from(bounds.origin.y), w, h);
         (shape, w.min(h) / 2.0, blur)
     }
@@ -622,6 +627,30 @@ mod tests {
         let settling = Levels { bands: [0.5; BANDS], live: 0.5 };
         assert!((Bands::of(&settling).energy - 0.25).abs() < 1e-6);
         assert_eq!(Bands::of(&Levels::REST), Bands::default());
+    }
+
+    #[test]
+    fn small_changes_in_level_keep_the_same_blur_profile_even_at_the_limits() {
+        for (width, height) in [(640., 400.), (1260., 720.), (2560., 1440.), (3840., 2160.)] {
+            let frame = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
+            for cloud in &CLOUDS {
+                let mut last = None;
+                let mut changes = 0;
+                for i in 0..=600 {
+                    let (bounds, radius, blur) = cloud.shape(frame, 0.0, i as f32 / 600.);
+                    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                    let expected = (w.min(h) * 0.45).clamp(60., 220.);
+                    assert!((blur - expected).abs() <= 0.0051 * expected);
+                    let profile = [w, h, radius].map(|v| (v / blur * 256.).round());
+                    if let Some((old_w, old_profile)) = last {
+                        assert!(w > old_w);
+                        changes += usize::from(old_profile != profile);
+                    }
+                    last = Some((w, profile));
+                }
+                assert!(changes <= 30, "{width} × {height}: {changes}");
+            }
+        }
     }
 
     #[test]
