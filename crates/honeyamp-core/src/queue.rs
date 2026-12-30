@@ -411,6 +411,14 @@ impl Queue {
 
     /// The index of the entry with this id, if it is still queued.
     pub fn index_of(&self, id: EntryId) -> Option<usize> {
+        // Consecutive insertions keep their offsets after trimming history.
+        // Check the ID before trusting an offset across a move or deletion.
+        if let Some(offset) = id.0.checked_sub(self.entries.first()?.id.0)
+            && let Ok(index) = usize::try_from(offset)
+            && self.entry_id(index) == Some(id)
+        {
+            return Some(index);
+        }
         self.entries.iter().position(|entry| entry.id == id)
     }
 
@@ -967,6 +975,12 @@ impl Queue {
 
     /// The play position of the track at `index`.
     fn position_of(&self, index: usize) -> Option<usize> {
+        // List order and the next shuffled track need no search.
+        for position in [index, self.split()] {
+            if self.order.get(position) == Some(&index) {
+                return Some(position);
+            }
+        }
         self.order.iter().position(|&i| i == index)
     }
 
@@ -1971,6 +1985,25 @@ mod tests {
         let picks_a: Vec<_> = (0..10).map(|_| a.pick_random_album(&candidates, |k| *k).copied()).collect();
         let picks_b: Vec<_> = (0..10).map(|_| b.pick_random_album(&candidates, |k| *k).copied()).collect();
         assert_eq!(picks_a, picks_b);
+    }
+
+    #[test]
+    fn entry_offsets_survive_trimming_and_fall_back_after_edits() {
+        let mut q = queue();
+        q.play_album(album("a", 6), Some(2)).unwrap();
+        let [a, b, c, d, e, f] = std::array::from_fn(|i| q.entry_id(i).unwrap());
+        q.remove(0..2).unwrap();
+        assert_eq!(q.index_of(a), None);
+        assert_eq!(q.index_of(b), None);
+        assert_eq!(q.index_of(f), Some(3));
+        q.remove(1..2).unwrap();
+        assert_eq!(q.index_of(d), None);
+        assert_eq!(q.index_of(e), Some(1));
+        assert!(q.move_entries(&[f], c, false));
+        assert_eq!(q.index_of(f), Some(0));
+        assert_eq!(q.index_of(c), Some(1));
+        assert_eq!(q.index_of(e), Some(2));
+        assert_eq!(q.index_of(EntryId(u64::MAX)), None);
     }
 
     #[test]
