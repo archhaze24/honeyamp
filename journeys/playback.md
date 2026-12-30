@@ -502,17 +502,17 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Open Sound**
 
-`:eq · 1 · [ ] · ? · p · Esc`
+`:eq · Tab · 1 · [ ] · ? · p · Esc`
 
 **Start** Player bar or full-screen lyrics.
 
 **Event** Click the equalizer next to volume or type :eq.
 
-**Response** Sound opens in its own window. Tab keeps controls visible. Repeat :eq to bring it forward.
+**Response** Sound opens separately. Repeat :eq to bring it forward. Tab keeps controls visible. Press ? for shortcuts. Use ↑ and ↓ to scroll.
 
 **Check** Open Presets with p. In the main window, connect Spotify as in R27. The list closes. Look for the service name above the instructions. Disconnect in the player. The previous preset returns. Esc closes Sound.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L74) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L75) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
 
 Motion without a recording · Switch tabs, then switch back. Watch the underline and album tint. Changing devices fades in the new view. Reduce Motion keeps the fade.
 
@@ -528,7 +528,7 @@ Motion without a recording · Switch tabs, then switch back. Watch the underline
 
 **Response** The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.
 
-**Check** Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ. At 150% use h and l to reach the first and last sliders.
+**Check** Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ. At 150%, use Shift and the mouse wheel to scroll sideways. Select bands with h and l.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7) · [eq](commands.md#eq)
 
@@ -546,25 +546,25 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Response** Drag for frequency and gain, scroll on a point for Q or type a value. Elsewhere the wheel scrolls the page. A treble adjustment leaves a low notch in place.
 
-**Check** Drag a point and undo. To test a preset switch mid-drag, run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal first. The new preset must stay intact.
+**Check** Drag a point and undo. For a preset change during a drag, first run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal. Keep dragging. The new preset must stay intact.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166) · [eq](commands.md#eq)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L167) · [eq](commands.md#eq)
 
 ### R32
 
 **Set compression**
 
-`2 · Tab · Enter`
+`2 · Tab · Tab · Enter`
 
-**Start** Sound, Dynamics.
+**Start** Sound, Equalizer. Compressor off.
 
-**Event** Press 2 for Dynamics and turn on the compressor.
+**Event** Press 2 for Dynamics, then Tab twice and Enter to turn on the compressor.
 
-**Response** The graph shows how loud passages change. The output limiter still protects both channels.
+**Response** The graph shows how loud passages change. In a narrow window the controls wrap to two rows. The output limiter protects both channels.
 
 **Check** Enter a threshold and a ratio. Type another threshold in Sound. Run :compressor threshold -24 in the player. The field closes and the value stays at −24 dB. Scroll the selected field out of view. The first arrow key brings it back without changing its value.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L380) · [compressor](commands.md#compressor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L384) · [compressor](commands.md#compressor)
 
 ### R33
 
@@ -640,7 +640,7 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check the signal path**
 
-`4 · Esc`
+`4 · j k · Home · End · Esc`
 
 **Start** Play a file or a buffered service track through honeyamp.
 
@@ -648,9 +648,9 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Response** Sound shows the track format, effects, output rate, channels and delay.
 
-**Check** Switch outputs in system settings while a seekable song plays. Check the rate and delay. The song keeps its place. With the same EQ and compression on both outputs, check for a sudden volume jump. Scroll the panel at 150%. Esc returns to EQ.
+**Check** Switch outputs while a seekable song plays. With the same EQ and compression, listen for volume jumps. The song keeps its place. At 150%, press End to see the delay, then Home to check the format. Esc returns to EQ.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L495) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L535) · [dsp](commands.md#dsp)
 
 ### R38
 

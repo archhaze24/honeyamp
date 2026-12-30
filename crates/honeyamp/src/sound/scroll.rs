@@ -8,9 +8,7 @@ use std::rc::Rc;
 /// On a short page reserve the wheel for vertical movement. A horizontal
 /// swipe still moves the band strip without moving the whole page.
 pub(super) fn short_window(window: &gpui::Window) -> bool {
-    let frame = if window.is_maximized() || window.is_fullscreen() { 0. } else { 24. };
-    let controls = 53. + 45. + 40. + 2.; // Header, tabs, key hints and card border.
-    honeyamp_ui::shell::content_size(window).height < px(frame + controls + 30. + 414.)
+    super::view::page_height(window) < 414.
 }
 
 #[derive(Default)]

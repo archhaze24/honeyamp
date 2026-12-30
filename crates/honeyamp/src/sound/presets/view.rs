@@ -30,10 +30,15 @@ impl Browser {
     pub(in crate::sound) fn render(
         &mut self,
         data: &Data<'_>,
+        reserved: f32,
         window: &mut Window,
         cx: &mut Context<SoundWindow>,
     ) -> Div {
-        let height = (f32::from(window.viewport_size().height) - 232.).clamp(ROW, ROW * 5.);
+        let size = crate::sound::view::sheet_size(window);
+        let gap = if size.height < px(388.) { 5. } else { 10. };
+        // Leave the search, filters and file actions visible above and below whole results.
+        let rows = (f32::from(size.height) - reserved - 36. - 128. - 4. * gap) / ROW;
+        let height = rows.floor().clamp(1., 5.) * ROW;
         if self.results.sync(data) || self.height != height {
             self.height = height;
             self.reveal();
@@ -108,7 +113,7 @@ impl Browser {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(px(gap))
             .text_color(p.text)
             .text_size(px(text::SMALL.size))
             .line_height(px(text::SMALL.line))

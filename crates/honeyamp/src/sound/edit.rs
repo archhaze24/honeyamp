@@ -109,6 +109,7 @@ impl SoundWindow {
             Modal::Delete(_) => 1,
             _ => 0,
         };
+        self.help.set_offset(Default::default());
         self.modal = Some(modal);
         self.enter(cx);
     }

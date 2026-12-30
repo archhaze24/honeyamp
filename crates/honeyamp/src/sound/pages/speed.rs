@@ -9,19 +9,20 @@ impl Page<'_, '_> {
         let settings = &self.view.settings;
         let p = self.palette;
         let linked = settings.linked;
+        let narrow = self.narrow();
         let modes = self
             .segment()
             .child(
                 self.button("speed-free", Command(Link(false)), !linked)
                     .h(px(27.))
-                    .px(px(11.))
+                    .px(px(if narrow { 7. } else { 11. }))
                     .child(tr("sound-independent")),
             )
             .child(
                 self.button("speed-linked", Command(Link(true)), linked)
                     .h(px(27.))
-                    .px(px(11.))
-                    .child(Glyph::Link.draw(if linked { p.accent_soft } else { p.text_2 }))
+                    .px(px(if narrow { 7. } else { 11. }))
+                    .when(!narrow, |d| d.child(Glyph::Link.draw(if linked { p.accent_soft } else { p.text_2 })))
                     .child(tr("sound-linked")),
             );
         let nightcore = self
@@ -29,7 +30,7 @@ impl Page<'_, '_> {
             .px(px(11.))
             .child(Glyph::Moon.draw(p.accent))
             .child("Nightcore")
-            .tooltip(|_, cx| Tooltip::view(":rate 1.25", cx));
+            .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(":rate 1.25", cx)));
         let reset = self.icon_button("speed-reset", Command(ResetSpeed), Glyph::Reset, tr("platform-reset"), false);
         let toolbar = row(8.).h(px(34.)).child(modes).child(div().flex_1()).child(nightcore).child(reset);
         let preview = self.duration();
@@ -37,7 +38,8 @@ impl Page<'_, '_> {
         let remember = settings.remember_speed;
         let toggle = self.toggle("speed-remember", Command(Remember(!remember)), tr("sound-remember"), remember);
         let hint = if linked { tr("sound-linked-info") } else { tr("sound-independent-info") };
-        let bottom = row(11.).justify_between().child(self.note(hint)).child(toggle);
+        let bottom = if narrow { column(5.).items_start() } else { row(11.).justify_between() };
+        let bottom = bottom.child(self.note(hint)).child(toggle);
         self.body(16.).child(toolbar).child(preview).child(sliders).child(bottom)
     }
 
@@ -50,6 +52,7 @@ impl Page<'_, '_> {
             let value = if parameter == Parameter::Pitch { format!("{v:+.0} st") } else { format!("{v:.2}×") };
             div().text_size(px(11.5)).text_color(p.text_2).child(value)
         };
+        let header = if self.narrow() { column(5.).items_start() } else { row(8.).justify_between() };
         column(10.)
             .flex_1()
             .bg(p.white(0.045))
@@ -57,7 +60,7 @@ impl Page<'_, '_> {
             .border_color(p.white(0.04))
             .rounded(px(11.))
             .p(px(15.))
-            .child(row(8.).justify_between().text_size(px(13.)).child(label(parameter)).child(value))
+            .child(header.text_size(px(13.)).child(label(parameter)).child(value))
             .child(row(0.).child(slider))
             .child(row(5.).justify_between().child(end(low)).child(end(high)))
     }

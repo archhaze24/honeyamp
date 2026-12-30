@@ -6,7 +6,7 @@ use super::{
     view::{Modal, Show},
 };
 use crate::keyseq;
-use gpui::{Context, KeyDownEvent, Window};
+use gpui::{Context, KeyDownEvent, ScrollHandle, Window, point, px};
 use honeyamp_core::{
     command::sound::{Parameter, SoundCommand, SoundPage},
     keys::Key,
@@ -51,6 +51,7 @@ impl SoundWindow {
             match key {
                 Key::Escape => self.close_sheet(window, cx),
                 Key::Enter | Key::Space if !event.is_held => self.choose(self.index, window, cx),
+                _ if matches!(modal, Modal::Help) => scroll(&self.help, key),
                 Key::Tab | Key::Up | Key::Left | Key::Down | Key::Right | Key::Char('j' | 'k') => {
                     let back = matches!(key, Key::Up | Key::Left | Key::Char('k')) || (key == Key::Tab && mods.shift);
                     self.index = (self.index + if back { count - 1 } else { 1 }) % count;
@@ -123,6 +124,11 @@ impl SoundWindow {
                 Key::Char('r') if speed => self.command(SoundCommand::ResetSpeed, cx),
                 Key::Char('n') if speed => self.activate(Control::Nightcore, window, cx),
                 Key::Tab => self.next_focus(mods.shift),
+                Key::Char('k' | 'j') | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown
+                    if self.page == SoundPage::Info =>
+                {
+                    scroll(&self.scroll.handle, key);
+                }
                 Key::PageDown | Key::Char(']') => self.step_page(false, cx),
                 Key::PageUp | Key::Char('[') => self.step_page(true, cx),
                 Key::Enter | Key::Space if !event.is_held => {
@@ -169,6 +175,22 @@ impl SoundWindow {
         let index = pages.iter().position(|page| self.page == *page).unwrap_or(if back { 0 } else { 2 });
         self.page(pages[(index + if back { 2 } else { 1 }) % 3], cx);
     }
+}
+
+fn scroll(handle: &ScrollHandle, key: Key) {
+    let at = handle.offset();
+    let page = handle.bounds().size.height;
+    let limit = handle.max_offset().y;
+    let y = match key {
+        Key::Up | Key::Char('k') => at.y + px(32.),
+        Key::Down | Key::Char('j') => at.y - px(32.),
+        Key::PageUp => at.y + page,
+        Key::PageDown => at.y - page,
+        Key::Home => px(0.),
+        Key::End => -limit,
+        _ => return,
+    };
+    handle.set_offset(point(at.x, y.clamp(-limit, px(0.))));
 }
 
 fn nudge(p: Parameter, value: f32, key: Key, coarse: bool) -> f32 {

@@ -444,7 +444,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Open Sound\n\n`:eq · 1 · [ ] · ? · p · Esc`\n\nClick the equalizer next to volume or type :eq.\n\n**Response** Sound opens in its own window. Tab keeps controls visible. Repeat :eq to bring it forward.\n\n◌ Switch tabs, then switch back. Watch the underline and album tint. Changing devices fades in the new view. Reduce Motion keeps the fade. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L74) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
+      "text": "### Open Sound\n\n`:eq · Tab · 1 · [ ] · ? · p · Esc`\n\nClick the equalizer next to volume or type :eq.\n\n**Response** Sound opens separately. Repeat :eq to bring it forward. Tab keeps controls visible. Press ? for shortcuts. Use ↑ and ↓ to scroll.\n\n◌ Switch tabs, then switch back. Watch the underline and album tint. Changing devices fades in the new view. Reduce Motion keeps the fade. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L75) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
     },
     {
       "id": "R30",
@@ -462,7 +462,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and press a to add a band.\n\n**Response** Drag for frequency and gain, scroll on a point for Q or type a value. Elsewhere the wheel scrolls the page. A treble adjustment leaves a low notch in place.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166)"
+      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and press a to add a band.\n\n**Response** Drag for frequency and gain, scroll on a point for Q or type a value. Elsewhere the wheel scrolls the page. A treble adjustment leaves a low notch in place.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L167)"
     },
     {
       "id": "R32",
@@ -471,7 +471,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Set compression\n\n`2 · Tab · Enter`\n\nPress 2 for Dynamics and turn on the compressor.\n\n**Response** The graph shows how loud passages change. The output limiter still protects both channels.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L380)"
+      "text": "### Set compression\n\n`2 · Tab · Tab · Enter`\n\nPress 2 for Dynamics, then Tab twice and Enter to turn on the compressor.\n\n**Response** The graph shows how loud passages change. In a narrow window the controls wrap to two rows. The output limiter protects both channels.\n\n[[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L384)"
     },
     {
       "id": "R33",
@@ -516,7 +516,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`4 · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L495)"
+      "text": "### Check the signal path\n\n`4 · j k · Home · End · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L535)"
     },
     {
       "id": "R38",

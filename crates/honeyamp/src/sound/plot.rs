@@ -193,9 +193,10 @@ pub(super) fn equalizer(
         }
         curves
     });
+    let curve = (super::view::page_height(window) - 47.).clamp(148., 200.);
     let [height, opacity] = follow(
         "eq-plot-size",
-        [if parametric { 200. } else { 114. }, if settings.eq_enabled { 1. } else { 0.58 }],
+        [if parametric { curve } else { 114. }, if settings.eq_enabled { 1. } else { 0.58 }],
         window,
         cx,
     );
@@ -357,7 +358,8 @@ pub(super) fn dynamics(
         cx,
     );
     let compressor = Compressor { threshold_db, ratio, makeup_db, ..comp };
-    panel(188., palette).opacity(opacity).child(
+    let height = (super::view::page_height(window) - 51.).clamp(144., 188.);
+    panel(height, palette).opacity(opacity).child(
         canvas(|_, _, _| (), move |bounds, _, window, cx| Chart::new(bounds, palette, window, cx).dynamics(compressor))
             .size_full(),
     )

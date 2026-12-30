@@ -36,7 +36,8 @@ impl SoundWindow {
             let device = sound.signal.name().to_owned();
             let current = super::selected(cx).unwrap_or_default();
             let data = Data { library: &library, models: &models, loading, device: &device, current: &current };
-            let list = browser.render(&data, window, cx);
+            let reserved = if error.is_some() { 27. } else { 0. } + if self.message.is_some() { 28. } else { 0. };
+            let list = browser.render(&data, reserved, window, cx);
             return (504., column(8.).child(list).when_some(error, |d, msg| d.child(div().truncate().child(msg))));
         }
         let p = palette(window, cx);
@@ -49,12 +50,27 @@ impl SoundWindow {
             Modal::Preview(_) => (tr("sound-preview"), vec![tr("sound-apply"), tr("ui-cancel")]),
             Modal::Help => (tr("sound-help"), vec![tr("ui-close")]),
         };
-        let mut panel = column(7.)
+        let size = super::view::sheet_size(window);
+        let short = size.height < px(458.);
+        let header = row(6.)
             .w_full()
-            .child(div().mb(px(8.)).text_size(px(text::TITLE.size)).font_weight(FontWeight::SEMIBOLD).child(title));
+            .flex_none()
+            .mb(px(8.))
+            .child(div().flex_1().text_size(px(text::TITLE.size)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .when(matches!(modal, Modal::Help) && short, |d| {
+                d.child(Kbd::icon(Icon::ArrowUp)).child(Kbd::icon(Icon::ArrowDown))
+            });
+        let mut panel = column(7.).w_full().child(header);
         match modal {
             Modal::Help => {
                 let cmd = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
+                let narrow = size.width < px(528.);
+                let mut rows = column(if short { 4. } else { 7. })
+                    .id("sound-keys")
+                    .max_h(size.height - px(123.))
+                    .w_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.help);
                 let pair = |keys: &[&'static str], label: &'static str| {
                     let caps = keys.iter().map(|&key| match key {
                         "enter" => Kbd::icon(Icon::Enter),
@@ -64,7 +80,7 @@ impl SoundWindow {
                     row(8.)
                         .min_w_0()
                         .flex_1()
-                        .child(row(3.).w(px(90.)).flex_none().children(caps))
+                        .child(row(3.).min_w(px(if narrow { 44. } else { 90. })).flex_none().children(caps))
                         .child(div().min_w_0().flex_1().text_size(px(text::SMALL.size)).child(label))
                 };
                 for (left, right) in [
@@ -79,8 +95,9 @@ impl SoundWindow {
                     (pair(&[cmd, "z"], tr("sound-undo")), pair(&[cmd, "shift", "z"], tr("sound-redo"))),
                     (pair(&[":"], tr("sound-commands")), pair(&["esc"], tr("ui-cancel"))),
                 ] {
-                    panel = panel.child(row(14.).py(px(2.)).child(left).child(right));
+                    rows = rows.child(row(14.).flex_none().w_full().py(px(2.)).child(left).child(right));
                 }
+                panel = panel.child(rows);
             }
             Modal::Delete(name) => panel = panel.child(div().truncate().text_color(p.text_2).child(name.clone())),
             Modal::Preview(preset) => {
@@ -113,7 +130,8 @@ impl SoundWindow {
                 cx,
             )
             .px(px(12.))
-            .py(px(9.))
+            .py(px(if short { 6. } else { 9. }))
+            .flex_none()
             .rounded(px(radius::ROW))
             .cursor_pointer()
             .border_1()

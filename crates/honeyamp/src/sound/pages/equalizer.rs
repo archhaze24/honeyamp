@@ -8,15 +8,16 @@ impl Page<'_, '_> {
         let settings = &self.view.settings;
         let toolbar = self.eq_toolbar();
         let response = plot::equalizer(settings, self.selected, self.view.rate, self.window, self.cx);
-        let body = self.body(13.).h(px(414.)).child(toolbar).child(response);
+        let body = self.body(13.).child(toolbar).child(response);
         let body = if settings.mode == EqMode::Graphic {
             let focus =
                 (self.current && matches!(self.view.focus, Some(Control::Band(_)))).then_some(&self.view.scroll);
             let faders = plot::graphic(settings, self.selected, focus, self.window, self.cx);
-            body.child(self.graphic_toolbar()).child(faders)
+            let height = if self.narrow() { 446. } else { 414. };
+            body.h(px(height)).child(self.graphic_toolbar()).child(faders)
         } else {
             let fields = self.parametric_fields();
-            body.child(self.chips()).child(column(0.).flex_1().justify_center().child(fields))
+            body.child(self.chips()).child(fields)
         };
         body.child(self.preamp())
     }
@@ -25,6 +26,7 @@ impl Page<'_, '_> {
         let settings = &self.view.settings;
         let p = self.palette;
         let name = self.view.preset.clone();
+        let narrow = self.narrow();
         let presets = self
             .button("eq-presets", Control::Presets, false)
             .min_w_0()
@@ -32,11 +34,11 @@ impl Page<'_, '_> {
             .text_size(px(12.5))
             .font_weight(FontWeight::SEMIBOLD)
             .px(px(8.))
-            .gap(px(9.))
-            .child(plot::preview(&settings.eq().bands, self.view.rate, p))
+            .gap(px(if narrow { 5. } else { 9. }))
+            .when(!narrow, |d| d.child(plot::preview(&settings.eq().bands, self.view.rate, p)))
             .child(div().min_w_0().truncate().child(name.clone()))
             .child(icon(Icon::ChevronDown, 13., p.text_2))
-            .tooltip(move |_, cx| Tooltip::view(name.clone(), cx));
+            .when(!self.view.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(name.clone(), cx)));
         let save = self.icon_button("eq-save", Control::Save, Glyph::Save, tr("sound-save"), false);
         let mut mode = self.segment().flex_none();
         let graphic = settings.mode == EqMode::Graphic;
@@ -47,9 +49,9 @@ impl Page<'_, '_> {
             mode = mode.child(
                 self.button(id, Command(command), active)
                     .h(px(27.))
-                    .px(px(10.))
+                    .px(px(if narrow { 7. } else { 10. }))
                     .rounded(px(6.))
-                    .child(glyph.draw(if active { p.text } else { p.text_2 }))
+                    .when(!narrow, |d| d.child(glyph.draw(if active { p.text } else { p.text_2 })))
                     .child(label),
             );
         }
@@ -74,7 +76,7 @@ impl Page<'_, '_> {
         let gain = self
             .button("graphic-gain", Field(Parameter::Gain), false)
             .px(px(10.))
-            .child(self.note(label(Parameter::Gain)))
+            .when(!self.narrow(), |d| d.child(self.note(label(Parameter::Gain))))
             .child(self.number(Parameter::Gain));
         row(8.)
             .flex_none()
@@ -112,7 +114,7 @@ impl Page<'_, '_> {
                     .gap(px(4.))
                     .child(dot)
                     .child(div().when(!band.enabled, |d| d.opacity(0.55)).child((index + 1).to_string()))
-                    .tooltip(move |_, cx| Tooltip::view(hint.clone(), cx)),
+                    .when(!self.view.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(hint.clone(), cx))),
             );
         }
         let add = self
@@ -120,7 +122,7 @@ impl Page<'_, '_> {
             .w(px(31.))
             .flex_none()
             .child(icon(Icon::Add, 13., p.text))
-            .tooltip(|_, cx| Tooltip::view(tr("sound-add-band"), cx));
+            .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-add-band"), cx)));
         let delete = self.icon_button("band-remove", Command(Remove), Glyph::Delete, tr("sound-remove-band"), false);
         row(6.)
             .h(px(31.))
@@ -154,11 +156,13 @@ impl Page<'_, '_> {
                     .child(div().flex_1().truncate().child(kind(band.kind)))
                     .child(icon(Icon::ChevronDown, 13., self.palette.text_2)),
             );
-        row(8.)
-            .child(filter)
-            .child(self.field(Parameter::Frequency))
-            .when(band.kind.uses_gain(), |fields| fields.child(self.field(Parameter::Gain)))
-            .child(self.field(Parameter::Q))
+        let first = row(8.).child(filter).child(self.field(Parameter::Frequency));
+        if self.narrow() && band.kind.uses_gain() {
+            let second = row(8.).child(self.field(Parameter::Gain)).child(self.field(Parameter::Q));
+            column(8.).child(first).child(second)
+        } else {
+            first.when(band.kind.uses_gain(), |d| d.child(self.field(Parameter::Gain))).child(self.field(Parameter::Q))
+        }
     }
 
     fn preamp(&mut self) -> Div {
@@ -176,6 +180,11 @@ impl Page<'_, '_> {
             .px(px(8.))
             .child(tr("settings-option-auto"));
         let reset = self.icon_button("eq-flat", Command(Flatten), Glyph::Reset, tr("platform-reset"), false);
+        let power = self.power(Command(Eq(!settings.eq_enabled)), settings.eq_enabled, true);
+        if self.narrow() {
+            let levels = row(8.).child(tr("sound-preamp")).child(div().flex_1()).child(value).child(auto);
+            return column(3.).flex_none().child(levels).child(row(9.).child(slider).child(reset).child(power));
+        }
         row(9.)
             .h(px(33.))
             .flex_none()
@@ -185,6 +194,6 @@ impl Page<'_, '_> {
             .child(auto)
             .child(div().flex_1().max_w(px(164.)))
             .child(reset)
-            .child(self.power(Command(Eq(!settings.eq_enabled)), settings.eq_enabled, true))
+            .child(power)
     }
 }

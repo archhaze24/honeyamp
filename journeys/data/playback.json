@@ -655,15 +655,15 @@
       "title": "Open Sound",
       "trigger": "Click the equalizer next to volume or type :eq.",
       "state": "Player bar or full-screen lyrics.",
-      "response": "Sound opens in its own window. Tab keeps controls visible. Repeat :eq to bring it forward.",
+      "response": "Sound opens separately. Repeat :eq to bring it forward. Tab keeps controls visible. Press ? for shortcuts. Use ↑ and ↓ to scroll.",
       "check": "Open Presets with p. In the main window, connect Spotify as in R27. The list closes. Look for the service name above the instructions. Disconnect in the player. The previous preset returns. Esc closes Sound.",
-      "keys": ":eq · 1 · [ ] · ? · p · Esc",
+      "keys": ":eq · Tab · 1 · [ ] · ? · p · Esc",
       "commands": [
         "eq",
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L74",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L75",
       "motion": "Switch tabs, then switch back. Watch the underline and album tint. Changing devices fades in the new view. Reduce Motion keeps the fade.",
       "see": [
         "window",
@@ -678,7 +678,7 @@
       "trigger": "Select Graphic and set Bands. Drag a slider or select it with h or l. Press j or k to adjust gain.",
       "state": "Sound, Equalizer.",
       "response": "The curve follows the gain. Small bass adjustments sound smooth. Auto lowers the preamp to leave room for boosts.",
-      "check": "Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ. At 150% use h and l to reach the first and last sliders.",
+      "check": "Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ. At 150%, use Shift and the mouse wheel to scroll sideways. Select bands with h and l.",
       "keys": "h l · j k · b · Enter",
       "commands": [
         "eq"
@@ -694,28 +694,28 @@
       "trigger": "Choose Parametric and press a to add a band.",
       "state": "Sound, Equalizer.",
       "response": "Drag for frequency and gain, scroll on a point for Q or type a value. Elsewhere the wheel scrolls the page. A treble adjustment leaves a low notch in place.",
-      "check": "Drag a point and undo. To test a preset switch mid-drag, run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal first. The new preset must stay intact.",
+      "check": "Drag a point and undo. For a preset change during a drag, first run sleep 5 && honeyamp cmd eq preset Warm bass in a terminal. Keep dragging. The new preset must stay intact.",
       "keys": "a · Del · Tab · Enter",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L167"
     },
     {
       "id": "R32",
       "box": [640, 3780, 452, 358],
       "title": "Set compression",
-      "trigger": "Press 2 for Dynamics and turn on the compressor.",
-      "state": "Sound, Dynamics.",
-      "response": "The graph shows how loud passages change. The output limiter still protects both channels.",
+      "trigger": "Press 2 for Dynamics, then Tab twice and Enter to turn on the compressor.",
+      "state": "Sound, Equalizer. Compressor off.",
+      "response": "The graph shows how loud passages change. In a narrow window the controls wrap to two rows. The output limiter protects both channels.",
       "check": "Enter a threshold and a ratio. Type another threshold in Sound. Run :compressor threshold -24 in the player. The field closes and the value stays at −24 dB. Scroll the selected field out of view. The first arrow key brings it back without changing its value.",
-      "keys": "2 · Tab · Enter",
+      "keys": "2 · Tab · Tab · Enter",
       "commands": [
         "compressor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L380"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L384"
     },
     {
       "id": "R33",
@@ -801,13 +801,13 @@
       "trigger": "Type :eq in the player and press Enter. In Sound, press 4 or click the output name.",
       "state": "Play a file or a buffered service track through honeyamp.",
       "response": "Sound shows the track format, effects, output rate, channels and delay.",
-      "check": "Switch outputs in system settings while a seekable song plays. Check the rate and delay. The song keeps its place. With the same EQ and compression on both outputs, check for a sudden volume jump. Scroll the panel at 150%. Esc returns to EQ.",
-      "keys": "4 · Esc",
+      "check": "Switch outputs while a seekable song plays. With the same EQ and compression, listen for volume jumps. The song keeps its place. At 150%, press End to see the delay, then Home to check the format. Esc returns to EQ.",
+      "keys": "4 · j k · Home · End · Esc",
       "commands": [
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L495"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L535"
     },
     {
       "id": "R38",

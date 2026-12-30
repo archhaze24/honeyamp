@@ -147,8 +147,14 @@ Press Space in the main window to resume your local queue.
 
 ### Equalizer
 
-**Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass. Click **Bands**
-to change the count. **Parametric** lets you place up to 32 filters on the graph. Press `a` to add one.
+Press Tab until **Graphic** or **Parametric** has an outline, then press Enter to select it.
+
+**Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass or on the right
+for more treble. To change the count, click **Bands** or press Tab until it has an outline and
+press Enter. Type a number and press Enter again. For an exact gain, select a slider with
+`h` or `l` and press Enter.
+
+**Parametric** lets you place up to 32 filters on the graph. Press `a` to add one.
 Click a point and choose its type under **Filter**. Drag sideways to change frequency or vertically to change gain
 where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
 To soften a narrow range, try a **Bell** and lower its gain. Scroll over the point
@@ -160,7 +166,9 @@ Switching between Graphic and Parametric preserves both sets of edits. [Assignin
 keeps both sets for that output. An EQ preset saves one mode and leaves the other untouched.
 To include the compressor, press `s` and choose **All effects**.
 
-Press Enter to confirm gain, frequency or Q. If you change bands, select a different preset or
+Use `h` or `l` to choose a band. To change its type, Tab to **Filter**, press Enter, choose
+with ↑ or ↓ and press Enter again. To edit a number, Tab to **Frequency**, **Gain** or **Q**.
+Press Enter, type a value and press Enter again. If you change bands, select a different preset or
 switch outputs in your system sound settings, Sound closes the field and drops the unfinished value.
 Switching outputs also cancels a preset preview.
 If you switch presets during a drag, the point stops moving. Press Ctrl+Z or Command+Z to return
@@ -173,6 +181,7 @@ The preamp sets the level going into the EQ. **Auto** lowers it to leave room fo
 can sound quieter. [ReplayGain](#loudness) adjusts track or album volume independently.
 Use the **EQ** switch to hear the difference without losing your edits. It leaves compression alone.
 On **Dynamics**, turn on the compressor to reduce the difference between loud and quiet passages.
+From Equalizer, press `2`, then Tab twice to reach the compressor switch. Press Enter to toggle it.
 The **Threshold** sets the level where compression starts. Lower it until the loud passages sound comfortable.
 A higher **Ratio** reduces them more. At 3 to 1, every 3 dB above the threshold becomes 1 dB.
 A longer attack delays the reduction. A longer release brings the level back more slowly. Use **Makeup**
@@ -248,18 +257,22 @@ in the original track.
 | Tab, Shift+Tab | Next or previous control |
 | Arrows, Enter | Adjust a control or enter a value |
 | `h`, `l` | Select the previous or next band |
-| `j`, `k` | Lower or raise the gain. Hold Shift for steps of 1 dB |
+| `j`, `k` | In Equalizer, lower or raise the gain. Hold Shift for steps of 1 dB |
 | `a`, Delete | Add or remove a parametric filter |
 | `b` | Bypass or restore the EQ |
-| `p`, `s`, `d` | Find a preset, save one, or toggle the output assignment |
+| `p`, `s`, `d` | Find a preset, save one, or switch between shared EQ and [EQ for this output](#presets-and-headphones) |
 | Ctrl+Z or Command+Z | Undo. Add Shift to redo |
 | `n`, `r` | On Speed & pitch, apply Nightcore or reset both controls |
 | `:`, `?` | Type a [command](commands.md#sound) or see the shortcuts |
-| Esc | Cancel the current edit, dismiss a panel or close Sound |
+| ↑, ↓ or `k`, `j` | Scroll in Signal path and the shortcuts list. Home and End jump to the top and bottom |
+| Esc | Cancel an edit or dismiss a panel. From Signal path, return to Equalizer. Otherwise, close Sound |
 
-If you scroll the selected control out of view, press Tab, Enter or an arrow key once to bring it back.
-Press again to move or edit. When the page scrolls vertically, swipe sideways over the band numbers
-or use `h` and `l` to reach more bands.
+Scroll between controls to move up or down. Scrolling over a graphic slider leaves its gain
+unchanged. To see more bands, hold Shift and turn the wheel over the sliders or band numbers.
+On a trackpad, swipe sideways.
+
+If you scroll the selected control out of view, the first press of Tab, Shift+Tab, Enter,
+an arrow key or `h`, `j`, `k` or `l` brings it back. Press again to move or edit.
 
 ## Loudness
 

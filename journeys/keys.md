@@ -176,15 +176,15 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:network off · :resume-library · :network on`   [R26 · Handle revoked access](playback.md#r26)
 - `,x · :stop · ×`   [R27 · Stop playback on another device](playback.md#r27)
 - `e · w · Click or drag`   [R28 · Seek while a song loads](playback.md#r28)
-- `:eq · 1 · [ ] · ? · p · Esc`   [R29 · Open Sound](playback.md#r29)
+- `:eq · Tab · 1 · [ ] · ? · p · Esc`   [R29 · Open Sound](playback.md#r29)
 - `h l · j k · b · Enter`   [R30 · Set graphic bands](playback.md#r30)
 - `a · Del · Tab · Enter`   [R31 · Edit a filter](playback.md#r31)
-- `2 · Tab · Enter`   [R32 · Set compression](playback.md#r32)
+- `2 · Tab · Tab · Enter`   [R32 · Set compression](playback.md#r32)
 - `3 · n · r`   [R33 · Change speed and pitch](playback.md#r33)
 - `p · s · Enter · Esc`   [R34 · Load and save presets](playback.md#r34)
 - `Esc · p · Enter`   [R35 · Preview a headphone profile](playback.md#r35)
 - `d`   [R36 · Remember an output](playback.md#r36)
-- `4 · Esc`   [R37 · Check the signal path](playback.md#r37)
+- `4 · j k · Home · End · Esc`   [R37 · Check the signal path](playback.md#r37)
 - `p · Tab · Enter`   [R38 · Exchange a preset](playback.md#r38)
 
 ## Lyrics and Now Playing

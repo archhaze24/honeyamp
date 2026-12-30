@@ -52,6 +52,7 @@ pub(super) struct SoundWindow {
     pub page: SoundPage,
     pub focus: Option<Control>,
     pub scroll: PageScroll,
+    pub help: gpui::ScrollHandle,
     pub settings: SoundSettings,
     pub rate: u32,
     pub duration: Duration,
@@ -137,6 +138,27 @@ fn present(handle: gpui::WindowHandle<SoundWindow>, cx: &mut App) -> bool {
     opened
 }
 
+/// Space within the floating window's shadow and one pixel border.
+fn card_size(window: &Window) -> gpui::Size<gpui::Pixels> {
+    let edge = if window.is_maximized() || window.is_fullscreen() { 1. } else { 13. };
+    let area = shell::content_size(window);
+    size(area.width - px(2. * edge), area.height - px(2. * edge))
+}
+
+pub(super) fn sheet_size(window: &Window) -> gpui::Size<gpui::Pixels> {
+    let card = card_size(window);
+    size(card.width - px(28.), card.height - px(28.))
+}
+
+pub(super) fn page_width(window: &Window) -> f32 {
+    f32::from(card_size(window).width).min(1030.) - 40.
+}
+
+pub(super) fn page_height(window: &Window) -> f32 {
+    // Header, navigation, shortcut footer and page padding.
+    f32::from(card_size(window).height) - 53. - 45. - 40. - 30.
+}
+
 pub(super) fn row(gap: f32) -> Div {
     div().flex().items_center().gap(px(gap))
 }
@@ -178,6 +200,7 @@ impl SoundWindow {
             page: SoundPage::Equalizer,
             focus: None,
             scroll: PageScroll::default(),
+            help: gpui::ScrollHandle::new(),
             settings: SoundSettings::default(),
             rate: 48000,
             duration: Duration::ZERO,
@@ -278,7 +301,7 @@ impl SoundWindow {
                     .rounded(px(radius::ROW))
                     .cursor_pointer()
                     .child(icon(Icon::Close, 16., rgb(DIM)))
-                    .tooltip(|_, cx| Tooltip::view(tr("ui-close"), cx))
+                    .when(!self.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("ui-close"), cx)))
                     .on_click(|_, window, _| window.remove_window()),
             )
     }
@@ -320,7 +343,7 @@ impl SoundWindow {
                 d.child(div().flex_none().rounded_full().size(px(3.)).bg(p.text_3)).child(div().flex_none().child(rate))
             })
             .child(icon(Icon::ChevronRight, 13., rgb(DIM)))
-            .tooltip(|_, cx| Tooltip::view(tr("sound-info"), cx))
+            .when(!self.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-info"), cx)))
             .on_click(cx.listener(|view, _, _, cx| view.page(SoundPage::Info, cx)));
         header
             .when_some(matches, |d, model| {
@@ -351,7 +374,7 @@ impl SoundWindow {
                         .text_size(px(12.))
                         .cursor_pointer()
                         .child(tr(label))
-                        .tooltip(|_, cx| Tooltip::view(tr("sound-assign-info"), cx))
+                        .when(!self.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-assign-info"), cx)))
                         .on_click(
                             cx.listener(move |v, _, _, cx| v.command(super::SoundCommand::Assign(!assigned), cx)),
                         ),
@@ -368,7 +391,7 @@ impl SoundWindow {
                     .text_color(rgb(DIM))
                     .cursor_pointer()
                     .child(Glyph::Keyboard.draw(p.text_2).size(px(19.)))
-                    .tooltip(|_, cx| Tooltip::view(tr("sound-help"), cx))
+                    .when(!self.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-help"), cx)))
                     .on_click(cx.listener(|view, _, window, cx| view.modal(Modal::Help, window, cx))),
             )
     }
@@ -376,20 +399,34 @@ impl SoundWindow {
     fn navigation(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         use honeyamp_ui::controls::label_width;
         let p = palette(window, cx);
-        let compact = shell::content_size(window).width < px(710.);
-        let gap = if compact { 16. } else { 23. };
-        let mut bar = row(gap).relative().h(px(45.)).flex_none().border_b_1().border_color(p.line);
+        let available = page_width(window);
+        // Keep the tabs still when undo and redo first become available.
+        let measure = |font, window: &mut Window| {
+            tabs().map(|(_, title)| label_width(&title.into(), FontWeight::SEMIBOLD, font, window, cx) + 1.)
+        };
+        let mut font = 13.;
+        let mut widths = measure(font, window);
+        let compact = widths.iter().sum::<f32>() + 132. > available;
+        if compact {
+            font = 12.;
+            widths = measure(font, window);
+        }
+        let actions_width = if compact { 90. } else { 100. };
+        let room = available - widths.iter().sum::<f32>() - actions_width;
+        let gap = (room / 2.).clamp(9., 23.);
+        let mut bar = row(0.).relative().h(px(45.)).flex_none().border_b_1().border_color(p.line);
+        let mut labels = row(gap).h_full().flex_none();
         let mut left = 0.;
         let mut selected = [0.; 2];
         for (i, (page, title)) in tabs().into_iter().enumerate() {
-            let width = label_width(&title.into(), FontWeight::SEMIBOLD, 13., window, cx) + 1.;
+            let width = widths[i];
             let current = self.page == page;
             let active = focus_fade(("sound-active", i), current, window, cx);
             if current {
                 selected = [left, width];
             }
             left += width + gap;
-            bar = bar.child(
+            labels = labels.child(
                 button_surface(("sound-tab", i), p.white(0.), p.white(0.), window, cx)
                     .relative()
                     .h_full()
@@ -400,7 +437,7 @@ impl SoundWindow {
                     .cursor_pointer()
                     .text_color(mix(rgb(0xaaa7b0), p.accent_soft, active))
                     .hover(|style| style.text_color(p.text))
-                    .text_size(px(13.))
+                    .text_size(px(font))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title)
                     .when(page == SoundPage::Speed && self.settings.speed != Default::default(), |d| {
@@ -409,6 +446,7 @@ impl SoundWindow {
                     .on_click(cx.listener(move |view, _, _, cx| view.page(page, cx))),
             );
         }
+        bar = bar.child(labels);
         let [x, width] = super::plot::follow("sound-indicator", selected, window, cx);
         let line = div()
             .absolute()
@@ -421,7 +459,7 @@ impl SoundWindow {
             .shadow(honeyamp_ui::theme::glow(p.accent_wash(0.20), 8., 0.));
         let session = &cx.global::<Sound>().session;
         let (undo, redo) = (session.can_undo(), session.can_redo());
-        let mut actions = row(3.);
+        let mut actions = row(3.).flex_none();
         for (key, glyph, enabled, command) in
             [("sound-undo", "↶", undo, super::SoundCommand::Undo), ("sound-redo", "↷", redo, super::SoundCommand::Redo)]
         {
@@ -436,14 +474,16 @@ impl SoundWindow {
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .size(px(29.))
+                        .size(px(if compact { 25. } else { 29. }))
                         .child(glyph)
-                        .tooltip(move |_, cx| Tooltip::view(tr(key), cx))
+                        .when(!self.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(tr(key), cx)))
                         .cursor_pointer()
                         .on_click(cx.listener(move |v, _, _, cx| v.command(command.clone(), cx))),
                 );
             }
         }
+        let title = tr("sound-commands");
+        let title_width = label_width(&title.into(), FontWeight::NORMAL, 11.5, window, cx);
         let command = button_surface("sound-colon", p.white(0.), p.white(0.07), window, cx)
             .flex()
             .items_center()
@@ -455,8 +495,8 @@ impl SoundWindow {
             .rounded(px(radius::ROW))
             .text_color(rgb(DIM))
             .child(Kbd::new(":"))
-            .when(!compact || left < 340., |d| d.child(tr("sound-commands")))
-            .tooltip(|_, cx| Tooltip::view(tr("sound-commands"), cx))
+            .when(available - left >= actions_width + title_width + 6., |d| d.child(title))
+            .when(!self.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-commands"), cx)))
             .on_click(cx.listener(|view, _, window, cx| view.commands(window, cx)));
         bar.child(line).child(div().flex_1()).child(actions.child(command))
     }
@@ -550,7 +590,12 @@ impl SoundWindow {
         let hints = if external(cx) {
             vec![(0, "escape", tr("ui-close"))]
         } else if self.page == SoundPage::Info {
-            vec![(0, "escape", tr("platform-back")), (2, "p", tr("sound-presets"))]
+            let mut hints = vec![(0, "escape", tr("platform-back"))];
+            if page_height(window) < 374. {
+                hints.push((1, "j k", tr("welcome-move")));
+            }
+            hints.push((2, "p", tr("sound-presets")));
+            hints
         } else {
             let mut hints = vec![(2, "tab", tr("welcome-move"))];
             if self.page == SoundPage::Equalizer {
@@ -667,8 +712,10 @@ impl Render for SoundWindow {
             let (width, body) = self.overlay(window, cx);
             let amount = self.sheet.value(frame.now);
             let lift = if Clock::global(cx).reduce_motion() { 0. } else { (1. - amount) * 7. };
+            let size = sheet_size(window);
             let sheet = div()
-                .w(px(width))
+                .w(px(width).min(size.width))
+                .max_h(size.height)
                 .rounded(px(18.))
                 .bg(rgb(preferences::DIALOG))
                 .border_1()
@@ -679,7 +726,14 @@ impl Render for SoundWindow {
                 .top(px(lift))
                 .child(body)
                 .when_some(self.message.clone(), |d, message| {
-                    d.child(div().pt(px(9.)).text_size(px(12.)).text_color(p.accent_soft).child(message))
+                    d.child(
+                        div()
+                            .pt(px(9.))
+                            .text_size(px(12.))
+                            .text_color(p.accent_soft)
+                            .when(self.browser.is_some(), |d| d.truncate())
+                            .child(message),
+                    )
                 });
             root = root.child(
                 div()

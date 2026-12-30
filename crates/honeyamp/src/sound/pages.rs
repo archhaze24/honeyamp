@@ -199,6 +199,10 @@ fn row(gap: f32) -> Div {
 }
 
 impl Page<'_, '_> {
+    fn narrow(&self) -> bool {
+        super::view::page_width(self.window) < 540.
+    }
+
     fn body(&self, gap: f32) -> Div {
         column(gap)
             .w_full()
@@ -314,7 +318,7 @@ impl Page<'_, '_> {
         self.button(id, control, active)
             .w(px(31.))
             .flex_none()
-            .tooltip(move |_, cx| Tooltip::view(hint, cx))
+            .when(!self.view.has_sheet(), |d| d.tooltip(move |_, cx| Tooltip::view(hint, cx)))
             .child(glyph.draw(if active { self.filter_color() } else { p.text_2 }))
     }
 
@@ -388,7 +392,13 @@ impl Page<'_, '_> {
             .child(reset)
             .child(self.power(Command(SoundCommand::Compressor(!enabled)), enabled, false));
         let graph = plot::dynamics(&self.view.settings, self.window, self.cx);
-        let fields = row(8.).children(DYNAMICS.map(|parameter| self.field(parameter)));
+        let wrap = super::view::page_width(self.window) < 590.;
+        let mut fields = |parameters: &[Parameter]| row(8.).children(parameters.iter().map(|&p| self.field(p)));
+        let fields = if wrap {
+            column(8.).child(fields(&DYNAMICS[..2])).child(fields(&DYNAMICS[2..]))
+        } else {
+            fields(&DYNAMICS)
+        };
         let limiter = row(10.)
             .child(Glyph::Shield.draw(p.accent))
             .child(
