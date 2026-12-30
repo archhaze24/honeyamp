@@ -11,7 +11,7 @@ const RAMP: u32 = 48;
 
 fn make(ramp_frames: u32, buffer_frames: usize) -> (Feeder, Renderer, Arc<Link>) {
     let config = StreamConfig { sample_rate: RATE, buffer_frames, ramp_frames, volume_ramp_frames: ramp_frames };
-    stream(config, Arc::new(Controls::new(1.0)), thread::current())
+    stream(config, Arc::new(Controls::new(1.0)), thread::current(), None)
 }
 
 /// Frames `from..to` of a signal whose left sample is the frame number and whose right sample

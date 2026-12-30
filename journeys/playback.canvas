@@ -507,7 +507,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Remember an output\n\n`d`\n\nChoose Use for this output with headphones connected.\n\n**Response** Reconnecting restores the last headphone EQ, including edits. The speakers keep their own curve.\n\n◌ Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately. · [[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L99)"
+      "text": "### Remember an output\n\n`d`\n\nPress d to assign the current EQ to your headphones.\n\n**Response** The assigned EQ applies from the first sound after reconnecting. Speakers on a different output keep their own curve.\n\n◌ Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately. · [[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L99)"
     },
     {
       "id": "R37",

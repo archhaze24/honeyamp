@@ -142,8 +142,8 @@ fn save(cx: &mut App) {
 }
 
 fn send(cx: &mut App) {
-    let settings = &cx.global::<Sound>().session.now.settings;
-    let request = Request::Sound { settings: settings.dsp(), speed: settings.speed };
+    let session = &cx.global::<Sound>().session;
+    let request = Request::Sound { profiles: session.library.dsp_profiles(), speed: session.now.settings.speed };
     player::with(cx, |player, _| player.source_request(request));
 }
 
@@ -179,10 +179,8 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) {
         let device = state.device.as_ref();
         let id = device.and_then(|d| d.device_id.clone()).filter(|id| !id.trim().is_empty());
         sound.session.connect(id, device.map_or(0, |d| d.sample_rate));
-        cx.defer(|cx| {
-            send(cx);
-            catalogue::output_changed(cx);
-        });
+        // The engine selected this output's EQ before it started playing.
+        cx.defer(catalogue::output_changed);
     }
 }
 
@@ -241,9 +239,14 @@ fn edit_session(
     let sound = cx.global_mut::<Sound>();
     let before = &sound.session.now.settings;
     let (dsp, speed) = (before.dsp(), before.speed);
+    let assigned = sound.session.assigned();
+    let auto_preamp = before.eq().auto_preamp;
     if edit(&mut sound.session)? {
         let after = &sound.session.now.settings;
-        let changed = speed != after.speed || dsp != after.dsp();
+        let changed = speed != after.speed
+            || dsp != after.dsp()
+            || assigned != sound.session.assigned()
+            || auto_preamp != after.eq().auto_preamp;
         if sound.session.assigned() {
             sound.catalogue.dismiss();
         }

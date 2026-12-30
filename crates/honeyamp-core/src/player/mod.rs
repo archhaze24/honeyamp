@@ -361,7 +361,7 @@ pub enum Request {
     /// device. See [`Player::set_output_delay_correction`].
     OutputDelayCorrection(Change),
     /// Change the live sound chain without replacing the queue.
-    Sound { settings: honeyamp_audio::dsp::DspSettings, speed: honeyamp_audio::PlaybackSpeed },
+    Sound { profiles: honeyamp_audio::dsp::DspProfiles, speed: honeyamp_audio::PlaybackSpeed },
     /// Ask LRCLIB for the album's tracks without local synced lyrics, including
     /// those it found nothing for before: `lyrics-fetch album`. A notice says how it went.
     FetchAlbumLyrics(AlbumKey),

@@ -132,6 +132,48 @@ impl Default for Compressor {
     }
 }
 
+/// One output's filters. Automatic preamp follows the device's actual sample rate.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DspProfile {
+    /// EQ, manual preamp and compression.
+    pub settings: DspSettings,
+    /// Recalculate the preamp at the output rate when the EQ is active.
+    pub auto_preamp: bool,
+}
+
+/// A complete set of output assignments. The audio engine selects one before opening
+/// each renderer, including when a device changes while its successor starts playing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DspProfiles {
+    /// Used when no identifier is available or no profile is assigned.
+    pub fallback: DspProfile,
+    /// Assignments keyed by the exact local identifier reported by the output.
+    pub outputs: std::collections::BTreeMap<String, DspProfile>,
+}
+
+impl DspProfiles {
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+        self.fallback.settings.validate()?;
+        for (id, profile) in &self.outputs {
+            if id.trim().is_empty() {
+                return Err("Missing audio output identifier");
+            }
+            profile.settings.validate()?;
+        }
+        Ok(())
+    }
+
+    /// Build the response for an output without consulting the user interface.
+    pub fn prepare(&self, device: Option<&str>, sample_rate: u32) -> Result<DspPlan, &'static str> {
+        let profile = device.and_then(|id| self.outputs.get(id)).unwrap_or(&self.fallback);
+        let mut plan = profile.settings.prepare(sample_rate)?;
+        if profile.auto_preamp && profile.settings.eq_enabled {
+            plan.preamp = db_to_linear(f64::from(plan.auto_preamp_db()));
+        }
+        Ok(plan)
+    }
+}
+
 /// Settings for the active equalizer and compressor. Both default to bypass.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DspSettings {

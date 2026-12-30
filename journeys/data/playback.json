@@ -782,10 +782,10 @@
       "id": "R36",
       "box": [2560, 3240, 452, 358],
       "title": "Remember an output",
-      "trigger": "Choose Use for this output with headphones connected.",
-      "state": "Sound shows Use for this output.",
-      "response": "Reconnecting restores the last headphone EQ, including edits. The speakers keep their own curve.",
-      "check": "Confirm a gain, type another and switch outputs in system settings. The field closes. Reconnect and verify the confirmed gain. Choose Remove assignment.",
+      "trigger": "Press d to assign the current EQ to your headphones.",
+      "state": "In system sound settings, select your headphones. Open Sound and apply Afterglow.",
+      "response": "The assigned EQ applies from the first sound after reconnecting. Speakers on a different output keep their own curve.",
+      "check": "Select band 1. Click Gain below the graph, type 2 and press Enter. Click Gain and type 3. Switch outputs. The field closes. Reconnect and check for 2 dB. Switch with Sound closed. Reopen it and press d to unassign.",
       "keys": "d",
       "commands": [
         "eq"

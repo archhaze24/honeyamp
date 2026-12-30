@@ -185,7 +185,7 @@ This keeps a sustained bass note from changing volume between peaks.
 
 ### Presets and headphones
 
-Open [Sound](#sound) and press `p` to search built-in and saved presets.
+Type `:eq` in the player and press Enter to open [Sound](#sound). Press `p` to search built-in and saved presets.
 [AutoEq](https://github.com/jaakkopasanen/AutoEq)
 uses headphone measurements to suggest a correction for each model. Allow network access in
 **Settings → Network**. Back in **Sound**, choose **Presets → Find headphones** to load the list.
@@ -197,14 +197,20 @@ Playback stays unchanged until you choose **Apply**, which saves the preset and 
 Press Esc to dismiss the suggestion or cancel the preview. With Data Saver on, use **Find headphones**
 to download the list manually.
 
-Check the output name at the top of Sound before you assign a preset. If your headphones have
-their own output, choose **Use for this output** before applying the preset. The player remembers
-the last EQ you used on that output, including later edits. If you applied the preset first,
-assign it before disconnecting or quitting to restore the previous EQ on other unassigned outputs.
-Headphones plugged into your speakers can share the speakers' output. In that case the same EQ
-applies to both. Switch presets manually with `p` if they share an output or the assignment button
-is missing. **Remove assignment** discards the output's edits and restores the shared EQ.
-Save a preset first to keep those edits. All outputs share the compressor, speed and pitch.
+Outputs without an assignment share one EQ. In your system sound settings, check whether you can
+select headphones and speakers separately. If both use the same output or the assignment button
+is missing in Sound, switch presets manually with `p`.
+
+For separate outputs, select your headphones in system settings. Check the name at the top
+of Sound. Choose **Use for this output** or press `d`, then apply a preset. Later edits stay
+with the headphones across restarts. Switch to your speakers to edit the shared EQ, or repeat the steps to give
+them their own EQ. When you switch outputs during a seekable song, playback resumes
+automatically with the right EQ, even with Sound closed.
+
+If you changed the shared EQ for your headphones, assign it to them before switching outputs
+or quitting. The other unassigned outputs get the EQ you had when you switched to the headphones.
+**Remove assignment** or `d` switches back to the shared EQ and discards edits for this output.
+Save a preset first to keep them. All outputs share the compressor, speed and pitch.
 
 Press `s` to save the **Equalizer only** or **All effects**. In the list opened with `p`, presets marked
 **All effects** also change the compressor, speed and pitch. Other presets leave those settings alone.

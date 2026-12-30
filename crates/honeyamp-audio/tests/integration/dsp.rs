@@ -2,7 +2,7 @@
 
 use crate::common::{self, harness::pull_engine, pcm_to_f32, write_wav_pcm};
 use honeyamp_audio::Track;
-use honeyamp_audio::dsp::{Band, Compressor, DspSettings, FilterKind, Processor};
+use honeyamp_audio::dsp::{Band, Compressor, DspProfile, DspProfiles, DspSettings, FilterKind, Processor};
 use honeyamp_audio::loudness::db_to_linear;
 use honeyamp_audio::output::StreamState;
 
@@ -51,6 +51,43 @@ fn live_edits_affect_buffered_audio_and_the_latest_edit_wins_during_pause() {
     let quieter = db_to_linear(-6.0) as f32 * 0.5;
     assert_eq!(output.pull_exact(1), [quieter, -quieter * 0.5]);
     assert_eq!(engine.position().unwrap().frame, 483);
+}
+
+#[test]
+fn assigned_eq_is_active_on_the_first_frame_even_for_identically_named_devices() {
+    let (engine, _, mut output) = pull_engine(RATE);
+    let at = |preamp_db| DspProfile {
+        settings: DspSettings { eq_enabled: true, preamp_db, ..DspSettings::default() },
+        auto_preamp: false,
+    };
+    let mut profiles =
+        DspProfiles { fallback: at(-3.0), outputs: [("usb:a".into(), at(6.0)), ("usb:b".into(), at(-18.0))].into() };
+    engine.set_dsp_profiles(profiles.clone()).unwrap();
+    output.set_device(Some("usb:a"));
+    engine.play(vec![track("assigned", 1, &[16_384, -8192].repeat(24_000))]);
+    engine.sync();
+    for (device, db) in
+        [(Some("usb:a"), 6.0), (Some("usb:b"), -18.0), (None, -3.0), (Some("usb:c"), -3.0), (Some("usb:b"), -18.0)]
+    {
+        if device != Some("usb:a") {
+            output.set_device(device);
+            output.device_changed();
+            engine.sync();
+        }
+        let expected = 0.5 * db_to_linear(db) as f32;
+        let sample = output.pull_exact(1);
+        assert_eq!(sample, [expected, -expected * 0.5], "{device:?}");
+    }
+    profiles.outputs.insert("usb:a".into(), at(7.0));
+    profiles.outputs.remove("usb:b");
+    assert!(engine.set_dsp_profiles(profiles.clone()).is_err());
+    let expected = 0.5 * db_to_linear(-18.) as f32;
+    assert_eq!(output.pull_exact(1), [expected, -0.5 * expected]);
+    profiles.outputs.clear();
+    engine.set_dsp_profiles(profiles).unwrap();
+    output.pull_exact(480);
+    let expected = 0.5 * db_to_linear(-3.) as f32;
+    assert_eq!(output.pull_exact(1), [expected, -0.5 * expected]);
 }
 
 #[test]

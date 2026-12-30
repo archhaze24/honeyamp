@@ -2659,14 +2659,14 @@ impl Core {
                 self.save_session();
             }
             Request::OutputDelayCorrection(change) => self.output_delay_correction(change),
-            Request::Sound { settings, speed } => {
+            Request::Sound { profiles, speed } => {
                 let changed = self.engine.speed() != speed;
                 if changed {
                     self.follow_position();
                 }
                 let result = speed
                     .validate()
-                    .and_then(|()| self.engine.set_dsp(settings))
+                    .and_then(|()| self.engine.set_dsp_profiles(profiles))
                     .and_then(|()| self.engine.set_speed(speed));
                 if let Err(message) = result {
                     self.error(message.to_owned());

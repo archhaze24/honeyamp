@@ -97,6 +97,7 @@ struct Slot {
 
 struct PullShared {
     rate: AtomicU32,
+    device: Mutex<Option<String>>,
     fail_prepare: AtomicU32,
     opened: AtomicUsize,
     slot: Mutex<Slot>,
@@ -119,6 +120,7 @@ impl PullSink {
     pub fn new(rate: u32) -> (Self, PullHandle) {
         let shared = Arc::new(PullShared {
             rate: AtomicU32::new(rate),
+            device: Mutex::default(),
             fail_prepare: AtomicU32::new(0),
             opened: AtomicUsize::new(0),
             slot: Mutex::new(Slot { renderer: None, events: None, suspended: false }),
@@ -134,7 +136,8 @@ impl Output for PullSink {
             return Err(OutputError::NoDevice);
         }
         let rate = self.shared.rate.load(Ordering::Acquire);
-        Ok(OutputInfo { name: format!("test device at {rate} Hz"), device_id: None, sample_rate: rate, channels: 2 })
+        let device_id = self.shared.device.lock().unwrap().clone();
+        Ok(OutputInfo { name: format!("test device at {rate} Hz"), device_id, sample_rate: rate, channels: 2 })
     }
 
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
@@ -176,6 +179,10 @@ impl PullHandle {
     /// Times the engine opened the output.
     pub fn opened(&self) -> usize {
         self.shared.opened.load(Ordering::Acquire)
+    }
+
+    pub fn set_device(&self, device: Option<&str>) {
+        *self.shared.device.lock().unwrap() = device.map(str::to_owned);
     }
 
     /// The sample rate the next `prepare` reports.

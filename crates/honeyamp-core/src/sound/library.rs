@@ -1,6 +1,7 @@
 //! Personal presets and the equalizer to restore when a known output becomes active.
 
 use super::{EqBank, EqMode, MAX_PRESET_BYTES, Preset, SoundSettings, built_in_presets};
+use honeyamp_audio::dsp::{DspProfile, DspProfiles};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{self, Read};
@@ -97,6 +98,29 @@ impl SoundLibrary {
             eq.restore(&mut result);
         }
         result
+    }
+
+    /// Give the engine only the active banks. It can select an output before
+    /// notifying the player, even if the interface is busy or hidden.
+    pub fn dsp_profiles(&self) -> DspProfiles {
+        let profile = |bank: &EqBank, enabled| DspProfile {
+            settings: bank.dsp(enabled, self.settings.compressor),
+            auto_preamp: bank.auto_preamp,
+        };
+        DspProfiles {
+            fallback: profile(self.settings.eq(), self.settings.eq_enabled),
+            outputs: self
+                .outputs
+                .iter()
+                .map(|(key, eq)| {
+                    let bank = match eq.mode {
+                        EqMode::Graphic => &eq.graphic,
+                        EqMode::Parametric => &eq.parametric,
+                    };
+                    (key.clone(), profile(bank, eq.enabled))
+                })
+                .collect(),
+        }
     }
 
     pub fn assigned(&self, device: Option<&str>) -> bool {
@@ -203,6 +227,35 @@ mod tests {
         library.forget("usb:1");
         assert_eq!(library.for_output(Some("usb:1")), speaker);
         assert!(library.assign("", &headphones).is_err());
+    }
+
+    #[test]
+    fn the_engine_prepares_the_same_bank_and_headroom_as_the_editor() {
+        let mut library = SoundLibrary::default();
+        let mut settings = SoundSettings { eq_enabled: true, ..Default::default() };
+        settings.graphic.bands[9].gain_db = 9.;
+        settings.update_preamp(48_000).unwrap();
+        library.assign("headphones", &settings).unwrap();
+        settings.mode = EqMode::Parametric;
+        settings.parametric.bands[2].gain_db = 5.;
+        settings.parametric.auto_preamp = false;
+        settings.parametric.preamp_db = -4.;
+        library.assign("speakers", &settings).unwrap();
+        library.settings.compressor.enabled = true;
+        let profiles = library.dsp_profiles();
+        for output in [None, Some("headphones"), Some("speakers"), Some("other")] {
+            for rate in [32000, 44100, 48000, 96000] {
+                let mut expected = library.for_output(output);
+                expected.update_preamp(rate).unwrap();
+                assert_eq!(
+                    profiles.prepare(output, rate).unwrap(),
+                    expected.dsp().prepare(rate).unwrap(),
+                    "{output:?} at {rate} Hz"
+                );
+            }
+        }
+        library.forget("headphones");
+        assert!(!library.dsp_profiles().outputs.contains_key("headphones"));
     }
 
     #[test]

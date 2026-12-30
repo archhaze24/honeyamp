@@ -56,7 +56,7 @@ pub use self::timeline::Position;
 use self::timeline::Timeline;
 use crate::analysis::SpectrumTap;
 use crate::decode::StreamSource;
-use crate::dsp::DspSettings;
+use crate::dsp::{DspProfile, DspProfiles, DspSettings};
 use crate::error::EngineError;
 use crate::event::Event;
 use crate::output::Output;
@@ -509,7 +509,16 @@ impl Engine {
     /// Invalid settings leave the current sound unchanged. Each output gets coefficients for
     /// its own sample rate, even after a device change.
     pub fn set_dsp(&self, settings: DspSettings) -> Result<(), &'static str> {
-        self.shared.controls.set_dsp(settings)
+        self.set_dsp_profiles(DspProfiles {
+            fallback: DspProfile { settings, auto_preamp: false },
+            ..DspProfiles::default()
+        })
+    }
+
+    /// Update the current output and choose the matching profile before the first
+    /// sample on each new output. Invalid assignments leave all profiles intact.
+    pub fn set_dsp_profiles(&self, profiles: DspProfiles) -> Result<(), &'static str> {
+        self.shared.controls.set_dsp(profiles)
     }
 
     /// Set tempo and pitch for the current queue and future playback. Positions and seek

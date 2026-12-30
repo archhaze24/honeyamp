@@ -37,7 +37,8 @@ impl PanelAudio {
             volume_ramp_frames: 0,
         };
         let events = OutputEvents::new(thread::current());
-        let (feeder, mut renderer, link) = pipeline::stream(config, Arc::new(Controls::new(1.0)), thread::current());
+        let (feeder, mut renderer, link) =
+            pipeline::stream(config, Arc::new(Controls::new(1.0)), thread::current(), None);
         renderer.disable_prefill();
         let samples = Vec::with_capacity(config.buffer_frames * CHANNELS);
         Ok((Self { output, events, feeder, link, samples, previous: None, phase: 0 }, renderer))

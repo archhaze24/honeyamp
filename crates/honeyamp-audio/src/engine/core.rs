@@ -531,7 +531,8 @@ impl Core {
             ramp_frames: frames(self.config.ramp) as u32,
             volume_ramp_frames: frames(self.config.volume_ramp) as u32,
         };
-        let (feeder, renderer, link) = pipeline::stream(config, Arc::clone(&self.shared.controls), thread::current());
+        let (feeder, renderer, link) =
+            pipeline::stream(config, Arc::clone(&self.shared.controls), thread::current(), info.device_id.as_deref());
         let events = OutputEvents::new(thread::current());
         if let Err(error) = self.output.start(renderer, events.clone()) {
             self.output.close();

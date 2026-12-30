@@ -624,13 +624,13 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 `d`
 
-**Start** Sound shows Use for this output.
+**Start** In system sound settings, select your headphones. Open Sound and apply Afterglow.
 
-**Event** Choose Use for this output with headphones connected.
+**Event** Press d to assign the current EQ to your headphones.
 
-**Response** Reconnecting restores the last headphone EQ, including edits. The speakers keep their own curve.
+**Response** The assigned EQ applies from the first sound after reconnecting. Speakers on a different output keep their own curve.
 
-**Check** Confirm a gain, type another and switch outputs in system settings. The field closes. Reconnect and verify the confirmed gain. Choose Remove assignment.
+**Check** Select band 1. Click Gain below the graph, type 2 and press Enter. Click Gain and type 3. Switch outputs. The field closes. Reconnect and check for 2 dB. Switch with Sound closed. Reopen it and press d to unassign.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L99) · [eq](commands.md#eq)
 

@@ -31,7 +31,7 @@ use std::time::Duration;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::analysis::SpectrumTap;
-use crate::dsp::{DspPlan, DspSettings, Processor};
+use crate::dsp::{DspPlan, DspProfiles, Processor};
 
 /// The stream is always interleaved stereo.
 pub(crate) const CHANNELS: usize = 2;
@@ -143,8 +143,14 @@ const PREFILL_MS: u64 = 20;
 /// separate reader for each stream, so it only ever sees plans made for its own rate.
 #[derive(Default)]
 struct DspControl {
-    settings: DspSettings,
-    output: Option<(u32, triple_buffer::Input<DspPlan>)>,
+    profiles: DspProfiles,
+    output: Option<DspOutput>,
+}
+
+struct DspOutput {
+    device: Option<String>,
+    rate: u32,
+    plans: triple_buffer::Input<DspPlan>,
 }
 
 /// What the caller controls directly, shared by every stream the engine creates.
@@ -192,22 +198,21 @@ impl Controls {
         f32::from_bits(self.volume.load(Ordering::Relaxed))
     }
 
-    pub(crate) fn set_dsp(&self, settings: DspSettings) -> Result<(), &'static str> {
+    pub(crate) fn set_dsp(&self, profiles: DspProfiles) -> Result<(), &'static str> {
+        profiles.validate()?;
         let mut dsp = self.dsp.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((rate, input)) = &mut dsp.output {
-            input.write(settings.prepare(*rate)?);
-        } else {
-            settings.validate()?;
+        if let Some(output) = &mut dsp.output {
+            output.plans.write(profiles.prepare(output.device.as_deref(), output.rate)?);
         }
-        dsp.settings = settings;
+        dsp.profiles = profiles;
         Ok(())
     }
 
-    fn open_dsp(&self, rate: u32) -> triple_buffer::Output<DspPlan> {
+    fn open_dsp(&self, device: Option<&str>, rate: u32) -> triple_buffer::Output<DspPlan> {
         let mut dsp = self.dsp.lock().unwrap_or_else(PoisonError::into_inner);
-        let plan = dsp.settings.prepare(rate).unwrap_or_else(|_| DspPlan::bypass(rate));
-        let (input, output) = triple_buffer::triple_buffer(&plan);
-        dsp.output = Some((rate, input));
+        let plan = dsp.profiles.prepare(device, rate).unwrap_or_else(|_| DspPlan::bypass(rate));
+        let (plans, output) = triple_buffer::triple_buffer(&plan);
+        dsp.output = Some(DspOutput { device: device.map(str::to_owned), rate, plans });
         output
     }
 }
@@ -325,7 +330,12 @@ pub(crate) struct StreamConfig {
 }
 
 /// Create a stream. `engine` is the thread the renderer wakes.
-pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thread) -> (Feeder, Renderer, Arc<Link>) {
+pub(crate) fn stream(
+    config: StreamConfig,
+    controls: Arc<Controls>,
+    engine: Thread,
+    device: Option<&str>,
+) -> (Feeder, Renderer, Arc<Link>) {
     let capacity = config.buffer_frames.max(1024) * CHANNELS;
     let (producer, consumer) = RingBuffer::<f32>::new(capacity);
     let (instruction_tx, instruction_rx) = RingBuffer::<Tagged>::new(32);
@@ -361,7 +371,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         low_water: capacity / 2,
     };
     let volume = link.controls.volume();
-    let plans = link.controls.open_dsp(config.sample_rate);
+    let plans = link.controls.open_dsp(device, config.sample_rate);
     let renderer = Renderer {
         consumer,
         instructions: instruction_rx,
