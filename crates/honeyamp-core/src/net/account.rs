@@ -422,6 +422,42 @@ pub fn sign_out_at(
     session: u64,
     retired: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
+    sign_out_if(registry, id, digest, session, None, |_| retired())
+}
+
+/// A slow credential prompt can outlast permission to keep downloads. Check at
+/// the session change, then use that instant even if cache cleanup has to wait.
+pub fn sign_out_with_copies(
+    registry: &mut honeyamp_plugins::Registry,
+    id: &str,
+    digest: [u8; 32],
+    session: u64,
+    cache: &crate::media_cache::MediaCache,
+    grant: &super::offline::Grant,
+    keep: bool,
+) -> Result<()> {
+    if !grant.belongs_to(id, digest, session) {
+        return Err(DENIED.into());
+    }
+    sign_out_if(registry, id, digest, session, keep.then(|| grant.rights()), |at| {
+        cache.logout_offline_at(grant, keep, at).map_err(|error| {
+            honeyamp_i18n::tr(match error {
+                super::offline::Error::Database(_) => "plugins-database-unavailable",
+                _ => "plugins-stream-unavailable",
+            })
+            .into()
+        })
+    })
+}
+
+fn sign_out_if(
+    registry: &mut honeyamp_plugins::Registry,
+    id: &str,
+    digest: [u8; 32],
+    session: u64,
+    retention: Option<super::offline::Rights>,
+    retired: impl FnOnce(u64) -> Result<()>,
+) -> Result<()> {
     let old = registry.account_key(id, digest).map_err(access_error)?;
     let old_lock = lock(&old);
     let _guard = old_lock.lock();
@@ -443,23 +479,38 @@ pub fn sign_out_at(
         .flatten();
     let mut prepared = None;
     let mut saved = Ok(());
-    let rotated = registry.rotate_account(id, digest, &old, |next| {
-        if let Some(client) = personal {
-            saved = store(next, &Personal { client, tokens: None::<Tokens> }, &|| true);
-            if saved.is_ok() {
-                prepared = Some(next.to_owned());
+    let mut at = 0;
+    let mut expired = false;
+    let rotated = registry.rotate_account_if(
+        id,
+        digest,
+        &old,
+        |next| {
+            if let Some(client) = personal {
+                saved = store(next, &Personal { client, tokens: None::<Tokens> }, &|| true);
+                if saved.is_ok() {
+                    prepared = Some(next.to_owned());
+                }
             }
-        }
-        saved.is_ok()
-    });
+            saved.is_ok()
+        },
+        || {
+            at = super::unix_now();
+            expired = retention.is_some_and(|rights| !rights.can_retain_at(at));
+            !expired
+        },
+    );
     saved?;
     if let Err(error) = rotated {
         if let Some(key) = prepared {
             keychain(&key, Credential::Delete)?;
         }
+        if expired {
+            return Err(honeyamp_i18n::tr("plugins-logout-expired-info").into());
+        }
         return Err(access_error(error).into());
     }
-    let cleanup = retired();
+    let cleanup = retired(at);
     remove_credentials(&old)?;
     registry.account_removed(&old).map_err(access_error)?;
     cleanup
@@ -946,6 +997,20 @@ mod tests {
         assert!(registry.account_key("music", pkg.digest()).unwrap() == key);
         assert!(read(&key).client == client());
         write_failure.store(false, Ordering::Relaxed);
+        let expired = super::super::offline::Rights {
+            expires: super::super::unix_now(),
+            pin: true,
+            retain_on_logout: true,
+            ..Default::default()
+        };
+        let cancelled = sign_out_if(&mut registry, "music", pkg.digest(), session, Some(expired), |_| {
+            panic!("cleaned up downloads after consent expired")
+        });
+        assert_eq!(cancelled, Err(honeyamp_i18n::tr("plugins-logout-expired-info").into()));
+        assert!(registry.account_key("music", pkg.digest()).unwrap() == key);
+        assert!(registry.retired_accounts().unwrap().is_empty());
+        assert!(read(&key).tokens.is_some());
+        assert!(has_session(&key));
         sign_out(&mut registry, "music", pkg.digest()).unwrap();
         let signed_out = registry.cache_epoch("music", pkg.digest()).unwrap();
         assert_ne!(signed_out, initial);

@@ -321,12 +321,26 @@ impl Dialog {
         }
     }
 
-    fn button_count(&self) -> usize {
-        if matches!(self.prompt, Prompt::Logout(_)) {
-            return 3;
+    fn close_only(&self) -> bool {
+        match &self.prompt {
+            Prompt::Plugin(review) => review.is_details(),
+            Prompt::Logout(logout) => logout.mode == session::LogoutMode::Expired,
+            _ => false,
         }
-        let close_only = matches!(&self.prompt, Prompt::Plugin(r) if r.is_details());
-        self.cancel() + 1 + usize::from(!close_only)
+    }
+
+    fn offers_keep(&self) -> bool {
+        matches!(&self.prompt, Prompt::Logout(logout) if logout.mode == session::LogoutMode::Choose)
+    }
+
+    fn button_count(&self) -> usize {
+        if self.close_only() {
+            self.cancel() + 1
+        } else if self.offers_keep() {
+            3
+        } else {
+            self.cancel() + 2
+        }
     }
 
     fn cancel(&self) -> usize {

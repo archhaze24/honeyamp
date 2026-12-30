@@ -76,6 +76,17 @@ pub struct Rights {
     pub retain_on_logout: bool,
 }
 
+impl Rights {
+    /// Keeping a copy after sign-out requires permission at the time of sign-out.
+    pub fn can_retain(self) -> bool {
+        self.can_retain_at(unix_now())
+    }
+
+    pub(super) fn can_retain_at(self, at: u64) -> bool {
+        self.pin && self.retain_on_logout && self.expires > at
+    }
+}
+
 /// Capture this before starting work. A change to the grant invalidates outstanding replies.
 #[derive(Clone)]
 pub struct Grant {
@@ -232,9 +243,17 @@ impl Grant {
         Offline { db, grant: self, registry, cache }
     }
 
+    pub(super) fn belongs_to(&self, provider: &str, digest: [u8; 32], session: u64) -> bool {
+        self.provider == provider && self.digest == digest && self.session == session
+    }
+
+    pub(crate) fn has_pins(&self, db: &Connection) -> Result<bool> {
+        Ok(db.query_row("SELECT EXISTS(SELECT 1 FROM offline_pins WHERE scope=?1)", [self.scope], |row| row.get(0))?)
+    }
+
     /// The registry can already have retired the session. A late logout must never
     /// remove a more recent grant or a different listener's recordings.
-    pub(crate) fn logout(&self, db: &mut Connection, keep: bool) -> Result<()> {
+    pub(crate) fn logout_at(&self, db: &mut Connection, keep: bool, at: u64) -> Result<()> {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if tx.execute(
             "DELETE FROM offline_access WHERE provider=?1 AND revision=?2 AND scope=?3",
@@ -244,7 +263,7 @@ impl Grant {
             return Err(Error::Stale);
         }
         cache::forget(&tx, self.scope)?;
-        if !(keep && self.rights.pin && self.rights.retain_on_logout && self.rights.expires > unix_now()) {
+        if !(keep && self.rights.can_retain_at(at)) {
             forget(&tx, self.scope)?;
         }
         tx.commit()?;
@@ -355,12 +374,7 @@ impl Offline<'_> {
     }
 
     pub fn has_pins(&mut self) -> Result<bool> {
-        self.run(false, |db, grant| {
-            Ok(grant.rights.pin
-                && db.query_row("SELECT EXISTS(SELECT 1 FROM offline_pins WHERE scope=?1)", [grant.scope], |row| {
-                    row.get(0)
-                })?)
-        })
+        self.run(false, |db, grant| Ok(grant.rights.pin && grant.has_pins(db)?))
     }
 
     pub fn pins(&mut self) -> Result<Vec<Pin>> {

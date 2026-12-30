@@ -1378,7 +1378,7 @@ Motion without a recording · Reconnect, read the notice and choose a manual upd
 
 **Check** Clear cached music. The remaining saved tracks still play. The separate size excludes the removed copies.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L468) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L482) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · Watch the row selection after removing the album.
 
@@ -1392,13 +1392,13 @@ Motion without a recording · Watch the row selection after removing the album.
 
 **Event** Choose Sign out in Settings. Press Esc. Try again and choose Keep copies.
 
-**Response** Esc leaves the account signed in. Kept copies stay locked until the same listener signs in with the same plugin build.
+**Response** Esc cancels sign-out. The same account must sign in online with the same plugin package to use kept copies.
 
-**Check** Try another account. The old copies stay hidden. Repeat with Remove copies. Files in Local remain.
+**Check** Try another account. Copies stay hidden. Without permission to keep them, only Cancel and Remove copies appear. Cancel keeps the files. Removal leaves Local intact.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L180) · [plugin](commands.md#plugin) · [Settings](settings.md) · [Plugins](plugins.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L211) · [plugin](commands.md#plugin) · [Settings](settings.md) · [Plugins](plugins.md) · [Route 20](routes.md#route-20)
 
-Motion without a recording · Cancel the prompt and reopen it.
+Motion without a recording · Let access expire with Keep copies selected. The warning replaces the choices. Close it and reopen the service online.
 
 ### U79
 

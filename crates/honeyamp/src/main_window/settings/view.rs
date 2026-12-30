@@ -29,7 +29,7 @@ use super::{
     Dialog, Event, Focus, MainWindow, Menu, Prompt, Settings,
     plugins::runtime_label,
     rows::{Field, Item, PLUGINS, PluginTab, section_title},
-    session::Logout,
+    session::{Logout, LogoutMode},
 };
 
 use crate::preferences::{self, DIALOG, DIM, INK, key_hint, white};
@@ -1220,11 +1220,20 @@ impl View<'_> {
                 "plugins-source-remove"
             }
             Prompt::Logout(logout) => {
+                let (heading, info, action) = match logout.mode {
+                    LogoutMode::Expired => ("plugins-logout-expired", "plugins-logout-expired-info", "ui-close"),
+                    LogoutMode::Choose => {
+                        ("plugins-logout-offline", "plugins-logout-offline-info", "plugins-logout-keep")
+                    }
+                    LogoutMode::RemoveOnly => {
+                        ("plugins-logout-required", "plugins-logout-required-info", "plugins-logout-remove")
+                    }
+                };
                 content = content
-                    .child(title(tr("plugins-logout-offline")))
+                    .child(title(tr(heading)))
                     .child(bold().child(logout.name.clone()))
-                    .child(small().child(tr("plugins-logout-offline-info")));
-                "plugins-logout-keep"
+                    .child(small().child(tr(info)));
+                action
             }
             Prompt::Session(form) => {
                 let author = form.author.as_deref().unwrap_or(tr("ui-power-unknown"));
@@ -1328,7 +1337,7 @@ impl View<'_> {
             // Leave 12 px between controls and the 4 px thumb with its 3 px inset.
             content = content.pr(px(19.));
         }
-        let close_only = matches!(&dialog.prompt, Prompt::Plugin(r) if r.is_details());
+        let close_only = dialog.close_only();
         let buttons = row().flex_none().justify_end().flex_wrap().gap(px(9.0)).child(
             self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel).child(tr(if close_only {
                 "ui-close"
@@ -1358,7 +1367,7 @@ impl View<'_> {
                     }),
             )
         };
-        let buttons = buttons.when(matches!(dialog.prompt, Prompt::Logout(_)), |buttons| {
+        let buttons = buttons.when(dialog.offers_keep(), |buttons| {
             buttons.child(
                 self.button("settings-remove-copies", 0, Event::Dialog(Logout::REMOVE), dialog.index == Logout::REMOVE)
                     .child(tr("plugins-logout-remove")),

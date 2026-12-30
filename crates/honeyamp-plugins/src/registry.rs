@@ -621,6 +621,19 @@ impl Registry {
         key: &str,
         prepare: impl FnOnce(&str) -> bool,
     ) -> Result<()> {
+        self.rotate_account_if(id, digest, key, prepare, || true)
+    }
+
+    /// Check time-sensitive consent immediately before committing. The check runs
+    /// inside the registry transaction and must not wait on I/O or call the plugin.
+    pub fn rotate_account_if(
+        &mut self,
+        id: &str,
+        digest: [u8; 32],
+        key: &str,
+        prepare: impl FnOnce(&str) -> bool,
+        confirm: impl FnOnce() -> bool,
+    ) -> Result<()> {
         let next: String = self.0.query_row("SELECT lower(hex(randomblob(24)))", [], |r| r.get(0))?;
         if !prepare(&next) {
             return Err(Error::Changed);
@@ -635,6 +648,9 @@ impl Registry {
             return Err(Error::Changed);
         }
         tx.execute("INSERT INTO account_keys(id,key) VALUES(?1,?2)", params![id, next])?;
+        if !confirm() {
+            return Err(Error::Changed);
+        }
         tx.commit()?;
         Ok(())
     }

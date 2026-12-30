@@ -28,21 +28,23 @@ impl MediaCache {
         Grant::resume(&db, registry, provider, digest)
     }
 
-    /// Capture the current session's cleanup handle before sign-out. Expired or
-    /// revoked rights still permit deleting the account's data, never playing it.
+    /// Capture the session's cleanup handle and whether the listener has pins to lose.
+    /// Expired access permits this warning and deletion, never listing or playing a copy.
     pub fn logout_grant(
         &self,
         registry: &Registry,
         provider: &str,
         digest: [u8; 32],
         session: u64,
-    ) -> Result<Option<Grant>> {
+    ) -> Result<Option<(Grant, bool)>> {
         let Some(db) = self.audio.existing_cache(WORKER_WAIT)? else { return Ok(None) };
         let grant = Grant::stored(&db, provider, digest)?;
         if registry.session_epoch(provider, digest).ok() != Some(session) {
             return Err(Error::Denied);
         }
-        Ok(grant.filter(|grant| grant.session() == session))
+        let Some(grant) = grant.filter(|grant| grant.session() == session) else { return Ok(None) };
+        let has_pins = grant.has_pins(&db)?;
+        Ok(Some((grant, has_pins)))
     }
 
     pub(crate) fn check_offline(&self, registry: &Registry, grant: &Grant) -> Result<()> {
@@ -64,8 +66,12 @@ impl MediaCache {
 
     /// Lock or remove this account's pins. An ordinary cache hit never survives logout.
     pub fn logout_offline(&self, grant: &Grant, keep: bool) -> Result<()> {
+        self.logout_offline_at(grant, keep, crate::net::unix_now())
+    }
+
+    pub(crate) fn logout_offline_at(&self, grant: &Grant, keep: bool, at: u64) -> Result<()> {
         let mut db = self.audio.existing_cache(WORKER_WAIT)?.ok_or(Error::Denied)?;
-        grant.logout(&mut db, keep)
+        grant.logout_at(&mut db, keep, at)
     }
 }
 

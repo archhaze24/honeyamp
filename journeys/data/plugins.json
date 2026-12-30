@@ -94,7 +94,7 @@
       "check": "Press `l` to focus the rows. Press `[` to return to Find plugins.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1109",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1123",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -110,7 +110,7 @@
       "check": "Clicking the current tab keeps the row and scroll position. Press `l` to focus the list again.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1561",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1575",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -145,7 +145,7 @@
       "check": "Check the artist, title, album and duration. Esc keeps the previous choice. Open LRCLIB and choose Permissions under Enable or Disable. The summary names lrclib.net. Select the LRCLIB permission in Settings search to open the review directly.",
       "keys": "p · Enter, ↓, Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L823",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837",
       "clips": [
         "settings-permission.gif",
         "settings-builtin.gif"
@@ -210,7 +210,7 @@
       "check": "Try `a` on a setting on the plugin page. It opens the same profile. A plugin without an author link has no shortcut or empty space for it.",
       "keys": "a",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1109",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1123",
       "clips": [
         "settings-author.gif"
       ],
@@ -246,7 +246,7 @@
       "check": "Esc or Cancel discards the URL and key. Permissions saved by setup stay in effect.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L735",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L749",
       "clips": [
         "settings-source.gif"
       ],
@@ -279,7 +279,7 @@
       "check": "Invalid input or disabled networking keeps the form open. On success, check Find plugins for releases. A signature error leaves the list available.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L954",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L968",
       "clips": [
         "settings-source.gif"
       ]
@@ -308,7 +308,7 @@
       "check": "Esc closes the dialog without changes.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L823"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837"
     },
     {
       "id": "P17",
@@ -429,7 +429,7 @@
       "check": "Check which sites receive sign-in details, whether the plugin can read them and where it can redirect playback. Try a lyrics plugin with extra permissions. Any approval checkbox stays visible as you scroll. Tab reaches the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1288",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1302",
       "clips": [
         "settings-service-review.gif"
       ]
@@ -445,7 +445,7 @@
       "check": "If `author_link` exists, which control has focus before Enter? On Install, Enter installs the package after the countdown.",
       "keys": "Tab × 2 from Cancel → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L954"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L968"
     },
     {
       "id": "P26",
@@ -492,7 +492,7 @@
       "check": "Use Install from file… for local packages, even offline. For a catalog package, stay online and choose Review package or Update again. Closing Settings or refreshing the catalog clears the download.",
       "keys": "Esc · Enter on Cancel",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1109",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1123",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -847,7 +847,7 @@
       "check": "Esc discards the draft and returns to the same row. If honeyamp can't read saved sign-in details, unlock your system credential store and choose Try again.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L823"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837"
     },
     {
       "id": "P52",
@@ -859,7 +859,7 @@
       "check": "Tab changes fields. Esc cancels and closes Settings only if a sign-in command opened it.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1288"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1302"
     },
     {
       "id": "P53",
@@ -872,7 +872,7 @@
       "check": "On a database error, the message appears above Apply. Press Enter to retry without retyping. A disabled or changed plugin gets no credentials.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L954",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L968",
       "clips": [
         "yandex-client-id.gif"
       ],
@@ -903,10 +903,10 @@
       "color": "2",
       "title": "Sign out of a plugin",
       "trigger": "Choose Sign out on the plugin page. If asked, choose what to do with offline copies.",
-      "state": "You're signed in. For a music service, play a song and search its catalog before opening Settings.",
-      "response": "Esc cancels the choice. Confirm sign-out. The service forgets its sign-in and clears search results. Playback stays paused. Files in Local stay on disk.",
-      "check": "Restart and check that Sign out stays hidden. If removal fails, unlock the system password manager and choose Try again.",
-      "keys": "Enter",
+      "state": "You're signed in. To check for leftovers, first play a service track and search for it.",
+      "response": "Esc cancels. If access expires during the choice, Close keeps you signed in. Signing out clears search results and pauses playback. Local files stay.",
+      "check": "Restart and check that Sign out stays hidden. If removing sign-in details fails, unlock the system password manager and choose Try again.",
+      "keys": "Tab · Enter · Esc",
       "commands": [
         "plugin"
       ],
@@ -975,7 +975,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L626",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L641",
       "see": [
         "library"
       ]
@@ -1016,7 +1016,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L717",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L732",
       "see": [
         "playback"
       ]
@@ -1034,7 +1034,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L717"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L732"
     },
     {
       "id": "P62",
@@ -1063,7 +1063,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L121",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L144",
       "clips": [
         "settings-web-sign-in.gif"
       ]
@@ -1079,7 +1079,7 @@
       "check": "Leave a required field empty. Submission returns focus there. Paste two lines and check that the old value cannot be saved. Each value accepts up to 2048 printable ASCII characters on one line.",
       "keys": "Enter · Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L86",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L109",
       "clips": [
         "settings-web-sign-in.gif"
       ]
@@ -1095,7 +1095,7 @@
       "check": "Allow access right away or after a delay. Sign out stays visible after restart. A command closes Settings on success. If the database is busy, retry without retyping.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L138",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L161",
       "see": [
         "service"
       ],

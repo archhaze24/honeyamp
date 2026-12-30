@@ -1292,6 +1292,9 @@ Saving here signs you out. Choose **Sign in** to use the new app.
 
 Wait for **Checking…** or **Working…** to disappear on the [plugin page](#open-a-plugin).
 
+- If you see **Offline access expired**, choose **Close**. You're still signed in.
+  [Request access again](browsing.md#listen-offline) before choosing **Sign out** to keep your downloads.
+  If permission expires before sign-out finishes, honeyamp cancels **Keep copies** and leaves you signed in.
 - If a database error leaves **Sign out** selected, wait a moment and press Enter to retry.
   If you used a logout command outside Settings, repeat the command instead.
 - If honeyamp couldn't remove the saved details, [unlock your credential store](#credential-store-errors)

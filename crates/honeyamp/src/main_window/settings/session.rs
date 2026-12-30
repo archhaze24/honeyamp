@@ -9,25 +9,48 @@ use honeyamp_i18n::tr;
 use honeyamp_plugins::{Manifest, Permission, manifest::SessionField};
 use std::collections::BTreeMap;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LogoutMode {
+    Choose,
+    RemoveOnly,
+    Expired,
+}
+
 pub(super) struct Logout {
     pub name: String,
     pub chip: u64,
+    pub mode: LogoutMode,
     close_settings: bool,
     reply: Option<std::sync::mpsc::Sender<bool>>,
 }
 
 impl Logout {
     pub const CANCEL: usize = 0;
-    pub const KEEP: usize = 1;
+    pub const CONFIRM: usize = 1;
     pub const REMOVE: usize = 2;
 
     fn answer(&mut self, index: usize) {
         // Drop the sender on Cancel even while the dialog is still fading.
-        if let Some(reply) = self.reply.take()
-            && matches!(index, Self::KEEP | Self::REMOVE)
-        {
-            let _ = reply.send(index == Self::KEEP);
+        let Some(reply) = self.reply.take() else { return };
+        let keep = match (self.mode, index) {
+            (LogoutMode::Choose, Self::CONFIRM) => true,
+            (LogoutMode::Choose, Self::REMOVE) | (LogoutMode::RemoveOnly, Self::CONFIRM) => false,
+            _ => return,
+        };
+        let _ = reply.send(keep);
+    }
+}
+
+impl Dialog {
+    fn expire_logout(&mut self, chip: u64) -> bool {
+        let Prompt::Logout(logout) = &mut self.prompt else { return false };
+        if logout.chip != chip || logout.reply.is_none() || logout.mode != LogoutMode::Choose {
+            return false;
         }
+        logout.mode = LogoutMode::Expired;
+        self.index = Logout::CANCEL;
+        self.reveal();
+        true
     }
 }
 
@@ -177,12 +200,20 @@ impl MainWindow {
         Some((view, close_settings))
     }
 
+    pub(crate) fn expire_offline_logout(&mut self, chip: u64, cx: &mut Context<Self>) {
+        if let Some(dialog) = self.settings.as_mut().and_then(|view| view.dialog.as_mut())
+            && dialog.expire_logout(chip)
+        {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn prompt_offline_logout(
         &mut self,
         name: String,
         chip: u64,
         from_settings: bool,
-        reply: std::sync::mpsc::Sender<bool>,
+        choice: crate::api::offline::LogoutChoice,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -198,7 +229,11 @@ impl MainWindow {
         let Some((view, close_settings)) = self.account_prompt(window, cx) else { return false };
         view.error = None;
         window.focus(&view.handle, cx);
-        view.prompt(Prompt::Logout(Logout { name, chip, close_settings, reply: Some(reply) }), Logout::CANCEL);
+        let mode = if choice.can_keep { LogoutMode::Choose } else { LogoutMode::RemoveOnly };
+        view.prompt(
+            Prompt::Logout(Logout { name, chip, mode, close_settings, reply: Some(choice.reply) }),
+            Logout::CANCEL,
+        );
         view.motion.jump();
         cx.notify();
         true
@@ -225,7 +260,16 @@ mod tests {
 
     #[test]
     fn offline_logout_starts_on_cancel_and_answers_only_once() {
-        for (index, expected) in [(Logout::CANCEL, None), (Logout::KEEP, Some(true)), (Logout::REMOVE, Some(false))] {
+        for (index, mode, expired, expected) in [
+            (Logout::CANCEL, LogoutMode::Choose, false, None),
+            (Logout::CONFIRM, LogoutMode::Choose, false, Some(true)),
+            (Logout::REMOVE, LogoutMode::Choose, false, Some(false)),
+            (Logout::CONFIRM, LogoutMode::Choose, true, None),
+            (Logout::REMOVE, LogoutMode::Choose, true, None),
+            (Logout::CANCEL, LogoutMode::RemoveOnly, false, None),
+            (Logout::CONFIRM, LogoutMode::RemoveOnly, false, Some(false)),
+            (Logout::REMOVE, LogoutMode::RemoveOnly, false, None),
+        ] {
             let (send, receive) = std::sync::mpsc::channel();
             let mut dialog = Dialog {
                 feedback: Default::default(),
@@ -235,6 +279,7 @@ mod tests {
                 prompt: Prompt::Logout(Logout {
                     name: "Music".into(),
                     chip: 7,
+                    mode,
                     close_settings: false,
                     reply: Some(send),
                 }),
@@ -242,11 +287,20 @@ mod tests {
                 scroll: Default::default(),
             };
             assert_eq!(dialog.cancel(), dialog.index);
-            assert_eq!(dialog.button_count(), 3);
+            let count = if mode == LogoutMode::Choose { 3 } else { 2 };
+            assert_eq!(dialog.button_count(), count);
             let step =
                 |at, reverse| super::super::destination(at, dialog.button_count(), super::super::Key::Tab, reverse);
-            assert_eq!(step(dialog.index, false), Logout::KEEP);
-            assert_eq!(step(dialog.index, true), Logout::REMOVE);
+            assert_eq!(step(dialog.index, false), Logout::CONFIRM);
+            assert_eq!(step(dialog.index, true), count - 1);
+            if expired {
+                dialog.index = index;
+                assert!(!dialog.expire_logout(8));
+                assert_eq!(dialog.index, index);
+                assert!(dialog.expire_logout(7));
+                assert_eq!(dialog.index, Logout::CANCEL);
+                assert_eq!(dialog.button_count(), 1);
+            }
             let Prompt::Logout(logout) = &mut dialog.prompt else { unreachable!() };
             logout.answer(index);
             logout.answer(Logout::REMOVE);

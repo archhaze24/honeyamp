@@ -20,6 +20,11 @@ use std::{
     time::Instant,
 };
 
+pub(crate) struct LogoutChoice {
+    pub(crate) can_keep: bool,
+    pub(crate) reply: std::sync::mpsc::Sender<bool>,
+}
+
 pub(crate) struct Library {
     pub(crate) lists: Vec<(Pin, Vec<Remote>)>,
     pub(crate) available: Vec<Remote>,

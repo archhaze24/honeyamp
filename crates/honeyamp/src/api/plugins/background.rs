@@ -277,16 +277,26 @@ impl Progress {
 
 enum Update {
     DeviceCode(String, String),
-    Logout(std::sync::mpsc::Sender<bool>),
+    Logout(std::sync::mpsc::Sender<bool>, Option<offline::Rights>),
+    LogoutExpired,
     Progress(Progress),
 }
 
 // This worker holds neither a credential lock nor a database transaction while
 // the listener decides. Closing the dialog drops the only sender.
-fn keep_copies(stop: &ActionStop, tx: &async_channel::Sender<Update>) -> Option<bool> {
+fn keep_copies(
+    stop: &ActionStop,
+    tx: &async_channel::Sender<Update>,
+    retention: Option<offline::Rights>,
+) -> Option<bool> {
     let (reply, choice) = std::sync::mpsc::channel();
-    tx.try_send(Update::Logout(reply)).ok()?;
+    tx.try_send(Update::Logout(reply, retention)).ok()?;
+    let mut warned = false;
     while !stop.cancelled() {
+        // Use the existing cancellation check. The first update may still be in the channel.
+        if !warned && retention.is_some_and(|rights| !rights.can_retain()) {
+            warned = tx.try_send(Update::LogoutExpired).is_ok();
+        }
         match choice.recv_timeout(Duration::from_millis(100)) {
             Ok(keep) => return Some(keep),
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return None,
@@ -491,20 +501,18 @@ impl Worker {
         let mut copies = None;
         if let Some(cache) = cache {
             let current = || cache.logout_grant(registry, id, spec.digest, spec.session).map_err(failure);
-            if let Some(mut grant) = current()? {
+            if let Some((mut grant, has_pins)) = current()? {
                 let mut keep = false;
-                let rights = grant.rights();
-                if rights.pin && rights.retain_on_logout {
-                    match cache.offline(registry, &grant, |list| list.has_pins()) {
-                        Ok(true) => {
-                            let Some(choice) = keep_copies(&self.stop, tx) else { return Ok(false) };
-                            // The service may have withdrawn retention during the prompt.
-                            grant = current()?.ok_or(honeyamp_i18n::tr("plugins-stream-unavailable"))?;
-                            keep = choice;
-                        }
-                        Ok(false) | Err(offline::Error::Denied) => {}
-                        Err(error) => return Err(failure(error).into()),
+                if has_pins {
+                    let rights = grant.rights();
+                    let retention = rights.can_retain().then_some(rights);
+                    let Some(choice) = keep_copies(&self.stop, tx, retention) else { return Ok(false) };
+                    // The service may have withdrawn retention during the prompt.
+                    (grant, _) = current()?.ok_or(honeyamp_i18n::tr("plugins-stream-unavailable"))?;
+                    if choice && !grant.rights().can_retain() {
+                        return Err(honeyamp_i18n::tr("plugins-logout-expired-info").into());
                     }
+                    keep = choice;
                 }
                 copies = Some((cache, grant, keep));
             }
@@ -512,12 +520,19 @@ impl Worker {
         if self.cancelled() {
             return Ok(false);
         }
-        honeyamp_core::net::account::sign_out_at(registry, id, spec.digest, spec.session, || {
-            if let Some((cache, grant, keep)) = copies {
-                cache.logout_offline(&grant, keep).map_err(failure)?;
-            }
-            Ok(())
-        })?;
+        if let Some((cache, grant, keep)) = copies {
+            honeyamp_core::net::account::sign_out_with_copies(
+                registry,
+                id,
+                spec.digest,
+                spec.session,
+                cache,
+                &grant,
+                keep,
+            )?;
+        } else {
+            honeyamp_core::net::account::sign_out_at(registry, id, spec.digest, spec.session, || Ok(()))?;
+        }
         Ok(true)
     }
 
@@ -830,7 +845,13 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
                     return;
                 };
                 match update {
-                    Update::Logout(reply) => {
+                    Update::LogoutExpired => {
+                        if let Some(window) = app::main_window(cx) {
+                            let _ = window.update(cx, |main, _, cx| main.expire_offline_logout(chip, cx));
+                        }
+                        return;
+                    }
+                    Update::Logout(reply, retention) => {
                         let source = (key.0.clone(), digest);
                         let name = display.clone();
                         let stop = run.stop.clone();
@@ -841,10 +862,16 @@ fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool
                             if stop.cancelled() || super::active_session(&source, cx) != Some(session) {
                                 return;
                             }
+                            if retention.is_some_and(|rights| !rights.can_retain()) {
+                                app::notify_main_window(honeyamp_i18n::tr("plugins-logout-expired-info").into(), cx);
+                                return;
+                            }
                             let shown = opened.is_ok_and(|window| {
                                 window
                                     .update(cx, |main, w, cx| {
-                                        main.prompt_offline_logout(name, chip, from_settings, reply, w, cx)
+                                        let choice =
+                                            super::offline::LogoutChoice { can_keep: retention.is_some(), reply };
+                                        main.prompt_offline_logout(name, chip, from_settings, choice, w, cx)
                                     })
                                     .unwrap_or(false)
                             });
@@ -957,11 +984,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn offline_logout_warns_once_and_leaves_the_choice_open_until_dismissed() {
+        let (send, receive) = async_channel::bounded(2);
+        let worker =
+            std::thread::spawn(move || keep_copies(&ActionStop::default(), &send, Some(offline::Rights::default())));
+        let Update::Logout(reply, _) = receive.recv_blocking().unwrap() else { unreachable!() };
+        assert!(matches!(receive.recv_blocking(), Ok(Update::LogoutExpired)));
+        drop(reply);
+        assert!(worker.join().unwrap().is_none());
+        assert!(receive.is_empty());
+    }
+
+    #[test]
     fn offline_logout_cancels_when_the_prompt_disappears_or_the_worker_stops() {
+        let rights = offline::Rights { expires: u64::MAX, pin: true, retain_on_logout: true, ..Default::default() };
         for choice in [None, Some(true), Some(false)] {
             let (send, receive) = async_channel::bounded(1);
-            let worker = std::thread::spawn(move || keep_copies(&ActionStop::default(), &send));
-            let Update::Logout(reply) = receive.recv_blocking().unwrap() else { unreachable!() };
+            let worker = std::thread::spawn(move || keep_copies(&ActionStop::default(), &send, Some(rights)));
+            let Update::Logout(reply, _) = receive.recv_blocking().unwrap() else { unreachable!() };
             if let Some(keep) = choice {
                 reply.send(keep).unwrap();
             }
@@ -971,7 +1011,7 @@ mod tests {
         let stop = ActionStop::default();
         stop.cancel();
         let (send, _receive) = async_channel::bounded(1);
-        assert_eq!(keep_copies(&stop, &send), None);
+        assert_eq!(keep_copies(&stop, &send, None), None);
     }
 
     #[test]

@@ -343,12 +343,27 @@ or edit a playlist. The player does not save edits for later.
 
 Choose **Remove from offline** in the item menu to stop keeping a copy. Tracks kept by another
 album or playlist stay on disk. A track can still appear in **Offline** while a complete copy
-remains in the ordinary cache. Check the two sizes in **Settings → Network**.
+remains in the ordinary cache. **Settings → Network** shows separate sizes for the cache and
+the downloads you chose to keep.
 
-A recording can expire even if you chose **Keep offline**. Reconnect and update your copies.
-When you sign out, the player offers **Keep copies** only if the service allows it.
-Those copies stay locked until you sign back in to the same account with the same plugin build.
-Otherwise sign-out removes the copies. Music exported to **Local** stays on disk.
+To sign out, open **Settings → Plugins → Installed**, choose the service and select **Sign out**.
+If you have saved downloads, **Cancel** is selected first. You can check your choices and press Esc
+to stay signed in.
+
+- **Keep copies** saves only tracks you marked **Keep offline**, including those in saved albums
+  and playlists. These items have **Remove from offline** in their menus. To play them again, sign
+  in online with the same account and the exact plugin file you used to save them.
+  If you update the plugin, download the tracks again.
+- **Remove copies** signs you out and deletes the downloads. If this is the only action besides
+  **Cancel**, the service doesn't currently allow you to keep them.
+
+Signing out always clears the service's ordinary music cache. Files you exported to **Local**
+stay in your music folders.
+
+If offline access expires while you're deciding, choose **Close**. You're still signed in.
+Reconnect and open the service online. The player requests access again. If **Offline** lists
+your downloads, you can also choose **Update offline music** there to repeat the request.
+Return to **Sign out** and check for **Keep copies** before you confirm.
 
 ### Edit a playlist in a music service
 

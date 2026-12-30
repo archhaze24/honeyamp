@@ -1002,7 +1002,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L468) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L482) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U78",
@@ -1012,7 +1012,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Choose what to keep\n\n`Tab · Enter · Esc`\n\nChoose Sign out in Settings. Press Esc. Try again and choose Keep copies.\n\n**Response** Esc leaves the account signed in. Kept copies stay locked until the same listener signs in with the same plugin build.\n\n◌ Cancel the prompt and reopen it. · [[service#U78|U78]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L180) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[routes#Route 20|↗20]]"
+      "text": "### Choose what to keep\n\n`Tab · Enter · Esc`\n\nChoose Sign out in Settings. Press Esc. Try again and choose Keep copies.\n\n**Response** Esc cancels sign-out. The same account must sign in online with the same plugin package to use kept copies.\n\n◌ Let access expire with Keep copies selected. The warning replaces the choices. Close it and reopen the service online. · [[service#U78|U78]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L211) · [[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U79",

@@ -481,7 +481,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - No clip · Switch to local copies while an online search is pending. · [U75 · Search offline](service.md#u75)
 - No clip · Reconnect, read the notice and choose a manual update. · [U76 · Update a saved playlist](service.md#u76)
 - No clip · Watch the row selection after removing the album. · [U77 · Remove an offline copy](service.md#u77)
-- No clip · Cancel the prompt and reopen it. · [U78 · Choose what to keep](service.md#u78)
+- No clip · Let access expire with Keep copies selected. The warning replaces the choices. Close it and reopen the service online. · [U78 · Choose what to keep](service.md#u78)
 - No clip · Try an edit while a song is playing and check that playback continues. · [U79 · Leave edits for later](service.md#u79)
 - No clip · Open the menu on another track and start a station. · [U80 · Start track radio](service.md#u80)
 - No clip · Watch the queue change while the seek bar stays in place. · [U81 · Keep the current track](service.md#u81)

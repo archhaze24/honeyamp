@@ -1696,7 +1696,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L468",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L482",
       "see": [
         "settings"
       ],
@@ -1709,19 +1709,19 @@
       "title": "Choose what to keep",
       "trigger": "Choose Sign out in Settings. Press Esc. Try again and choose Keep copies.",
       "state": "The service allows keeping copies after sign-out.",
-      "response": "Esc leaves the account signed in. Kept copies stay locked until the same listener signs in with the same plugin build.",
-      "check": "Try another account. The old copies stay hidden. Repeat with Remove copies. Files in Local remain.",
+      "response": "Esc cancels sign-out. The same account must sign in online with the same plugin package to use kept copies.",
+      "check": "Try another account. Copies stay hidden. Without permission to keep them, only Cancel and Remove copies appear. Cancel keeps the files. Removal leaves Local intact.",
       "keys": "Tab · Enter · Esc",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L180",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L211",
       "see": [
         "settings",
         "plugins"
       ],
-      "motion": "Cancel the prompt and reopen it."
+      "motion": "Let access expire with Keep copies selected. The warning replaces the choices. Close it and reopen the service online."
     },
     {
       "id": "U79",

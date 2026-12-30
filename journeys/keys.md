@@ -383,7 +383,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter`   [P52 · Enter app details](plugins.md#p52)
 - `Enter`   [P53 · Save registration](plugins.md#p53)
 - `Enter`   [P54 · Sign in to a plugin](plugins.md#p54)
-- `Enter`   [P55 · Sign out of a plugin](plugins.md#p55)
+- `Tab · Enter · Esc`   [P55 · Sign out of a plugin](plugins.md#p55)
 - `:plugin`   [P56 · Find a plugin command](plugins.md#p56)
 - `Enter`   [P57 · Run a plugin command](plugins.md#p57)
 - `Right click → Enter`   [P58 · Act on music](plugins.md#p58)

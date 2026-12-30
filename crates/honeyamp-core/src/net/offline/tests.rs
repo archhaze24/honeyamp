@@ -253,6 +253,24 @@ fn a_cold_read_only_session_restores_display_fields_without_service_actions_or_l
 }
 
 #[test]
+fn the_session_change_is_the_deadline_for_keep_copies() {
+    for before_expiry in [true, false] {
+        let mut f = Fixture::new();
+        let tracks = f.tracks(&["a"]);
+        f.open().pin(Kind::Track, "a", "One", &tracks).unwrap();
+        let job = f.open().pending().unwrap().pop().unwrap();
+        let deadline = f.grant.rights().expires;
+        f.open().save(&job, b"abc", 3, deadline).unwrap();
+        let at = deadline - u64::from(before_expiry);
+        assert_eq!(f.grant.rights().can_retain_at(at), before_expiry);
+        f.registry.sign_out("music", f.grant.digest).unwrap();
+        f.cache.logout_offline_at(&f.grant, true, at).unwrap();
+        assert_eq!(f.cache.usage().unwrap().pinned_bytes, if before_expiry { 3 } else { 0 });
+        assert!(f.cache.resume_offline(&f.registry, "music", f.grant.digest).is_err());
+    }
+}
+
+#[test]
 fn locked_copies_require_a_new_grant_for_the_same_listener_and_service() {
     let mut f = Fixture::new();
     let tracks = f.tracks(&["a", "b"]);
@@ -262,7 +280,7 @@ fn locked_copies_require_a_new_grant_for_the_same_listener_and_service() {
     let old = f.grant.clone();
     f.registry.sign_out("music", old.digest).unwrap();
     assert!(old.check(&f.db, &f.registry).is_err());
-    old.logout(&mut f.db, true).unwrap();
+    old.logout_at(&mut f.db, true, unix_now()).unwrap();
     assert!(Grant::resume(&f.db, &f.registry, "music", old.digest).is_err());
     assert!(
         Grant::authorize(&mut f.db, &f.registry, "music", old.digest, old.session, "listener-one", rights()).is_err()
@@ -273,10 +291,10 @@ fn locked_copies_require_a_new_grant_for_the_same_listener_and_service() {
     let second = authorize(&mut f.db, &f.registry, "music", "listener-two", rights()).unwrap();
     assert!(second.open(&mut f.db, &f.registry, &f.cache.audio).pins().unwrap().is_empty());
     f.registry.sign_out("music", old.digest).unwrap();
-    second.logout(&mut f.db, false).unwrap();
+    second.logout_at(&mut f.db, false, unix_now()).unwrap();
     let no_retention = Rights { retain_on_logout: false, ..rights() };
     f.grant = authorize(&mut f.db, &f.registry, "music", "listener-one", no_retention).unwrap();
-    assert!(matches!(old.logout(&mut f.db, false), Err(Error::Stale)));
+    assert!(matches!(old.logout_at(&mut f.db, false, unix_now()), Err(Error::Stale)));
     assert!(matches!(f.open().save(&jobs[1], b"def", 3, rights().expires), Err(Error::Stale)));
     assert!(matches!(f.open().refresh(&pin, "Late", &tracks), Err(Error::Stale)));
     let restored = f.open().pins().unwrap().pop().unwrap();
@@ -284,7 +302,7 @@ fn locked_copies_require_a_new_grant_for_the_same_listener_and_service() {
     assert_ne!(rows[0].session, tracks[0].session);
     assert!(matches!(f.open().load(&tracks[0]), Err(Error::Denied)));
     assert_eq!(f.open().load(&rows[0]).unwrap().unwrap(), b"abc");
-    f.grant.logout(&mut f.db, true).unwrap();
+    f.grant.logout_at(&mut f.db, true, unix_now()).unwrap();
     assert_eq!(pinned_bytes(&f.db).unwrap(), 0);
 }
 
@@ -453,9 +471,11 @@ fn unchanged_authorization_preserves_pending_replies_and_logout_can_clean_expire
     assert!(authorize(&mut f.db, &f.registry, "music", "listener-one", expired).is_err());
     assert!(f.cache.resume_offline(&f.registry, "music", digest).is_err());
     assert!(f.cache.logout_grant(&f.registry, "music", digest, session + 1).is_err());
-    let cleanup = f.cache.logout_grant(&f.registry, "music", digest, session).unwrap().unwrap();
+    let (cleanup, has_pins) = f.cache.logout_grant(&f.registry, "music", digest, session).unwrap().unwrap();
+    assert!(has_pins);
     assert!(f.cache.offline(&f.registry, &cleanup, |store| store.available()).is_err());
     f.registry.sign_out("music", digest).unwrap();
+    assert!(!cleanup.rights().can_retain());
     f.cache.logout_offline(&cleanup, true).unwrap();
     assert_eq!(f.cache.usage().unwrap().pinned_bytes, 0);
     assert!(matches!(f.cache.logout_offline(&cleanup, false), Err(Error::Stale)));
@@ -497,6 +517,8 @@ fn cached_versions_never_mix_and_logout_only_retains_pins() {
     f.grant = authorize(&mut f.db, &f.registry, "music", "listener-two", rights()).unwrap();
     assert!(f.open().available().unwrap().is_empty());
     assert!(!f.open().has_pins().unwrap());
+    let (_, has_pins) = f.cache.logout_grant(&f.registry, "music", f.grant.digest, f.grant.session()).unwrap().unwrap();
+    assert!(!has_pins);
 }
 
 #[test]
