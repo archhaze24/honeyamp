@@ -57,7 +57,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** The user selects a section with the arrow keys and Enter or clicks it. Esc or a click outside cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1332)
 
 - GIF · [The section selection changes in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-narrow.gif)
 
@@ -75,7 +75,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** At the top level, Left, `h` or Esc returns to the sections. On a plugin page, the same keys return to its original list or search result.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330) · [Plugins](plugins.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1332) · [Plugins](plugins.md)
 
 - GIF · [The focus outline resizes as it moves from sections to settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif)
 
@@ -128,7 +128,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Scroll before typing. Esc restores the original position. A query hides the Plugins tabs and actions such as Clear cached music.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1132) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1134) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
 
 - GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
 
@@ -146,7 +146,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** With no matches, focus stays in the field. Left or `h` returns to the query. Enter on a plugin opens its page. Enter on a matching setting edits that setting directly.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1330) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1332) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
 
 - GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
 
@@ -200,7 +200,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Scroll the editor off screen and type. The field returns with your draft. Esc cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L846) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L848) · [Route 08](routes.md#route-08)
 
 - GIF · [Typing replaces the selected number](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-settings-selection-after.gif)
 - GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-number.gif)
@@ -220,7 +220,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Try 99999 in Previous restarts after. The editor stays open. Enter 7 instead and press Tab. The editor shrinks over 140 ms.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1624) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1626) · [Route 08](routes.md#route-08)
 
 - GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-number.gif)
 
@@ -326,7 +326,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Cancel while the dialog is opening. Reopen it and check the folder list.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L846)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L848)
 
 - GIF · [The folder list opens and the focus outline moves between buttons](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folders.gif)
 
@@ -360,7 +360,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Scroll past the selected folder and press Enter. It reappears. Press Enter again to remove it. Esc discards the change.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L977) · [library-remove](commands.md#library-remove)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L979) · [library-remove](commands.md#library-remove)
 
 - GIF · [A pending folder removal is canceled before the reset prompt opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-edit.gif)
 - GIF · [Saving the list without the last folder starts the scan indicator](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-save.gif)
@@ -397,7 +397,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Enter or Esc cancels by default. After a confirmed reset the library stays empty on restart.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1132)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1134)
 
 - GIF · [A pending folder removal is canceled before the reset prompt opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-edit.gif)
 - GIF · [Confirming a reset of all folders triggers a library recount](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-reset.gif)
@@ -891,7 +891,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** The cache drops to 0 B. Saved lists keep every row and count fewer available tracks. Keep offline copies and playback stay intact. Online playback can refill the cache.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L567) · [Music services](service.md) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L569) · [Music services](service.md) · [Route 18](routes.md#route-18)
 
 ### S53
 
@@ -1007,7 +1007,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Esc or Cancel closes the draft.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L846)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L848)
 
 - GIF · [Two fields define a new sample link](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-link.gif)
 
@@ -1025,7 +1025,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** An empty field gets focus. Invalid URLs keep the draft open. Editing clears the error.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L977)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L979)
 
 - GIF · [Two fields define a new sample link](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-link.gif)
 
@@ -1075,7 +1075,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Cancel starts selected. Enter or Esc keeps the link.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L977)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L979)
 
 - GIF · [A sample link disappears after confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-unlink.gif)
 
@@ -1144,7 +1144,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Folders and built-in plugin permissions need confirmation. Esc keeps the current value. Edit links and network access directly.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1132) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1134) · [Plugins](plugins.md) · [Route 08](routes.md#route-08)
 
 - GIF · [Resetting one setting removes its row from the modified list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-reset-one.gif)
 
@@ -1280,7 +1280,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Save an EQ with Auto on. Choose a built-in preset. Check its name and fixed preamp in Sound. Select your copy to restore Auto. Cancel with Esc. Playback elsewhere disables the picker.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L902) · [eq](commands.md#eq) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L904) · [eq](commands.md#eq) · [Playback and audio](playback.md)
 
 ### S76
 

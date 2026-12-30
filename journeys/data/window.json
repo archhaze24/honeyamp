@@ -89,7 +89,7 @@
         "window-panel.gif",
         "window-right.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3138",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3142",
       "see": [
         "library"
       ]
@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L847"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L849"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L898"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L900"
     },
     {
       "id": "W06",
@@ -308,7 +308,7 @@
       "response": "The window moves or resizes and the grid reflows. The desktop controls what a double click does.",
       "check": "Halve the width, then widen the window again. Albums stay visible as the panels close and reopen. An empty library keeps its Add music folder button.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L386",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L396",
       "clips": [
         "window-resize-empty.gif"
       ]
@@ -497,7 +497,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3232",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3234",
       "see": [
         "yandex"
       ],

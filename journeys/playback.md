@@ -512,7 +512,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Resize Sound, close it and press ge. Check its size. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L80) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [close-window](commands.md#close-window) · [quit](commands.md#quit) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L99) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [close-window](commands.md#close-window) · [quit](commands.md#quit) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
 
 Motion without a recording · Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel.
 
@@ -656,7 +656,7 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check** Use j and k to scroll. At 150% interface scale, End shows delay and Home the format. Change the default output in your system sound settings while paused and while playing. Listen for skips or volume jumps. If playback pauses, resume it. For the tone, press Esc once in Sound to show the equalizer. Check that you can hear the tone on both outputs. If the top of Sound shows Remove assignment, that output has its own EQ. On that output, repeat the filter setup below. Turn on the EQ, click Parametric and press a. Choose Notch under Filter. Click Frequency, type 50 and press Enter. Set Q to 12 the same way for a narrow cut. The tone should disappear. Click the main window, type `:tempo 1.5` and press Enter. Run `:tempo 1` to return to normal speed. Repeat the two commands, this time switching outputs between them. The tone should stay silent in both tests. Open Sound with `:eq` and remove the test filter on each output.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L628) · [dsp](commands.md#dsp) · [eq](commands.md#eq) · [tempo](commands.md#tempo) · [rescan-library](commands.md#rescan-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L653) · [dsp](commands.md#dsp) · [eq](commands.md#eq) · [tempo](commands.md#tempo) · [rescan-library](commands.md#rescan-library)
 
 ### R38
 
@@ -716,6 +716,6 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check** Click Dismiss. Retry and press Esc. Both restore the bottom key hints without changing the selected band or its values. Retry and press Tab. The message clears and the + button gets the outline. Check both Reduce Motion settings. Restore your original settings.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L692) · [eq](commands.md#eq) · [ui-scale](commands.md#ui-scale) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L717) · [eq](commands.md#eq) · [ui-scale](commands.md#ui-scale) · [Settings](settings.md)
 
 Motion without a recording · The message fades in with either motion setting.
