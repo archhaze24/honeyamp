@@ -1706,6 +1706,7 @@ impl MainWindow {
             .child(honeyamp_ui::search_popup::shortcut_footer(
                 if view.controller { &mapped } else { &shortcuts },
                 None,
+                None,
                 frame.palette,
                 window,
                 cx,

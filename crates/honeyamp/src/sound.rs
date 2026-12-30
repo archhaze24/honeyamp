@@ -14,6 +14,7 @@ mod presets;
 mod scroll;
 mod session;
 mod view;
+mod wash;
 
 use gpui::{AnyWindowHandle, App, Global, Task, WindowHandle, WindowId};
 use honeyamp_core::{
@@ -42,7 +43,7 @@ pub(crate) struct Sound {
     session: Session,
     signal: Signal,
     catalogue: catalogue::Catalogue,
-    window: Option<WindowHandle<SoundWindow>>,
+    window: Option<WindowHandle<view::SoundRoot>>,
     window_size: Option<gpui::Size<gpui::Pixels>>,
     opening: bool,
     pending: Option<view::Show>,
@@ -230,9 +231,9 @@ pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
 }
 
 pub(crate) fn close(cx: &mut App) -> bool {
-    cx.try_global::<Sound>()
-        .and_then(|sound| sound.window)
-        .is_some_and(|handle| handle.update(cx, |view, window, cx| view.close(window, cx)).is_ok())
+    cx.try_global::<Sound>().and_then(|sound| sound.window).is_some_and(|handle| {
+        handle.update(cx, |root, window, cx| root.0.update(cx, |view, cx| view.close(window, cx))).is_ok()
+    })
 }
 
 pub(crate) fn closed(id: WindowId, cx: &mut App) {

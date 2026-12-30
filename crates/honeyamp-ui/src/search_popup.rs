@@ -1653,9 +1653,46 @@ impl Render for SearchPopup {
                                 entity.update(cx, |this, cx| this.build_list(bounds, window, cx))
                             })),
                     )
-                    .child(footer(hints, equalizer, palette).opacity(mode_shown))
+                    .child(footer(hints, footer_bars(equalizer, palette.accent), palette).opacity(mode_shown))
             })
     }
+}
+
+/// Mount the bars beside a cached card so a spectrum tick can reuse the card.
+#[derive(Clone, Default)]
+pub struct FooterMeter(crate::sized::LiveSlot<Rgba>);
+
+impl FooterMeter {
+    /// Forget the previous location when rebuilding the card.
+    pub fn clear(&self) {
+        self.0.clear();
+    }
+
+    /// Draw after the cached card, with the clip and colour of its footer.
+    pub fn overlay(&self) -> AnyElement {
+        self.0.overlay(|accent, window, cx| footer_bars(footer_equalizer(window, cx), accent))
+    }
+}
+
+pub(crate) fn footer_bars(equalizer: [f32; EQUALIZER_BARS], accent: Rgba) -> AnyElement {
+    // A quiet bar is a round dot, never shorter than it is wide.
+    let bars = equalizer.map(|share| {
+        div()
+            .w(px(EQUALIZER_BAR))
+            .h(px((share * EQUALIZER_HEIGHT).max(EQUALIZER_BAR)))
+            .flex_none()
+            .rounded(px(EQUALIZER_BAR / 2.0))
+            .bg(accent)
+    });
+    div()
+        .w(px(EQUALIZER_WIDTH))
+        .h(px(EQUALIZER_HEIGHT))
+        .flex()
+        .flex_none()
+        .items_end()
+        .gap(px(EQUALIZER_BAR_GAP))
+        .children(bars)
+        .into_any_element()
 }
 
 /// A popup footer with the live equalizer and shortcuts in display order.
@@ -1664,6 +1701,7 @@ impl Render for SearchPopup {
 pub fn shortcut_footer(
     shortcuts: &[(u8, &str, &'static str)],
     alternate: Option<(&str, &'static str)>,
+    meter: Option<&FooterMeter>,
     palette: crate::tint::Palette,
     window: &Window,
     cx: &App,
@@ -1677,7 +1715,17 @@ pub fn shortcut_footer(
             hint
         })
         .collect();
-    footer(FooterHints { hints, name_rank: 3 }, footer_equalizer(window, cx), palette)
+    let bars = match meter {
+        Some(meter) => meter
+            .0
+            .placeholder(palette.accent)
+            .w(px(EQUALIZER_WIDTH))
+            .h(px(EQUALIZER_HEIGHT))
+            .flex_none()
+            .into_any_element(),
+        None => footer_bars(footer_equalizer(window, cx), palette.accent),
+    };
+    footer(FooterHints { hints, name_rank: 3 }, bars, palette)
 }
 
 fn footer_surface(palette: crate::tint::Palette) -> gpui::Div {
@@ -1714,9 +1762,9 @@ pub fn message_footer(message: String, action: impl IntoElement, palette: crate:
         .child(action)
 }
 
-fn footer(hints: FooterHints, equalizer: [f32; EQUALIZER_BARS], palette: crate::tint::Palette) -> gpui::Div {
+fn footer(hints: FooterHints, equalizer: AnyElement, palette: crate::tint::Palette) -> gpui::Div {
     footer_surface(palette).h(px(FOOTER)).child(sized(move |bounds, window, cx| {
-        footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.accent, palette.text_4, window, cx)
+        footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.text_4, window, cx)
     }))
 }
 
@@ -2012,8 +2060,7 @@ impl FooterLayout {
 pub(crate) fn footer_row(
     width: f32,
     hints: &FooterHints,
-    equalizer: [f32; EQUALIZER_BARS],
-    accent: Rgba,
+    equalizer: AnyElement,
     dim: Rgba,
     window: &mut Window,
     cx: &mut App,
@@ -2026,7 +2073,7 @@ pub(crate) fn footer_row(
         cache.update(cx, |layout, _| *layout = Some(FooterLayout { font, width, hints: hints.clone(), fitted }));
     }
     let fitted = &cache.read(cx).as_ref().expect("measured footer").fitted;
-    footer_content(width, hints, equalizer, accent, dim, fitted)
+    footer_content(width, hints, equalizer, dim, fitted)
 }
 
 fn measure_footer(width: f32, hints: &FooterHints, window: &Window) -> Fitted {
@@ -2084,25 +2131,8 @@ fn fit_labels(width: f32, hints: &FooterHints, measure: impl Fn(&SharedString, f
     if missing(&compact) < missing(&full) { Fitted { compact: true, reserved, ..compact } } else { full }
 }
 
-fn footer_content(
-    width: f32,
-    hints: &FooterHints,
-    equalizer: [f32; EQUALIZER_BARS],
-    accent: Rgba,
-    dim: Rgba,
-    fitted: &Fitted,
-) -> AnyElement {
+fn footer_content(width: f32, hints: &FooterHints, equalizer: AnyElement, dim: Rgba, fitted: &Fitted) -> AnyElement {
     let with_name = fitted.name;
-
-    // A quiet bar is a round dot, never shorter than it is wide.
-    let bars = equalizer.map(|share| {
-        div()
-            .w(px(EQUALIZER_BAR))
-            .h(px((share * EQUALIZER_HEIGHT).max(EQUALIZER_BAR)))
-            .flex_none()
-            .rounded(px(EQUALIZER_BAR / 2.0))
-            .bg(accent)
-    });
     let left = div()
         .flex()
         .flex_1()
@@ -2110,16 +2140,7 @@ fn footer_content(
         .overflow_hidden()
         .items_center()
         .gap(px(EQUALIZER_GAP))
-        .child(
-            div()
-                .w(px(EQUALIZER_WIDTH))
-                .h(px(EQUALIZER_HEIGHT))
-                .flex()
-                .flex_none()
-                .items_end()
-                .gap(px(EQUALIZER_BAR_GAP))
-                .children(bars),
-        )
+        .child(equalizer)
         .when(with_name, |left| left.child(div().flex_none().child(FOOTER_NAME)));
     let shown = hints
         .hints

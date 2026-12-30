@@ -23,8 +23,9 @@ use honeyamp_ui::{
     controls::{Kbd, Tooltip, button_surface, focus_fade, palette},
     icon::{Icon, icon},
     motion::{Clock, Motion, Tween},
+    search_popup::FooterMeter,
     shell,
-    theme::{Frame, radius},
+    theme::{Frame, Theme, radius},
     tint::mix,
 };
 use std::time::Duration;
@@ -48,7 +49,25 @@ pub(super) enum Modal {
     Preview(Box<Preset>),
 }
 
+/// Keep the graph and controls cached when only the footer meter moves.
+pub(super) struct SoundRoot(pub(super) gpui::Entity<SoundWindow>);
+
+impl Render for SoundRoot {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Frame::begin(window, cx);
+        let card = if window.scale_factor().fract() == 0.0 {
+            shell::title_view(self.0.clone().into())
+        } else {
+            // A second layout root snaps fractional viewport edges twice.
+            self.0.clone().into_any_element()
+        };
+        div().size_full().child(card).child(self.0.read(cx).meter.overlay())
+    }
+}
+
 pub(super) struct SoundWindow {
+    meter: FooterMeter,
+    wash: super::wash::Wash,
     pub handle: FocusHandle,
     pub keys: WindowKeys,
     pub page: SoundPage,
@@ -104,7 +123,8 @@ pub(super) fn show(request: Show, cx: &mut App) {
         };
         super::placement::place(&mut options, cx);
         crate::platform::power::limit_frames(&mut options, cx);
-        let opening = cx.open_window(options, |window, cx| cx.new(|cx| SoundWindow::new(window, cx)));
+        let opening =
+            cx.open_window(options, |window, cx| cx.new(|cx| SoundRoot(cx.new(|cx| SoundWindow::new(window, cx)))));
         cx.spawn(async move |cx| {
             let opened = opening.await;
             cx.update(|cx| {
@@ -128,18 +148,20 @@ pub(super) fn show(request: Show, cx: &mut App) {
     });
 }
 
-fn present(handle: gpui::WindowHandle<SoundWindow>, cx: &mut App) -> bool {
+fn present(handle: gpui::WindowHandle<SoundRoot>, cx: &mut App) -> bool {
     let opened = handle
-        .update(cx, |view, window, cx| {
-            if view.closing.take().is_some() {
-                let clock = Clock::global(cx);
-                let now = clock.now();
-                view.fade = clock.tween_at(now, view.fade.value(now), 1., Motion::FADE);
-            }
-            window.activate_window();
-            if let Some(request) = cx.global_mut::<Sound>().pending.take() {
-                view.present(request, window, cx);
-            }
+        .update(cx, |root, window, cx| {
+            root.0.update(cx, |view, cx| {
+                if view.closing.take().is_some() {
+                    let clock = Clock::global(cx);
+                    let now = clock.now();
+                    view.fade = clock.tween_at(now, view.fade.value(now), 1., Motion::FADE);
+                }
+                window.activate_window();
+                if let Some(request) = cx.global_mut::<Sound>().pending.take() {
+                    view.present(request, window, cx);
+                }
+            })
         })
         .is_ok();
     if opened {
@@ -194,6 +216,7 @@ impl SoundWindow {
         crate::platform::make_frameless(window, cx);
         honeyamp_ui::debug::name_window(window, cx, "sound");
         honeyamp_ui::spectrum::observe(cx);
+        cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         cx.observe_global::<app::AppState>(|view, _| view.keys = WindowKeys::default()).detach();
@@ -211,6 +234,8 @@ impl SoundWindow {
         })
         .detach();
         let mut view = Self {
+            meter: FooterMeter::default(),
+            wash: super::wash::Wash::default(),
             handle,
             keys: WindowKeys::default(),
             page: SoundPage::Equalizer,
@@ -768,7 +793,10 @@ impl SoundWindow {
                 (2, "escape", tr("ui-close")),
             ]
         };
-        honeyamp_ui::search_popup::shortcut_footer(&hints, alternate, p, window, cx).opacity(opacity)
+        // Draw inline while the sheet shades the card or the footer fades.
+        let now = Clock::global(cx).now();
+        let meter = (!self.has_sheet() && self.fade.value(now) == 1. && opacity == 1.).then_some(&self.meter);
+        honeyamp_ui::search_popup::shortcut_footer(&hints, alternate, meter, p, window, cx).opacity(opacity)
     }
 }
 
@@ -778,6 +806,7 @@ fn khz(rate: u32) -> String {
 
 impl Render for SoundWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.meter.clear();
         let frame = Frame::begin(window, cx);
         let p = frame.palette;
         let [compare] = super::plot::follow("sound-comparing", [f32::from(self.comparing)], window, cx);
@@ -843,15 +872,9 @@ impl Render for SoundWindow {
                 d.child(div().text_center().text_color(p.accent_soft).py(px(6.)).child(tr("sound-write-error")))
             })
             .child(self.footer(window, cx));
-        let wash = |angle, alpha, stop| {
-            div().absolute().inset_0().rounded(px(radius::CARD - 1.)).bg(gpui::linear_gradient(
-                angle,
-                gpui::linear_color_stop(p.accent_wash(alpha), 0.),
-                gpui::linear_color_stop(p.accent_wash(0.), stop),
-            ))
-        };
+        let settled = self.fade.value(frame.now) == 1. && !Theme::global(cx).is_animating(frame.now);
         let mut root = preferences::card()
-            .bg(rgb(0x19191d))
+            .bg(rgb(super::wash::BASE))
             .border_color(p.white(0.13))
             .shadow(honeyamp_ui::theme::drop_shadow(3., 8., 0., 0.62))
             .id("sound-root")
@@ -867,8 +890,7 @@ impl Render for SoundWindow {
             .on_key_up(cx.listener(|view, event: &gpui::KeyUpEvent, _, _| {
                 view.keys.press.release(&event.keystroke.key);
             }))
-            .child(wash(150., 0.092, 0.44))
-            .child(wash(325., 0.037, 0.33))
+            .child(self.wash.element(p.accent, settled))
             .child(content);
         if modal {
             let (width, body) = self.overlay(window, cx);

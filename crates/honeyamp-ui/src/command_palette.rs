@@ -963,7 +963,14 @@ impl RenderOnce for CommandPalette {
             .text_size(px(text::SMALL.size))
             .text_color(palette.text_3)
             .child(sized(move |bounds, window, cx| {
-                search_popup::footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window, cx)
+                search_popup::footer_row(
+                    f32::from(bounds.size.width),
+                    &hints,
+                    search_popup::footer_bars(equalizer, accent),
+                    dim,
+                    window,
+                    cx,
+                )
             }));
 
         div()
