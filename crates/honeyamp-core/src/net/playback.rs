@@ -1269,17 +1269,32 @@ pub(super) mod tests {
     fn exercise_stream(buffered: bool, url: &str) {
         use crate::command::{Change, Command};
         use crate::config::Config;
+        use crate::net::{Http, HttpError, HttpResponse};
         use crate::player::{OutputChoice, Playback as State, Player, PlayerEvent, PlayerOptions, Request, Update};
         use crate::queue::{Cursor, Placement};
         use crate::store::UserStore;
         use honeyamp_audio::OutputError;
         use honeyamp_audio::output::{Output, OutputEvents, OutputInfo, Renderer};
         use honeyamp_plugins::source::{self, Reply};
-        use std::sync::{Mutex, mpsc::Receiver};
+        use std::sync::{Mutex, mpsc};
 
         const TIMEOUT: Duration = Duration::from_secs(8);
         const STEP: Duration = Duration::from_millis(100);
         const SEEK: u32 = 3800;
+
+        // The picture and lyrics workers can outlive player.shutdown(). Each Gate
+        // drops its cache before the shared HTTP client, so the channel closes
+        // only after both workers release their copies of the cache.
+        struct FixtureClient {
+            http: Fixtures,
+            _alive: mpsc::Sender<()>,
+        }
+
+        impl Http for FixtureClient {
+            fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+                self.http.get(url)
+            }
+        }
 
         // Keep playback in the first range. Only the analysis worker should
         // read ahead far enough to measure the whole track before the seek.
@@ -1334,7 +1349,7 @@ pub(super) mod tests {
         }
 
         #[track_caller]
-        fn wait(updates: &Receiver<Update>, mut ready: impl FnMut(&Update) -> bool) {
+        fn wait(updates: &mpsc::Receiver<Update>, mut ready: impl FnMut(&Update) -> bool) {
             let until = Instant::now() + TIMEOUT;
             let mut last_state = None;
             let mut last_position = None;
@@ -1392,7 +1407,8 @@ pub(super) mod tests {
             config.library.roots.clear();
             config.network.enabled = true;
             let mut options = PlayerOptions::with_paths(config, tmp.path().join("cache"), store.clone());
-            options.http = Some(Arc::new(Fixtures::default()));
+            let (alive, stopped) = mpsc::channel();
+            options.http = Some(Arc::new(FixtureClient { http: Fixtures::default(), _alive: alive }));
             options.test_registry = Some(path.clone());
             let output = ManualOutput::default();
             options.output = OutputChoice::Custom(Box::new(output.clone()));
@@ -1403,9 +1419,9 @@ pub(super) mod tests {
             let (player, updates) = Player::with_channel(options).unwrap();
             player
                 .send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, session))]));
-            (player, updates, output)
+            (player, updates, output, stopped)
         };
-        let (player, updates, output) = start();
+        let (player, updates, output, stopped) = start();
         wait(&updates, |u| matches!(u, Update::View(view) if view.catalog.albums().is_empty()));
         player.send(Request::Stream(item.clone(), None));
         player.send(Request::Stream(item.clone(), Some(Placement::End)));
@@ -1476,6 +1492,15 @@ pub(super) mod tests {
         let expected = Duration::from_millis(SEEK.into()) + STEP;
         wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == expected));
         player.shutdown();
+        if buffered {
+            // The last SQLite connection checkpoints the WAL under an exclusive lock.
+            // A new decoder can otherwise time out and treat the saved response as missing.
+            assert_eq!(
+                stopped.recv_timeout(TIMEOUT),
+                Err(mpsc::RecvTimeoutError::Disconnected),
+                "the first player's network workers did not release the cache"
+            );
+        }
         let saved = UserStore::open(&store).unwrap().load_session().unwrap().unwrap();
         assert_eq!(saved.queue.entries.len(), 2);
         assert_eq!(saved.queue.cursor, Cursor::At(0));
@@ -1485,7 +1510,7 @@ pub(super) mod tests {
         }
         assert_eq!(saved.position, expected);
 
-        let (player, updates, output) = start();
+        let (player, updates, output, _) = start();
         wait(&updates, |u| {
             let Update::State(state) = u else { return false };
             if state.playback != State::Paused || state.playing_library.as_deref() != Some("music") {
@@ -1505,7 +1530,14 @@ pub(super) mod tests {
         player.send(Request::ResumeLibrary(Some("music".into())));
         output.advance(&player);
         let resumed = saved.position + STEP;
-        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
+        let resume_unavailable = |u: &Update| {
+            matches!(u, Update::Event(PlayerEvent::Notice(message))
+                if message == honeyamp_i18n::tr("plugins-stream-resume-unavailable"))
+        };
+        wait(&updates, |u| {
+            assert!(!resume_unavailable(u), "the saved position {:?} was not buffered after restart", saved.position);
+            matches!(u, Update::Position { position, .. } if *position == resumed)
+        });
 
         // A second sign-in can keep the same keychain address. Do not start
         // another decoder until the listener explicitly resumes this queue.
@@ -1553,8 +1585,7 @@ pub(super) mod tests {
         let resumed = after_login(resumed);
         let mut explained = false;
         wait(&updates, |u| {
-            explained |= matches!(u, Update::Event(PlayerEvent::Notice(message))
-                if message == honeyamp_i18n::tr("plugins-stream-resume-unavailable"));
+            explained |= resume_unavailable(u);
             matches!(u, Update::Position { position, .. } if *position == resumed)
         });
         assert_eq!(explained, buffered);
