@@ -2128,7 +2128,20 @@ impl Core {
             } else {
                 let _ = self.queue.jump_to(index);
             }
-            self.queue_changed();
+            // Until this track is audible, publish_state still shows the
+            // previous row and puts this one first in up_next. The snapshot
+            // can be reused for a local successor without skipped tracks.
+            if shown.is_some()
+                && shown == current
+                && before.is_some_and(|before| before.is_empty())
+                && self.queue.track(index).is_some_and(|track| track.remote.is_none())
+            {
+                self.session_dirty = true;
+                self.preload_dirty = true;
+                self.state_dirty = true;
+            } else {
+                self.queue_changed();
+            }
         }
         let stream = self.queue.track(index).and_then(|track| track.remote.clone()).map(|mut item| {
             let mut format = decoded_format(info);

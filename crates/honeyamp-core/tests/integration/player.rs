@@ -775,7 +775,12 @@ fn seeking_the_audible_track_cannot_skip_part_of_its_successor() {
     h.wait_ready();
     h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
     audio.advance(&mut h, 1_000);
+    let before = h.state.clone();
     audio.advance(&mut h, 1_100);
+    assert!(Arc::ptr_eq(&before.queue, &h.state.queue));
+    assert!(Arc::ptr_eq(&before.up_next, &h.state.up_next));
+    assert_eq!(h.state.up_next.first(), Some(&h.entry("Alpha 2")));
+    assert_eq!(h.state.upcoming_count + 1, before.upcoming_count);
     let audible = (h.entry("Alpha 1"), Duration::from_millis(1_850));
     assert_eq!(h.player.position(), Some(audible));
     for change in [Change::To(1_000), Change::By(500)] {
@@ -786,6 +791,8 @@ fn seeking_the_audible_track_cannot_skip_part_of_its_successor() {
     }
     audio.advance(&mut h, 250);
     assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(h.state.queue.current, Some(h.entry("Alpha 2")));
+    assert_eq!(&h.state.up_next[..], &before.up_next[1..]);
     let next = (h.entry("Alpha 2"), Duration::from_millis(100));
     assert_eq!(h.player.position(), Some(next));
     h.player.seek_for(audible.0, Change::To(1_200));
@@ -807,7 +814,10 @@ fn the_session_keeps_the_audible_track_during_a_delayed_shuffled_transition() {
     h.player.command(Command::Shuffle(Some(Shuffle::Tracks))).expect("shuffle");
     h.player.send(Request::Play(Target::Track(h.track("Alpha 3"))));
     audio.advance(&mut h, 1_000);
+    let before = h.state.clone();
     audio.advance(&mut h, 1_100);
+    assert!(Arc::ptr_eq(&before.queue, &h.state.queue));
+    assert!(Arc::ptr_eq(&before.up_next, &h.state.up_next));
     assert_eq!(h.now(), Some("Alpha 3"));
     assert_eq!(h.player.position(), Some((h.entry("Alpha 3"), Duration::from_millis(1_850))));
     h.player.shutdown();
