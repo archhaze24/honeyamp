@@ -12,13 +12,13 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext, Global, RenderImage, SharedString};
 use honeyamp_core::command::{Change, Command};
 use honeyamp_core::library::AlbumKey;
-use honeyamp_core::player::{Playback, PlayerState};
+use honeyamp_core::player::{Playback, PlayerState, QueueView};
 use honeyamp_core::queue::EntryId;
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::MetaPart;
@@ -67,6 +67,7 @@ struct State {
     colors: Option<CoverColors>,
     /// The track after the current one.
     next: Option<NextTrack>,
+    next_source: Option<(Weak<QueueView>, EntryId)>,
     /// The cover of an album, as an image for the panel; the image file for the
     /// system's controls is in the snapshot.
     cover: Option<(AlbumKey, Arc<RenderImage>)>,
@@ -81,6 +82,31 @@ struct State {
 }
 
 impl State {
+    // Volume, position and output latency can change many times between
+    // tracks. Search the rows only when the queue or its successor changes.
+    fn update_next(&mut self, queue: &Arc<QueueView>, entry: Option<EntryId>) -> bool {
+        let Some(entry) = entry else {
+            self.next_source = None;
+            return self.next.take().is_some();
+        };
+        if let Some((source, previous)) = &self.next_source
+            && entry == *previous
+            && source.upgrade().is_some_and(|old| Arc::ptr_eq(&old, queue))
+        {
+            return false;
+        }
+        let next = queue
+            .albums
+            .iter()
+            .flat_map(|album| &album.tracks)
+            .find(|track| track.entry == entry)
+            .map(|track| NextTrack { title: track.title.clone().into(), artist: track.artist.clone().into() });
+        self.next_source = Some((Arc::downgrade(queue), entry));
+        let changed = self.next != next;
+        self.next = next;
+        changed
+    }
+
     /// The position now, moved on by the time since it was reported while playing.
     fn position_now(&self) -> Duration {
         let elapsed = match (self.snapshot.status, self.at) {
@@ -247,10 +273,11 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
     });
     let album = current.map(|now| now.album);
     let colors = current.and_then(|now| now.cover_colour).map(|c| CoverColors::single(Rgb::new(c.r, c.g, c.b)));
-    let next = next_track(state);
+    let next = state.up_next.iter().copied().find(|entry| Some(*entry) != current.map(|now| now.entry));
 
     let (changed, seeked) = {
         let mut held = media.state.borrow_mut();
+        let next_changed = held.update_next(&state.queue, next);
         let same_track = held.snapshot.track == track;
         let seeked = same_track && held.snapshot.status == status && held.position_jumped(state.position);
         let waveform_shown = state.ui.waveform;
@@ -260,7 +287,7 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
             || held.available != available
             || held.snapshot.status != status
             || held.snapshot.local_tempo != Some(tempo)
-            || held.next != next
+            || next_changed
             || held.colors != colors
             || held.waveform_shown != waveform_shown
             || seeked;
@@ -287,7 +314,6 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
         held.at = Some(now);
         held.album = album;
         held.colors = colors;
-        held.next = next;
         (changed, seeked)
     };
     if changed {
@@ -643,14 +669,6 @@ fn publish(seeked: bool, cx: &mut App) {
     cx.global_mut::<Media>();
 }
 
-/// The first track still to play after the current one, if any.
-fn next_track(state: &PlayerState) -> Option<NextTrack> {
-    let current = state.now_playing.as_ref().map(|now| now.entry);
-    let entry = state.up_next.iter().find(|entry| Some(**entry) != current)?;
-    let track = state.queue.albums.iter().flat_map(|album| album.tracks.iter()).find(|track| track.entry == *entry)?;
-    Some(NextTrack { title: track.title.clone().into(), artist: track.artist.clone().into() })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -680,6 +698,45 @@ mod tests {
         assert!(!art.matches(&source, 11, &device, false));
         device.album_id = Some("new".into());
         assert!(!art.matches(&source, 11, &device, true));
+    }
+
+    #[test]
+    fn next_track_follows_reordered_entries_and_refreshed_metadata() {
+        let queue = |title: &str| {
+            let tracks = ["First", title]
+                .into_iter()
+                .enumerate()
+                .map(|(i, name)| {
+                    let metadata = serde_json::from_value(serde_json::json!({
+                        "artist":"Sky","album":"Light","title":name,"duration_ms":1000,"extension":"mp3"
+                    }))
+                    .unwrap();
+                    Arc::new(honeyamp_core::net::playback::Remote::from_metadata(
+                        "one".into(),
+                        [1; 32],
+                        i.to_string(),
+                        metadata,
+                    ))
+                })
+                .collect();
+            Arc::new(QueueView::for_device(tracks, 0, None))
+        };
+        let mut state = State::default();
+        let initial = queue("Second");
+        let mut rows = initial.albums.iter().flat_map(|album| &album.tracks);
+        let first = rows.next().unwrap().entry;
+        let second = rows.next().unwrap().entry;
+        assert!(state.update_next(&initial, Some(second)));
+        assert!(!state.update_next(&initial, Some(second)));
+        assert_eq!(state.next.as_ref().unwrap().title.as_ref(), "Second");
+        assert!(state.update_next(&initial, Some(first)));
+        assert_eq!(state.next.as_ref().unwrap().title.as_ref(), "First");
+        assert!(state.update_next(&initial, Some(second)));
+        assert!(state.update_next(&queue("Updated"), Some(second)));
+        assert_eq!(state.next.as_ref().unwrap().title.as_ref(), "Updated");
+        assert!(state.update_next(&initial, None));
+        assert!(state.next.is_none());
+        assert!(!state.update_next(&initial, None));
     }
 
     #[test]

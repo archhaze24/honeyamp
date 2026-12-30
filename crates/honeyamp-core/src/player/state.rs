@@ -269,7 +269,7 @@ pub struct OutputDelayInfo {
 }
 
 /// The queue for the queue panel: runs of tracks of one album as one block.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueView {
     /// Source allowed to extend the last block of this queue.
     pub tail_collection: Option<Arc<crate::net::playback::QueueCollection>>,
@@ -284,7 +284,7 @@ pub struct QueueView {
 }
 
 /// Consecutive tracks from one album or one insertion of a playlist.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueAlbum {
     /// True for a named playlist block, which may span many albums.
     pub playlist: bool,
@@ -313,7 +313,7 @@ pub struct QueueAlbum {
 }
 
 /// A track of a [`QueueAlbum`].
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueTrack {
     /// Saved playlist and entry IDs, independent of the queue insertion.
     pub origin: Option<(i64, i64)>,
