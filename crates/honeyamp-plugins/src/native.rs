@@ -91,11 +91,6 @@ fn stop(child: &mut Child) -> Result<(), String> {
     Ok(())
 }
 
-enum Event {
-    Written,
-    Reply(Vec<u8>),
-}
-
 /// Shared by the worker and the independent cancellation watcher of one action.
 #[derive(Default)]
 pub struct ActionStop {
@@ -155,7 +150,12 @@ pub struct Process {
     pub(crate) frame: Arc<Mutex<Option<Vec<u8>>>>,
     state: Arc<Mutex<State>>,
     cancellation: Option<Arc<ActionStop>>,
-    events: Receiver<Result<Event, String>>,
+    events: Receiver<Result<Vec<u8>, String>>,
+}
+
+enum WriteStatus {
+    Complete,
+    Stopped,
 }
 
 struct State {
@@ -164,6 +164,7 @@ struct State {
     busy: bool,
     write: Sender<Vec<u8>>,
     read: Sender<()>,
+    write_status: Sender<WriteStatus>,
 }
 
 impl State {
@@ -181,6 +182,9 @@ impl State {
                 thread::sleep(Duration::from_millis(5));
             }
         }
+        // A descendant can keep stdin open after an early reply. Free the
+        // reader (and stdout) even if the writer never completes its turn.
+        let _ = self.write_status.send(WriteStatus::Stopped);
         stop(&mut self.child)?;
         self.executable = None;
         Ok(())
@@ -201,25 +205,28 @@ impl Process {
     pub fn start(executable: &Path) -> Result<Self, String> {
         let (write, requests) = mpsc::channel::<Vec<u8>>();
         let (read, reads) = mpsc::channel();
+        let (written, writes) = mpsc::channel();
         let (sent, events) = mpsc::channel();
         let mut child = spawn(executable)?;
         let mut stdin = child.stdin.take().expect("piped stdin");
         let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
-        let state = State { child, write, read, busy: false, executable: None };
+        let state = State { child, write, read, write_status: written.clone(), busy: false, executable: None };
         let frame = Arc::new(Mutex::new(None));
         let process = Self { frame: frame.clone(), state: Arc::new(Mutex::new(state)), cancellation: None, events };
         // Keep both pipes moving even when a reply fills stdout before the write finishes.
         // A descendant can inherit the pipes, so never block shutdown on joining workers.
+        // Join successful writes with replies on the reader. A write failure must still
+        // wake the host immediately, even when the reader is blocked on stdout.
         let received = sent.clone();
         thread::Builder::new()
             .name("ha-plugin-write".into())
             .spawn(move || {
                 for request in requests {
-                    let result = stdin
-                        .write_all(&request)
-                        .map(|()| Event::Written)
-                        .map_err(|e| format!("cannot write native plugin request: {e}"));
-                    if sent.send(result).is_err() {
+                    if let Err(e) = stdin.write_all(&request) {
+                        let _ = sent.send(Err(format!("cannot write native plugin request: {e}")));
+                        break;
+                    }
+                    if written.send(WriteStatus::Complete).is_err() {
                         break;
                     }
                 }
@@ -229,7 +236,11 @@ impl Process {
             .name("ha-plugin-read".into())
             .spawn(move || {
                 for () in reads {
-                    if received.send(read_turn(&mut stdout, &frame).map(Event::Reply)).is_err() {
+                    let reply = read_turn(&mut stdout, &frame);
+                    if reply.is_ok() && !matches!(writes.recv(), Ok(WriteStatus::Complete)) {
+                        break;
+                    }
+                    if received.send(reply).is_err() {
                         break;
                     }
                 }
@@ -302,23 +313,15 @@ impl Process {
             state.read.send(()).map_err(|_| "native plugin reader stopped")?;
             state.write.send(line).map_err(|_| "native plugin writer stopped")?;
         }
-        let mut reply = None;
-        let mut written = false;
         loop {
             if cancelled() {
                 return Err("native plugin cancelled".into());
             }
             let remaining = timeout.checked_sub(start.elapsed()).ok_or("native plugin timed out")?;
             match self.events.recv_timeout(remaining.min(Duration::from_millis(5))) {
-                Ok(event) => match event? {
-                    Event::Written => written = true,
-                    Event::Reply(bytes) => reply = Some(bytes),
-                },
+                Ok(result) => return result,
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => return Err("native plugin workers stopped".into()),
-            }
-            if written && let Some(bytes) = reply {
-                return Ok(bytes);
             }
         }
     }
@@ -558,6 +561,32 @@ mod tests {
         token.cancel();
         drop(process);
         assert_eq!(state.lock().unwrap().child.try_wait().unwrap().unwrap().code(), Some(42));
+    }
+
+    #[test]
+    fn an_early_reply_cannot_complete_a_stalled_write() {
+        let mut process = Process::start(Path::new("/bin/sh")).unwrap();
+        // Keep a copy of the input pipe open in a descendant beyond the timeout.
+        let script = b"echo ready; echo early; /bin/sleep 2; exit 0";
+        let reader = Arc::downgrade(&process.frame);
+        assert_eq!(process.exchange(script, TIMEOUT, || false).unwrap(), b"ready");
+        let err = process.exchange(&vec![b'x'; MAX_MESSAGE], Duration::from_millis(100), || false).unwrap_err();
+        assert!(err.contains("timed out"), "{err}");
+        drop(process);
+        let start = Instant::now();
+        while reader.upgrade().is_some() && start.elapsed() < Duration::from_secs(1) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(reader.upgrade().is_none(), "reader still waiting for a stalled writer");
+    }
+
+    #[test]
+    fn closing_stdin_wakes_the_caller_while_stdout_is_still_open() {
+        let mut process = Process::start(Path::new("/bin/sh")).unwrap();
+        let script = b"exec 0<&-; echo ready; while :; do :; done";
+        assert_eq!(process.exchange(script, TIMEOUT, || false).unwrap(), b"ready");
+        let err = process.exchange(b"next", TIMEOUT, || false).unwrap_err();
+        assert!(err.contains("cannot write native plugin request"), "{err}");
     }
 
     #[test]
