@@ -1195,10 +1195,10 @@ impl Core {
         }
         let rest = std::mem::take(&mut self.flights);
         self.decoding = None;
+        self.shared.timeline().clear();
         if let Some(stream) = self.stream.as_mut() {
             stream.flush(true, fade_in, boundary);
         }
-        self.shared.timeline().clear();
         rest
     }
 
@@ -1469,23 +1469,28 @@ impl Core {
         self.forget_stale_preopened();
         let Some(stream) = self.stream.as_mut() else { return };
         let fade_out = previous_end.is_none_or(|end| end > stream.link.cursor());
-        stream.flush(fade_out, true, boundary);
-        let begin = match stream.begin_track(rate, self.speed, &mut self.resampled) {
-            Ok(begin) => begin,
-            Err(error) => {
-                self.emit(Event::SeekFailed { id, error, request });
-                return;
-            }
-        };
         let frames = decoding.decoder.info().frames;
-        {
+        let begin = {
+            // The renderer can skip the discarded buffer as soon as flush publishes it.
+            // A position reader must see the new mark if it sees that cursor.
             let mut timeline = self.shared.timeline();
+            let begin = stream.flush(fade_out, true, boundary);
             let mark = Mark { start: begin, previous_end, id, rate, speed: self.speed, first_frame: reached, frames };
             if previous_end.is_some() {
                 timeline.change_speed(mark);
             } else {
                 timeline.clear();
                 timeline.push(mark);
+            }
+            begin
+        };
+        // Build the new processors without blocking position readers. The previous
+        // session was discarded, so it contributes no tail to the new start.
+        match stream.begin_track(rate, self.speed, &mut self.resampled) {
+            Ok(start) => debug_assert_eq!(start, begin),
+            Err(error) => {
+                self.emit(Event::SeekFailed { id, error, request });
+                return;
             }
         }
         if let Some(target) = self.flights.get_mut(index) {

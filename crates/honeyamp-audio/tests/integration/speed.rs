@@ -219,6 +219,42 @@ fn live_edits_keep_the_playing_entry_even_if_the_decoder_has_already_finished_th
 }
 
 #[test]
+fn repeated_speed_changes_while_paused_never_count_discarded_audio() {
+    let source = tone(16_000 * 14);
+    for latency in [0, 240, 2400] {
+        let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+        let (engine, _, mut output) = pull_engine_with(RATE, config);
+        engine.set_speed(PlaybackSpeed { tempo: 2.0, pitch_semitones: -3.0 }).unwrap();
+        engine.play(vec![track("paused_edits", 1, RATE, &source)]);
+        engine.sync();
+        output.set_latency(latency);
+        output.pull_exact(16_000);
+        engine.pause();
+        engine.sync();
+        let (tail, state) = output.pull(1024);
+        assert_eq!(state, StreamState::Paused);
+        let cursor = 16_000 + tail.len() as u64 / 2;
+        let before = (1, (cursor - u64::from(latency)) * 2);
+        assert_eq!(position(&engine), before);
+
+        for (tempo, pitch_semitones) in [(1.0, 0.0), (0.5, 0.0), (0.5, 5.0), (1.0, 0.0)] {
+            engine.set_speed(PlaybackSpeed { tempo, pitch_semitones }).unwrap();
+            engine.sync();
+            // The renderer skipped the last discarded buffer, but it has not
+            // seen this edit yet. Reading the clock in between must be safe.
+            assert_eq!(position(&engine), before, "before the callback at {tempo}x with {latency} frames of delay");
+            assert_eq!(output.pull(1).1, StreamState::Paused);
+            engine.sync();
+            assert_eq!(position(&engine), before, "after the callback at {tempo}x with {latency} frames of delay");
+        }
+        engine.resume();
+        engine.sync();
+        output.pull_exact(latency as usize + 160);
+        assert_eq!(position(&engine), (1, cursor * 2 + 160));
+    }
+}
+
+#[test]
 fn live_speed_change_counts_the_fade_and_does_not_repeat_the_device_queue() {
     let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
     let (engine, _, mut output) = pull_engine_with(RATE, config);

@@ -100,7 +100,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The first command lists the API version and methods. In the second result, `play_id` identifies this listen. `position_ms` measures time in the song and `played_ms` counts time spent playing, both in milliseconds. In the local queue, `tempo` starts at 1 and `pitch_semitones` at 0.
 
-**Check** In honeyamp, press : to type a command and Enter to run it. Jump to 6 and 14 seconds with `:seek 6` and `:seek 14`. Run `honeyamp api player.state` again in the terminal. Expect `position_ms` of 14000 and no change to `played_ms` or `play_id`. Raise the pitch three semitones with `:pitch +3` and check again. Use `:speed reset` to restore speed and pitch. For a service track, check `current.album_artist` if supplied. On `not_running`, start honeyamp and retry.
+**Check** In honeyamp, press : to type a command and Enter to run it. Jump to 6 and 14 seconds with `:seek 6` and `:seek 14`. Run `honeyamp api player.state` again in the terminal. Expect `position_ms` of 14000 and no change to `played_ms` or `play_id`. Run `:tempo 0.5`, then `:pitch +3`. Check again. Both times and `play_id` should stay the same. Resume. At half speed, ten seconds add 10000 to `played_ms` and 5000 to `position_ms`. Use `:speed reset` to restore speed and pitch. For a service track, check `current.album_artist` if supplied. On `not_running`, start honeyamp and retry.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [Route 15](routes.md#route-15)
 

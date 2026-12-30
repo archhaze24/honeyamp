@@ -578,7 +578,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Response** Nightcore links both controls at 1.25×. Esc closes Sound and keeps the change. Reset restores normal playback.
 
-**Check** In Sound, try n as a song ends. The next song should start only once. Close Sound and check lyrics and time after seeking and skipping. Restart with Remember speed and pitch off, then on. At 150%, press Tab until the switch appears.
+**Check** Pause and note the time. Enter each command in honeyamp with : and Enter. Try `:speed reset`, `:tempo 0.5` and `:pitch +5`. The time and lyrics should stay put. Resume. Try Nightcore as the song ends. The next song should start once. Check lyrics after seeking and skipping. Restart with Remember speed and pitch off, then on. At 150% zoom, press Tab until the switch appears.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [speed](commands.md#speed) · [rate](commands.md#rate) · [tempo](commands.md#tempo) · [pitch](commands.md#pitch) · [Lyrics and Now Playing](lyrics.md) · [CLI and API](automation.md)
 

@@ -152,10 +152,11 @@ impl Timeline {
             if mark.start <= heard {
                 break;
             }
-            if mark.start <= cursor
-                && let Some(previous) = mark.previous_end
-            {
-                heard = previous.saturating_sub(mark.start - heard);
+            if let Some(previous) = mark.previous_end {
+                // Consecutive edits at the same source frame share a mark.
+                // The renderer may have skipped only the first buffer so far.
+                let discarded = cursor.min(mark.start).saturating_sub(previous);
+                heard = heard.saturating_sub(discarded);
             }
         }
         heard
