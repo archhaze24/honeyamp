@@ -901,6 +901,7 @@ sound-input = 输入
 sound-output = 输出
 sound-import = 导入
 sound-export = 导出
+sound-protected-file = honeyamp 正在使用此文件。请选择其他文件名。
 sound-undo = 撤销
 sound-redo = 重做
 sound-apply = 应用

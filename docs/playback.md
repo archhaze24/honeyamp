@@ -234,11 +234,18 @@ Compare the small curves in the list. Press Enter to apply a preset and see each
 below the [EQ graph](#equalizer). This changes the sound immediately. Undo with Ctrl+Z or Command+Z.
 To delete a preset, highlight it in **My presets** and choose **Delete preset**.
 
-Choose **Import** in Presets to preview a file. **Apply** adds it to **My presets** and changes
-the sound. **Export** writes the current settings and the name shown in Sound to JSON,
-even if you highlight another preset in the list.
-For Equalizer APO, import a stereo text file with `Preamp` and `Filter` lines. To create one,
-choose **Export → Equalizer only** and end the filename with `.txt`. Use JSON for all effects.
+In Presets, choose **Import** to preview a file. **Apply** adds it to **My presets** and changes
+the sound. Undo restores the previous sound and keeps the saved preset.
+
+**Export** saves the active EQ mode, including its settings when switched off. Highlighting a different
+preset in the list does not change the export. To name the preset before sharing it, press `s` and save it.
+Choose a new filename outside honeyamp's data folder to keep your settings and earlier exports safe.
+
+- For the EQ alone, choose **Export → Equalizer only** and save a `.json` file. Applying it turns on the EQ.
+- To include the compressor, speed and pitch, choose **Export → All effects** and save a `.json` file.
+  Applying it restores the on or off state of both the EQ and compressor. The output limiter always stays on.
+- To share the EQ with someone using Equalizer APO, choose **Export → Equalizer only** and end
+  the filename with `.txt`. Honeyamp can also import stereo text files with `Preamp` and `Filter` lines.
 
 ### Speed and pitch
 

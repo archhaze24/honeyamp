@@ -915,6 +915,7 @@ sound-input = Вход
 sound-output = Выход
 sound-import = Импорт
 sound-export = Экспорт
+sound-protected-file = Этот файл нужен плееру. Выберите другое имя.
 sound-undo = Отменить
 sound-redo = Повторить
 sound-apply = Применить

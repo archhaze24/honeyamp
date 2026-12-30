@@ -901,6 +901,7 @@ sound-input = Masukan
 sound-output = Keluaran
 sound-import = Impor
 sound-export = Ekspor
+sound-protected-file = File ini digunakan honeyamp. Pilih nama lain.
 sound-undo = Urungkan
 sound-redo = Ulangi
 sound-apply = Terapkan

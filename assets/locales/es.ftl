@@ -907,6 +907,7 @@ sound-input = Entrada
 sound-output = Salida
 sound-import = Importar
 sound-export = Exportar
+sound-protected-file = Honeyamp usa este archivo. Elige otro nombre.
 sound-undo = Deshacer
 sound-redo = Rehacer
 sound-apply = Aplicar

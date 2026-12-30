@@ -818,14 +818,14 @@
       "trigger": "Use Import or Export in Presets.",
       "state": "Sound, Presets.",
       "response": "Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.",
-      "check": "Export EQ as .txt and import it. Check the active name in JSON. Try an invalid file. Switch outputs during preview. Check that the new output keeps its EQ.",
+      "check": "Import an exported .txt. Check the name in JSON. Try an invalid import. In a test profile, exporting to the active sound.json must leave saved presets intact. Change outputs during preview. The new output keeps its EQ.",
       "keys": "p · Tab · Enter",
       "commands": [
         "eq",
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83"
     },
     {
       "id": "R39",

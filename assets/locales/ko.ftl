@@ -901,6 +901,7 @@ sound-input = 입력
 sound-output = 출력
 sound-import = 가져오기
 sound-export = 내보내기
+sound-protected-file = honeyamp에서 쓰는 파일입니다. 다른 이름을 선택하세요.
 sound-undo = 실행 취소
 sound-redo = 다시 실행
 sound-apply = 적용

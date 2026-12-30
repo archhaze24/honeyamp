@@ -904,6 +904,7 @@ sound-input = Input
 sound-output = Output
 sound-import = Import
 sound-export = Export
+sound-protected-file = This file belongs to the ship. Pick another name.
 sound-undo = Belay!
 sound-redo = Do It Again!
 sound-apply = Apply

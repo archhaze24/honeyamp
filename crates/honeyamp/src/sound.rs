@@ -89,8 +89,12 @@ impl Storage {
     }
 }
 
+fn library_path() -> Option<PathBuf> {
+    paths::data_dir().map(|dir| dir.join("sound.json"))
+}
+
 pub(crate) fn install(cx: &mut App) {
-    let path = paths::data_dir().map(|dir| dir.join("sound.json"));
+    let path = library_path();
     let loaded = path.as_deref().map(SoundLibrary::load).transpose();
     let (library, path, error) = match loaded {
         Ok(library) => (library.unwrap_or_default(), path, None),

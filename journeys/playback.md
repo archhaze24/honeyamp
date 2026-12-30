@@ -664,9 +664,9 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.
 
-**Check** Export EQ as .txt and import it. Check the active name in JSON. Try an invalid file. Switch outputs during preview. Check that the new output keeps its EQ.
+**Check** Import an exported .txt. Check the name in JSON. Try an invalid import. In a test profile, exporting to the active sound.json must leave saved presets intact. Change outputs during preview. The new output keeps its EQ.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 
 ### R39
 

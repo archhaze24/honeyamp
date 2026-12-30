@@ -904,6 +904,7 @@ sound-input = Giriş
 sound-output = Çıkış
 sound-import = İçe aktar
 sound-export = Dışa aktar
+sound-protected-file = Honeyamp bu dosyayı kullanıyor. Başka bir ad seçin.
 sound-undo = Geri al
 sound-redo = Yinele
 sound-apply = Uygula
