@@ -27,7 +27,10 @@
 //! only while the text moves, and the pauses are timers. With reduced motion, and in the
 //! saver tier, the text is cut off with an ellipsis whatever is looked at.
 
-use std::f32::consts::{PI, TAU};
+use std::{
+    cell::Cell,
+    f32::consts::{PI, TAU},
+};
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Context, DispatchPhase, ElementId, Entity, Hitbox, HitboxBehavior,
@@ -64,6 +67,7 @@ const RETURN: f32 = 0.45;
 const END_GAP: f32 = 6.0;
 /// Steps of the integration of the speed over a glide.
 const STEPS: usize = 256;
+const STEP: f32 = 1.0 / STEPS as f32;
 
 /// How long the glide over `distance` takes: growing with its square root, between
 /// [`GLIDE_SHORTEST`] and [`GLIDE_LONGEST`]. A constant speed would make the time grow
@@ -86,37 +90,42 @@ fn relative_speed(u: f32, ramp: f32) -> f32 {
     swell * soft
 }
 
-/// The integral of [`relative_speed`] from 0 to `u`, by the trapezoid rule on a fixed
-/// grid: the same grid for every `u`, so that the result never decreases as `u` grows.
-fn covered(u: f32, ramp: f32) -> f32 {
-    let u = u.clamp(0.0, 1.0);
-    let h = 1.0 / STEPS as f32;
-    let mut sum = 0.0;
-    let mut left = relative_speed(0.0, ramp);
-    for step in 0..STEPS {
-        let start = step as f32 * h;
-        if start >= u {
-            break;
-        }
-        let right = relative_speed(start + h, ramp);
-        // The last interval only up to `u`, along the line between its ends.
-        let part = ((u - start) / h).min(1.0);
-        let end = left + (right - left) * part;
-        sum += (left + end) / 2.0 * h * part;
-        left = right;
-    }
-    sum
+/// Speed and accumulated distance at each grid point depend only on the glide's duration.
+struct Glide {
+    total: f32,
+    speed: [f32; STEPS + 1],
+    covered: [f32; STEPS + 1],
 }
 
-/// How far the glide over `distance` has come after `t` seconds.
-fn glide(distance: f32, t: f32) -> f32 {
-    let total = glide_time(distance);
-    if total <= 0.0 {
-        return distance;
+/// The trapezoid up to `part` of one interval. Interpolate even for a full interval
+/// to preserve the rounding of the original sum.
+fn trapezoid(left: f32, right: f32, part: f32) -> f32 {
+    let end = left + (right - left) * part;
+    (left + end) / 2.0 * STEP * part
+}
+
+impl Glide {
+    fn new(total: f32) -> Self {
+        let ramp = (RAMP / total).min(0.5);
+        let mut speed = [0.0; STEPS + 1];
+        let mut covered = [0.0; STEPS + 1];
+        speed[0] = relative_speed(0.0, ramp);
+        for i in 1..=STEPS {
+            speed[i] = relative_speed(i as f32 * STEP, ramp);
+            covered[i] = covered[i - 1] + trapezoid(speed[i - 1], speed[i], 1.0);
+        }
+        Self { total, speed, covered }
     }
-    let u = (t / total).clamp(0.0, 1.0);
-    let ramp = (RAMP / total).min(0.5);
-    distance * covered(u, ramp) / covered(1.0, ramp)
+
+    fn offset(&self, distance: f32, t: f32) -> f32 {
+        let u = (t / self.total).clamp(0.0, 1.0);
+        // A power of two makes the grid points and the interval lookup exact.
+        const { assert!(STEPS.is_power_of_two()) };
+        let i = ((u / STEP) as usize).min(STEPS - 1);
+        let part = (u - i as f32 * STEP) / STEP;
+        let covered = self.covered[i] + trapezoid(self.speed[i], self.speed[i + 1], part);
+        distance * covered / self.covered[STEPS]
+    }
 }
 
 /// How far the way back has come after `t` of its [`RETURN`] seconds, as a share:
@@ -133,6 +142,8 @@ struct MarqueeState {
     /// Where the text is in its cycle is counted from this moment. It may lie in the
     /// future (the text waits for it at its start).
     since: Time,
+    /// Only a scrolling title needs a table. Reuse its allocation on resize.
+    glide: Cell<Option<Box<Glide>>>,
     /// When the pending timer fires, and the timer.
     wake: Option<(Time, Task<()>)>,
     /// Whether it scrolls.
@@ -155,6 +166,7 @@ impl MarqueeState {
         Self {
             label,
             since: now,
+            glide: Cell::new(None),
             wake: None,
             active,
             hover: None,
@@ -167,12 +179,14 @@ impl MarqueeState {
     fn restart(&mut self, text: SharedString, now: Time, clock: &Clock) {
         self.label.set(text, clock);
         self.since = now;
+        self.glide.set(None);
         self.wake = None;
         self.back = (0.0, Time(f64::MIN));
     }
 
     /// Cut off, nothing looked at: with reduced motion and in the saver tier.
     fn cut_off(&mut self, now: Time) {
+        self.glide.set(None);
         self.hover = None;
         self.wake = None;
         self.active = false;
@@ -184,6 +198,7 @@ impl MarqueeState {
     /// The text fits: nothing moves, nothing is hidden; if it is looked at by the cursor
     /// and stops fitting, it starts from its beginning and is shown whole.
     fn fits(&mut self, cursor: bool, now: Time) {
+        self.glide.set(None);
         self.hover = None;
         self.wake = None;
         self.active = cursor;
@@ -214,7 +229,8 @@ impl MarqueeState {
             self.reveal = clock.tween_at(now, from, 1.0, scaled(REVEAL, 1.0 - from));
         } else {
             // Back to the start first, then the ellipsis returns.
-            let offset = if self.active { cycle(elapsed(now, self.since), overflow).0 } else { 0.0 };
+            let offset = if self.active { self.cycle(elapsed(now, self.since), overflow).0 } else { 0.0 };
+            self.glide.set(None);
             let offset = offset.max(returning);
             self.back = (offset, now);
             let wait = if offset > 0.5 { RETURN } else { 0.0 };
@@ -228,8 +244,37 @@ impl MarqueeState {
     /// if it does while looked at.
     fn place(&self, now: Time, active: bool, overflow: f32) -> (f32, Option<f32>) {
         let returning = back_offset(self.back.0, now.since(self.back.1));
-        let (cycled, rest) = if active { cycle(elapsed(now, self.since), overflow) } else { (0.0, None) };
+        let (cycled, rest) = if active { self.cycle(elapsed(now, self.since), overflow) } else { (0.0, None) };
         (cycled + returning, rest)
+    }
+
+    /// Before the cycle begins the text rests at its start. Each pause returns the
+    /// time left until the next movement.
+    fn cycle(&self, elapsed: f32, overflow: f32) -> (f32, Option<f32>) {
+        if elapsed < 0.0 {
+            return (0.0, Some(REST_START - elapsed));
+        }
+        let distance = overflow + END_GAP;
+        let travel = glide_time(distance);
+        let arrived = REST_START + travel;
+        let leaves = arrived + REST_END;
+        let period = leaves + RETURN;
+        let phase = elapsed.rem_euclid(period);
+        if phase < REST_START {
+            (0.0, Some(REST_START - phase))
+        } else if phase < arrived {
+            let mut glide = self.glide.take().unwrap_or_else(|| Box::new(Glide::new(travel)));
+            if glide.total != travel {
+                *glide = Glide::new(travel);
+            }
+            let offset = glide.offset(distance, phase - REST_START);
+            self.glide.set(Some(glide));
+            (offset, None)
+        } else if phase < leaves {
+            (distance, Some(leaves - phase))
+        } else {
+            (distance * (1.0 - back(phase - leaves)), None)
+        }
     }
 
     /// Whether the text is cut off and stays so.
@@ -286,30 +331,6 @@ fn cut_index(text: &str, width: f32, font: gpui::Font, size: gpui::Pixels, cx: &
 /// What a cut-off text ends with.
 const ELLIPSIS: &str = "…";
 
-/// Where the text is in its cycle at `elapsed` seconds: its offset from the start,
-/// whether it is moving, and when it starts to move again if it rests. Before the
-/// start of the cycle (`elapsed` below zero) it rests at its start.
-fn cycle(elapsed: f32, overflow: f32) -> (f32, Option<f32>) {
-    if elapsed < 0.0 {
-        return (0.0, Some(REST_START - elapsed));
-    }
-    let distance = overflow + END_GAP;
-    let travel = glide_time(distance);
-    let arrived = REST_START + travel;
-    let leaves = arrived + REST_END;
-    let period = leaves + RETURN;
-    let phase = elapsed.rem_euclid(period);
-    if phase < REST_START {
-        (0.0, Some(REST_START - phase))
-    } else if phase < arrived {
-        (glide(distance, phase - REST_START), None)
-    } else if phase < leaves {
-        (distance, Some(leaves - phase))
-    } else {
-        (distance * (1.0 - back(phase - leaves)), None)
-    }
-}
-
 /// A line of text that fills its parent and scrolls when it is wider, while the
 /// pointer rests on it. The parent gives it a width and a height (a line's) and the
 /// text style; `id` tells it apart from other marquees of the same view.
@@ -349,6 +370,8 @@ pub fn marquee_from_rest(id: impl Into<ElementId>, text: impl Into<SharedString>
 enum Body {
     /// The text as a plain element, cut off with an ellipsis where it does not fit.
     Still(AnyElement),
+    /// A single line already shaped to test whether it fits.
+    Fits(Box<ShapedLine>, Pixels),
     Moving(Box<MovingLine>),
 }
 
@@ -366,6 +389,10 @@ impl Drawn {
         }
         match self.body {
             Body::Still(mut element) => element.paint(window, cx),
+            Body::Fits(line, height) => window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                line.paint_background(bounds.origin, height, TextAlign::Left, None, window, cx).ok();
+                line.paint(bounds.origin, height, TextAlign::Left, None, window, cx).ok();
+            }),
             Body::Moving(line) => window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 line.paint(bounds, window, cx);
             }),
@@ -523,7 +550,16 @@ fn prepare(
     let overflow = f32::from(shaped.width) - width;
     if overflow <= 0.5 {
         state.update(cx, |state, _| state.fits(cursor, now));
-        return Drawn { body: stationary(&state, window, cx), hover: None };
+        // Plain left-aligned text already fits its clip. Reuse the measured
+        // glyphs and the same snapped line height as GPUI's text element.
+        // Leave fractional overflows to GPUI's normal truncation rules.
+        let body = if overflow <= 0.0 && style.text_align == TextAlign::Left && !state.read(cx).label.is_animating(now)
+        {
+            Body::Fits(Box::new(shaped), window.pixel_snap(style.line_height_in_pixels(window.rem_size())))
+        } else {
+            stationary(&state, window, cx)
+        };
+        return Drawn { body, hover: None };
     }
 
     let (active, turned) = {
@@ -636,37 +672,106 @@ mod tests {
 
     #[test]
     fn the_text_rests_glides_rests_and_returns() {
+        let text = state(true);
         let overflow = 100.0;
         let distance = overflow + END_GAP;
         let travel = glide_time(distance);
-        assert_eq!(cycle(0.0, overflow), (0.0, Some(REST_START)));
-        let (offset, rest) = cycle(REST_START + travel / 2.0, overflow);
+        assert_eq!(text.cycle(0.0, overflow), (0.0, Some(REST_START)));
+        let (offset, rest) = text.cycle(REST_START + travel / 2.0, overflow);
         assert!(rest.is_none() && (offset - distance / 2.0).abs() < 0.5, "symmetric glide: {offset}");
-        let (offset, rest) = cycle(REST_START + travel + 0.1, overflow);
+        let (offset, rest) = text.cycle(REST_START + travel + 0.1, overflow);
         assert_eq!(offset, distance);
         assert!(rest.is_some_and(|rest| (rest - (REST_END - 0.1)).abs() < 1e-3), "{rest:?}");
         const { assert!(REST_START > REST_END, "it rests longer where it is read") };
         // The way back is quick, and as quick for any distance.
         let leaves = REST_START + travel + REST_END;
-        let (offset, rest) = cycle(leaves + RETURN / 2.0, overflow);
+        let (offset, rest) = text.cycle(leaves + RETURN / 2.0, overflow);
         assert!(rest.is_none() && (offset - distance / 2.0).abs() < 0.01, "{offset}");
-        let (offset, rest) = cycle(leaves + RETURN + 0.01, overflow);
+        let (offset, rest) = text.cycle(leaves + RETURN + 0.01, overflow);
         assert!(offset == 0.0 && rest.is_some_and(|rest| (rest - (REST_START - 0.01)).abs() < 1e-3));
         let far = 1200.0 + END_GAP;
         let far_leaves = REST_START + glide_time(far) + REST_END;
-        assert!(cycle(far_leaves + RETURN + 0.01, 1200.0).0 == 0.0, "back within the same time");
+        assert!(text.cycle(far_leaves + RETURN + 0.01, 1200.0).0 == 0.0, "back within the same time");
+    }
+
+    /// The original integration, repeated for each position without a table.
+    fn uncached_covered(u: f32, ramp: f32) -> f32 {
+        let u = u.clamp(0.0, 1.0);
+        let h = 1.0 / STEPS as f32;
+        let mut sum = 0.0;
+        let mut left = relative_speed(0.0, ramp);
+        for step in 0..STEPS {
+            let start = step as f32 * h;
+            if start >= u {
+                break;
+            }
+            let right = relative_speed(start + h, ramp);
+            let part = ((u - start) / h).min(1.0);
+            let end = left + (right - left) * part;
+            sum += (left + end) / 2.0 * h * part;
+            left = right;
+        }
+        sum
+    }
+
+    #[test]
+    fn cached_positions_match_the_original_in_both_directions_after_resizing() {
+        let text = state(true);
+        // Include pairs with the same duration but different distances at both limits.
+        for overflow in [0.51, 15.0, 80.25, 300.75, 1200.0, 20_000.0, 80.25] {
+            let distance = overflow + END_GAP;
+            let travel = glide_time(distance);
+            let ramp = (RAMP / travel).min(0.5);
+            let full = uncached_covered(1.0, ramp);
+            let leaves = REST_START + travel + REST_END;
+            for sample in 0..4 * STEPS {
+                let fraction = sample as f32 / (4 * STEPS) as f32;
+                let at = REST_START + travel * fraction;
+                let u = (at - REST_START) / travel;
+                let expected = distance * uncached_covered(u, ramp) / full;
+                assert_eq!(text.cycle(at, overflow).0.to_bits(), expected.to_bits(), "out: {overflow} at {at}");
+
+                let at = leaves + RETURN * fraction;
+                let expected = distance * (1.0 - back(at - leaves));
+                assert_eq!(text.cycle(at, overflow).0.to_bits(), expected.to_bits(), "back: {overflow} at {at}");
+            }
+            assert_eq!(text.cycle(REST_START + travel, overflow).0.to_bits(), distance.to_bits());
+            assert_eq!(text.cycle(leaves + RETURN, overflow), (0.0, Some(REST_START)));
+        }
+    }
+
+    #[test]
+    fn only_a_scrolling_title_keeps_one_glide_table() {
+        const { assert!(size_of::<Glide>() <= 2 * 1024 + 16) };
+        let mut text = state(true);
+        let moving = Time(100.0).after(REST_START + 0.5);
+        assert_eq!(text.place(moving, false, 100.0), (0.0, None));
+        assert!(text.place(Time(100.5), true, 100.0).1.is_some());
+        assert!(text.cycle(REST_START, -END_GAP).1.is_some());
+        assert!(text.glide.get_mut().is_none());
+
+        assert!(text.place(moving, true, 100.0).0 > 0.0);
+        let storage = |text: &mut MarqueeState| std::ptr::from_ref(text.glide.get_mut().as_deref().unwrap());
+        let first = storage(&mut text);
+        for overflow in [100.0, 0.51, 300.0, 1200.0] {
+            assert!(text.place(moving, true, overflow).0 > 0.0);
+            assert_eq!(storage(&mut text), first);
+        }
+        text.fits(true, moving);
+        assert!(text.glide.get_mut().is_none());
     }
 
     /// The speed of a glide at `t` seconds, measured over a short step.
     fn speed_at(distance: f32, t: f32) -> f32 {
         let step = 1.0 / 480.0;
-        (glide(distance, t + step) - glide(distance, t)) / step
+        let glide = Glide::new(glide_time(distance));
+        (glide.offset(distance, t + step) - glide.offset(distance, t)) / step
     }
 
     /// The speed of the glide over `distance` near its ends, between the ramps.
     fn edge_speed(distance: f32) -> f32 {
         let total = glide_time(distance);
-        distance / (total * covered(1.0, (RAMP / total).min(0.5)))
+        distance / (total * uncached_covered(1.0, (RAMP / total).min(0.5)))
     }
 
     #[test]
@@ -701,17 +806,18 @@ mod tests {
         // A longer text goes faster.
         let speeds = [20.0, 80.0, 300.0, 1500.0].map(|overflow: f32| edge_speed(overflow + END_GAP));
         assert!(speeds.windows(2).all(|pair| pair[0] < pair[1]), "{speeds:?}");
-        assert!((glide(3.0, 10.0) - 3.0).abs() < 1e-4, "a short glide lands");
+        assert!((Glide::new(glide_time(3.0)).offset(3.0, 10.0) - 3.0).abs() < 1e-4, "a short glide lands");
     }
 
     #[test]
     fn the_glide_is_continuous_and_monotonic() {
         let distance = 140.0;
         let total = glide_time(distance);
+        let glide = Glide::new(total);
         let mut previous = 0.0;
         let mut t = 0.0;
         while t <= total + 0.01 {
-            let value = glide(distance, t);
+            let value = glide.offset(distance, t);
             assert!(value >= previous - 1e-4 && value - previous < 1.0, "{t}: {previous} -> {value}");
             previous = value;
             t += 0.005;
@@ -735,13 +841,14 @@ mod tests {
     fn step_error(overflow: f32, hz: f32, scale: f32, snap: fn(f32, f32) -> f32) -> f32 {
         let distance = overflow + END_GAP;
         let total = glide_time(distance);
+        let glide = Glide::new(total);
         // The middle of the glide, between its ramps.
         let (from, to) = (RAMP + 0.1, total - RAMP - 0.1);
         let frames = ((to - from) * hz) as usize;
         (0..frames)
             .map(|frame| {
                 let t = from + frame as f32 / hz;
-                let (a, b) = (glide(distance, t), glide(distance, t + 1.0 / hz));
+                let (a, b) = (glide.offset(distance, t), glide.offset(distance, t + 1.0 / hz));
                 ((snap(b, scale) - snap(a, scale)) - (b - a) * scale).abs()
             })
             .fold(0.0, f32::max)
@@ -824,8 +931,9 @@ mod tests {
         let (before, _) = text.place(left, true, overflow);
         assert!(before > 5.0);
         text.turn(&clock, left, false, false, overflow);
+        assert!(text.glide.get_mut().is_none());
         let (after, rest) = text.place(left, false, overflow);
-        assert!((after - before).abs() < 1e-3, "no jump: {before} -> {after}");
+        assert_eq!(after.to_bits(), before.to_bits(), "no jump: {before} -> {after}");
         assert!(rest.is_none());
         // It goes back evenly and arrives in RETURN seconds, the ellipsis still away.
         let mut previous = after;
@@ -920,10 +1028,12 @@ mod tests {
     fn nothing_is_looked_at_with_reduced_motion() {
         let mut text = state(true);
         text.hover = Some(Time(0.0));
-        text.cut_off(Time(10.0));
+        assert!(text.place(Time(104.0), true, 100.0).0 > 0.0);
+        text.cut_off(Time(104.0));
+        assert!(text.glide.get_mut().is_none());
         assert!(text.hover.is_none() && !text.active);
         assert_eq!(text.label.text(), "A title that does not fit", "the text stays");
-        assert!(text.resting(Time(10.0), false));
+        assert!(text.resting(Time(104.0), false));
     }
 
     #[test]
@@ -931,7 +1041,9 @@ mod tests {
         let clock = Clock::new();
         let mut text = state(false);
         text.turn(&clock, Time(100.0), true, true, 100.0);
+        assert!(text.place(Time(104.0), true, 100.0).0 > 0.0);
         text.restart("Another".into(), Time(130.0), &clock);
+        assert!(text.glide.get_mut().is_none());
         assert_eq!(text.label.text(), "Another");
         assert_eq!(text.place(Time(130.0), true, 100.0).0, 0.0);
         assert!(text.place(Time(130.0), true, 100.0).1.is_some());
@@ -939,7 +1051,7 @@ mod tests {
 
     #[test]
     fn the_cycle_before_its_start_rests() {
-        let (offset, rest) = cycle(-0.4, 100.0);
+        let (offset, rest) = state(true).cycle(-0.4, 100.0);
         assert_eq!(offset, 0.0);
         assert!(rest.is_some_and(|rest| (rest - (REST_START + 0.4)).abs() < 1e-5));
     }
