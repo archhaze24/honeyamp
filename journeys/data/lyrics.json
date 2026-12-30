@@ -342,7 +342,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L631",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L638",
       "clips": [
         "focus-lyric-link.gif",
         "artist-focus.gif"
@@ -357,7 +357,7 @@
       "response": "The label color or button background changes gradually.",
       "check": "Moving away restores the original appearance.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L726",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L733",
       "clips": [
         "focus-lyric-link-hover.gif",
         "focus-full-link-hover.gif"
@@ -927,7 +927,7 @@
         "lyrics-visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L429",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L434",
       "clips": [
         "focus-full-halo.gif"
       ]
@@ -944,7 +944,7 @@
         "lyrics-visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L518",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L523",
       "clips": [
         "focus-full-drift.gif"
       ]
@@ -1023,7 +1023,7 @@
       "check": "Moving away returns the title to the start. Saver mode and reduced motion keep the ellipsis.",
       "keys": "Hover",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1101",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1115",
       "clips": [
         "title-scroll.gif"
       ]
