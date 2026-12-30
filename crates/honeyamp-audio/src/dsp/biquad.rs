@@ -13,7 +13,7 @@ pub(super) struct Biquad {
     a: [f64; 2],
 }
 
-/// Two delays per channel in transposed direct form II.
+/// Transposed direct form II. Each delay holds a stereo pair.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Delays([[f64; 2]; 2]);
 
@@ -113,7 +113,8 @@ impl Biquad {
             return Some(Delays::default());
         }
         let scale = (next.history_gain / self.history_gain).clamp(-2.0, 2.0) * 0.5;
-        for [z1, z2] in &mut delays.0 {
+        let [first, second] = &mut delays.0;
+        for (z1, z2) in first.iter_mut().zip(second) {
             let half_sum = (*z1 + *z2) * sum * scale;
             let half_difference = (*z1 - *z2) * difference * scale;
             *z1 = half_sum + half_difference;
@@ -133,19 +134,61 @@ impl Biquad {
     }
 
     pub(super) fn apply(&self, frame: &mut [f64; 2], delays: &mut Delays) {
+        self.apply_block(std::array::from_mut(frame), delays);
+    }
+
+    pub(super) fn apply_block<const N: usize>(&self, frames: &mut [[f64; 2]; N], delays: &mut Delays) {
         let [b0, b1, b2] = self.b;
         let [a1, a2] = self.a;
-        for (sample, [z1, z2]) in frame.iter_mut().zip(&mut delays.0) {
-            let input = *sample;
-            let output = b0 * input + *z1;
-            *z1 = b1 * input - a1 * output + *z2;
-            *z2 = b2 * input - a2 * output;
-            // Drop both delays together before a decaying tail reaches f64 subnormals.
-            if !(1e-100..f64::INFINITY).contains(&(z1.abs() + z2.abs())) {
-                *z1 = 0.0;
-                *z2 = 0.0;
+        let [mut z1, mut z2] = delays.0;
+        for frame in frames {
+            for (i, sample) in frame.iter_mut().enumerate() {
+                let input = *sample;
+                let output = b0 * input + z1[i];
+                let first = b1 * input - a1 * output + z2[i];
+                let second = b2 * input - a2 * output;
+                // Drop both delays together before a decaying tail reaches f64 subnormals.
+                let keep = (1e-100..f64::INFINITY).contains(&(first.abs() + second.abs()));
+                z1[i] = if keep { first } else { 0.0 };
+                z2[i] = if keep { second } else { 0.0 };
+                *sample = output;
             }
-            *sample = output;
         }
+        delays.0 = [z1, z2];
+    }
+}
+
+#[test]
+fn stereo_blocks_match_the_scalar_filter_and_both_delays_bit_for_bit() {
+    let filter = Biquad::new(Band { gain_db: 6.0, ..Band::default() }, 48_000);
+    let [b0, b1, b2] = filter.b;
+    let [a1, a2] = filter.a;
+    let mut delays = Delays::default();
+    let mut scalar = [[0.0; 2]; 2];
+    for mut block in [
+        [[1e-102, -1e-98], [0.0, 0.0], [1.0, -0.5], [-0.75, 0.25]],
+        [[0.0; 2]; 4],
+        [[f64::MAX, 0.125], [0.0, 0.25], [-0.0, -f64::MAX], [0.0, 0.0]],
+        [[0.125, -0.25]; 4],
+    ] {
+        // Keep the original channel-major calculation independent of the block implementation.
+        let mut expected = block;
+        for frame in &mut expected {
+            for (sample, [z1, z2]) in frame.iter_mut().zip(&mut scalar) {
+                let input = *sample;
+                let output = b0 * input + *z1;
+                *z1 = b1 * input - a1 * output + *z2;
+                *z2 = b2 * input - a2 * output;
+                if !(1e-100..f64::INFINITY).contains(&(z1.abs() + z2.abs())) {
+                    *z1 = 0.0;
+                    *z2 = 0.0;
+                }
+                *sample = output;
+            }
+        }
+        filter.apply_block(&mut block, &mut delays);
+        assert_eq!(block.map(|f| f.map(f64::to_bits)), expected.map(|f| f.map(f64::to_bits)));
+        let [[l1, l2], [r1, r2]] = scalar;
+        assert_eq!(delays.0.map(|z| z.map(f64::to_bits)), [[l1, r1], [l2, r2]].map(|z| z.map(f64::to_bits)));
     }
 }

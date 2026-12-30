@@ -476,6 +476,82 @@ fn equalizer_and_compressor_are_independent_of_callback_boundaries() {
     assert_eq!(audio, expected);
 }
 
+fn compare_eq_callback(blocks: &mut Processor, single: &mut Processor, samples: usize) {
+    let mut audio: Vec<_> = (0..samples)
+        .map(|i| match i % 47 {
+            0 => f32::from_bits(1),
+            1 => -f32::MIN_POSITIVE,
+            9 => f32::NAN,
+            16 => f32::INFINITY,
+            23 => f32::NEG_INFINITY,
+            44 => -0.0,
+            _ => (i * 131 % 521) as f32 / 261.0 - 1.0,
+        })
+        .collect();
+    if !samples.is_multiple_of(2) {
+        audio[samples - 1] = f32::from_bits(0x7fc0_0001);
+    }
+    let mut expected = audio.clone();
+    for frame in expected.as_chunks_mut::<2>().0 {
+        single.process(frame);
+    }
+    blocks.process(&mut audio);
+    for (i, (actual, expected)) in audio.into_iter().zip(expected).enumerate() {
+        assert_eq!(actual.to_bits(), expected.to_bits(), "sample {i} of {samples}");
+    }
+}
+
+#[test]
+fn stereo_eq_blocks_and_tails_match_single_frames() {
+    let cases = [
+        (1, 44_100, false, false),
+        (5, RATE, true, true),
+        (MAX_BANDS, RATE, false, false),
+        (MAX_BANDS, 384_000, true, false),
+    ];
+    for (count, rate, compress, mono) in cases {
+        let mut eq = equalizer(graphic_bands(count));
+        eq.bands.truncate(count);
+        for (i, band) in eq.bands.iter_mut().enumerate() {
+            band.gain_db = [2.0, -1.0, 3.0, -2.0][i % 4];
+        }
+        eq.preamp_db = -3.0;
+        eq.compressor.enabled = compress;
+        eq.mono = mono;
+        let plan = eq.prepare(rate).unwrap();
+        let mut blocks = Processor::new(plan);
+        let mut single = Processor::new(plan);
+        for samples in (0..=17).chain([63, 128, 255, 512, 1024, 1025, 4096]) {
+            compare_eq_callback(&mut blocks, &mut single, samples);
+        }
+    }
+}
+
+#[test]
+fn stereo_eq_blocks_preserve_history_through_interrupted_edits_and_bypass() {
+    let mut eq = equalizer(vec![
+        Band { gain_db: 2.0, kind: FilterKind::HighShelf, ..Band::default() },
+        Band { frequency_hz: 50.0, q: 12.0, kind: FilterKind::Notch, ..Band::default() },
+    ]);
+    eq.compressor.enabled = true;
+    let start = eq.prepare(RATE).unwrap();
+    let mut blocks = Processor::new(start);
+    let mut single = Processor::new(start);
+    compare_eq_callback(&mut blocks, &mut single, 513);
+
+    eq.bands[0].gain_db = 1.9;
+    let retuned = eq.prepare(RATE).unwrap();
+    eq.bands[0].gain_db = 0.0;
+    eq.mono = true;
+    let notch = eq.prepare(RATE).unwrap();
+    let dry = DspPlan::bypass(RATE);
+    for (plan, samples) in [(retuned, 173), (notch, 2049), (notch, 512), (dry, 1025), (start, 1024), (start, 257)] {
+        blocks.set_plan(plan);
+        single.set_plan(plan);
+        compare_eq_callback(&mut blocks, &mut single, samples);
+    }
+}
+
 #[test]
 fn changing_only_preamp_preserves_the_existing_filter_tail() {
     let mut eq = equalizer(vec![Band { frequency_hz: 20.0, q: 12.0, gain_db: 12.0, ..Band::default() }]);

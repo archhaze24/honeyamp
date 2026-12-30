@@ -2,6 +2,11 @@ use super::{Compressor, DspPlan, MAX_BANDS, biquad::Delays};
 use crate::limiter::PeakEnvelope;
 use crate::loudness::db_to_linear;
 
+fn input_frame(frame: [f32; 2]) -> [f64; 2] {
+    // A bad source sample must not poison the feedback path for the rest of the track.
+    frame.map(|sample| if sample.is_finite() { f64::from(sample) } else { 0.0 })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Dynamics {
     threshold: f64,
@@ -66,7 +71,7 @@ impl FilterHistory {
 
     pub(crate) fn advance(&mut self, input: &[f32]) {
         for frame in input.as_chunks::<2>().0 {
-            let mut frame = frame.map(|v| if v.is_finite() { f64::from(v) } else { 0.0 });
+            let mut frame = input_frame(*frame);
             for (filter, state) in self.plan.filters().iter().zip(&mut self.delays) {
                 filter.apply(&mut frame, state);
             }
@@ -127,6 +132,10 @@ impl Chain {
         for (filter, delays) in self.plan.filters().iter().zip(&mut self.delays) {
             filter.apply(&mut frame, delays);
         }
+        self.after_eq(frame)
+    }
+
+    fn after_eq(&mut self, mut frame: [f64; 2]) -> [f64; 2] {
         frame[0] *= self.plan.preamp;
         frame[1] *= self.plan.preamp;
         if let Some(dynamics) = &self.plan.dynamics {
@@ -213,10 +222,26 @@ impl Processor {
         if self.previous.is_none() && self.active.plan.is_bypassed() {
             return;
         }
+        let mut frames = stereo.as_chunks_mut::<2>().0;
+        if self.previous.is_none() && !self.active.plan.filters().is_empty() {
+            // Reuse each band's coefficients and stereo delays across a short block.
+            // Keep the entire cascade in f64 and finish leftover frames immediately.
+            let (blocks, tail) = frames.as_chunks_mut::<4>();
+            for block in blocks {
+                let mut samples = block.map(input_frame);
+                for (filter, delays) in self.active.plan.filters().iter().zip(&mut self.active.delays) {
+                    filter.apply_block(&mut samples, delays);
+                }
+                for (frame, filtered) in block.iter_mut().zip(samples) {
+                    let output = self.active.after_eq(filtered);
+                    *frame = self.output_frame(output);
+                }
+            }
+            frames = tail;
+        }
         let fade_frames = self.active.plan.sample_rate.div_ceil(100);
-        for frame in stereo.as_chunks_mut::<2>().0 {
-            // A bad source sample must not poison the feedback path for the rest of the track.
-            let input = frame.map(|sample| if sample.is_finite() { f64::from(sample) } else { 0.0 });
+        for frame in frames {
+            let input = input_frame(*frame);
             let mut output = self.active.process(input);
             if let Some(previous) = &mut self.previous {
                 self.elapsed += 1;
@@ -237,12 +262,13 @@ impl Processor {
                     }
                 }
             }
-            // Extreme stacks can exceed even the float range. Keep the ratio between
-            // channels, leaving ordinary peaks above full scale for the output limiter.
-            *frame = self
-                .overflow
-                .apply(output, f64::from(f32::MAX))
-                .map(|sample| if sample.is_subnormal() { 0.0 } else { sample });
+            *frame = self.output_frame(output);
         }
+    }
+
+    fn output_frame(&mut self, output: [f64; 2]) -> [f32; 2] {
+        // Extreme stacks can exceed even the float range. Keep the ratio between
+        // channels, leaving ordinary peaks above full scale for the output limiter.
+        self.overflow.apply(output, f64::from(f32::MAX)).map(|sample| if sample.is_subnormal() { 0.0 } else { sample })
     }
 }
