@@ -168,7 +168,7 @@ pub(super) fn preset_text(text: &str) -> Result<&str, &'static str> {
 }
 
 pub fn built_in_presets() -> Vec<Preset> {
-    // Estimate headroom once for previews before the player knows the output rate.
+    // Give each preset fixed headroom. Only Auto adjusts it after a band edit.
     static PRESETS: LazyLock<Vec<Preset>> = LazyLock::new(|| {
         use FilterKind::{HighShelf, LowShelf, Peak};
 
@@ -177,14 +177,14 @@ pub fn built_in_presets() -> Vec<Preset> {
                 .iter()
                 .map(|&(kind, frequency_hz, gain_db, q)| Band { enabled: true, kind, frequency_hz, gain_db, q })
                 .collect();
-            let mut eq = EqBank { bands, preamp_db: 0.0, auto_preamp: true };
+            let mut eq = EqBank::new(bands);
             eq.preamp_db =
                 eq.dsp(true, Compressor::default(), false).prepare(48_000).expect("built-in EQ").auto_preamp_db();
             Preset { name: name.into(), mode: EqMode::Parametric, eq, chain: None }
         }
 
         vec![
-            Preset { name: "Flat".into(), mode: EqMode::Graphic, eq: EqBank::flat(graphic_bands(10)), chain: None },
+            Preset { name: "Flat".into(), mode: EqMode::Graphic, eq: EqBank::new(graphic_bands(10)), chain: None },
             parametric("Warm bass", &[(LowShelf, 105.0, 5.0, 0.9), (Peak, 350.0, -1.5, 1.4), (Peak, 5500.0, 1.0, 0.6)]),
             parametric(
                 "Clear vocals",

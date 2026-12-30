@@ -8,14 +8,29 @@ use std::io::{self, Read};
 use std::path::Path;
 
 const LIBRARY_BYTES: usize = 8 * 1024 * 1024;
+const LIBRARY_VERSION: u32 = 1;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SoundLibrary {
+    // Missing in files written before automatic preamp became opt-in.
+    #[serde(default)]
+    version: u32,
     /// Settings for unassigned outputs, plus the dynamics and timing shared by all outputs.
     pub settings: SoundSettings,
     pub presets: Vec<Preset>,
     outputs: BTreeMap<String, Equalizer>,
+}
+
+impl Default for SoundLibrary {
+    fn default() -> Self {
+        Self {
+            version: LIBRARY_VERSION,
+            settings: SoundSettings::default(),
+            presets: Vec::new(),
+            outputs: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -72,12 +87,41 @@ impl SoundLibrary {
             Err(e) => return Err(e.to_string()),
         };
         let mut library: Self = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        if library.version == 0 {
+            library.migrate_preamp();
+        }
         library.validate()?;
         library.settings = library.settings.for_restart();
         Ok(library)
     }
 
+    fn migrate_preamp(&mut self) {
+        let mut old_default = Equalizer::capture(&SoundSettings::default());
+        old_default.mode = EqMode::Graphic;
+        old_default.graphic.auto_preamp = true;
+        old_default.parametric.auto_preamp = true;
+
+        // The old format recorded the last estimate but couldn't distinguish
+        // an explicit Auto choice from the default. Keep that gain until edited.
+        let mut shared = Equalizer::capture(&self.settings);
+        for eq in std::iter::once(&mut shared).chain(self.outputs.values_mut()) {
+            if *eq == old_default {
+                eq.mode = EqMode::Parametric;
+            }
+            eq.graphic.auto_preamp = false;
+            eq.parametric.auto_preamp = false;
+        }
+        shared.restore(&mut self.settings);
+        for preset in &mut self.presets {
+            preset.eq.auto_preamp = false;
+        }
+        self.version = LIBRARY_VERSION;
+    }
+
     fn validate(&self) -> Result<(), &'static str> {
+        if self.version != LIBRARY_VERSION {
+            return Err("Unsupported sound library version");
+        }
         self.settings.validate()?;
         for preset in &self.presets {
             preset.validate()?;
@@ -218,9 +262,61 @@ mod tests {
     use honeyamp_audio::PlaybackSpeed;
 
     #[test]
+    fn unversioned_profiles_keep_their_gains_and_only_untouched_equalizers_change_mode() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("sound.json");
+        let mut old = SoundLibrary::default();
+        old.settings.mode = EqMode::Graphic;
+        old.settings.graphic.auto_preamp = true;
+        old.settings.parametric.auto_preamp = true;
+        old.settings.mono = true;
+        let mut edited = old.settings.clone();
+        old.assign("desk", &edited).unwrap();
+        edited.graphic.bands[3].gain_db = 4.;
+        edited.graphic.preamp_db = -4.;
+        edited.parametric.bands[2].gain_db = 3.;
+        edited.parametric.preamp_db = -3.;
+        old.assign("usb", &edited).unwrap();
+        old.insert(Preset::capture("Saved", &edited, PresetScope::Chain)).unwrap();
+        let mut manual = old.settings.clone();
+        manual.graphic.auto_preamp = false;
+        old.assign("manual", &manual).unwrap();
+        let mut file = serde_json::to_value(&old).unwrap();
+        file.as_object_mut().unwrap().remove("version");
+        std::fs::write(&path, file.to_string()).unwrap();
+
+        let mut library = SoundLibrary::load(&path).unwrap();
+        assert_eq!(library.settings, SoundSettings { mono: true, ..Default::default() });
+        assert_eq!(library.for_output(Some("desk")), library.settings);
+        edited.graphic.auto_preamp = false;
+        edited.parametric.auto_preamp = false;
+        assert_eq!(library.for_output(Some("usb")), edited);
+        assert_eq!(library.presets, [Preset::capture("Saved", &edited, PresetScope::Chain)]);
+        manual.parametric.auto_preamp = false;
+        assert_eq!(library.for_output(Some("manual")), manual);
+
+        // Explicit choices can now match the old defaults exactly.
+        library.settings = old.settings;
+        library.assign("desk", &library.settings.clone()).unwrap();
+        let imported = Preset::from_json(&old.presets[0].to_json().unwrap()).unwrap();
+        library.insert(imported).unwrap();
+        library.save(&path).unwrap();
+        assert_eq!(SoundLibrary::load(&path).unwrap(), library);
+    }
+
+    #[test]
+    fn unsupported_sound_library_versions_are_rejected() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("sound.json");
+        std::fs::write(&path, format!(r#"{{"version":{}}}"#, LIBRARY_VERSION + 1)).unwrap();
+        assert!(SoundLibrary::load(&path).is_err());
+    }
+
+    #[test]
     fn changing_output_restores_both_equalizers_and_keeps_playback_speed() {
         let mut library = SoundLibrary::default();
         let mut headphones = library.for_output(None);
+        headphones.mode = EqMode::Graphic;
         headphones.graphic.bands[0].gain_db = 3.0;
         headphones.eq_enabled = true;
         library.assign("usb:1", &headphones).unwrap();
@@ -240,7 +336,8 @@ mod tests {
     #[test]
     fn the_engine_prepares_the_same_bank_and_headroom_as_the_editor() {
         let mut library = SoundLibrary::default();
-        let mut settings = SoundSettings { eq_enabled: true, ..Default::default() };
+        let mut settings = SoundSettings { mode: EqMode::Graphic, eq_enabled: true, ..Default::default() };
+        settings.graphic.auto_preamp = true;
         settings.graphic.bands[9].gain_db = 9.;
         settings.update_preamp(48_000).unwrap();
         library.assign("headphones", &settings).unwrap();
@@ -371,7 +468,7 @@ mod tests {
     fn import_keeps_builtins_and_conflicting_names() {
         let temp = tempfile::tempdir().unwrap();
         let mut library = SoundLibrary::default();
-        let mut eq = SoundSettings::default();
+        let mut eq = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
         let name = "Flat";
         eq.graphic.bands[2].gain_db = 4.;
         let mut p = Preset::capture(name, &eq, PresetScope::Eq);

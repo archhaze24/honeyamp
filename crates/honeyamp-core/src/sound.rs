@@ -19,8 +19,8 @@ pub use preset::{Chain, MAX_PRESET_BYTES, Preset, PresetScope, built_in_presets}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EqMode {
-    #[default]
     Graphic,
+    #[default]
     Parametric,
 }
 
@@ -34,8 +34,8 @@ pub struct EqBank {
 }
 
 impl EqBank {
-    fn flat(bands: Vec<Band>) -> Self {
-        Self { bands, preamp_db: 0.0, auto_preamp: true }
+    fn new(bands: Vec<Band>) -> Self {
+        Self { bands, preamp_db: 0.0, auto_preamp: false }
     }
 
     fn default_parametric() -> Self {
@@ -43,7 +43,7 @@ impl EqBank {
             .into_iter()
             .map(|frequency_hz| Band { frequency_hz, ..Band::default() })
             .collect();
-        Self::flat(bands)
+        Self::new(bands)
     }
 
     fn dsp(&self, eq_enabled: bool, compressor: Compressor, mono: bool) -> DspSettings {
@@ -94,8 +94,8 @@ impl Default for SoundSettings {
         Self {
             preset_name: None,
             eq_enabled: false,
-            mode: EqMode::Graphic,
-            graphic: EqBank::flat(graphic_bands(10)),
+            mode: EqMode::default(),
+            graphic: EqBank::new(graphic_bands(10)),
             parametric: EqBank::default_parametric(),
             compressor: Compressor::default(),
             mono: false,
@@ -176,7 +176,7 @@ impl SoundSettings {
     /// the original filter types, frequencies, widths and number of points.
     pub fn flatten(&mut self) {
         match self.mode {
-            EqMode::Graphic => self.graphic = EqBank::flat(graphic_bands(self.graphic.bands.len())),
+            EqMode::Graphic => self.graphic = EqBank::new(graphic_bands(self.graphic.bands.len())),
             EqMode::Parametric => self.parametric = EqBank::default_parametric(),
         }
     }

@@ -313,7 +313,7 @@ impl SoundWindow {
                 Key::Char('t') if eq => {
                     self.command(SoundCommand::Band(!self.settings.eq().bands[self.selected].enabled), cx);
                 }
-                Key::Char('a') if eq && mods.shift => self.activate(pages::preamp_toggle(&self.settings), window, cx),
+                Key::Char('a') if eq && mods.shift => self.command(pages::preamp_toggle(&self.settings), cx),
                 Key::Char('a') if parametric => self.command(SoundCommand::Add(None), cx),
                 Key::Char('f') if parametric => self.activate(Control::Kind, window, cx),
                 Key::Delete | Key::Backspace if parametric && self.settings.parametric.bands.len() > 1 => {

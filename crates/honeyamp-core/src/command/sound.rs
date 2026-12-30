@@ -574,6 +574,24 @@ mod tests {
     }
 
     #[test]
+    fn only_auto_adjusts_the_preamp_after_a_boost_and_reset_returns_to_manual() {
+        let mut settings = SoundSettings::default();
+        let mut band = 0;
+        for mode in ["parametric", "graphic 12"] {
+            let mut edit = |args: &str| {
+                SoundCommand::parse("eq", args).unwrap().edit(&mut settings, &mut band).unwrap();
+                settings.update_preamp(48_000).unwrap();
+                (settings.eq().auto_preamp, settings.eq().preamp_db)
+            };
+            assert_eq!(edit(mode), (false, 0.));
+            assert_eq!(edit("gain 4"), (false, 0.));
+            assert_eq!(edit("preamp auto"), (true, -4.));
+            assert_eq!(edit("reset"), (false, 0.));
+            assert_eq!(edit("gain 6"), (false, 0.));
+        }
+    }
+
+    #[test]
     fn linked_rate_and_independent_controls_do_not_reset_the_equalizer() {
         let mut settings = SoundSettings::default();
         let mut band = 0;
@@ -585,7 +603,7 @@ mod tests {
         assert!(!settings.linked);
         SoundCommand::ResetSpeed.edit(&mut settings, &mut band).unwrap();
         assert_eq!(settings.speed, PlaybackSpeed::default());
-        assert_eq!(settings.graphic.bands[0].gain_db, 4.);
+        assert_eq!(settings.eq().bands[0].gain_db, 4.);
         assert!(settings.eq_enabled);
     }
 }

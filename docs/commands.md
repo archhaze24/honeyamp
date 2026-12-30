@@ -108,7 +108,7 @@ You can also [bind them to keys](configuration.md#keymap). Values are absolute, 
 |---|---|
 | `eq`, `dsp` | Open Sound at the equalizer |
 | `eq on`, `eq off` | Enable or bypass the current EQ |
-| `eq reset` | Restore the five original filters in Parametric or zero the existing sliders in Graphic. Both restore automatic preamp |
+| `eq reset` | Restore the five original filters in Parametric or zero the existing sliders in Graphic. Both turn off Auto and reset the preamp to 0 dB |
 | `eq graphic 15`, `eq parametric` | Choose 3 to 32 sliders or switch to individual filters |
 | `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable or enable it |
 | `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Frequency and Q need Parametric |
@@ -120,10 +120,10 @@ You can also [bind them to keys](configuration.md#keymap). Values are absolute, 
 | `eq preset`, `eq preset Warm bass` | Browse presets or apply one by name |
 | `eq save My EQ`, `dsp save Night ride` | Save the equalizer or all effects. Omit the name to enter it in Sound |
 | `eq import`, `eq export`, `dsp export` | Import a preset, export the EQ or export all effects |
-| `eq assign on`, `eq assign off` | Remember the EQ for this output or return to the shared EQ |
+| `eq assign on`, `eq assign off` | Remember this output's EQ. Turning the assignment off discards its edits and restores the shared EQ |
 | `compressor`, `compressor on`, `compressor off` | Open Dynamics, enable compression or bypass it |
 | `compressor threshold -18`, `compressor ratio 3` | Set the starting level and ratio. Here, every 3 dB above −18 dB becomes 1 dB |
-| `compressor attack 10`, `compressor release 100`, `compressor makeup 2` | Set attack and release in milliseconds or gain after compression in dB |
+| `compressor attack 10`, `compressor release 100`, `compressor makeup 2` | Set [compression](playback.md#dynamics) timing in milliseconds or gain after compression in dB |
 | `dsp mono on`, `dsp mono off` | Mix both channels into each ear or restore stereo |
 | `speed nightcore`, `speed daycore` | Toggle 1.25× or 0.8× speed with matching pitch. Repeat to restore the previous settings |
 | `speed`, `speed reset` | Open Speed & pitch or restore normal speed and pitch |

@@ -1278,7 +1278,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Response** Press / to filter, then select a preset. Press p on the setting to edit it in Sound.
 
-**Check** Save a copy of a built-in preset. Switch between them and check the name in Sound. Cancel with Esc. Playback elsewhere disables the picker.
+**Check** Save an EQ with Auto on. Choose a built-in preset. Check its name and fixed preamp in Sound. Select your copy to restore Auto. Cancel with Esc. Playback elsewhere disables the picker.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L902) · [eq](commands.md#eq) · [Playback and audio](playback.md)
 

@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn exact_entry_depends_only_on_the_values_it_would_edit() {
-        let old = SoundSettings::default();
+        let old = SoundSettings { mode: honeyamp_core::sound::EqMode::Graphic, ..Default::default() };
         let mut changed = old.clone();
         let gain = Edit::Exact(Parameter::Gain);
         let tempo = Edit::Exact(Parameter::Tempo);

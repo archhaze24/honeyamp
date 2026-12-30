@@ -88,12 +88,12 @@ fn value(parameter: Parameter, number: f32) -> String {
     }
 }
 
-pub(super) fn preamp_toggle(settings: &SoundSettings) -> Control {
+pub(super) fn preamp_toggle(settings: &SoundSettings) -> SoundCommand {
     let eq = settings.eq();
     if eq.auto_preamp {
-        Command(Parameter::Preamp.set(eq.preamp_db).expect("validated preamp"))
+        Parameter::Preamp.set(eq.preamp_db).expect("validated preamp")
     } else {
-        Command(SoundCommand::AutoPreamp)
+        SoundCommand::AutoPreamp
     }
 }
 
@@ -142,7 +142,7 @@ fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) 
                 fields.push(Field(Parameter::Q));
                 rows.push(fields);
             }
-            let mut levels = vec![Field(Parameter::Preamp), preamp_toggle(settings)];
+            let mut levels = vec![Field(Parameter::Preamp), Command(preamp_toggle(settings))];
             if width < 540. {
                 rows.push(std::mem::take(&mut levels));
             }
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn tab_visits_the_selected_band_once_and_skips_unavailable_edits() {
-        let mut settings = SoundSettings::default();
+        let mut settings = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
         settings.resize_graphic(MAX_BANDS).unwrap();
         let graphic = order(&settings, 31, SoundPage::Equalizer);
         assert!(graphic.contains(&Control::Count));
@@ -564,15 +564,17 @@ mod tests {
 
     #[test]
     fn switching_to_manual_preamp_keeps_the_estimated_gain() {
-        let mut settings = SoundSettings::default();
+        let mut settings = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
+        settings.graphic.auto_preamp = true;
         settings.graphic.bands[3].gain_db = 4.;
         settings.update_preamp(48_000).unwrap();
         let before = settings.graphic.preamp_db;
-        let Command(manual) = preamp_toggle(&settings) else { panic!("missing preamp toggle") };
+        assert!(before < -3.9);
+        let manual = preamp_toggle(&settings);
         manual.edit(&mut settings, &mut 0).unwrap();
         assert_eq!(settings.graphic.preamp_db, before);
         assert!(!settings.graphic.auto_preamp);
-        assert_eq!(preamp_toggle(&settings), Command(SoundCommand::AutoPreamp));
+        assert_eq!(preamp_toggle(&settings), SoundCommand::AutoPreamp);
     }
 
     #[test]

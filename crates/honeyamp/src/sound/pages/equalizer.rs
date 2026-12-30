@@ -210,7 +210,7 @@ impl Page<'_, '_> {
             .text_color(self.palette.accent_soft)
             .child(format!("{} dB", self.display_value(Parameter::Preamp)));
         let auto = self
-            .button("eq-auto", preamp_toggle(settings), settings.eq().auto_preamp)
+            .button("eq-auto", Command(preamp_toggle(settings)), settings.eq().auto_preamp)
             .h(px(25.))
             .px(px(8.))
             .child(tr("settings-option-auto"))

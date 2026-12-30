@@ -23,10 +23,24 @@ fn preset_names_use_one_limit_for_the_editor_and_file_exchange() {
 }
 
 #[test]
-fn switching_equalizers_keeps_each_curve_and_preamp() {
-    let mut settings = SoundSettings::default();
+fn fresh_settings_have_five_parametric_filters_and_manual_preamp_in_both_modes() {
+    let settings = SoundSettings::default();
+    assert_eq!(settings.mode, EqMode::Parametric);
+    let frequencies: Vec<_> = settings.eq().bands.iter().map(|b| b.frequency_hz).collect();
+    assert_eq!(frequencies, [80., 250., 1000., 4000., 10000.]);
+    assert_eq!(settings.graphic.bands, graphic_bands(10));
+    for bank in [&settings.parametric, &settings.graphic] {
+        assert!(!bank.auto_preamp);
+        assert_eq!(bank.preamp_db, 0.);
+    }
+    assert_eq!(serde_json::from_str::<SoundSettings>("{}").unwrap(), settings);
     assert!(settings.dsp().prepare(48_000).unwrap().is_bypassed());
-    assert_eq!(settings.eq().bands, graphic_bands(10));
+}
+
+#[test]
+fn switching_equalizers_keeps_each_curve_and_preamp() {
+    let mut settings = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
+    settings.graphic.auto_preamp = true;
     settings.eq_mut().bands[1].gain_db = 4.0;
     settings.update_preamp(48_000).unwrap();
     assert!(settings.eq().preamp_db <= -4.0);
@@ -35,7 +49,7 @@ fn switching_equalizers_keeps_each_curve_and_preamp() {
     settings.mode = EqMode::Parametric;
     assert_eq!(settings.eq().preamp_db, 0.0);
     settings.eq_mut().bands[0].kind = LowCut;
-    settings.eq_mut().auto_preamp = false;
+    assert!(!settings.eq().auto_preamp);
     settings.eq_mut().preamp_db = -3.0;
     settings.update_preamp(48_000).unwrap();
     let parametric = settings.dsp();
@@ -52,7 +66,8 @@ fn switching_equalizers_keeps_each_curve_and_preamp() {
 
 #[test]
 fn automatic_headroom_follows_the_output_rate_even_during_bypass() {
-    let mut settings = SoundSettings::default();
+    let mut settings = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
+    settings.graphic.auto_preamp = true;
     settings.eq_mut().bands.last_mut().unwrap().gain_db = 6.0;
     settings.update_preamp(48_000).unwrap();
     let headroom = settings.eq().preamp_db;
@@ -91,7 +106,7 @@ fn band_edits_check_limits_before_changing_either_bank() {
 
 #[test]
 fn validation_covers_inactive_banks_disabled_controls_and_linked_rates() {
-    let mut settings = SoundSettings::default();
+    let mut settings = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
     settings.parametric.bands[0].enabled = false;
     settings.parametric.bands[0].frequency_hz = f32::NAN;
     assert!(settings.validate().is_err());
@@ -135,12 +150,14 @@ fn speed_is_opt_in_for_restarts_and_reset_leaves_other_controls_alone() {
 #[test]
 fn preset_scope_survives_json_and_preserves_the_other_equalizer_and_preferences() {
     let mut source = SoundSettings {
+        mode: EqMode::Graphic,
         mono: true,
         speed: PlaybackSpeed::linked(1.25),
         linked: true,
         compressor: Compressor { enabled: true, ..Compressor::default() },
         ..SoundSettings::default()
     };
+    source.graphic.auto_preamp = true;
     source.graphic.bands[3].gain_db = -2.0;
     for scope in [PresetScope::Eq, PresetScope::Chain] {
         let preset = Preset::capture("Бас", &source, scope);
@@ -192,7 +209,8 @@ fn mono_follows_full_presets_and_survives_output_changes_and_restarts() {
 
 #[test]
 fn json_errors_identify_the_setting_and_limits_even_when_disabled() {
-    let mut preset = Preset::capture("Sample", &SoundSettings::default(), PresetScope::Chain);
+    let settings = SoundSettings { mode: EqMode::Graphic, ..Default::default() };
+    let mut preset = Preset::capture("Sample", &settings, PresetScope::Chain);
     let error = |preset: &Preset| Preset::from_json(&serde_json::to_string(preset).unwrap()).unwrap_err();
     preset.chain.as_mut().unwrap().compressor.attack_ms = 250.0;
     let message = error(&preset);
@@ -241,6 +259,7 @@ fn built_ins_have_valid_headroom_and_independent_copies() {
     for preset in &presets {
         let mut settings = SoundSettings::default();
         preset.apply(&mut settings).unwrap();
+        assert!(!settings.eq().auto_preamp);
         let plan = settings.dsp().prepare(48_000).unwrap();
         assert_eq!(plan.auto_preamp_db(), preset.eq.preamp_db);
         let apo = Preset::from_apo("Copy", &preset.to_apo().unwrap()).unwrap();
