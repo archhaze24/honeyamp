@@ -3393,7 +3393,7 @@ impl AlbumGrid {
         let side = geometry.cover;
         let rows = geometry.visible_rows(place.top, place.shown, self.model.viewport.1, 0);
         // While the filter marks some albums, the others step back.
-        let marking = group.details.albums.iter().any(|album| !album.reasons.is_empty());
+        let marking = group.has_reasons;
         let album_opacity =
             |album: &GroupAlbum| strip_opacity * if marking && album.reasons.is_empty() { UNMARKED } else { 1.0 };
         let albums = (rows.start * geometry.cols).min(geometry.count)..(rows.end * geometry.cols).min(geometry.count);

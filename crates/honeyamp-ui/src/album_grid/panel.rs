@@ -251,6 +251,12 @@ pub struct GroupDetails {
     pub albums: Vec<GroupAlbum>,
 }
 
+impl GroupDetails {
+    pub(super) fn has_reasons(&self) -> bool {
+        self.albums.iter().any(|album| !album.reasons.is_empty())
+    }
+}
+
 /// One line of the track list.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum PanelLine {

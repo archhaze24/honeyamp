@@ -431,6 +431,9 @@ fn merge_content(content: &mut Content, previous: Content) {
 /// The albums of an open group and the one opened among them.
 pub(super) struct GroupBody {
     pub details: GroupDetails,
+    /// All cells reserve a chip row when any album has a match. Only a
+    /// filter or library refresh can change this, even while scrolling.
+    pub has_reasons: bool,
     /// The album under the cursor among the group's albums.
     pub selected: usize,
     /// The cursor's offset from the selected cover, in panel coordinates.
@@ -449,6 +452,7 @@ pub(super) struct GroupBody {
 impl GroupBody {
     fn new(details: GroupDetails, aim: f32) -> Self {
         Self {
+            has_reasons: details.has_reasons(),
             details,
             selected: 0,
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
@@ -466,9 +470,8 @@ impl GroupBody {
     }
 
     fn geometry_for(&self, width: f32, card: Option<&(usize, Box<AlbumBody>)>) -> GroupGeometry {
-        let reasons = self.details.albums.iter().any(|album| !album.reasons.is_empty());
         let open = card.map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width))));
-        GroupGeometry::new(width, self.aim, self.details.albums.len(), reasons, open)
+        GroupGeometry::new(width, self.aim, self.details.albums.len(), self.has_reasons, open)
     }
 
     pub fn painted_geometry(&self, width: f32, now: Time) -> GroupGeometry {
@@ -2680,6 +2683,7 @@ impl Model {
             group.card_motion = Tween::fixed(0.0);
         }
         let empty = details.albums.is_empty();
+        group.has_reasons = details.has_reasons();
         group.details = details;
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
@@ -3849,6 +3853,22 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn filter_chips_change_the_whole_group_layout_on_refresh() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(0);
+        let albums = || group(10..110);
+        let mut matches = albums();
+        matches.albums.last_mut().unwrap().reasons.push("title".into());
+        model.open_group(key, matches.clone(), &clock, Time(1.0));
+        let marked = |model: &Model| model.open_panel().unwrap().group().unwrap().has_reasons;
+        assert!(marked(&model));
+        assert!(model.refresh_group(key, albums(), &clock, Time(2.0)));
+        assert!(!marked(&model));
+        assert!(model.refresh_group(key, matches, &clock, Time(3.0)));
+        assert!(marked(&model));
     }
 
     fn image() -> Arc<RenderImage> {
