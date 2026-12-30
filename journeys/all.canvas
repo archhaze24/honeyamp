@@ -2972,7 +2972,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Seek while a song loads\n\n`e · w · Click or drag`\n\nPress e before the next ten seconds have loaded.\n\n**Response** A hint explains the limit. The position and queue stay put.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif) · [[playback#R28|R28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275) · [[settings.canvas|Settings]] · [[service.canvas|Music services]] · [[routes#Route 18|↗18]]"
+      "text": "### Seek while a song loads\n\n`e · w · Click or drag`\n\nPress e while the song loads. If the time jumps ahead, try a longer song on a slower connection.\n\n**Response** A hint explains the limit. The position and queue stay put.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif) · [[playback#R28|R28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275) · [[settings.canvas|Settings]] · [[service.canvas|Music services]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "playback-area-5",
@@ -3062,7 +3062,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`4 · Esc`\n\nClick the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476)"
+      "text": "### Check the signal path\n\n`4 · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476)"
     },
     {
       "id": "R38",

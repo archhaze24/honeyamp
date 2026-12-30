@@ -264,22 +264,28 @@ fn a_device_rate_change_resumes_at_the_current_source_frame() {
 #[derive(Clone, Debug)]
 struct Response {
     bytes: Vec<u8>,
+    extension: &'static str,
     rewind: bool,
     requests: Arc<AtomicUsize>,
+    revoked: Arc<AtomicBool>,
     decoded: mpsc::Sender<u64>,
 }
 
 impl Response {
     fn new(name: &str, frames: usize, rewind: bool) -> (Arc<Self>, mpsc::Receiver<u64>) {
         let bytes = std::fs::read(track(name, 2, RATE, &tone(frames)).path).unwrap();
+        Self::encoded(bytes, "wav", rewind)
+    }
+
+    fn encoded(bytes: Vec<u8>, extension: &'static str, rewind: bool) -> (Arc<Self>, mpsc::Receiver<u64>) {
         let (decoded, rx) = mpsc::channel();
-        (Arc::new(Self { bytes, rewind, requests: Arc::default(), decoded }), rx)
+        (Arc::new(Self { bytes, extension, rewind, requests: Arc::default(), revoked: Arc::default(), decoded }), rx)
     }
 }
 
 impl StreamSource for Response {
     fn extension(&self) -> &'static str {
-        "wav"
+        self.extension
     }
 
     fn open(&self) -> io::Result<Box<dyn MediaSource>> {
@@ -298,6 +304,9 @@ impl StreamBuffer for Response {
     }
 
     fn check_access(&self) -> io::Result<()> {
+        if self.revoked.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         Ok(())
     }
 
@@ -312,6 +321,148 @@ impl StreamBuffer for Response {
     fn check_seek(&self, _: u64) -> Result<(), DecodeError> {
         self.rewind.then_some(()).ok_or(DecodeError::BufferLimit)
     }
+}
+
+#[test]
+fn buffered_flac_and_opus_keep_their_samples_and_timing_when_effects_change() {
+    require_tools!("flac", "opusenc");
+    let dir = common::test_dir("speed_stream_dsp");
+    let rate = 48_000;
+    let pcm = tone(rate as usize);
+    let speed = PlaybackSpeed { tempo: 1.25, pitch_semitones: -3.0 };
+    for (codec, extension) in [(Encoder::Flac, "flac"), (Encoder::Opus, "opus")] {
+        let path = encode(&dir, extension, rate, 16, &pcm, codec);
+        let (_, decoded) = common::decode_all(&path);
+        let (response, _) = Response::encoded(std::fs::read(&path).unwrap(), extension, true);
+        let (engine, events, mut output) = pull_engine(rate);
+        engine.play(vec![Track::new(1, "stream").with_stream(response.clone())]);
+        engine.sync();
+        let dry = output.pull_exact(9600);
+        assert!(dry == decoded[..dry.len()], "{codec:?} changed while bypassed");
+
+        engine.pause();
+        engine.sync();
+        engine.set_speed(speed).unwrap();
+        engine.set_dsp(crate::dsp::profile()).unwrap();
+        engine.seek_to_frame(24_000);
+        engine.sync();
+        assert_eq!(output.pull(1).1, StreamState::Paused);
+        assert_eq!(position(&engine), (1, 24_000));
+        engine.resume();
+        engine.sync();
+        let actual = output.pull_to_end();
+        assert_eq!(actual.len(), 19_200 * 2, "{codec:?}");
+        engine.sync();
+        let seen = drain(&events);
+        assert_eq!(started(&seen), [1]);
+        assert_eq!(finished(&seen), [1]);
+        assert_eq!(response.requests.load(Ordering::Relaxed), 1, "{codec:?}");
+
+        // Start a local file at the same source frame and apply the filters separately.
+        let (local, _, mut reference) = pull_engine(rate);
+        local.set_speed(speed).unwrap();
+        local.play_from(vec![Track::new(1, path)], Duration::from_millis(500), false);
+        let mut expected = reference.pull_to_end();
+        assert_eq!(actual.len(), expected.len());
+        Processor::new(crate::dsp::profile().prepare(rate).unwrap()).process(&mut expected);
+        assert_eq!(common::max_abs_diff(&actual, &expected), 0.0, "{codec:?}");
+    }
+}
+
+#[test]
+fn a_new_output_picks_up_the_buffered_track_at_the_heard_frame_with_the_same_effects() {
+    let (response, decoded) = Response::new("new_output", 16_000, true);
+    let config = crate::dsp::profile();
+    let speed = PlaybackSpeed::linked(1.25);
+    let (engine, events, mut output) = pull_engine(RATE);
+    engine.set_speed(speed).unwrap();
+    engine.set_dsp(config.clone()).unwrap();
+    engine.play(vec![Track::new(1, "first").with_stream(response.clone())]);
+    while decoded.recv_timeout(Duration::from_secs(5)).unwrap() < 16_000 {}
+    engine.sync();
+    output.pull_exact(3200);
+    assert_eq!(position(&engine), (1, 4000));
+    output.set_rate(24_000);
+    output.device_changed();
+    engine.sync();
+    let heard = output.pull_to_end();
+    engine.sync();
+    assert_eq!(response.requests.load(Ordering::Relaxed), 1);
+    let seen = drain(&events);
+    assert_eq!(started(&seen), [1]);
+    assert_eq!(finished(&seen), [1]);
+    let mut expected = render(vec![track("expected", 1, RATE, &tone(16_000)[8000..])], 24_000, speed);
+    Processor::new(config.prepare(24_000).unwrap()).process(&mut expected);
+    assert_eq!(heard.len(), expected.len());
+    assert_eq!(common::max_abs_diff(&heard, &expected), 0.0);
+}
+
+#[test]
+fn seeking_skipping_or_changing_output_keeps_the_next_buffered_response() {
+    for action in ["seek", "device", "next", "jump"] {
+        let (response, decoded) = Response::new("next_buffered", 3200, true);
+        let (engine, events, mut output) = pull_engine(RATE);
+        engine.play(vec![track("ahead", 1, RATE, &tone(4000)), Track::new(2, "next").with_stream(response.clone())]);
+        while decoded.recv_timeout(Duration::from_secs(5)).unwrap() < 3200 {}
+        engine.sync();
+        output.pull_exact(1600);
+        match action {
+            "device" => output.device_changed(),
+            "next" => engine.next(),
+            "jump" => engine.jump_to(honeyamp_audio::TrackId(2)),
+            _ => engine.seek_to_frame(1200),
+        }
+        engine.sync();
+        let actual = output.pull_to_end();
+        engine.sync();
+        assert_eq!(response.requests.load(Ordering::Relaxed), 1, "{action}");
+        let mut expected = if matches!(action, "next" | "jump") {
+            assert_eq!(finished(&drain(&events)), [2]);
+            Vec::new()
+        } else {
+            assert_eq!(finished(&drain(&events)), [1, 2]);
+            let frame = if action == "seek" { 1200 } else { 1600 };
+            pcm_to_f32(&tone(4000)[frame * 2..], 16)
+        };
+        expected.extend(pcm_to_f32(&tone(3200), 16));
+        assert!(actual == expected);
+    }
+}
+
+#[test]
+fn skipping_to_a_stream_that_discarded_its_start_opens_a_new_response() {
+    let (response, decoded) = Response::new("discarded", 3200, false);
+    let (engine, events, mut output) = pull_engine(RATE);
+    engine.play(vec![track("before", 1, RATE, &tone(4000)), Track::new(2, "next").with_stream(response.clone())]);
+    while decoded.recv_timeout(Duration::from_secs(5)).unwrap() < 3200 {}
+    engine.sync();
+    output.pull_exact(1600);
+    engine.next();
+    engine.sync();
+    assert!(output.pull_to_end() == pcm_to_f32(&tone(3200), 16));
+    engine.sync();
+    assert_eq!(response.requests.load(Ordering::Relaxed), 2);
+    assert_eq!(finished(&drain(&events)), [2]);
+}
+
+#[test]
+fn a_new_output_cannot_play_a_revoked_buffer() {
+    let (response, decoded) = Response::new("revoke", 3200, true);
+    let next = tone(2400);
+    let (engine, events, mut output) = pull_engine(RATE);
+    engine.play(vec![Track::new(1, "revoked").with_stream(response.clone()), track("permitted", 2, RATE, &next)]);
+    while decoded.recv_timeout(Duration::from_secs(5)).unwrap() < 3200 {}
+    engine.sync();
+    output.pull_exact(1600);
+    response.revoked.store(true, Ordering::Release);
+    output.device_changed();
+    engine.sync();
+    assert!(output.pull_to_end() == pcm_to_f32(&next, 16));
+    engine.sync();
+    let seen = drain(&events);
+    assert_eq!(response.requests.load(Ordering::Relaxed), 1);
+    assert!(seen.iter().any(|e| matches!(e, Event::TrackError { id, .. } if id.0 == 1)));
+    assert_eq!(finished(&seen), [2]);
 }
 
 #[test]

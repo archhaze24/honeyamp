@@ -486,13 +486,13 @@ Transport controls, output devices, frame rates and session recovery.
 
 `e · w · Click or drag`
 
-**Start** Full track analysis is on. Pause near the start of a buffered service track.
+**Start** In Settings → Network, turn on Analyse full streamed tracks. Start a new service song. Pause near the start.
 
-**Event** Press e before the next ten seconds have loaded.
+**Event** Press e while the song loads. If the time jumps ahead, try a longer song on a slower connection.
 
 **Response** A hint explains the limit. The position and queue stay put.
 
-**Check** Wait for the waveform to fill on pause. Press e again. The hint fades and the time moves ahead ten seconds. Press w to return. Drag beyond the loaded part of a new song. When the pointer leaves, the time shows the actual position.
+**Check** When the hint appears, drag near the end. The time returns to the current position. Wait and press e again. Once the next ten seconds load, the time moves ahead. Press w to return.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275) · [seek](commands.md#seek) · [Settings](settings.md) · [Music services](service.md) · [Route 18](routes.md#route-18)
 
@@ -640,13 +640,13 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 `4 · Esc`
 
-**Start** A track is playing locally.
+**Start** Play a file or a buffered service track through honeyamp.
 
-**Event** Click the output name.
+**Event** Type :eq in the player and press Enter. In Sound, press 4 or click the output name.
 
 **Response** Sound shows the track format, effects, output rate, channels and delay.
 
-**Check** Change outputs and the delay setting. Check the new values. Esc goes back to EQ without altering playback.
+**Check** Switch headphones in your system sound settings. Check the new rate and delay. A song that still supports seeking keeps its place. Esc returns to EQ.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L476) · [dsp](commands.md#dsp)
 

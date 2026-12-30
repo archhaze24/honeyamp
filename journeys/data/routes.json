@@ -4698,8 +4698,8 @@
     },
     "18": {
       "title": "Seek in a buffered track",
-      "description": "Pause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.",
-      "branch": "Use a track without a saved offline copy. Run :network off, clear cached music, then run :network on before replaying",
+      "description": "Pause while a service song loads, then press e. If a hint says you can only seek within the part that has loaded, wait and try again. Change your system's default output. The position should stay put. Resume and check that the song continues there.",
+      "branch": "To test a fresh download, use a track without an offline copy. Run :network off. Settings → Network → Clear cached music keeps songs you saved with Keep offline. Run :network on. Replay the track to load it again",
       "main": [
         "U01",
         "U11",

@@ -14,7 +14,7 @@ fn track(name: &str, id: u64, pcm: &[i32]) -> Track {
     Track::new(id, path)
 }
 
-fn profile() -> DspSettings {
+pub(super) fn profile() -> DspSettings {
     DspSettings {
         eq_enabled: true,
         preamp_db: 3.0,

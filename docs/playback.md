@@ -293,15 +293,25 @@ run `:history-sync` and select **Enable sync** for the same folder.
 
 The seek bar shows the track's waveform: its loudness from start to end as a row of bars, the played part lit, so you
 can see the quiet intro and the loud chorus. The waveform is computed in the background
-when a track starts and kept in the cache. `,w` switches it off and on. Dots show progress while the waveform loads or when you turn it off. When another player such as Spotify plays the audio, honeyamp shows a solid bar. Hover over the bar to preview the time, then click or drag to seek.
+when a track starts. `,w` switches it off and on. Dots show progress while the waveform loads or when you turn it off. When another player such as Spotify plays the audio, honeyamp shows a solid bar. Hover over the bar to preview the time, then click or drag to seek.
 
-Some services send a track in one response. If the plugin supports buffering, you can seek
-within the part that has loaded. Dragging and the `w` and `e` keys have the same limits.
-If you jump further ahead, playback stays where it is.
-The bar shows playback progress. It does not show the end of the buffer. Wait a little and try
-again. If a single response exceeds 64 MiB, playback continues without seeking.
-If the saved position hasn't loaded when you resume, the track starts at zero. To limit background loading, turn off **Analyse full streamed tracks**
-in [Settings → Network](configuration.md#network). A plugin can also disable seeking for a track.
+Press `w` to go back ten seconds or `e` to skip ahead ten seconds.
+Some music services send a song in one download. If honeyamp says you can only seek in the part
+that has loaded, it is buffering that song. The bar doesn't show how far it has loaded.
+If you seek too far, playback stays put. Wait a little and try again. Some services
+disable seeking for individual songs.
+
+To switch headphones, change the default output in your system sound settings.
+If honeyamp says you can only seek in the loaded part, you can switch now, even on pause.
+The current position is already in that part. honeyamp keeps the next song's buffered audio too.
+If a song grows past the 64 MiB limit, honeyamp tells you it's too large when you try to seek.
+Playback continues, but you can't seek for the rest of that play. Changing outputs when
+seeking is unavailable can restart the song.
+
+**Analyse full streamed tracks** in [Settings → Network](configuration.md#network)
+lets honeyamp load ahead to draw the waveform, even on pause. To limit downloads on pause,
+turn off analysis and turn on **Data Saver**. You can still seek within the loaded audio.
+If a saved position hasn't loaded when you reopen the player and resume, the track starts at zero.
 
 Press `,v` to toggle the spectrum on the right. Each bar responds to changes in its frequency band
 over the last few seconds, so it moves even in quiet passages. The playing track marker, search popup

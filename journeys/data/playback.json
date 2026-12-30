@@ -626,10 +626,10 @@
       "box": [3200, 540, 452, 358],
       "color": "6",
       "title": "Seek while a song loads",
-      "trigger": "Press e before the next ten seconds have loaded.",
-      "state": "Full track analysis is on. Pause near the start of a buffered service track.",
+      "trigger": "Press e while the song loads. If the time jumps ahead, try a longer song on a slower connection.",
+      "state": "In Settings → Network, turn on Analyse full streamed tracks. Start a new service song. Pause near the start.",
       "response": "A hint explains the limit. The position and queue stay put.",
-      "check": "Wait for the waveform to fill on pause. Press e again. The hint fades and the time moves ahead ten seconds. Press w to return. Drag beyond the loaded part of a new song. When the pointer leaves, the time shows the actual position.",
+      "check": "When the hint appears, drag near the end. The time returns to the current position. Wait and press e again. Once the next ten seconds load, the time moves ahead. Press w to return.",
       "keys": "e · w · Click or drag",
       "commands": [
         "seek"
@@ -797,10 +797,10 @@
       "id": "R37",
       "box": [2560, 3780, 452, 358],
       "title": "Check the signal path",
-      "trigger": "Click the output name.",
-      "state": "A track is playing locally.",
+      "trigger": "Type :eq in the player and press Enter. In Sound, press 4 or click the output name.",
+      "state": "Play a file or a buffered service track through honeyamp.",
       "response": "Sound shows the track format, effects, output rate, channels and delay.",
-      "check": "Change outputs and the delay setting. Check the new values. Esc goes back to EQ without altering playback.",
+      "check": "Switch headphones in your system sound settings. Check the new rate and delay. A song that still supports seeking keeps its place. Esc returns to EQ.",
       "keys": "4 · Esc",
       "commands": [
         "dsp"

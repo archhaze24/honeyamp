@@ -2643,7 +2643,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "## 18 / Seek in a buffered track\n\nPause a song in a service that supports buffering. Press e while the song loads. If a hint says you can only seek within the part that has loaded, wait and try again. Replay the song while it is still cached.\n\n**Branch** Use a track without a saved offline copy. Run :network off, clear cached music, then run :network on before replaying\n\n[[routes#Route 18|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
+      "text": "## 18 / Seek in a buffered track\n\nPause while a service song loads, then press e. If a hint says you can only seek within the part that has loaded, wait and try again. Change your system's default output. The position should stay put. Resume and check that the song continues there.\n\n**Branch** To test a fresh download, use a track without an offline copy. Run :network off. Settings → Network → Clear cached music keeps songs you saved with Keep offline. Run :network on. Replay the track to load it again\n\n[[routes#Route 18|Steps]] · [[keys|Keys]] · [[all.canvas|All events]]"
     },
     {
       "id": "demo-18",
@@ -2702,7 +2702,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Seek while a song loads\n\n`e · w · Click or drag`\n\nPress e before the next ten seconds have loaded.\n\n**Response** A hint explains the limit. The position and queue stay put.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif) · [[playback#R28|R28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275) · [[settings.canvas|Settings]] · [[service.canvas|Music services]] · [[routes#Route 18|↗18]]"
+      "text": "### Seek while a song loads\n\n`e · w · Click or drag`\n\nPress e while the song loads. If the time jumps ahead, try a longer song on a slower connection.\n\n**Response** A hint explains the limit. The position and queue stay put.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif) · [[playback#R28|R28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275) · [[settings.canvas|Settings]] · [[service.canvas|Music services]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "r18-a-5-R08",

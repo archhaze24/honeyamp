@@ -36,7 +36,7 @@ fn sanitize_gain(gain: f32) -> f32 {
 /// A track that waits to be played.
 struct Queued {
     track: Track,
-    /// Reuse this response if a speed edit replaced already decoded audio.
+    /// Keep a rewindable response when rebuilding the output for the same queue entry.
     retained: Option<StreamInput>,
     retry_at: Option<Instant>,
     /// Where in the track to start, when not at its beginning.
@@ -49,6 +49,10 @@ struct Queued {
 impl Queued {
     fn fresh(track: Track) -> Self {
         Self { track, retained: None, start: None, resumed: false, retry_at: None }
+    }
+
+    fn from_flight(flight: Flight) -> Self {
+        Self { retained: flight.retained.filter(StreamInput::can_rewind), ..Self::fresh(flight.track) }
     }
 
     fn open(&self, queue: &Cancellation) -> Opening {
@@ -591,19 +595,13 @@ impl Core {
         // The report was about this device; the next one reports its own.
         self.shared.controls.latency.reset(0);
         self.decoding = None;
-        let flights: Vec<Flight> = self.flights.drain(..).collect();
-        for (index, flight) in flights.into_iter().enumerate().rev() {
-            let queued = if index == 0 && flight.started {
-                Queued {
-                    start: position.map(|p| Place::Frame(p.frame)),
-                    resumed: true,
-                    track: flight.track,
-                    retained: None,
-                    retry_at: None,
-                }
-            } else {
-                Queued::fresh(flight.track)
-            };
+        for (index, flight) in self.flights.drain(..).enumerate().rev() {
+            let resume = index == 0 && flight.started;
+            let mut queued = Queued::from_flight(flight);
+            if resume {
+                queued.start = position.map(|p| Place::Frame(p.frame));
+                queued.resumed = true;
+            }
             self.upcoming.push_front(queued);
         }
         self.shared.timeline().detach(position);
@@ -1133,8 +1131,7 @@ impl Core {
 
     /// Report the current track as skipped and forget everything in the stream. Tracks behind
     /// the current one are returned, in play order, for the caller to queue again or drop.
-    fn abandon_stream(&mut self, fade_in: bool) -> Vec<Track> {
-        let mut rest = Vec::new();
+    fn abandon_stream(&mut self, fade_in: bool) -> VecDeque<Flight> {
         let position = self.current_position();
         let current = match self.flights.pop_front() {
             Some(front) => front.started.then_some(front.track.id),
@@ -1147,7 +1144,7 @@ impl Core {
         if let Some(id) = current {
             self.emit(Event::TrackSkipped { id, position });
         }
-        rest.extend(self.flights.drain(..).map(|flight| flight.track));
+        let rest = std::mem::take(&mut self.flights);
         self.decoding = None;
         if let Some(stream) = self.stream.as_mut() {
             stream.flush(true, fade_in);
@@ -1290,8 +1287,8 @@ impl Core {
             return;
         }
         let rest = self.abandon_stream(false);
-        for track in rest.into_iter().rev() {
-            self.upcoming.push_front(Queued::fresh(track));
+        for flight in rest.into_iter().rev() {
+            self.upcoming.push_front(Queued::from_flight(flight));
         }
         if let Some(id) = target {
             while self.upcoming.front().is_some_and(|queued| queued.track.id != id) {
@@ -1406,11 +1403,7 @@ impl Core {
         // Later tracks that were already in the stream go back to the head of the queue.
         while self.flights.len() > 1 {
             if let Some(flight) = self.flights.pop_back() {
-                let mut next = Queued::fresh(flight.track);
-                if previous_end.is_some() {
-                    next.retained = flight.retained;
-                }
-                self.upcoming.push_front(next);
+                self.upcoming.push_front(Queued::from_flight(flight));
             }
         }
         self.forget_stale_preopened();

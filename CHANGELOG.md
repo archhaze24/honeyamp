@@ -25,6 +25,11 @@ All notable changes to honeyamp are documented here. The format follows
 - [MusicBrainz tag warnings](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
 - Clicking hides the outline around the item selected with the keyboard. An arrow key or Tab brings it back. If the item is off screen, the first press scrolls to it.
 
+### Fixed
+
+- When you switch audio outputs, honeyamp keeps your place in a [buffered song](docs/playback.md#the-seek-bar-and-the-spectrum) that still supports seeking. Seeking and switching outputs keep the next song's buffered audio too.
+- Playback buttons respond while the command palette fades out.
+
 ## [0.5.0] - 2026-12-29
 
 ### Highlights
