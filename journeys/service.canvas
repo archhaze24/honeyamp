@@ -1042,7 +1042,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Keep the current track\n\n`Right click · W`\n\nRight-click the playing title and choose Start track radio. In lyrics press W.\n\n**Response** The song keeps its position. The recommendations follow it in the queue.\n\n◌ Watch the queue change while the seek bar stays in place. · [[service#U81|U81]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L695) · [[playback.canvas|Playback and audio]] · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Keep the current track\n\n`Right click · W`\n\nRight-click the playing title and choose Start track radio. In lyrics press W.\n\n**Response** The song keeps its position. The recommendations follow it in the queue.\n\n◌ Watch the queue change while the seek bar stays in place. · [[service#U81|U81]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L703) · [[playback.canvas|Playback and audio]] · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "U82",

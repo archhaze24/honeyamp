@@ -1450,7 +1450,7 @@ Motion without a recording · Turn off network access in Settings → Network. P
 
 **Check** Try on pause. Resume and skip to the first recommendation. Start a second station while the first is loading. Only the second may take over.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L695) · [track-wave](commands.md#track-wave) · [Playback and audio](playback.md) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L703) · [track-wave](commands.md#track-wave) · [Playback and audio](playback.md) · [Lyrics and Now Playing](lyrics.md)
 
 Motion without a recording · Watch the queue change while the seek bar stays in place.
 
