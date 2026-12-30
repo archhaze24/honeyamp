@@ -172,7 +172,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc · Esc`\n\nRun `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.\n\n**Response** In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L664) · [[settings.canvas|Settings]]"
+      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc · Esc`\n\nRun `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.\n\n**Response** In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L794) · [[settings.canvas|Settings]]"
     },
     {
       "id": "W12",
@@ -330,7 +330,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Check for updates\n\n`:check-updates · :about · j · Enter`\n\nRun `:check-updates` or choose Check for updates in About.\n\n**Response** A newer stable version adds an update badge next to dev or early. Click it or select Open release in About to open that version on GitHub.\n\n◌ The title tabs make room. On narrow windows the two badges stack. · [[window#W26|W26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L104) · [[settings.canvas|Settings]] · [[start.canvas|First launch]]"
+      "text": "### Check for updates\n\n`:check-updates · :about · j · Enter`\n\nRun `:check-updates` or choose Check for updates in About.\n\n**Response** A newer stable version adds an update badge next to dev or early. Click it or select Open release in About to open that version on GitHub.\n\n◌ The title tabs make room. On narrow windows the badges stack. In About the check label fades in place and the card expands for a result or release link. A retry keeps space for the result. Reduce Motion skips the resize animation. · [[window#W26|W26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L104) · [[settings.canvas|Settings]] · [[start.canvas|First launch]]"
     },
     {
       "id": "window-motion",

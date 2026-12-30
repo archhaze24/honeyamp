@@ -337,7 +337,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Open the mini player from the tray, click the waveform to seek and press Esc](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
 - No clip · During a loud passage, scroll down in Thanks. The glow around the logo should have no sharp edge above the list. With Reduce motion on in Settings, the icon beside the author's name and the word "you" stay still. Thanks opens without a size animation. · [W11 · About the player](window.md#w11)
-- No clip · The title tabs make room. On narrow windows the two badges stack. · [W26 · Check for updates](window.md#w26)
+- No clip · The title tabs make room. On narrow windows the badges stack. In About the check label fades in place and the card expands for a result or release link. A retry keeps space for the result. Reduce Motion skips the resize animation. · [W26 · Check for updates](window.md#w26)
 
 ## Settings
 

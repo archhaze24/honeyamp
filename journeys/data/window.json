@@ -266,9 +266,9 @@
       "state": "Main window.",
       "response": "In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.",
       "motion": "During a loud passage, scroll down in Thanks. The glow around the logo should have no sharp edge above the list. With Reduce motion on in Settings, the icon beside the author's name and the word \"you\" stay still. Thanks opens without a size animation.",
-      "check": "The thank-you message stays below the list as you scroll. Press Esc to return to About with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.",
+      "check": "Open Thanks during a check. Scroll to the bottom. The thank-you message stays below the list. Press Esc. About returns with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.",
       "keys": ":about · Enter · h · Enter · Esc · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L664",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L794",
       "commands": [
         "about"
       ],
@@ -529,7 +529,7 @@
       "trigger": "Run `:check-updates` or choose Check for updates in About.",
       "state": "Network access on. Daily checks can be off.",
       "response": "A newer stable version adds an update badge next to dev or early. Click it or select Open release in About to open that version on GitHub.",
-      "motion": "The title tabs make room. On narrow windows the two badges stack.",
+      "motion": "The title tabs make room. On narrow windows the badges stack. In About the check label fades in place and the card expands for a result or release link. A retry keeps space for the result. Reduce Motion skips the resize animation.",
       "check": "A 0.5.0 dev build offers 0.6.0 and ignores 0.5.0. With network access off, check the message in About. Nothing installs.",
       "keys": ":check-updates · :about · j · Enter",
       "commands": [

@@ -205,9 +205,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.
 
-**Check** The thank-you message stays below the list as you scroll. Press Esc to return to About with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.
+**Check** Open Thanks during a check. Scroll to the bottom. The thank-you message stays below the list. Press Esc. About returns with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L664) · [about](commands.md#about) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L794) · [about](commands.md#about) · [Settings](settings.md)
 
 - GIF · [Open About, switch to Thanks and return to About](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif)
 - GIF · [Hold j to scroll down in Thanks, then k to scroll up](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-thanks-scroll.gif)
@@ -462,4 +462,4 @@ Panels, focus, shortcuts, window size and background playback.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L104) · [check-updates](commands.md#check-updates) · [Settings](settings.md) · [First launch](start.md)
 
-Motion without a recording · The title tabs make room. On narrow windows the two badges stack.
+Motion without a recording · The title tabs make room. On narrow windows the badges stack. In About the check label fades in place and the card expands for a result or release link. A retry keeps space for the result. Reduce Motion skips the resize animation.

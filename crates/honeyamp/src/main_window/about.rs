@@ -90,6 +90,127 @@ impl AboutLink {
     }
 }
 
+/// A wrapped message or release link between the two button rows. Give a new
+/// label one layout pass at its natural width before opening space for it.
+struct UpdateRow<T> {
+    label: Option<T>,
+    opacity: Tween,
+    measured: Rc<Cell<f32>>,
+    /// None lets the card take its natural height, including after a resize.
+    height: Option<Tween>,
+}
+
+impl<T: PartialEq> UpdateRow<T> {
+    fn new(label: Option<T>) -> Self {
+        Self { opacity: Tween::fixed(f32::from(label.is_some())), label, measured: Rc::default(), height: None }
+    }
+
+    fn visible(&self, now: Time) -> bool {
+        self.opacity.target() > 0.0 && self.opacity.value(now) > 0.5
+    }
+
+    fn update(&mut self, next: Option<T>, hold: bool, clock: &Clock, now: Time) -> bool {
+        let alpha = self.opacity.value(now);
+        if self.label != next {
+            // Finish hiding the old text before replacing it. A retry can
+            // reverse the fade or replace a result that never became visible.
+            if alpha > 0.0 {
+                if self.opacity.target() > 0.0 {
+                    let motion = Motion { seconds: 0.12 * alpha, ..Motion::POPUP_HIDE };
+                    self.opacity = clock.tween_at(now, alpha, 0.0, motion);
+                }
+                return true;
+            }
+            let room = self.height.map_or(self.measured.get(), |height| height.value(now));
+            self.height = Some(Tween::fixed(room));
+            self.measured.set(0.0);
+            self.label = next;
+            self.opacity = Tween::fixed(0.0);
+        }
+
+        // Keep a previous message's space while checking. A quick response
+        // with the same line count need not move any of the buttons.
+        if hold && self.label.is_none() {
+            self.height = self.height.map(|height| Tween::fixed(height.value(now)));
+            return false;
+        }
+        if let Some(height) = self.height {
+            let target = self.measured.get();
+            if clock.reduce_motion() {
+                self.height = None;
+            } else if self.label.is_some() && target == 0.0 {
+                return true;
+            } else if height.target() != target {
+                self.height = Some(clock.tween_at(now, height.value(now), target, Motion::SIDEBAR));
+            } else if height.done(now) {
+                self.height = None;
+            }
+        }
+        if self.label.is_some() && self.opacity.target() == 0.0 {
+            let start = if self.height.is_some() && alpha == 0.0 { now.after(0.08) } else { now };
+            self.opacity = clock.tween_at(start, alpha, 1.0, Motion::SIDEBAR_FADE);
+        }
+        self.height.is_some() || !self.opacity.done(now)
+    }
+
+    fn element(&self, now: Time, row: impl FnOnce(&T) -> gpui::Div) -> Option<gpui::Div> {
+        let Some(label) = self.label.as_ref() else {
+            let height = self.height?.value(now);
+            return (height > 0.0).then(|| div().h(px(height)).flex_none());
+        };
+        let measured = self.measured.clone();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .when_some(self.height, |clip, height| clip.h(px(height.value(now))).overflow_hidden())
+                .opacity(self.opacity.value(now))
+                .on_children_prepainted(move |children, _, _| {
+                    if let Some(bounds) = children.first() {
+                        measured.set(f32::from(bounds.size.height));
+                    }
+                })
+                .child(row(label).flex_none().pt(px(6.0))),
+        )
+    }
+}
+
+struct UpdateMotion {
+    checking: Tween,
+    release: UpdateRow<String>,
+    feedback: UpdateRow<&'static str>,
+}
+
+impl UpdateMotion {
+    fn new(checking: bool, release: Option<String>, feedback: Option<&'static str>) -> Self {
+        Self {
+            checking: Tween::fixed(f32::from(checking)),
+            release: UpdateRow::new(release),
+            feedback: UpdateRow::new(feedback),
+        }
+    }
+
+    fn update(
+        &mut self,
+        checking: bool,
+        release: Option<String>,
+        feedback: Option<&'static str>,
+        clock: &Clock,
+        now: Time,
+    ) -> bool {
+        let target = f32::from(checking);
+        if self.checking.target() != target {
+            let busy = self.checking.value(now);
+            let motion = Motion { seconds: 0.22 * (target - busy).abs(), ..PAGE_SWAP };
+            self.checking = clock.tween_at(now, busy, target, motion);
+        }
+        let link = self.release.update(release, false, clock, now);
+        let message = self.feedback.update(feedback, checking, clock, now);
+        link || message || !self.checking.done(now)
+    }
+}
+
 /// What inspired honeyamp: the name, what it is, its site.
 const INSPIRED: [(&str, &str, &str); 3] = [
     ("MusicBee", "card-musicbee", "https://getmusicbee.com/"),
@@ -269,6 +390,7 @@ pub(super) struct AboutState {
     position: Tween,
     /// Natural page heights at their own widths, including wrapped translations.
     heights: [Rc<Cell<f32>>; 2],
+    updates: Option<UpdateMotion>,
     /// The action chosen on the About card, initially none.
     link: Option<AboutLink>,
     /// The row chosen on the Thanks card (into [`ThanksRow::all`]).
@@ -298,6 +420,7 @@ impl Default for AboutState {
             page: Page::About,
             position: Tween::fixed(0.0),
             heights: Default::default(),
+            updates: None,
             link: None,
             row: None,
             row_children: Vec::new(),
@@ -652,7 +775,14 @@ impl MainWindow {
                     updates::manual(cx);
                 }
             }
-            AboutLink::Release => updates::open(cx),
+            AboutLink::Release => {
+                if let Some(update) = &self.about_state.updates
+                    && update.release.visible(Clock::global(cx).now())
+                    && update.release.label == updates::available(cx)
+                {
+                    updates::open(cx);
+                }
+            }
             AboutLink::GitHub => cx.open_url(GITHUB),
             AboutLink::License => cx.open_url(LICENSE),
             AboutLink::Thanks => self.about_state.turn_to(Page::Thanks, cx),
@@ -751,12 +881,14 @@ impl MainWindow {
         // Its old size may be stale after a resize or language change.
         if !turning {
             state.heights[other as usize].set(0.0);
+            if visible == Page::Thanks {
+                state.updates = None;
+            }
         }
         // Lay out the destination under the visible page as soon as the turn starts.
         // Never rewrap text to fit an intermediate width.
         let show_cursor = keyboard_cursor::visible(window, cx);
-        let release = updates::available(cx);
-        if release.is_none() && state.link == Some(AboutLink::Release) {
+        if state.link == Some(AboutLink::Release) && updates::available(cx).is_none() {
             state.link = None;
         }
         for page in [other, visible] {
@@ -786,9 +918,21 @@ impl MainWindow {
                 Page::About => {
                     // While the frame grows, its inner edge rises above the centered page.
                     let above = if measured { (large - small).max(0.0) * amount * 0.5 } else { 0.0 };
+                    let checking = updates::checking(cx);
+                    let release = updates::available(cx);
+                    let feedback = updates::feedback(cx).filter(|_| !checking);
+                    let update =
+                        state.updates.get_or_insert_with(|| UpdateMotion::new(checking, release.clone(), feedback));
+                    if update.update(checking, release, feedback, clock, now) {
+                        honeyamp_ui::debug::animate(window, cx, "about updates");
+                    }
+                    // Reserve both widths so a brief check leaves the focus ring in place.
+                    let width =
+                        |key| honeyamp_ui::controls::label_width(&tr(key).into(), FontWeight::MEDIUM, 13.0, window, cx);
+                    let check_width = width("update-check").max(width("update-checking"));
                     about_card(
                         image.clone(),
-                        (highlight, updates::checking(cx), release.as_deref(), updates::feedback(cx)),
+                        (highlight, update, now, check_width),
                         ambience,
                         &palette,
                         &frame.display_font,
@@ -1030,30 +1174,28 @@ fn chosen<T: Styled + FluentBuilder>(element: T, chosen: f32, palette: &Palette)
 /// The About card with the current highlight of each link.
 fn about_card(
     image: Option<Arc<RenderImage>>,
-    links: (impl Fn(usize) -> f32, bool, Option<&str>, Option<&'static str>),
+    links: (impl Fn(usize) -> f32, &UpdateMotion, Time, f32),
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
     (height, above): (f32, f32),
     entity: gpui::Entity<MainWindow>,
 ) -> gpui::Div {
-    let (highlight, checking, release, feedback) = links;
+    let (highlight, update, now, check_width) = links;
+    let busy = update.checking.value(now);
     let short = height < SHORT_HEIGHT;
     let inset = px(if short { 10.0 } else { 20.0 });
     let hover = palette.white(0.06);
-    let button = |&link: &AboutLink| {
-        let label: SharedString = match link {
-            AboutLink::Check => tr(if checking { "update-checking" } else { "update-check" }).into(),
-            AboutLink::Release => honeyamp_i18n::format("update-open", &[("version", release?.into())]).into(),
-            AboutLink::GitHub => tr("card-github").into(),
-            AboutLink::License => tr("card-license").into(),
-            AboutLink::Thanks => tr("card-thanks").into(),
+    let button = |link: AboutLink, label: SharedString| {
+        let enabled = match link {
+            AboutLink::Check => update.checking.target() == 0.0,
+            AboutLink::Release => update.release.visible(now),
+            _ => true,
         };
-        let enabled = link != AboutLink::Check || !checking;
         let index = link as usize;
         let entity = entity.clone();
         let ink = match link {
-            AboutLink::Check if checking => palette.text_3,
+            AboutLink::Check => honeyamp_ui::tint::mix(palette.text_2, palette.text_3, busy),
             AboutLink::Release => palette.accent_soft,
             _ => palette.text_2,
         };
@@ -1084,29 +1226,39 @@ fn about_card(
                 }),
             highlight(index),
             palette,
-        )
-        .child(label);
+        );
+        let button = if link == AboutLink::Check {
+            let opacity = Easing::InOutCubic.apply((2.0 * busy - 1.0).abs());
+            button.child(div().min_w_0().w(px(check_width)).opacity(opacity).child(label))
+        } else {
+            button.child(label)
+        };
         let rest = palette.white(0.0);
-        Some(honeyamp_ui::controls::HoverTint::new(button, rest, if enabled { hover } else { rest }))
+        honeyamp_ui::controls::HoverTint::new(button, rest, if enabled { hover } else { rest })
     };
-    let row = |items: &[AboutLink]| {
-        div().flex().flex_wrap().justify_center().gap(px(6.0)).children(items.iter().filter_map(button))
-    };
-    let (updates, pages) = AboutLink::ALL.split_at(AboutLink::GitHub as usize);
+    let row = || div().flex().flex_wrap().justify_center().gap(px(6.0));
+    let check = tr(if busy < 0.5 { "update-check" } else { "update-checking" });
     let links = div()
         .px(inset)
         .mt(px(if short { 8.0 } else { 18.0 }))
         .flex()
         .flex_none()
         .flex_col()
-        .gap(px(6.0))
-        .child(row(updates))
-        .when_some(feedback.filter(|_| !checking), |links, message| {
-            links.child(
-                div().text_size(px(12.0)).line_height(px(16.0)).text_center().text_color(palette.text_2).child(message),
-            )
-        })
-        .child(row(pages));
+        .child(row().child(button(AboutLink::Check, check.into())))
+        .children(update.release.element(now, |version| {
+            let label = honeyamp_i18n::format("update-open", &[("version", version.as_str().into())]);
+            row().child(button(AboutLink::Release, label.into()))
+        }))
+        .children(update.feedback.element(now, |message| {
+            div().text_size(px(12.0)).line_height(px(16.0)).text_center().text_color(palette.text_2).child(*message)
+        }))
+        .child(
+            row()
+                .mt(px(6.0))
+                .child(button(AboutLink::GitHub, tr("card-github").into()))
+                .child(button(AboutLink::License, tr("card-license").into()))
+                .child(button(AboutLink::Thanks, tr("card-thanks").into())),
+        );
     let icon = if short {
         let side = 60.0;
         div()
@@ -1481,6 +1633,77 @@ fn thanks_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quick_reply_reverses_the_check_label_and_opens_only_the_result() {
+        let clock = Clock::new();
+        let mut update = UpdateMotion::new(false, None, None);
+        assert!(update.update(true, None, None, &clock, Time(0.0)));
+        assert!(update.feedback.height.is_none());
+        let reply = Time(0.05);
+        let busy = update.checking.value(reply);
+        assert!(busy > 0.0 && busy < 0.5);
+        assert!(update.update(false, None, Some("current"), &clock, reply));
+        assert_eq!(update.checking.value(reply), busy);
+        assert_eq!(update.feedback.height.unwrap().value(reply), 0.0);
+        update.feedback.measured.set(22.0);
+        assert!(update.update(false, None, Some("current"), &clock, Time(0.06)));
+        let interrupted = Time(0.12);
+        let height = update.feedback.height.unwrap().value(interrupted);
+        assert!(height > 0.0 && height < 22.0);
+        assert_eq!(update.feedback.opacity.value(interrupted), 0.0);
+        assert!(update.update(false, None, Some("offline"), &clock, interrupted));
+        assert_eq!(update.feedback.height.unwrap().value(interrupted), height);
+        update.feedback.measured.set(38.0);
+        assert!(update.update(false, None, Some("offline"), &clock, Time(0.13)));
+        assert_eq!(update.feedback.height.unwrap().target(), 38.0);
+        assert!(!update.update(false, None, Some("offline"), &clock, Time(0.5)));
+        assert!(update.feedback.visible(Time(0.5)));
+        assert!(update.feedback.height.is_none());
+    }
+
+    #[test]
+    fn retry_holds_the_space_until_a_result_and_never_activates_an_outgoing_link() {
+        let clock = Clock::new();
+        let mut row = UpdateRow::new(Some("previous"));
+        row.measured.set(38.0);
+        assert!(row.update(None, true, &clock, Time(0.0)));
+        let retry = Time(0.06);
+        let alpha = row.opacity.value(retry);
+        assert!(alpha > 0.0 && alpha < 1.0);
+        assert!(!row.visible(retry));
+        assert!(row.update(Some("previous"), false, &clock, retry));
+        assert_eq!(row.opacity.value(retry), alpha);
+        assert!(row.update(None, true, &clock, Time(0.3)));
+        assert!(!row.update(None, true, &clock, Time(0.5)));
+        assert_eq!(row.label, None);
+        assert_eq!(row.height.unwrap().value(Time(0.5)), 38.0);
+        assert!(row.update(None, false, &clock, Time(0.6)));
+        let height = row.height.unwrap().value(Time(0.7));
+        assert!(height > 0.0 && height < 38.0);
+        assert!(!row.update(None, true, &clock, Time(0.7)));
+        assert_eq!(row.height.unwrap().value(Time(0.9)), height);
+        assert!(row.update(None, false, &clock, Time(1.0)));
+        assert!(!row.update(None, false, &clock, Time(1.3)));
+        assert!(row.height.is_none());
+    }
+
+    #[test]
+    fn reduced_motion_keeps_the_update_fade_without_resizing() {
+        let mut clock = Clock::new();
+        clock.set_reduce_motion(true);
+        let mut row = UpdateRow::new(None);
+        assert!(row.update(Some("release"), false, &clock, Time(0.0)));
+        assert!(row.height.is_none());
+        assert!(!row.visible(Time(0.0)));
+        assert!(row.opacity.value(Time(0.1)) > 0.0);
+        assert!(!row.update(Some("release"), false, &clock, Time(0.3)));
+        assert!(row.visible(Time(0.3)));
+        assert!(row.update(None, false, &clock, Time(0.4)));
+        assert!(!row.visible(Time(0.4)));
+        assert!(!row.update(None, false, &clock, Time(0.6)));
+        assert!(row.height.is_none());
+    }
 
     #[test]
     fn about_checks_first_and_still_reaches_thanks_in_one_reverse_step() {
