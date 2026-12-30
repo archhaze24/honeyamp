@@ -110,7 +110,9 @@ impl Timeline {
         if let Some(last) = self.marks.back()
             && mark.previous_end.is_some_and(|end| end <= last.start)
         {
-            mark.previous_end = last.previous_end;
+            // A first edit exactly at a track boundary still needs to account for
+            // the preceding track's samples queued on the device.
+            mark.previous_end = last.previous_end.or(mark.previous_end);
             self.marks.pop_back();
         }
         self.push(mark);

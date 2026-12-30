@@ -221,11 +221,15 @@ choose **Export → Equalizer only** and end the filename with `.txt`. Use JSON 
 
 ### Speed and pitch
 
-Try `:rate 1.25` for Nightcore. It plays 25% faster and raises the pitch by about four semitones.
-Either `:tempo 1.20` or `:pitch +3` unlinks the controls and changes just one. Use `:speed reset` to return both
-to normal. On streams that cannot seek back, the new speed starts after the buffered audio plays.
+In the main window, type `:rate 1.25` and press Enter to try Nightcore. It plays 25% faster and
+raises the pitch by about four semitones. To change one setting at a time, use `:tempo 1.20`
+for 120% of the original speed or `:pitch +3` for three semitones above the original pitch.
+Either command leaves the other setting unchanged. For example, `:tempo 1.20` after Nightcore
+keeps the higher pitch. Use `:speed reset` to return both to normal.
+On streams that cannot seek back, the new speed starts after the buffered audio plays.
 
-Speed and pitch carry over to the next track. They reset when you quit unless you turn on
+Speed and pitch carry over between tracks. A change at the very end of a song can take effect
+in the next one. Both reset when you quit unless you turn on
 **Remember speed and pitch** in **Speed & pitch**. The waveform and lyrics follow the position
 in the original track.
 

@@ -480,7 +480,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Change speed and pitch\n\n`3 · n · r`\n\nUse Nightcore or set speed and pitch independently.\n\n**Response** Nightcore links both controls at 1.25×. Reset restores normal playback.\n\n◌ Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [[playback#R33|R33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [[lyrics.canvas|Lyrics and Now Playing]] · [[automation.canvas|CLI and API]]"
+      "text": "### Change speed and pitch\n\n`3 · n · r`\n\nIn Sound, press 3 for Speed & pitch, then n for Nightcore. Press r to reset.\n\n**Response** Nightcore links both controls at 1.25×. Esc closes Sound and keeps the change. Reset restores normal playback.\n\n◌ Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [[playback#R33|R33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [[lyrics.canvas|Lyrics and Now Playing]] · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "R34",

@@ -243,6 +243,99 @@ fn live_speed_change_counts_the_fade_and_does_not_repeat_the_device_queue() {
 }
 
 #[test]
+fn fading_a_speed_change_across_a_track_boundary_plays_each_frame_only_once() {
+    // At 16 kHz a 20 ms fade covers 320 frames. Test both sides of that boundary,
+    // a single frame before the join, and a second edit before the first takes effect.
+    for left in [321u64, 320, 319, 80, 1] {
+        let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+        let (engine, events, mut output) = pull_engine_with(RATE, config);
+        let source = [16_384, -8192].repeat(4000);
+        engine.play(vec![track("seam", 1, RATE, &source), track("seam", 2, RATE, &source)]);
+        engine.sync();
+        output.set_latency(160);
+        output.pull_exact(4000 - left as usize);
+        engine.sync();
+        let before = position(&engine);
+        assert_eq!(before, (1, 4000 - left - 160));
+        engine.set_speed(PlaybackSpeed::linked(1.25)).unwrap();
+        engine.set_speed(PlaybackSpeed::linked(2.0)).unwrap();
+        engine.sync();
+        assert_eq!(position(&engine), before);
+        let start = output.pull_exact(320);
+        assert!(start[0] > 0.499, "abrupt fade with {left} frames left: {}", start[0]);
+        assert_eq!(start[638], 0.);
+        for pair in start.as_chunks::<2>().0 {
+            assert_eq!(pair[1], -0.5 * pair[0]);
+        }
+        let played = 4000 - left + 320 - 160;
+        let expected = if played < 4000 { (1, played) } else { (2, played - 4000) };
+        assert_eq!(position(&engine), expected);
+        output.pull_exact(64);
+        let played = played + 64;
+        let expected = if played < 4000 { (1, played) } else { (2, played - 4000) };
+        assert_eq!(position(&engine), expected, "{left} left, device still playing the old tempo");
+        let remaining = (4000 + left - 320).div_ceil(2);
+        let rest = output.pull_to_end();
+        assert_eq!(rest.len() / 2 + 64, remaining as usize, "left {left}");
+        engine.sync();
+        let seen = drain(&events);
+        assert_eq!(started(&seen), [1, 2]);
+        assert_eq!(finished(&seen), [1, 2]);
+        assert!(!seen.iter().any(|e| matches!(e, Event::Seeked { .. } | Event::TrackSkipped { .. })));
+    }
+}
+
+#[test]
+fn a_live_speed_edit_can_fade_across_a_short_track_into_a_buffered_stream() {
+    require_tools!("flac");
+    let dir = common::test_dir("speed_multiple_joins");
+    let path = encode(&dir, "end", 48_000, 16, &tone(12_000), Encoder::Flac);
+    let (response, decoded) = Response::encoded(std::fs::read(path).unwrap(), "flac", true);
+    let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+    let (engine, events, mut output) = pull_engine_with(RATE, config);
+    engine.play(vec![
+        track("first", 1, RATE, &tone(4_000)),
+        track("short", 2, RATE, &tone(40)),
+        Track::new(3, "buffered").with_stream(response.clone()),
+    ]);
+    while decoded.recv_timeout(Duration::from_secs(5)).unwrap() < 12_000 {}
+    engine.sync();
+    output.pull_exact(3_900);
+    engine.set_speed(PlaybackSpeed::linked(2.0)).unwrap();
+    engine.sync();
+    output.pull_exact(320);
+    // 100 frames in the first song, all 40 frames in the next and 180 at the
+    // old tempo in the 48 kHz stream. After the join each output frame spans six.
+    output.pull_exact(50);
+    assert_eq!(position(&engine), (3, 180 * 3 + 50 * 6));
+    assert_eq!(output.pull_to_end().len() / 2, (4000 - 180) / 2 - 50);
+    engine.sync();
+    let seen = drain(&events);
+    assert_eq!(started(&seen), [1, 2, 3]);
+    assert_eq!(finished(&seen), [1, 2, 3]);
+    assert_eq!(response.requests.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn a_speed_edit_in_the_last_ramp_leaves_the_natural_ending_intact() {
+    let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+    let (engine, events, mut output) = pull_engine_with(RATE, config);
+    let source = tone(4_000);
+    engine.play(vec![track("ending", 1, RATE, &source)]);
+    engine.sync();
+    output.pull_exact(3_900);
+    engine.sync();
+    engine.set_speed(PlaybackSpeed::linked(2.0)).unwrap();
+    engine.sync();
+    assert!(output.pull_to_end() == pcm_to_f32(&source[7_800..], 16));
+    engine.sync();
+    assert_eq!(finished(&drain(&events)), [1]);
+    engine.play(vec![track("following", 2, RATE, &source)]);
+    engine.sync();
+    assert_eq!(output.pull_to_end().len(), source.len() / 2);
+}
+
+#[test]
 fn a_device_rate_change_resumes_at_the_current_source_frame() {
     let (engine, events, mut output) = pull_engine(8000);
     engine.set_speed(PlaybackSpeed::linked(1.5)).unwrap();

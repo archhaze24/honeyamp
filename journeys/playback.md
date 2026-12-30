@@ -572,13 +572,13 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 `3 · n · r`
 
-**Start** Play a track with timed lyrics.
+**Start** Play any song. Choose one with timed lyrics to check the timing. Click the equalizer next to volume.
 
-**Event** Use Nightcore or set speed and pitch independently.
+**Event** In Sound, press 3 for Speed & pitch, then n for Nightcore. Press r to reset.
 
-**Response** Nightcore links both controls at 1.25×. Reset restores normal playback.
+**Response** Nightcore links both controls at 1.25×. Esc closes Sound and keeps the change. Reset restores normal playback.
 
-**Check** Seek and skip. Check the lyric position and elapsed time. Restart with Remember speed and pitch off, then on.
+**Check** In Sound, try n as a song ends. The next song should start only once. Close Sound and check lyrics and time after seeking and skipping. Restart with Remember speed and pitch off, then on.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [speed](commands.md#speed) · [rate](commands.md#rate) · [tempo](commands.md#tempo) · [pitch](commands.md#pitch) · [Lyrics and Now Playing](lyrics.md) · [CLI and API](automation.md)
 

@@ -1315,7 +1315,7 @@ impl Core {
         // A track may have ended since the last command. Retune the entry the output is
         // playing now, even when the decoder has already moved on to the next one.
         self.follow_playback();
-        let (Some(front), Some(stream)) = (self.flights.front(), self.stream.as_ref()) else { return };
+        let Some(stream) = self.stream.as_ref() else { return };
         // Never get a second network response merely to change speed. If one of the
         // buffered entries cannot rewind, apply the edit in process_block instead.
         if self.flights.iter().any(|flight| {
@@ -1323,16 +1323,18 @@ impl Core {
         }) {
             return;
         }
-        let mut end = stream.feeder.fade_end();
-        if front.end.is_some_and(|boundary| end >= boundary) {
-            // Do not fade into the next track and then play its beginning twice.
-            end = stream.link.cursor();
-        }
-        let position = self.shared.timeline().position_at(front.track.id, end);
+        // A short fade may cross one or more gapless boundaries. The previous tempo
+        // plays through the fade, so resume at the frame *after* it in the right entry.
+        // Leave the natural ending alone if the entire queue fits in the ramp.
+        let end = stream.feeder.fade_end();
+        let Some(index) = self.flights.iter().position(|f| f.end.is_none_or(|limit| end < limit)) else {
+            return;
+        };
+        let position = self.shared.timeline().position_at(self.flights[index].track.id, end);
         if let Some(position) = position
             && position.frames != Some(position.frame)
         {
-            self.seek_current(position.frame, Some(end));
+            self.seek_flight(index, position.frame, Some(end));
         }
     }
 
@@ -1365,25 +1367,24 @@ impl Core {
             Place::Frame(frame) => frame,
             Place::Time(time) => duration_to_frames(time, front.info.sample_rate),
         };
-        self.seek_current(frame, None);
+        self.seek_flight(0, frame, None);
     }
 
-    /// A speed change continues the same track after `previous_end`. Only an explicit seek
+    /// A speed change continues the queue after `previous_end`. Only an explicit seek
     /// replaces the timeline immediately and sends a seek event.
-    fn seek_current(&mut self, frame: u64, previous_end: Option<u64>) {
-        let Some(front) = self.flights.front() else { return };
-        let (id, rate, gain) = (front.track.id, front.info.sample_rate, front.track.gain);
+    fn seek_flight(&mut self, index: usize, frame: u64, previous_end: Option<u64>) {
+        let Some(target) = self.flights.get(index) else { return };
+        let (id, rate, gain) = (target.track.id, target.info.sample_rate, target.track.gain);
         // Keep a later track's decoder in place until the seek succeeds.
-        let reuse = self.flights.len() == 1 && self.decoding.is_some();
+        let reuse = self.flights.len() == index + 1 && self.decoding.is_some();
         let mut decoding = match self.decoding.take_if(|_| reuse) {
             Some(decoding) => decoding,
             None => {
-                let opened = TrackDecoder::reopen(&front.track, &self.cancelled.all, front.retained.as_ref()).and_then(
-                    |decoder| {
+                let opened = TrackDecoder::reopen(&target.track, &self.cancelled.all, target.retained.as_ref())
+                    .and_then(|decoder| {
                         let mapper = decoder.stereo_mapper()?;
                         Ok(Decoding::new(decoder, mapper, gain))
-                    },
-                );
+                    });
                 match opened {
                     Ok(decoding) => decoding,
                     Err(error) => {
@@ -1406,7 +1407,7 @@ impl Core {
         };
 
         // Later tracks that were already in the stream go back to the head of the queue.
-        while self.flights.len() > 1 {
+        while self.flights.len() > index + 1 {
             if let Some(flight) = self.flights.pop_back() {
                 self.upcoming.push_front(Queued::from_flight(flight));
             }
@@ -1433,10 +1434,10 @@ impl Core {
                 timeline.push(mark);
             }
         }
-        if let Some(front) = self.flights.front_mut() {
-            front.end = None;
-            front.cut_short = false;
-            front.checkpoint = None;
+        if let Some(target) = self.flights.get_mut(index) {
+            target.end = None;
+            target.cut_short = false;
+            target.checkpoint = None;
         }
         decoding.seek_target = Some(reached);
         self.decoding = Some(decoding);
