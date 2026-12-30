@@ -646,6 +646,7 @@ pub struct QueueView {
     /// scanning the queue on every animation frame.
     positions: HashMap<u64, usize>,
     cover_provider: Option<QueueCoverProvider>,
+    cover_shadow: theme::SoftShadow,
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
     likes: HashMap<u64, bool>,
@@ -733,6 +734,7 @@ impl QueueView {
             albums: Vec::new(),
             positions: HashMap::new(),
             cover_provider: None,
+            cover_shadow: Default::default(),
             cover_window: None,
             playlist_rows: Vec::new(),
             likes: HashMap::new(),
@@ -1581,8 +1583,17 @@ impl QueueView {
                     window,
                     cx,
                 )
+            };
+            let cover = if station || portrait.is_some() || album.collection.is_some() {
+                cover.shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7))
+            } else {
+                div()
+                    .relative()
+                    .flex_none()
+                    .size(px(COVER))
+                    .child(self.cover_shadow.drop_layer(radius::COVER_SMALL, 6.0, 16.0, -6.0, 0.7))
+                    .child(cover)
             }
-            .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7))
             .when(station && current && top + BLOCK_TOP < height && top + BLOCK_TOP + COVER > 0., |tile| {
                 tile.children(self.station_view.clone())
             });

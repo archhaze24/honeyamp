@@ -3872,6 +3872,12 @@ pub(super) struct TileRing {
     pub pulse: f32,
 }
 
+impl TileRing {
+    pub(super) fn steady(self) -> bool {
+        self.pulse == 0. && (self.opacity == 1. || self.opacity == OPEN_COVER_ALPHA)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

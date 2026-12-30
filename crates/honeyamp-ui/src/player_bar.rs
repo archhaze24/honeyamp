@@ -136,6 +136,7 @@ pub struct PlayerBar {
     /// The cover: a new one fades in over the old one; the same cover of the next
     /// track of the album stays as it is.
     cover: Layers<CoverPicture>,
+    cover_shadow: theme::SoftShadow,
     pub(crate) flight: CoverFlight,
     /// The title with the mark of a track without loudness tags, and the line under
     /// it: each changes in two steps (out, then in), and only when it differs.
@@ -285,6 +286,7 @@ impl PlayerBar {
             track: None,
             swipe: SwipeFeedback::default(),
             cover: Layers::new(),
+            cover_shadow: Default::default(),
             flight: CoverFlight::default(),
             title: Swap::new(None),
             line: Swap::new(Vec::new()),
@@ -770,7 +772,7 @@ impl PlayerBar {
                     .child(canvas(move |bounds, _, _| bar.set(Some(bounds)), |_, (), _, _| {}).absolute().inset_0());
             }
             if !flying {
-                covers = covers.shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8));
+                covers = covers.child(self.cover_shadow.drop_layer(radius::COVER, 8.0, 20.0, -8.0, 0.8));
                 for (picture, opacity) in pictures {
                     covers = covers.child(cover_layer(picture, 64.0, px(radius::COVER), opacity / presence.max(1e-3)));
                 }

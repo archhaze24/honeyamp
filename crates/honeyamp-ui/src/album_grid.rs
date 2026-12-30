@@ -737,6 +737,7 @@ pub struct AlbumGrid {
     portraits: bool,
     shadow: shadow::Shadow,
     panel_shadow: theme::SoftShadow,
+    ring_shadow: theme::SoftShadow,
     album_play: bool,
     album_queue_actions: bool,
     cursor_enabled: bool,
@@ -870,6 +871,7 @@ impl AlbumGrid {
             portraits: false,
             shadow: Default::default(),
             panel_shadow: Default::default(),
+            ring_shadow: Default::default(),
             album_play: true,
             album_queue_actions: true,
             loading: Default::default(),
@@ -1830,6 +1832,7 @@ impl AlbumGrid {
         if keyboard_visible {
             self.model.resume_cover(Clock::global(cx), now);
         }
+        let resizing = self.model.viewport.0 > 0. && self.model.viewport.0 != width;
         let prepared = self.model.prepare_layout(now, width, height, target_width, origin_x, Clock::global(cx));
         if width > 0.0
             && height > 0.0
@@ -2099,7 +2102,7 @@ impl AlbumGrid {
         // leaves its cell or blinks.
         let model = &self.model;
         let mut tile_ring = None;
-        if let Some(model::TileRing { album, opacity, pulse }) = ring {
+        if let Some(tile @ model::TileRing { album, opacity, pulse }) = ring {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
             let place = ring_place.unwrap_or(Place {
@@ -2141,16 +2144,22 @@ impl AlbumGrid {
                 let clearance = top.min(height - top - side).min(left).min(width - left - side);
                 let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
                 let (grow, stroke) = ring_pulse_size(side, clearance, motion);
+                let shadow = (!resizing && !reflow && tile.steady()).then(|| self.ring_shadow.clone());
                 tile_ring = clip_tile(
                     album,
                     top - grow..top + side + grow,
                     canvas(
                         |_, _, _| (),
-                        move |bounds, _, window, _| {
+                        move |bounds, _, window, cx| {
                             let glow = (0.3 + 0.35 * pulse) * opacity;
                             let ring = cursor::Shape::ring(bounds, ring_radius + grow, stroke, opacity, glow);
                             let border = Rgba { a: opacity, ..palette.text };
-                            ring.paint_with_border(window, border, RING_BLUR + 12. * pulse);
+                            ring.paint_with_border(
+                                window,
+                                border,
+                                RING_BLUR + 12. * pulse,
+                                shadow.as_ref().map(|s| (s, &*cx)),
+                            );
                         },
                     )
                     .absolute()

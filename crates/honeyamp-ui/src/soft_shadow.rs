@@ -18,7 +18,7 @@ struct Profile {
     width: f32,
     height: f32,
     corner: f32,
-    rgb: [u8; 3],
+    rgba: [u8; 4],
 }
 
 struct Tile {
@@ -102,14 +102,14 @@ impl Profile {
             width: units(w),
             height: units(h),
             corner: units(corner),
-            rgb: [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u8),
+            rgba: [color.r, color.g, color.b, color.a].map(|v| (v * 255.0).round() as u8),
         })
     }
 
     // Raph Levien's blurred rounded rectangle, with the same aspect correction
     // and Gaussian tail as GPUI. Only one quadrant needs to be sampled.
     fn rasterize(self) -> Option<Arc<RenderImage>> {
-        let Self { width, height, corner, rgb } = self;
+        let Self { width, height, corner, rgba: [r, g, b, a] } = self;
         let edge = width.min(height);
         let outer = corner.hypot(2.0 * SQRT_2).min(edge * 0.5);
         let inner = corner.hypot(1.15 * SQRT_2).min(edge * 0.5);
@@ -139,7 +139,7 @@ impl Profile {
                     (u.powf(power) + v.powf(power)).powf(power.recip())
                 } - outer;
                 let alpha = peak * (erf((edge + d) / SQRT_2) - erf(d / SQRT_2));
-                let pixel = [rgb[0], rgb[1], rgb[2], (255.0 * alpha).round() as u8];
+                let pixel = [r, g, b, (f32::from(a) * alpha).round() as u8];
                 for j in [y, rows - y - 1] {
                     for i in [x, columns - x - 1] {
                         let offset = 4 * (j * columns + i);
@@ -177,6 +177,21 @@ mod tests {
         assert!(Profile::new(3600., 300., 12., 50., BLUE).is_some());
         assert!(Profile::new(2400., 2400., 12., 50., BLUE).is_none());
         assert!(Profile::new(6000., 100., 12., 50., BLUE).is_none());
+    }
+
+    #[test]
+    fn a_settled_glow_keeps_the_tint_alpha() {
+        let glow = |alpha| Profile::new(136., 136., 18., 24., Rgba { a: alpha, ..BLUE }).unwrap();
+        let bright = glow(1.).rasterize().unwrap();
+        let dim = glow(0.3).rasterize().unwrap();
+        assert!(glow(0.3) != glow(1.));
+        let bright = bright.as_bytes(0).unwrap();
+        let dim = dim.as_bytes(0).unwrap();
+        assert_eq!(bright.len(), dim.len());
+        for (src, dst) in bright.as_chunks::<4>().0.iter().zip(dim.as_chunks::<4>().0) {
+            assert_eq!(src[..3], dst[..3]);
+            assert!(dst[3].abs_diff((f32::from(src[3]) * 0.3).round() as u8) <= 1);
+        }
     }
 
     #[test]

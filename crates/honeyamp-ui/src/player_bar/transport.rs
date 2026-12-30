@@ -238,6 +238,7 @@ pub(crate) struct PlayMotion {
     disc: Cell<Option<(gpui::Bounds<gpui::Pixels>, Rgba)>>,
     last: Cell<Option<Time>>,
     light: Cell<MusicLight>,
+    base: theme::SoftShadow,
 }
 
 impl PlayMotion {
@@ -338,6 +339,8 @@ pub(super) fn button(
     } else {
         ink.a *= strength;
     }
+    let cache_glow =
+        play && layout.amount == 0. && progress == 1. && active == 1. && !theme::Theme::global(cx).is_animating(now);
     let over = state.clone();
     let down = state.clone();
     let up = state.clone();
@@ -349,7 +352,7 @@ pub(super) fn button(
         .items_center()
         .justify_center()
         .rounded_full()
-        .bg(background)
+        .when(!cache_glow, |b| b.bg(background))
         .when(play && layout.amount < 1.0, |button| {
             let strength = layout.glow(progress, active);
             if strength == 0.0 {
@@ -358,9 +361,28 @@ pub(super) fn button(
             }
             let glow = motion.clone();
             let tint = palette.accent_wash(strength);
-            button.shadow(theme::glow(palette.accent_wash(0.55 * strength), 30.0, -2.0)).child(
+            let color = palette.accent_wash(0.55 * strength);
+            let button = button.child(
                 canvas(move |bounds, _, _| glow.disc.set(Some((bounds, tint))), |_, _, _, _| {}).absolute().inset_0(),
-            )
+            );
+            if !cache_glow {
+                return button.shadow(theme::glow(color, 30.0, -2.0));
+            }
+            let shadow = motion.base.clone();
+            let base = canvas(
+                |_, _, _| (),
+                move |bounds, _, window, cx| {
+                    let radius = side * 0.5;
+                    if !shadow.paint(bounds.dilate(px(-2.)), radius, 30., color, window, cx) {
+                        window.paint_drop_shadows(
+                            bounds,
+                            gpui::Corners::all(px(radius)),
+                            &theme::glow(color, 30., -2.),
+                        );
+                    }
+                },
+            );
+            button.child(base.absolute().inset_0()).child(div().absolute().inset_0().rounded_full().bg(background))
         })
         .opacity(1.0 - 0.15 * pressed)
         .child(if play {

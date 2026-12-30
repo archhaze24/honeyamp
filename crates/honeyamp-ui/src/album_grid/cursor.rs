@@ -106,11 +106,18 @@ impl Shape {
 
     // Fade only the glow in the first few pixels of the viewport. The ring
     // and cover scroll under the fixed edge without changing opacity.
-    fn paint_glow(&self, blur: f32, window: &mut Window) {
+    fn paint_glow(&self, blur: f32, window: &mut Window, cached: Option<(&crate::theme::SoftShadow, &gpui::App)>) {
         let radius = Corners::all(px(self.radius.max(0.0)));
         let paint = |window: &mut Window, alpha: f32| {
+            let color = Rgba { r: 1., g: 1., b: 1., a: self.glow_alpha * alpha };
+            if alpha == 1.
+                && let Some((shadow, cx)) = cached
+                && shadow.paint(self.bounds, self.radius, blur, color, window, cx)
+            {
+                return;
+            }
             let glow = BoxShadow {
-                color: Rgba { r: 1., g: 1., b: 1., a: self.glow_alpha * alpha }.into(),
+                color: color.into(),
                 offset: point(px(0.0), px(0.0)),
                 blur_radius: px(blur),
                 spread_radius: px(0.0),
@@ -123,14 +130,20 @@ impl Shape {
 
     /// Paints the shape using the interpolated border tint.
     pub fn paint(&self, window: &mut Window) {
-        self.paint_with_border(window, Rgba { a: self.border_alpha, ..self.border_color }, super::RING_BLUR);
+        self.paint_with_border(window, Rgba { a: self.border_alpha, ..self.border_color }, super::RING_BLUR, None);
     }
 
-    pub(super) fn paint_with_border(&self, window: &mut Window, border: Rgba, blur: f32) {
+    pub(super) fn paint_with_border(
+        &self,
+        window: &mut Window,
+        border: Rgba,
+        blur: f32,
+        cached: Option<(&crate::theme::SoftShadow, &gpui::App)>,
+    ) {
         let white = |alpha: f32| Rgba { r: 1.0, g: 1.0, b: 1.0, a: alpha.clamp(0.0, 1.0) };
         let radius = Corners::all(px(self.radius.max(0.0)));
         if self.glow_alpha > 0.004 {
-            self.paint_glow(blur, window);
+            self.paint_glow(blur, window, cached);
         }
         window.paint_quad(quad(
             self.bounds,
