@@ -268,7 +268,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Show the full list\n\n`Shift+A`\n\nThe user presses Shift+A in a section or clicks Show All.\n\n**Response** The list opens. Back returns to the section.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-show-all.gif) · [[service#U09|U09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L159)"
+      "text": "### Show the full list\n\n`A`\n\nThe user presses A in a section or clicks Show All.\n\n**Response** The list opens. Back returns to the section.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-show-all.gif) · [[service#U09|U09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L159)"
     },
     {
       "id": "U67",
@@ -277,7 +277,7 @@
       "y": 1620,
       "width": 452,
       "height": 358,
-      "text": "### Choose a track view\n\n`Shift+M · Shift+F10 · Esc`\n\nClick … in the top bar, right-click a track or press Shift+M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.\n\n**Response** The player remembers this choice for the service. In Columns view, each row fits between one and three tracks depending on window width.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/77dbf65fa18179b34344332fcc64a33d8e6153ab/clips/svc-track-view.gif) · [[service#U67|U67]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/columns.rs#L82)"
+      "text": "### Choose a track view\n\n`M · Shift+F10 · Esc`\n\nClick … in the top bar, right-click a track or press M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.\n\n**Response** The player remembers this choice for the service. In Columns view, each row fits between one and three tracks depending on window width.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/77dbf65fa18179b34344332fcc64a33d8e6153ab/clips/svc-track-view.gif) · [[service#U67|U67]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/columns.rs#L82)"
     },
     {
       "id": "U13",
@@ -324,7 +324,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open an item menu\n\n`Shift+M · Shift+F10 · Right click · Esc`\n\nSelect a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.\n\n**Response** The menu offers actions such as Add to playlist…, Start track radio and Keep offline when available. Esc closes it. On playable tiles, `p` plays and `i` or `a` queues the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif) · [[service#U16|U16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2238)"
+      "text": "### Open an item menu\n\n`M · Shift+F10 · Right click · Esc`\n\nSelect a track. Press M or Shift+F10, then Esc. Right-click another track.\n\n**Response** The menu offers actions such as Add to playlist…, Start track radio and Keep offline when available. Esc closes it. On playable tiles, `p` plays and `i` or `a` queues the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif) · [[service#U16|U16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2238)"
     },
     {
       "id": "U23",
@@ -334,7 +334,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Choose a service playlist\n\n`Shift+P · Esc`\n\nSelect a track and press Shift+P. Try a row, a tile and the heading on a track page.\n\n**Response** Only editable playlists in this account appear. Esc cancels without changing the queue.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-picker.gif) · [[service#U23|U23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L80) · [[playlists.canvas|Selections and playlists]]"
+      "text": "### Choose a service playlist\n\n`P · Esc`\n\nSelect a track and press P. Try a row, a tile and the heading on a track page.\n\n**Response** Only editable playlists in this account appear. Esc cancels without changing the queue.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-picker.gif) · [[service#U23|U23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L80) · [[playlists.canvas|Selections and playlists]]"
     },
     {
       "id": "U57",
@@ -452,7 +452,7 @@
       "y": 4860,
       "width": 452,
       "height": 358,
-      "text": "### Open the artist menu\n\n`Shift+M · Shift+F10 · Right click · Esc`\n\nPress Up on the first track, then Shift+M or Shift+F10 on any header button. You can also right-click the profile header.\n\n**Response** The artist menu opens beside the button or at the pointer if the service offers artist actions.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist-menu.gif) · [[service#U65|U65]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L124)"
+      "text": "### Open the artist menu\n\n`M · Shift+F10 · Right click · Esc`\n\nPress Up on the first track, then M or Shift+F10 on any header button. You can also right-click the profile header.\n\n**Response** The artist menu opens beside the button or at the pointer if the service offers artist actions.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist-menu.gif) · [[service#U65|U65]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L124)"
     },
     {
       "id": "U21",
@@ -895,7 +895,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Add to a service playlist\n\n`Shift+M · Enter · Esc`\n\nPress Shift+M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.\n\n**Response** The service adds one copy. Playback and the queue stay as they were.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-add.gif) · [[service#U69|U69]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L160)"
+      "text": "### Add to a service playlist\n\n`M · Enter · Esc`\n\nPress M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.\n\n**Response** The service adds one copy. Playback and the queue stay as they were.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-add.gif) · [[service#U69|U69]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L160)"
     },
     {
       "id": "U70",
@@ -905,7 +905,7 @@
       "width": 452,
       "height": 358,
       "color": "3",
-      "text": "### Remove from a service playlist\n\n`Shift+M · → · Enter · Esc`\n\nSelect a track in the playlist, press Shift+M and choose Remove from this playlist…. Press → then Enter.\n\n**Response** Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif) · [[service#U70|U70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L214)"
+      "text": "### Remove from a service playlist\n\n`M · → · Enter · Esc`\n\nSelect a track in the playlist, press M and choose Remove from this playlist…. Press → then Enter.\n\n**Response** Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-remove.gif) · [[service#U70|U70]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/service.rs#L214)"
     },
     {
       "id": "service-clip-svc-playlist-add",
@@ -1022,7 +1022,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Retry an edit after connecting\n\n`Shift+L · Shift+P`\n\nPress Shift+L to like the song or Shift+P to add it to another playlist.\n\n**Response** A notice asks you to connect. Nothing waits to be sent.\n\n◌ Try an edit while a song is playing and check that playback continues. · [[service#U79|U79]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L502) · [[playlists.canvas|Selections and playlists]]"
+      "text": "### Retry an edit after connecting\n\n`L · P`\n\nPress L to like the song or P to add it to another playlist.\n\n**Response** A notice asks you to connect. Nothing waits to be sent.\n\n◌ Try an edit while a song is playing and check that playback continues. · [[service#U79|U79]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L502) · [[playlists.canvas|Selections and playlists]]"
     },
     {
       "id": "U80",
@@ -1032,7 +1032,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Start track radio\n\n`Shift+W · Ctrl+Shift+Enter`\n\nSelect a service track and press Shift+W. In search press Ctrl+Shift+Enter.\n\n**Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.\n\n◌ Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact. · [[service#U80|U80]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [[queue.canvas|Queue]] · [[search.canvas|Search and commands]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 13|↗13]]"
+      "text": "### Start track radio\n\n`W · Ctrl+Shift+Enter`\n\nPress W on a track in the list or Entire catalog. In the search popup, press Ctrl+Shift+Enter.\n\n**Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.\n\n◌ Turn off network access in Settings → Network. Press W again. The queue stays intact. · [[service#U80|U80]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [[queue.canvas|Queue]] · [[search.canvas|Search and commands]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 13|↗13]]"
     },
     {
       "id": "U81",
@@ -1042,7 +1042,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Keep the current track\n\n`Right click · Shift+W`\n\nRight-click the playing title and choose Start track radio. In lyrics press Shift+W.\n\n**Response** The song keeps its position. The recommendations follow it in the queue.\n\n◌ Watch the queue change while the seek bar stays in place. · [[service#U81|U81]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L695) · [[playback.canvas|Playback and audio]] · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Keep the current track\n\n`Right click · W`\n\nRight-click the playing title and choose Start track radio. In lyrics press W.\n\n**Response** The song keeps its position. The recommendations follow it in the queue.\n\n◌ Watch the queue change while the seek bar stays in place. · [[service#U81|U81]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L695) · [[playback.canvas|Playback and audio]] · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "U82",
@@ -1109,7 +1109,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "5",
-      "label": "Shift+A"
+      "label": "A"
     },
     {
       "id": "e-U09-U67",
@@ -1441,7 +1441,7 @@
       "toNode": "U23",
       "fromSide": "left",
       "toSide": "right",
-      "label": "Esc, Shift+P",
+      "label": "Esc, P",
       "color": "4"
     },
     {

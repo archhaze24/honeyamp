@@ -393,11 +393,11 @@
       "box": [0, 2160, 452, 358],
       "color": "5",
       "title": "Show the full list",
-      "trigger": "The user presses Shift+A in a section or clicks Show All.",
+      "trigger": "The user presses A in a section or clicks Show All.",
       "state": "Service page.",
       "response": "The list opens. Back returns to the section.",
       "check": "Try Recent from the service and Recent from your listening history. Each opens its own list. Unlinked sections omit Show All. Gamepad input hides A.",
-      "keys": "Shift+A",
+      "keys": "A",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L159",
       "clips": [
@@ -410,10 +410,10 @@
       "box": [640, 1620, 452, 358],
       "title": "Choose a track view",
       "state": "A service shows a list of tracks without sections.",
-      "trigger": "Click … in the top bar, right-click a track or press Shift+M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.",
+      "trigger": "Click … in the top bar, right-click a track or press M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.",
       "response": "The player remembers this choice for the service. In Columns view, each row fits between one and three tracks depending on window width.",
       "check": "Select the second copy of a repeated track and switch views. Restart. Is that copy still selected? Play it and check the queue. Other services keep their own view.",
-      "keys": "Shift+M · Shift+F10 · Esc",
+      "keys": "M · Shift+F10 · Esc",
       "commands": ["context-menu"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/columns.rs#L82",
@@ -492,11 +492,11 @@
       "box": [-640, 3780, 452, 358],
       "color": "6",
       "title": "Open an item menu",
-      "trigger": "Select a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.",
+      "trigger": "Select a track. Press M or Shift+F10, then Esc. Right-click another track.",
       "state": "A list or grid in a music service.",
       "response": "The menu offers actions such as Add to playlist…, Start track radio and Keep offline when available. Esc closes it. On playable tiles, `p` plays and `i` or `a` queues the track.",
-      "check": "Use the wheel to scroll the selection out of view. Shift+M reveals it. Press again to open its menu. Services that only offer browsing omit playback actions.",
-      "keys": "Shift+M · Shift+F10 · Right click · Esc",
+      "check": "Use the wheel to scroll the selection out of view. M reveals it. Press again to open its menu. Services that only offer browsing omit playback actions.",
+      "keys": "M · Shift+F10 · Right click · Esc",
       "commands": [
         "context-menu"
       ],
@@ -513,11 +513,11 @@
       "box": [-1280, 3780, 452, 358],
       "color": "4",
       "title": "Choose a service playlist",
-      "trigger": "Select a track and press Shift+P. Try a row, a tile and the heading on a track page.",
+      "trigger": "Select a track and press P. Try a row, a tile and the heading on a track page.",
       "state": "The service lets you add this track.",
       "response": "Only editable playlists in this account appear. Esc cancels without changing the queue.",
-      "check": "Recently played keeps this action after a restart if the plugin supports it. If the menu has no Add to playlist… item, Shift+P does nothing. Local playlists stay in Local library.",
-      "keys": "Shift+P · Esc",
+      "check": "Recently played keeps this action after a restart if the plugin supports it. If the menu has no Add to playlist… item, P does nothing. Local playlists stay in Local library.",
+      "keys": "P · Esc",
       "commands": [
         "add-to-playlist"
       ],
@@ -772,11 +772,11 @@
       "id": "U65",
       "box": [-1920, 4860, 452, 358],
       "title": "Open the artist menu",
-      "trigger": "Press Up on the first track, then Shift+M or Shift+F10 on any header button. You can also right-click the profile header.",
+      "trigger": "Press Up on the first track, then M or Shift+F10 on any header button. You can also right-click the profile header.",
       "state": "Artist profile.",
       "response": "The artist menu opens beside the button or at the pointer if the service offers artist actions.",
       "check": "Esc closes the menu. No menu appears when no actions are available.",
-      "keys": "Shift+M · Shift+F10 · Right click · Esc",
+      "keys": "M · Shift+F10 · Right click · Esc",
       "commands": [
         "context-menu"
       ],
@@ -1513,11 +1513,11 @@
       "box": [-1920, 3780, 452, 358],
       "color": "4",
       "title": "Add to a service playlist",
-      "trigger": "Press Shift+M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.",
+      "trigger": "Press M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.",
       "state": "A service with editing and more than one page of playlists.",
       "response": "The service adds one copy. Playback and the queue stay as they were.",
       "check": "Esc in global search returns to the picker. Esc closes the picker even while it loads. Retry reloads playlists without adding a track. If the service limits requests, wait. If a change is unconfirmed, check the playlist first.",
-      "keys": "Shift+M · Enter · Esc",
+      "keys": "M · Enter · Esc",
       "commands": [
         "context-menu"
       ],
@@ -1533,11 +1533,11 @@
       "box": [-1920, 4320, 452, 358],
       "color": "3",
       "title": "Remove from a service playlist",
-      "trigger": "Select a track in the playlist, press Shift+M and choose Remove from this playlist…. Press → then Enter.",
+      "trigger": "Select a track in the playlist, press M and choose Remove from this playlist…. Press → then Enter.",
       "state": "A playlist you can edit.",
       "response": "Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.",
       "check": "Esc cancels. Closing search keeps Cancel selected. Check the remaining copy and queue. Removing the last track clears its filter. If the reply is lost, run `:sync` and reopen before retrying.",
-      "keys": "Shift+M · → · Enter · Esc",
+      "keys": "M · → · Enter · Esc",
       "commands": [
         "context-menu"
       ],
@@ -1728,11 +1728,11 @@
       "box": [1920, 4860, 452, 358],
       "color": "5",
       "title": "Retry an edit after connecting",
-      "trigger": "Press Shift+L to like the song or Shift+P to add it to another playlist.",
+      "trigger": "Press L to like the song or P to add it to another playlist.",
       "state": "A track is selected in a saved playlist without a connection.",
       "response": "A notice asks you to connect. Nothing waits to be sent.",
       "check": "Reconnect and open the song outside Offline. Only a new edit changes the account.",
-      "keys": "Shift+L · Shift+P",
+      "keys": "L · P",
       "commands": [
         "like",
         "add-to-playlist",
@@ -1750,11 +1750,11 @@
       "box": [4480, 0, 452, 358],
       "color": "5",
       "title": "Start track radio",
-      "trigger": "Select a service track and press Shift+W. In search press Ctrl+Shift+Enter.",
-      "state": "Play an album in an online service that offers Start track radio. Also try an account with streaming but no Keep offline action.",
+      "trigger": "Press W on a track in the list or Entire catalog. In the search popup, press Ctrl+Shift+Enter.",
+      "state": "Play an album in an online service that offers Start track radio. Clear queue marks with Esc.",
       "response": "The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.",
       "check": "In the track list, select a different row, type :track-wave and press Enter. The queue title follows the selection. Right-click another song and choose Start track radio to use that song instead.",
-      "keys": "Shift+W · Ctrl+Shift+Enter",
+      "keys": "W · Ctrl+Shift+Enter",
       "commands": [
         "track-wave"
       ],
@@ -1765,18 +1765,18 @@
         "search",
         "yandex"
       ],
-      "motion": "Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact."
+      "motion": "Turn off network access in Settings → Network. Press W again. The queue stays intact."
     },
     {
       "id": "U81",
       "box": [4480, 540, 452, 358],
       "color": "4",
       "title": "Keep the current track",
-      "trigger": "Right-click the playing title and choose Start track radio. In lyrics press Shift+W.",
+      "trigger": "Right-click the playing title and choose Start track radio. In lyrics press W.",
       "state": "A service track is playing or paused.",
       "response": "The song keeps its position. The recommendations follow it in the queue.",
       "check": "Try on pause. Resume and skip to the first recommendation. Start a second station while the first is loading. Only the second may take over.",
-      "keys": "Right click · Shift+W",
+      "keys": "Right click · W",
       "commands": [
         "track-wave"
       ],
@@ -1876,7 +1876,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "5",
-      "label": "Shift+A"
+      "label": "A"
     },
     {
       "id": "e-U09-U67",
@@ -2208,7 +2208,7 @@
       "toNode": "U23",
       "fromSide": "left",
       "toSide": "right",
-      "label": "Esc, Shift+P",
+      "label": "Esc, P",
       "color": "4"
     },
     {

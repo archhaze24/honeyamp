@@ -379,11 +379,11 @@
       "box": [1920, 2160, 452, 358],
       "color": "6",
       "title": "Open the context menu",
-      "trigger": "Press Shift+F10 or Shift+M on a cover or track. You can also right-click it.",
+      "trigger": "Press Shift+F10 or M on a cover or track. You can also right-click it.",
       "state": "Tile or track.",
       "response": "On a marked item, actions apply to the selection. On an unmarked item, opening the menu clears the marks.",
       "check": "Esc closes the menu. Reopen it with Shift+F10 during the fade. Its lower rows stay visible. Navigation skips unavailable actions.",
-      "keys": "Shift+F10 · Shift+M · Right-click",
+      "keys": "Shift+F10 · M · Right-click",
       "commands": [
         "context-menu"
       ],

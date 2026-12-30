@@ -270,7 +270,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### open-folder
 
-[D07 · Show the containing folder](files.md#d07) · [F14 · Reveal a file](search.md#f14)
+[D07 · Show the containing folder](files.md#d07) · [F14 · Reveal a file](search.md#f14) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
 
 ### open-in-window
 

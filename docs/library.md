@@ -65,14 +65,14 @@ type `:open-config` in the player and press Enter. Put the FLAC folder first in 
 save the file and run `:reload-config`.
 
 If only the Opus copy has a bonus track, put its folder first and reload the settings.
-Select the track and [press Shift+P to add it to a playlist](browsing.md#playlists).
+Select the track and [press `P` to add it to a playlist](browsing.md#playlists).
 You can then put the FLAC folder first again and reload. The bonus track disappears from the album tile
 but still plays from the playlist while the Opus folder is available.
 If you rename the file, keep its tags and [rescan the library](#scanning).
 
 Reordering folders leaves queued tracks on their current files while those files remain available.
 To try the new priority, select the album tile and press `o` to check its folder before you queue it.
-Press Shift+I during playback to see the format in the player bar.
+Press `I` during playback to see the format in the player bar.
 If you unplug the FLAC drive, playback continues at the same position in an Opus file with
 [matching track tags](#correct-a-title-or-move-a-track). honeyamp cannot compare the audio across
 formats. For different performances, use distinct MusicBrainz release track IDs (`MUSICBRAINZ_RELEASETRACKID`). If you have no
@@ -167,7 +167,7 @@ After an update that changes how honeyamp reads tags, the scan also checks older
 
 While it runs, honeyamp watches the folders and rescans what changed once the changes have stopped for about two
 seconds. A folder that appears later or is mounted again (an external drive) is noticed within a few seconds. To
-scan everything again, press `,` then Shift+R, or choose **Command palette** from the title-bar menu and enter
+scan everything again, press `,R`, or choose **Command palette** from the title-bar menu and enter
 `rescan-library`. A scan that takes more than a moment shows its progress in the player bar.
 [Work in the background](commands.md#work-in-the-background)
 
@@ -186,7 +186,7 @@ To correct a FLAC title without a MusicBrainz ID, let the first scan finish befo
 
 1. If you adjusted the lyrics, play the track and type `:lyrics-offset` to see the current timing. Press Esc.
 2. Change just the title in your tag editor. If you rename the file, give any `.lrc` lyrics file the same base name.
-   Save, then press `,` and Shift+R in honeyamp.
+   Save, then press `,R` in honeyamp.
 3. Check the new title in the queue and any saved playlists. Your [listening history](playback.md#play-counts)
    and lyrics offset follow the song.
 

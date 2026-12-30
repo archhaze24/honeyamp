@@ -46,7 +46,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Start** The grid already shows the new album without a cover.
 
-**Event** The user waits for an automatic scan or presses comma, then Shift+R to scan now.
+**Event** The user waits for an automatic scan or presses `,R` to scan now.
 
 **Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.
 
@@ -58,15 +58,15 @@ Library scans, tags, archives, caches and listening history.
 
 **Duplicate releases**
 
-`Shift+P · :reload-config · Shift+I`
+`P · :reload-config · I`
 
 **Start** A FLAC drive and an Opus drive share one album tile. The Opus copy is visible.
 
-**Event** Add the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.
+**Event** Add the Opus bonus track to a playlist with P. Put the FLAC folder first in `roots`, save and run `:reload-config`.
 
 **Response** The tile shows FLAC. Rename the Opus bonus file without changing its tags and rescan. The saved playlist still plays it, even after you clear the queue.
 
-**Check** Start a song from the tile. Check for FLAC with Shift+I. Unplug that drive. Does Opus continue from the same position? Does renaming the bonus file during playback keep it in the queue?
+**Check** Start a song from the tile. Check for FLAC with I. Unplug that drive. Does Opus continue from the same position? Does renaming the bonus file during playback keep it in the queue?
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [add-to-playlist](commands.md#add-to-playlist) · [reload-config](commands.md#reload-config) · [toggle-format-info](commands.md#toggle-format-info) · [Settings](settings.md)
 
@@ -386,7 +386,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Start** Use one FLAC, no copies, with a track number tag, checksum and no MusicBrainz ID. Add it twice to a playlist and queue. Press Play.
 
-**Event** Check the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press comma and Shift+R.
+**Event** Check the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press `,R`.
 
 **Response** Playback continues. Both lists show the new title twice. Check :lyrics-offset again.
 

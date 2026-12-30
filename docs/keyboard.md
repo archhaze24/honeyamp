@@ -24,7 +24,7 @@ and then shortcuts for other areas.
 - Esc clears the search. With an empty search, Esc or `?` closes the palette.
 
 In the tables below, `<C-d>` means Control+D, `<S-Enter>` means Shift+Enter and `<A-1>` means Option+1 on macOS
-or Alt+1 on Windows and Linux. `<D-q>` uses the app modifier. Press `g` twice for `gg` and Shift+G for `G`.
+or Alt+1 on Windows and Linux. `<D-q>` uses the app modifier. For `gg`, press `g` twice. Hold Shift for a capital letter, as in `G`.
 The first key in shortcuts such as `,f` is called the leader. By default, `<leader>` means comma.
 The Command column shows the command each key runs for [rebinding](#changing-the-keys).
 
@@ -37,7 +37,7 @@ you can change it under [`[keymap]`](configuration.md#keymap). The Windows and L
 - Type a number before a [command that takes a count](commands.md#counts). `5j` moves five rows down,
   `3]` skips three tracks and `3w` goes back 30 seconds.
 - Press `gt` for the next tab or `gT` for the previous one. `3gt` opens tab three. `3gT` moves back three tabs,
-  wrapping to the last tab when you pass the first. Hold Shift for the capital `T` only.
+  wrapping to the last tab when you pass the first.
   This works in the library and in [music services](https://archhaze24.github.io/honeyamp/journeys/#service/U02/focus).
   While a local track plays, press `gp` in a service to find its album in the library.
   The extra tab at the end takes you back to the service and counts like any other tab.
@@ -133,7 +133,7 @@ With Ctrl as the app modifier, use `gp` for the playing playlist or album. Ctrl+
 In Yandex Music, use `go` for Home, `gf` for Liked tracks, `ga` for Albums, `gr` for Artists,
 `gs` for My playlists, `gu` for Public playlists and `gh` for Recently played.
 A track appears in Recently played once playback starts. If the service refuses to play it, the list stays as it was.
-Press `g` to see which destinations are available. Press Shift+A in a section marked **Show All** to see the full list.
+Press `g` to see which destinations are available. Press `A` in a section marked **Show All** to see the full list.
 
 Select an artist with the arrow keys in a service grid, a list or catalog search results.
 Enter opens the profile. To play without leaving the page, press Shift+Enter or `p`,
@@ -153,10 +153,10 @@ brings it back into view. On a track cover in a grid, Enter opens its page
 if available and otherwise plays it. With that cover selected, `p` starts a new queue with just that track.
 After opening an album, press ↓ until a track is highlighted. Enter plays the album from that track.
 
-Press Shift+M or Shift+F10 to open the selected track's menu, or right-click a track.
+Press `M` or Shift+F10 to open the selected track's menu, or right-click a track.
 If the track is out of view, press the shortcut once to show the selection and again to open
 the menu. Press Esc to close it. You can also use shortcuts directly on a selected track.
-Press Shift+P to [add the track to a playlist in your service account](browsing.md#edit-a-playlist-in-a-music-service).
+Press `P` to [add the track to a playlist in your service account](browsing.md#edit-a-playlist-in-a-music-service).
 This shortcut and **Add to playlist…** appear only on tracks the plugin lets you add.
 To remove a track, open a playlist you can edit and choose **Remove from this playlist…** in the track menu.
 
@@ -165,10 +165,10 @@ When honeyamp controls [another device](playback.md#playback-on-another-device),
 `a` adds a track from the same service to that device's queue. Play next is unavailable.
 
 On an artist profile, press ↑ from the first track to focus a button above the list.
-Press Shift+M there to open the artist's menu if the service offers one.
+Press `M` there to open the artist's menu if the service offers one.
 
 On a track page, press ↑ from the first row to reach the buttons above the list. Select **Play**
-and press Enter to play the track at the top. With focus on a button, `i`, `a` and Shift+P also act
+and press Enter to play the track at the top. With focus on a button, `i`, `a` and `P` also act
 on that track when available. Press ↓ or Esc to return to the list.
 
 When a service track is playing, `gp` opens its album or the track itself if it has no album.
@@ -268,11 +268,11 @@ With a cover or track selected, only `u` undoes a queue edit. Command+Z or Ctrl+
 | Command+Shift+D on macOS, Ctrl+Shift+D on Windows and Linux | [Save a service track](library.md#yandex-music) as an MP3 in your library. On the cover, save the playlist |
 | `o` | Open the folder containing the selected local track |
 | `v` | Mark or unmark a track |
-| Shift+V | Start a range. Move to the last track and press Shift+V again |
+| `V` | Start a range. Move to the last track and press `V` again |
 | Shift+↑, Shift+↓ | Move a track or a group of adjacent marked tracks |
 | `x`, Delete, Backspace | Remove the marked tracks or just the selected copy. On a closed playlist cover, ask to delete the playlist |
 | Command+Z on macOS, Ctrl+Z on Windows and Linux | Undo a move or removal, even after removing the last track. Closing the playlist clears its undo history |
-| Shift+D | Ask to delete the playlist. Enter cancels by default. Choose **Delete** and press Enter to confirm. Your music files stay in place |
+| `D` | Ask to delete the playlist. Enter cancels by default. Choose **Delete** and press Enter to confirm. Your music files stay in place |
 
 Copying a track uses the row under the cursor. If that row is one of several marked tracks,
 the player asks you to press Esc to clear the marks. The cursor stays in place. Repeat the shortcut to copy that track.
@@ -346,7 +346,7 @@ If this reveals the queue, Enter starts the first marked track, or the highlight
 
 ## Context menus
 
-Press `M` (Shift+M) or Shift+F10 to open the highlighted item's menu. In the search popup, use Shift+F10.
+Press `M` or Shift+F10 to open the highlighted item's menu. In the search popup, use Shift+F10.
 In the library grid, opening the menu on a marked item targets the whole selection.
 Opening it on an unmarked item clears the marks and targets only that item.
 

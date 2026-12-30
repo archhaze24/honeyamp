@@ -438,9 +438,9 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Start** Full screen lyrics.
 
-**Event** In a narrow window or on a song without lyrics, press Shift+K, ↑ or h.
+**Event** In a narrow window or on a song without lyrics, press K, ↑ or h.
 
-**Response** Shift+K or ↑ selects the bottom row. Press h to start at the first link. Tab and l move forward. Use j and k to change rows. The selected button scrolls into view.
+**Response** K or ↑ selects the bottom row. Press h to start at the first link. Tab and l move forward. Use j and k to change rows. The selected button scrolls into view.
 
 **Check** Add several link buttons. Scroll the selected button out of view. Enter reveals it, then Enter opens it. Esc leaves the links. In a wide window with lyrics, press f and use the left panel.
 
@@ -1025,7 +1025,7 @@ Motion without a recording · The lyrics give way to the selected instrumental a
 
 **Start** Play a track in a service with likes. Press f for full-screen lyrics.
 
-**Event** Press L (Shift+L) or click the heart next to Back.
+**Event** Press L or click the heart next to Back.
 
 **Response** The heart fills when the service accepts the like. Press L again to remove it. Lyrics stay open.
 

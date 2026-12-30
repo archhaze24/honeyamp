@@ -153,7 +153,7 @@
       "y": 1110,
       "width": 452,
       "height": 358,
-      "text": "### Mark a queue range\n\n`Shift + V · ↑ ↓ · Shift + click`\n\nUse Shift+V and the arrows, or mark the first row and Shift-click the last while both are visible.\n\n**Response** Shift-click also works from the outlined row. The range stays selected as the outline fades.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif) · [[queue#Q10|Q10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L494) · [[routes#Route 04|↗04]]"
+      "text": "### Mark a queue range\n\n`V · ↑ ↓ · Shift + click`\n\nUse V and the arrows, or mark the first row and Shift-click the last while both are visible.\n\n**Response** Shift-click also works from the outlined row. The range stays selected as the outline fades.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif) · [[queue#Q10|Q10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L494) · [[routes#Route 04|↗04]]"
     },
     {
       "id": "Q11",

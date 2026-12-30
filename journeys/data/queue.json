@@ -217,11 +217,11 @@
       "id": "Q10",
       "box": [2560, 1110, 452, 358],
       "title": "Mark a queue range",
-      "trigger": "Use Shift+V and the arrows, or mark the first row and Shift-click the last while both are visible.",
+      "trigger": "Use V and the arrows, or mark the first row and Shift-click the last while both are visible.",
       "state": "Focus a queue track or an album header.",
       "response": "Shift-click also works from the outlined row. The range stays selected as the outline fades.",
       "check": "A quick click and a long press select the same rows. Esc clears the marks.",
-      "keys": "Shift + V · ↑ ↓ · Shift + click",
+      "keys": "V · ↑ ↓ · Shift + click",
       "commands": [
         "visual-range"
       ],
@@ -231,7 +231,7 @@
         "queue-marks.gif",
         "queue-range-scroll.gif"
       ],
-      "motion": "Press Shift+V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it."
+      "motion": "Press V, then hold j across two discs. The selection grows by one track at a time. Press Esc to clear it."
     },
     {
       "id": "Q11",

@@ -734,7 +734,7 @@
       "trigger": "The user disables playlists.",
       "state": "Queue section.",
       "response": "Local playlists disappear. Trying to download a playlist points back to Settings → Queue → Playlists before any tracks download.",
-      "check": "Shift+P still opens the service picker on supported tracks. Enable Playlists again to restore local lists and downloads.",
+      "check": "P still opens the service picker on supported tracks. Enable Playlists again to restore local lists and downloads.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
       "see": [
@@ -975,7 +975,7 @@
       "title": "Command palette shortcut",
       "trigger": "The user changes the primary palette shortcut.",
       "state": "Keyboard section.",
-      "response": "A conflict message names the command that uses the shortcut. The player stores the alternative shortcut with Shift+P separately.",
+      "response": "A conflict message names the command that uses the shortcut. The player stores the other shortcut, App modifier+Shift+P, separately.",
       "check": "Pressing `r` restores `:`.",
       "keys": "Enter → Tab",
       "commands": [
@@ -1026,7 +1026,7 @@
       "trigger": "The user selects `alt`, `ctrl` or `super` on Windows or Linux.",
       "state": "Keyboard section.",
       "response": "App shortcuts use the selected modifier. macOS hides this row and uses Command.",
-      "check": "Try Ctrl or Super with Shift+F. With Ctrl, Alt+Enter and Alt+1 through 4 still act on search results. With Super, use Super there too. The desktop can intercept Super.",
+      "check": "Try Ctrl+Shift+F or Super+Shift+F. With Ctrl, Alt+Enter and Alt+1 through 4 still act on search results. With Super, use Super there too. The desktop can intercept Super.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap"
     },

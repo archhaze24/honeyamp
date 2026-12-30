@@ -697,7 +697,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Response** Local playlists disappear. Trying to download a playlist points back to Settings → Queue → Playlists before any tracks download.
 
-**Check** Shift+P still opens the service picker on supported tracks. Enable Playlists again to restore local lists and downloads.
+**Check** P still opens the service picker on supported tracks. Enable Playlists again to restore local lists and downloads.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Selections and playlists](playlists.md)
 
@@ -935,7 +935,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Event** The user changes the primary palette shortcut.
 
-**Response** A conflict message names the command that uses the shortcut. The player stores the alternative shortcut with Shift+P separately.
+**Response** A conflict message names the command that uses the shortcut. The player stores the other shortcut, App modifier+Shift+P, separately.
 
 **Check** Pressing `r` restores `:`.
 
@@ -989,7 +989,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Response** App shortcuts use the selected modifier. macOS hides this row and uses Command.
 
-**Check** Try Ctrl or Super with Shift+F. With Ctrl, Alt+Enter and Alt+1 through 4 still act on search results. With Super, use Super there too. The desktop can intercept Super.
+**Check** Try Ctrl+Shift+F or Super+Shift+F. With Ctrl, Alt+Enter and Alt+1 through 4 still act on search results. With Super, use Super there too. The desktop can intercept Super.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)
 

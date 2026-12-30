@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses `,R` to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "D04",
@@ -84,7 +84,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Duplicate releases\n\n`Shift+P · :reload-config · Shift+I`\n\nAdd the Opus bonus track to a playlist with Shift+P. Put the FLAC folder first in `roots`, save and run `:reload-config`.\n\n**Response** The tile shows FLAC. Rename the Opus bonus file without changing its tags and rescan. The saved playlist still plays it, even after you clear the queue.\n\n[[files#D04|D04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [[settings.canvas|Settings]]"
+      "text": "### Duplicate releases\n\n`P · :reload-config · I`\n\nAdd the Opus bonus track to a playlist with P. Put the FLAC folder first in `roots`, save and run `:reload-config`.\n\n**Response** The tile shows FLAC. Rename the Opus bonus file without changing its tags and rescan. The saved playlist still plays it, even after you clear the queue.\n\n[[files#D04|D04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [[settings.canvas|Settings]]"
     },
     {
       "id": "D23",
@@ -94,7 +94,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Correct a FLAC title\n\n`,R`\n\nCheck the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press comma and Shift+R.\n\n**Response** Playback continues. Both lists show the new title twice. Check :lyrics-offset again.\n\n[[files#D23|D23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)"
+      "text": "### Correct a FLAC title\n\n`,R`\n\nCheck the timing with :lyrics-offset. Edit the title, rename the FLAC and any .lrc, then press `,R`.\n\n**Response** Playback continues. Both lists show the new title twice. Check :lyrics-offset again.\n\n[[files#D23|D23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#correct-a-title-or-move-a-track)"
     },
     {
       "id": "D05",

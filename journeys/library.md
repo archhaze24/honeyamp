@@ -292,11 +292,11 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Open the context menu**
 
-`Shift+F10 · Shift+M · Right-click`
+`Shift+F10 · M · Right-click`
 
 **Start** Tile or track.
 
-**Event** Press Shift+F10 or Shift+M on a cover or track. You can also right-click it.
+**Event** Press Shift+F10 or M on a cover or track. You can also right-click it.
 
 **Response** On a marked item, actions apply to the selection. On an unmarked item, opening the menu clears the marks.
 

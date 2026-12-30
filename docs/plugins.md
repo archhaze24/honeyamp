@@ -829,7 +829,7 @@ The second offers Open track instead of Bookmark when honeyamp handles playback.
 
 Honeyamp 0.5.0 adds a [playlist picker and removal dialog](browsing.md#edit-a-playlist-in-a-music-service)
 for `honeyamp.music-source` 1.3. The plugin reads and edits its own service through its existing network
-permissions. When `playlist_edit.add` is true, **Add to playlist…** and Shift+P open your service's
+permissions. When `playlist_edit.add` is true, **Add to playlist…** and `P` open your service's
 picker. Otherwise honeyamp hides both on that track. `playlist_write` and `playlists.splice` apply
 only to playlists stored on the computer.
 
@@ -1351,7 +1351,7 @@ If the service declines or you find no eligible track, return
 `Err("No recommendations".into())` in Rust. This leaves the previous queue intact.
 
 To test, return a distinct song for each pair of `(track_id, skip_seed)`. Play A and pause it.
-Press Shift+W on A. Check that its position stays fixed and the song for `("a", true)` comes
+Press `W` on A. Check that its position stays fixed and the song for `("a", true)` comes
 next. In search, select B and press Ctrl+Shift+Enter. You should hear the song for `("b", false)`.
 Repeat on A while B's recommendation plays. Expect the song for `("a", false)`.
 

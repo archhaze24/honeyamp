@@ -146,7 +146,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses `,R` to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "area-02",
@@ -510,7 +510,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Mark a queue range\n\n`Shift + V · ↑ ↓ · Shift + click`\n\nUse Shift+V and the arrows, or mark the first row and Shift-click the last while both are visible.\n\n**Response** Shift-click also works from the outlined row. The range stays selected as the outline fades.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif) · [[queue#Q10|Q10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L494) · [[routes#Route 04|↗04]]"
+      "text": "### Mark a queue range\n\n`V · ↑ ↓ · Shift + click`\n\nUse V and the arrows, or mark the first row and Shift-click the last while both are visible.\n\n**Response** Shift-click also works from the outlined row. The range stays selected as the outline fades.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif) · [[queue#Q10|Q10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L494) · [[routes#Route 04|↗04]]"
     },
     {
       "id": "r04-a-4-Q15",
@@ -648,7 +648,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a playlist\n\n`P`\n\nSelect a cover or track, or mark several items with v. Press Shift+P.\n\n**Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. Shift+P reveals a scrolled-off item first. Press it again to choose a playlist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif) · [[playlists#L19|L19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L172) · [[routes#Route 05|↗05]]"
+      "text": "### Choose a playlist\n\n`P`\n\nSelect a cover or track, or mark several items with v. Press P.\n\n**Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. P reveals a scrolled-off item first. Press it again to choose a playlist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-create.gif) · [[playlists#L19|L19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L172) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r05-a-3-L21",
@@ -2426,7 +2426,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses `,R` to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r16-a-6-R01",
@@ -2476,7 +2476,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses `,R` to scan now.\n\n**Response** The grid updates. Unreachable folders keep their data. With automatic builds on, the player checks changed albums for missing items.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r16-b-3-Q19",
@@ -2998,7 +2998,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Start track radio\n\n`Shift+W · Ctrl+Shift+Enter`\n\nSelect a service track and press Shift+W. In search press Ctrl+Shift+Enter.\n\n**Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.\n\n◌ Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact. · [[service#U80|U80]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [[queue.canvas|Queue]] · [[search.canvas|Search and commands]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 13|↗13]]"
+      "text": "### Start track radio\n\n`W · Ctrl+Shift+Enter`\n\nPress W on a track in the list or Entire catalog. In the search popup, press Ctrl+Shift+Enter.\n\n**Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.\n\n◌ Turn off network access in Settings → Network. Press W again. The queue stays intact. · [[service#U80|U80]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [[queue.canvas|Queue]] · [[search.canvas|Search and commands]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 13|↗13]]"
     },
     {
       "id": "r13-c-1-Y60",
@@ -5735,7 +5735,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "5",
-      "label": "Shift+W"
+      "label": "W"
     },
     {
       "id": "e-r13-c-1-Y60-r13-a-3-Y46",

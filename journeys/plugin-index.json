@@ -184,7 +184,7 @@
     {
       "id": "Y29",
       "title": "Expand a category",
-      "keys": "Shift+A",
+      "keys": "A",
       "clips": [
         "svc-categories.gif"
       ]
@@ -249,7 +249,7 @@
     {
       "id": "Y18",
       "title": "Expand a section",
-      "keys": "Shift+A · Esc",
+      "keys": "A · Esc",
       "clips": [
         "svc-show-all.gif"
       ]
@@ -335,7 +335,7 @@
     {
       "id": "Y22",
       "title": "Filter liked tracks",
-      "keys": "/ · ↑ ↓ · Enter · Shift+Enter · Shift+P · Tab · Esc",
+      "keys": "/ · ↑ ↓ · Enter · Shift+Enter · P · Tab · Esc",
       "commands": [
         "filter",
         "play-selection",
@@ -385,8 +385,9 @@
     {
       "id": "Y35",
       "title": "View a track",
-      "keys": "l",
+      "keys": "o",
       "commands": [
+        "open-folder",
         "move",
         "open"
       ],
@@ -505,7 +506,7 @@
     {
       "id": "Y58",
       "title": "Add to a Yandex Music playlist",
-      "keys": "Shift+P · Shift+M · Enter · Esc",
+      "keys": "P · M · Enter · Esc",
       "commands": [
         "add-to-playlist",
         "context-menu"
@@ -517,7 +518,7 @@
     {
       "id": "Y59",
       "title": "Remove a specific copy",
-      "keys": "Shift+M · Esc · → · Enter",
+      "keys": "M · Esc · → · Enter",
       "commands": [
         "context-menu"
       ],
@@ -528,7 +529,7 @@
     {
       "id": "Y60",
       "title": "Start My Wave from a track",
-      "keys": "Shift+W · Ctrl+Shift+Enter",
+      "keys": "W · Ctrl+Shift+Enter",
       "commands": [
         "track-wave"
       ]

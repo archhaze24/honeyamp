@@ -267,7 +267,7 @@ def pages(boards, media, binary, standalone=None):
     yield "routes.md", "\n\n".join(routes)
 
     keys = menu("Shortcuts by focus")
-    keys.append("Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a command "
+    keys.append("Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command "
                 "sequence. A slash between platforms separates macOS from Linux and Windows. "
                 "[Default bindings](#default-bindings) include commands outside the journey examples.")
     cards = {}

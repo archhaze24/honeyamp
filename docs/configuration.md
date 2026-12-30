@@ -406,7 +406,7 @@ To check the binding, open `?` and type `Space j`.
 If you used `search` in a shortcut to narrow the current tab, replace it with `filter`. For example,
 change `search ambient` to `filter ambient`. Keep `search` if you want to open the search window.
 
-- A printable character is written as itself: `j`, `G` (Shift+G), `?`, `]`. Write `<lt>` for `<`, `<Bar>` for `|`
+- A printable character is written as itself: `j`, `G`, `?`, `]`. Write `<lt>` for `<`, `<Bar>` for `|`
   and `<Bslash>` for `\`.
 - Other keys go in angle brackets: `<Space>`, `<Enter>` (`<CR>`, `<Return>`), `<Esc>`, `<Tab>`, `<BS>` (Backspace), `<Del>`,
   `<Insert>`, `<Up>`, `<Down>`, `<Left>`, `<Right>`, `<Home>`, `<End>`, `<PageUp>`, `<PageDown>`, `<F1>` to `<F24>`.

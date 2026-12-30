@@ -202,11 +202,11 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Start** A playing or paused track.
 
-**Event** Press Shift+I for the format or comma then m for the full title.
+**Event** Press I for the format or comma then m for the full title.
 
 **Response** A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.
 
-**Check** Shift+I hides the format. Esc closes the card, as does opening full-screen lyrics. Press comma then m during the fade to reopen it. Status messages leave the names readable.
+**Check** I hides the format. Esc closes the card, as does opening full-screen lyrics. Press comma then m during the fade to reopen it. Status messages leave the names readable.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/details.rs#L32) · [show-playing-details](commands.md#show-playing-details) · [toggle-format-info](commands.md#toggle-format-info)
 
@@ -318,7 +318,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Cycle through queue, group, one track and off. A device skips groups. With `:repeat ` open, a device that drops this control replaces the choices with an explanation.
 
-**Check** Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances in Repeat one. Check Recently played after a repeat in R21.
+**Check** Hold R. Release Shift first. Repeat changes once and no random album appears. Next still advances in Repeat one. Check Recently played after a repeat in R21.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2901) · [repeat](commands.md#repeat)
 

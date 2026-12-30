@@ -678,7 +678,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Command palette shortcut\n\n`Enter → Tab`\n\nThe user changes the primary palette shortcut.\n\n**Response** A conflict message names the command that uses the shortcut. The player stores the alternative shortcut with Shift+P separately.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-shortcut.gif) · [[settings#S55|S55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L42) · [[automation.canvas|CLI and API]]"
+      "text": "### Command palette shortcut\n\n`Enter → Tab`\n\nThe user changes the primary palette shortcut.\n\n**Response** A conflict message names the command that uses the shortcut. The player stores the other shortcut, App modifier+Shift+P, separately.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-shortcut.gif) · [[settings#S55|S55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L42) · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "S56",

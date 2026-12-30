@@ -169,11 +169,11 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Mark a queue range**
 
-`Shift + V · ↑ ↓ · Shift + click`
+`V · ↑ ↓ · Shift + click`
 
 **Start** Focus a queue track or an album header.
 
-**Event** Use Shift+V and the arrows, or mark the first row and Shift-click the last while both are visible.
+**Event** Use V and the arrows, or mark the first row and Shift-click the last while both are visible.
 
 **Response** Shift-click also works from the outlined row. The range stays selected as the outline fades.
 
@@ -182,7 +182,7 @@ Playing next, reordering, removing tracks and undoing changes.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L494) · [visual-range](commands.md#visual-range) · [Route 04](routes.md#route-04)
 
 - GIF · [Undo restores a range of tracks after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif)
-- GIF · [Press Shift+V and hold j to mark tracks across discs. Press Esc to clear the marks.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-range-scroll.gif)
+- GIF · [Press V and hold j to mark tracks across discs. Press Esc to clear the marks.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-range-scroll.gif)
 
 ### Q11
 

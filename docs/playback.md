@@ -483,7 +483,7 @@ track in its album. If a service has no album link, honeyamp opens the track pag
 Press `,m` to read the full title, artist and album above the player bar. Press Esc to close the card.
 Opening or leaving full-screen lyrics also closes it.
 
-Press Shift+I to show the audio format in the player bar. The first line shows the codec and bit depth
+Press `I` to show the audio format in the player bar. The first line shows the codec and bit depth
 when available. The second shows the sample rate and bitrate. If the format or spectrum is hidden,
 widen the window. Press the same shortcut again to hide it.
 

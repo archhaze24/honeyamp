@@ -120,11 +120,11 @@
       "id": "L05",
       "box": [-1920, 540, 452, 358],
       "title": "Mark a range",
-      "trigger": "Press Shift+V and move with the arrows, or Shift-click a row.",
+      "trigger": "Press V and move with the arrows, or Shift-click a row.",
       "state": "Open album.",
       "response": "Rows light up in display order. A click hides the keyboard outline and keeps the marks visible.",
       "check": "Moving backward adds tracks in display order without duplicate marks.",
-      "keys": "V → ↑ ↓ · Shift + click",
+      "keys": "V then ↑ or ↓ · Shift-click",
       "commands": [
         "move",
         "visual-range"
@@ -383,10 +383,10 @@
       "box": [-640, 2160, 452, 358],
       "color": "5",
       "title": "Choose a playlist",
-      "trigger": "Select a cover or track, or mark several items with v. Press Shift+P.",
+      "trigger": "Select a cover or track, or mark several items with v. Press P.",
       "state": "Album grid or track list in Local library.",
-      "response": "The picker counts the tracks in all marks. Without marks it counts the album or one song. Shift+P reveals a scrolled-off item first. Press it again to choose a playlist.",
-      "check": "Esc cancels even while loading and keeps marks. Press Shift+P as the picker closes to reopen it.",
+      "response": "The picker counts the tracks in all marks. Without marks it counts the album or one song. P reveals a scrolled-off item first. Press it again to choose a playlist.",
+      "check": "Esc cancels even while loading and keeps marks. Press P as the picker closes to reopen it.",
       "keys": "P",
       "commands": [
         "add-to-playlist"
@@ -741,7 +741,7 @@
       "state": "Playlist tracks.",
       "response": "The block swaps places with the neighboring row in 235 ms.",
       "check": "With Selection order open, Shift+↑ and Shift+↓ change how `a` queues the tracks. Only adjacent marks move together in the playlist.",
-      "keys": "v / V → Shift+↑ ↓",
+      "keys": "v or V then Shift+↑ or Shift+↓",
       "commands": [
         "visual",
         "visual-range"
@@ -884,11 +884,11 @@
       "box": [1280, 2700, 452, 358],
       "color": "2",
       "title": "Delete a playlist",
-      "trigger": "Press Shift+D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.",
+      "trigger": "Press D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.",
       "state": "Playlist grid.",
       "response": "Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.",
       "check": "In `?`, type `D` to find Delete playlist. In the confirmation, Tab or → selects Delete. ← selects Cancel. Esc closes the dialog.",
-      "keys": "Shift+D · x · Delete · Backspace",
+      "keys": "D · x · Delete · Backspace",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L279",
       "clips": [
@@ -1031,7 +1031,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "5",
-      "label": "V → ↑ ↓"
+      "label": "V then ↑ or ↓"
     },
     {
       "id": "e-L05-L06",

@@ -81,11 +81,11 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Mark a range**
 
-`V → ↑ ↓ · Shift + click`
+`V then ↑ or ↓ · Shift-click`
 
 **Start** Open album.
 
-**Event** Press Shift+V and move with the arrows, or Shift-click a row.
+**Event** Press V and move with the arrows, or Shift-click a row.
 
 **Response** Rows light up in display order. A click hides the keyboard outline and keeps the marks visible.
 
@@ -326,11 +326,11 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Album grid or track list in Local library.
 
-**Event** Select a cover or track, or mark several items with v. Press Shift+P.
+**Event** Select a cover or track, or mark several items with v. Press P.
 
-**Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. Shift+P reveals a scrolled-off item first. Press it again to choose a playlist.
+**Response** The picker counts the tracks in all marks. Without marks it counts the album or one song. P reveals a scrolled-off item first. Press it again to choose a playlist.
 
-**Check** Esc cancels even while loading and keeps marks. Press Shift+P as the picker closes to reopen it.
+**Check** Esc cancels even while loading and keeps marks. Press P as the picker closes to reopen it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L172) · [add-to-playlist](commands.md#add-to-playlist) · [Route 05](routes.md#route-05)
 
@@ -648,7 +648,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Move a block**
 
-`v / V → Shift+↑ ↓`
+`v or V then Shift+↑ or Shift+↓`
 
 **Start** Playlist tracks.
 
@@ -783,11 +783,11 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Delete a playlist**
 
-`Shift+D · x · Delete · Backspace`
+`D · x · Delete · Backspace`
 
 **Start** Playlist grid.
 
-**Event** Press Shift+D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.
+**Event** Press D, or press `x`, Delete or Backspace on a closed cover. Cancel has focus.
 
 **Response** Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.
 

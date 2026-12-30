@@ -150,11 +150,11 @@ Motion without a recording · Tab moves
 
 **Show the full list**
 
-`Shift+A`
+`A`
 
 **Start** Service page.
 
-**Event** The user presses Shift+A in a section or clicks Show All.
+**Event** The user presses A in a section or clicks Show All.
 
 **Response** The list opens. Back returns to the section.
 
@@ -162,7 +162,7 @@ Motion without a recording · Tab moves
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L159)
 
-- Demo · [Shift+A opens all the top tracks and Esc returns to the section](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-show-all.gif)
+- Demo · [A opens all the top tracks and Esc returns to the section](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-show-all.gif)
 
 ### U10
 
@@ -276,19 +276,19 @@ Motion without a recording · Tab moves
 
 **Open an item menu**
 
-`Shift+M · Shift+F10 · Right click · Esc`
+`M · Shift+F10 · Right click · Esc`
 
 **Start** A list or grid in a music service.
 
-**Event** Select a track. Press Shift+M or Shift+F10, then Esc. Right-click another track.
+**Event** Select a track. Press M or Shift+F10, then Esc. Right-click another track.
 
 **Response** The menu offers actions such as Add to playlist…, Start track radio and Keep offline when available. Esc closes it. On playable tiles, `p` plays and `i` or `a` queues the track.
 
-**Check** Use the wheel to scroll the selection out of view. Shift+M reveals it. Press again to open its menu. Services that only offer browsing omit playback actions.
+**Check** Use the wheel to scroll the selection out of view. M reveals it. Press again to open its menu. Services that only offer browsing omit playback actions.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2238) · [context-menu](commands.md#context-menu)
 
-- Demo · [Shift+M and Shift+F10 open the menu next to two different tracks in Recently played](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif)
+- Demo · [M and Shift+F10 open the menu next to two different tracks in Recently played](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif)
 - Demo · [The track menu opens and the highlight moves before Esc closes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/77dbf65fa18179b34344332fcc64a33d8e6153ab/clips/svc-menu.gif)
 
 ### U17
@@ -403,19 +403,19 @@ Motion without a recording · Tab moves
 
 **Choose a service playlist**
 
-`Shift+P · Esc`
+`P · Esc`
 
 **Start** The service lets you add this track.
 
-**Event** Select a track and press Shift+P. Try a row, a tile and the heading on a track page.
+**Event** Select a track and press P. Try a row, a tile and the heading on a track page.
 
 **Response** Only editable playlists in this account appear. Esc cancels without changing the queue.
 
-**Check** Recently played keeps this action after a restart if the plugin supports it. If the menu has no Add to playlist… item, Shift+P does nothing. Local playlists stay in Local library.
+**Check** Recently played keeps this action after a restart if the plugin supports it. If the menu has no Add to playlist… item, P does nothing. Local playlists stay in Local library.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#edit-a-playlist-in-a-music-service) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L80) · [add-to-playlist](commands.md#add-to-playlist) · [Selections and playlists](playlists.md)
 
-- Demo · [Shift+P opens the service playlist picker and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-picker.gif)
+- Demo · [P opens the service playlist picker and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/06b42074d18a7f76357eb1886c0ead96e806be87/clips/svc-playlist-picker.gif)
 
 ### U24
 
@@ -1039,7 +1039,7 @@ Motion without a recording · Tab moves
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/likes.rs#L83) · [like](commands.md#like)
 
-- Demo · [The album mark stays visible as focus moves to another cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-grid-focus.gif)
+- Demo · [The liked album keeps its heart as focus moves to another cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-grid-focus.gif)
 
 ### U59
 
@@ -1151,11 +1151,11 @@ Motion without a recording · Tab moves
 
 **Open the artist menu**
 
-`Shift+M · Shift+F10 · Right click · Esc`
+`M · Shift+F10 · Right click · Esc`
 
 **Start** Artist profile.
 
-**Event** Press Up on the first track, then Shift+M or Shift+F10 on any header button. You can also right-click the profile header.
+**Event** Press Up on the first track, then M or Shift+F10 on any header button. You can also right-click the profile header.
 
 **Response** The artist menu opens beside the button or at the pointer if the service offers artist actions.
 
@@ -1164,7 +1164,7 @@ Motion without a recording · Tab moves
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L124) · [context-menu](commands.md#context-menu)
 
 - Demo · [A right click opens the artist menu in the header and Esc closes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist-menu.gif)
-- Demo · [Shift+M opens the artist menu while the heart has focus](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-artist-key-menu.gif)
+- Demo · [M opens the artist menu while the heart has focus](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-artist-key-menu.gif)
 
 ### U66
 
@@ -1188,11 +1188,11 @@ Motion without a recording · Tab moves
 
 **Choose a track view**
 
-`Shift+M · Shift+F10 · Esc`
+`M · Shift+F10 · Esc`
 
 **Start** A service shows a list of tracks without sections.
 
-**Event** Click … in the top bar, right-click a track or press Shift+M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.
+**Event** Click … in the top bar, right-click a track or press M or Shift+F10. Choose Track view, then Columns, List or Follow plugin.
 
 **Response** The player remembers this choice for the service. In Columns view, each row fits between one and three tracks depending on window width.
 
@@ -1224,11 +1224,11 @@ Motion without a recording · Tab moves
 
 **Add to a service playlist**
 
-`Shift+M · Enter · Esc`
+`M · Enter · Esc`
 
 **Start** A service with editing and more than one page of playlists.
 
-**Event** Press Shift+M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.
+**Event** Press M on a track and choose Add to playlist…. Select Load more playlists, then a playlist and press Enter.
 
 **Response** The service adds one copy. Playback and the queue stay as they were.
 
@@ -1242,11 +1242,11 @@ Motion without a recording · Tab moves
 
 **Remove from a service playlist**
 
-`Shift+M · → · Enter · Esc`
+`M · → · Enter · Esc`
 
 **Start** A playlist you can edit.
 
-**Event** Select a track in the playlist, press Shift+M and choose Remove from this playlist…. Press → then Enter.
+**Event** Select a track in the playlist, press M and choose Remove from this playlist…. Press → then Enter.
 
 **Response** Cancel has focus first. After confirmation the open list refreshes. Removing the last track in a panel returns focus to its cover.
 
@@ -1404,11 +1404,11 @@ Motion without a recording · Let access expire with Keep copies selected. The w
 
 **Retry an edit after connecting**
 
-`Shift+L · Shift+P`
+`L · P`
 
 **Start** A track is selected in a saved playlist without a connection.
 
-**Event** Press Shift+L to like the song or Shift+P to add it to another playlist.
+**Event** Press L to like the song or P to add it to another playlist.
 
 **Response** A notice asks you to connect. Nothing waits to be sent.
 
@@ -1422,11 +1422,11 @@ Motion without a recording · Try an edit while a song is playing and check that
 
 **Start track radio**
 
-`Shift+W · Ctrl+Shift+Enter`
+`W · Ctrl+Shift+Enter`
 
-**Start** Play an album in an online service that offers Start track radio. Also try an account with streaming but no Keep offline action.
+**Start** Play an album in an online service that offers Start track radio. Clear queue marks with Esc.
 
-**Event** Select a service track and press Shift+W. In search press Ctrl+Shift+Enter.
+**Event** Press W on a track in the list or Entire catalog. In the search popup, press Ctrl+Shift+Enter.
 
 **Response** The queue title names the track you chose. The first recommendation replaces the queue. Download rights do not matter.
 
@@ -1434,17 +1434,17 @@ Motion without a recording · Try an edit while a song is playing and check that
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-radio) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio/track.rs#L121) · [track-wave](commands.md#track-wave) · [Queue](queue.md) · [Search and commands](search.md) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 13](routes.md#route-13)
 
-Motion without a recording · Turn off network access in Settings → Network. Press Shift+W again. The queue stays intact.
+Motion without a recording · Turn off network access in Settings → Network. Press W again. The queue stays intact.
 
 ### U81
 
 **Keep the current track**
 
-`Right click · Shift+W`
+`Right click · W`
 
 **Start** A service track is playing or paused.
 
-**Event** Right-click the playing title and choose Start track radio. In lyrics press Shift+W.
+**Event** Right-click the playing title and choose Start track radio. In lyrics press W.
 
 **Response** The song keeps its position. The recommendations follow it in the queue.
 

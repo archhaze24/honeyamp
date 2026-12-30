@@ -108,6 +108,13 @@ On Windows and Linux, Ctrl+scroll works too.
 
 ## Selecting several albums or tracks
 
+In Yandex Music, add tracks one at a time with `a`. In [the queue](#the-queue),
+marks help you move or remove tracks. Enter starts at the first marked track and plays
+through the queue, including unmarked songs. Esc clears the queue marks. Press Esc again
+to return to the album.
+
+In the local library, you can mark albums and tracks to play just those songs.
+
 Press `v` to mark the album under the cursor. Move freely with the arrows or
 `h`, `j`, `k`, `l` and press `v` again on each album you want. Marking the same
 album twice removes it from the selection.
@@ -117,13 +124,13 @@ Albums already marked keep their place. If the entire group is marked, pressing
 `v` removes all its albums, including any shared with other groups.
 Open the group to mark individual albums.
 
-Click an album once or press Enter to open it, even with nothing marked.
+Click an album or press Enter to open it. Press `j` or ↓ to reach the first track.
 Press `v` on a track to add or remove it. If you marked the whole album,
 pressing `v` on a track leaves that track out. Esc closes the album and
 keeps your picks. Open another album to keep adding tracks. Marking a partly
 selected cover with `v` puts the whole album at the position of its first pick.
 
-Press `V` (Shift+V) to start a range. While **Range** is visible, moving the cursor
+Press `V` to start a range. While **Range** is visible, moving the cursor
 includes everything between the starting point and the cursor. Press `V` again
 to keep the range and move freely. Earlier marks stay selected.
 
@@ -174,8 +181,8 @@ play a track to start one.
 If the saved track is unavailable or less than half the queue remains, honeyamp keeps the saved queue
 intact. Your current music keeps playing and you can retry later.
 
-Press Shift+P on an album cover to add the whole album. On a track row, Shift+P adds just that song.
-If you [marked any items](#selecting-several-albums-or-tracks), even one, Shift+P uses the marks instead of the cursor.
+Press `P` on an album cover to add the whole album. On a track row, `P` adds just that song.
+If you [marked any items](#selecting-several-albums-or-tracks), even one, `P` uses the marks instead of the cursor.
 
 **New playlist** starts selected. Press Enter, type a name and press Enter again to save your selection in it.
 To add to an existing playlist, press ↓ to choose it and Enter to add the tracks in selection order, including duplicates.
@@ -185,12 +192,12 @@ Clicking a playlist saves immediately. Clicking the **Add to playlist** heading 
 The selected playlist stays shaded. To restore the outline without saving, press ↓ then ↑.
 On the last playlist, ↓ moves to **Cancel** and ↑ takes you back.
 
-With nothing marked, the first Shift+P brings a track or album you scrolled past back into view.
-Press Shift+P again to choose a playlist. If you scroll past the highlighted playlist,
+With nothing marked, the first `P` brings a track or album you scrolled past back into view.
+Press `P` again to choose a playlist. If you scroll past the highlighted playlist,
 press ↓, ↑, `j`, `k`, Tab or Enter to bring it back into view. Release the key before moving
 on. Once the playlist you want is highlighted, press Enter to add the tracks.
 
-Press Esc to cancel. Marks you made with `v` before Shift+P stay in place.
+Press Esc to cancel. Marks you made with `v` before `P` stay in place.
 If you move to another track or tab while the list loads, the picker stays closed.
 
 To start with an empty playlist, press `,` then `n` in the grid. In the local **Playlists** tab, `n` alone also works.
@@ -249,7 +256,7 @@ selection will go. **Unmark** clears the mark on the indicated row. Esc closes t
   Command+Z on macOS or Ctrl+Z elsewhere. This still works when the playlist is empty and its panel is visible below the cover.
 - Press `r` or F2 on the cover or a track to rename the playlist. Type to replace the selected name.
   Enter saves and Esc cancels. Your marks stay in place. If you assigned F2 to another action, use `r`.
-- Press Shift+D to delete the playlist. On a closed cover, `x`, Delete and Backspace also open the confirmation.
+- Press `D` to delete the playlist. On a closed cover, `x`, Delete and Backspace also open the confirmation.
   Choose **Delete** and press Enter. Your music files stay in place.
 
 See [playlist shortcuts](keyboard.md#local-playlists) for the difference between editing a playlist and its selection.
@@ -284,7 +291,7 @@ url = "https://genius.com/search?q={artist}%20{title}"
 ```
 
 `gp` selects the playlist you started playback from. For music played outside a playlist, it selects the album or its group in the current view. If the filter hides it, `gp` clears the filter first.
-Press `gP` (`g` then Shift+P) to open the playlist or album and select the playing track.
+Press `gP` to open the playlist or album and select the playing track.
 `gA`, `gR`, `gY` and `gN` go to the playing album in Albums,
 or to its artist, year or genre. Use `gca`, `gcr`, `gcy` and `gcn` for the item under the cursor. On a track in an
 open album or the queue, `gcr` follows the first artist listed for that track. To pick another guest on the playing
@@ -292,7 +299,7 @@ track, use the links above the lyrics.
 
 ## Track lists in music services
 
-Select a track and press Shift+M or Shift+F10 to open its menu. In a list, the menu
+Select a track and press `M` or Shift+F10 to open its menu. In a list, the menu
 opens next to the selected row. If you scrolled that row out of view, the first press
 brings it back. Press again to open the menu. Right-clicking opens it at the pointer.
 
@@ -315,11 +322,14 @@ Press `o` to open that page directly. Press Esc or `gb` to go back.
 ### Track radio
 
 In a service that supports it, select a track in a list, album, playlist or queue and press
-Shift+W or run `:track-wave`. In either [search window](search.md#music-service-results),
+`W` or run `:track-wave`. After filtering a list with `/`, press Enter to leave the field,
+select a track and press `W`. Use `W` on a track in **Entire catalog** too.
+In the queue, clear any marks with Esc before choosing a track.
+In the [search popup](search.md#music-service-results) inside the player or on the desktop,
 press Ctrl+Shift+Enter instead. You can also right-click the track and choose **Start track radio**.
-To use the playing track, right-click its title in the player bar or press Shift+W in lyrics.
+To use the playing track, right-click its title in the player bar or press `W` in lyrics.
 
-The service chooses songs based on that track. The first recommendation replaces the queue.
+The service replaces the queue with its recommendations. The first song can be the one you picked.
 If you chose the playing or paused track, it keeps its position. Recommendations replace
 the rest of the queue.
 A failed start leaves the queue alone. To leave the station, play a different album or track.
@@ -387,7 +397,7 @@ Starting it in another tab replaces your queue and starts the song from the begi
 Press `u` outside text fields to undo the replacement and return to the paused queue.
 
 To like a song or add it to a playlist, connect and open the song in another tab of the service.
-Press Shift+L to like it or Shift+P to pick a playlist. The player does not queue offline edits.
+Press `L` to like it or `P` to pick a playlist. The player does not queue offline edits.
 
 Choose **Remove from offline** in the item menu to stop keeping a copy. Tracks kept by another
 album or playlist stay on disk. A track can still appear in **Offline** while a complete copy
@@ -415,7 +425,7 @@ Return to **Sign out** and check for **Keep copies** before you confirm.
 
 ### Edit a playlist in a music service
 
-Select a track in the service. Press Shift+P or open the track menu with Shift+M or a right-click
+Select a track in the service. Press `P` or open the track menu with `M` or a right-click
 and choose **Add to playlist…**. You only see playlists you can edit in that account.
 If the list is empty, create a playlist in the service's app or on its website, then reopen the picker.
 If the plugin doesn't offer this action on the track, the menu item and shortcut are unavailable.
@@ -447,7 +457,7 @@ the match count remains, the search is complete. **Try again** means results are
 While typing, use Down for the next match in reading order and Up for the previous one.
 Press Shift+Enter to play the highlighted match and move the keyboard to the list.
 This works for tracks and for albums, artists and playlists the service lets you play
-from the list. To check, press Enter, then Shift+M and look for a play action.
+from the list. To check, press Enter, then `M` and look for a play action.
 Esc closes the menu. If playback is unavailable, Shift+Enter leaves the filter and queue alone.
 
 Playing a whole album or playlist replaces the queue with its tracks. Choosing an artist
@@ -606,9 +616,9 @@ Mark an album or playlist header to select all its tracks. You can mix headers a
   already has the keyboard outline, just Shift-click the last. Marked rows stay shaded when the outline fades.
   For a longer range, scroll until the last row you clicked is near the top but still visible.
   Shift-click farther down and repeat to add more tracks.
-- **Keyboard.** On the first row, press Shift+V. Use ↑ and ↓ or `k` and `j` to extend the range.
-  Press Shift+V again to keep the marks and move freely. Track ranges open each album so you can stop on any track.
-- **Switch to the keyboard.** After a Shift-click, press Shift+V to start a new range at that
+- **Keyboard.** On the first row, press `V`. Use ↑ and ↓ or `k` and `j` to extend the range.
+  Press `V` again to keep the marks and move freely. Track ranges open each album so you can stop on any track.
+- **Switch to the keyboard.** After a Shift-click, press `V` to start a new range at that
   row. Use the arrows to extend or shrink it. Earlier marks stay selected.
 
 Enter plays from the topmost marked track (the first song of a marked album), even with shuffle on. It keeps the queue.

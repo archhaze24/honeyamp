@@ -250,10 +250,10 @@
       "id": "R11",
       "box": [2560, 1080, 452, 358],
       "title": "Show track details",
-      "trigger": "Press Shift+I for the format or comma then m for the full title.",
+      "trigger": "Press I for the format or comma then m for the full title.",
       "state": "A playing or paused track.",
       "response": "A wide player bar shows the codec, bit depth and rates when available. The card above it shows the title, artist and album.",
-      "check": "Shift+I hides the format. Esc closes the card, as does opening full-screen lyrics. Press comma then m during the fade to reopen it. Status messages leave the names readable.",
+      "check": "I hides the format. Esc closes the card, as does opening full-screen lyrics. Press comma then m during the fade to reopen it. Status messages leave the names readable.",
       "keys": "I · ,m",
       "commands": [
         "show-playing-details",
@@ -390,7 +390,7 @@
       "trigger": "The user presses R or clicks Repeat.",
       "state": "Queue.",
       "response": "Cycle through queue, group, one track and off. A device skips groups. With `:repeat ` open, a device that drops this control replaces the choices with an explanation.",
-      "check": "Hold Shift+R. Release Shift first. Repeat changes once and no random album appears. Next still advances in Repeat one. Check Recently played after a repeat in R21.",
+      "check": "Hold R. Release Shift first. Repeat changes once and no random album appears. Next still advances in Repeat one. Check Recently played after a repeat in R21.",
       "keys": "R",
       "commands": [
         "repeat"
