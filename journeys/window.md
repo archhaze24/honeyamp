@@ -216,15 +216,15 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Diagnostics**
 
-`,D · :debug`
+`,D · :debug · :debug trace 10`
 
 **Start** Main window.
 
-**Event** The user enters `:debug`.
+**Event** Use `,D` or `:debug` for the overlay. Press `:`, type `debug trace 10` and press Enter to record with or without the overlay.
 
-**Response** The panel updates frame time, CPU usage and memory usage four times per second.
+**Response** The overlay refreshes four times a second. A trace saves timings in the cache and shows the file path.
 
-**Check** Repeating `:debug` hides the panel.
+**Check** Repeat `:debug` to hide the panel if open. In a trace, check frame gaps and CPU time. On macOS, check GPU time and wakeups too. Missing counters can be null.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay) · [debug](commands.md#debug)
 

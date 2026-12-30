@@ -100,8 +100,9 @@ pub(crate) fn run(action: DebugAction, cx: &mut App) -> Outcome {
                 // GPUI can use a different GPU than the system default.
                 cx.default_global::<Profile>().trace_devices = objc2_metal::MTLCopyAllDevices().iter().collect();
             }
-            let until = debug::start_trace(cx, Duration::from_secs(u64::from(seconds)));
-            let task = cx.background_spawn(energy::measure(cx.background_executor().clone(), until));
+            let interval = debug::start_trace(cx, Duration::from_secs(u64::from(seconds)));
+            cx.default_global::<Profile>().meter.begin_trace(interval.start);
+            let task = cx.background_spawn(energy::measure(cx.background_executor().clone(), interval));
             cx.default_global::<Profile>().trace_energy = Some(task);
             ensure_sampler(cx);
             Ok(Some(format!("recording a trace for {seconds} s")))

@@ -286,11 +286,11 @@
       "box": [0, 1620, 452, 358],
       "color": "4",
       "title": "Diagnostics",
-      "trigger": "The user enters `:debug`.",
+      "trigger": "Use `,D` or `:debug` for the overlay. Press `:`, type `debug trace 10` and press Enter to record with or without the overlay.",
       "state": "Main window.",
-      "response": "The panel updates frame time, CPU usage and memory usage four times per second.",
-      "check": "Repeating `:debug` hides the panel.",
-      "keys": ",D · :debug",
+      "response": "The overlay refreshes four times a second. A trace saves timings in the cache and shows the file path.",
+      "check": "Repeat `:debug` to hide the panel if open. In a trace, check frame gaps and CPU time. On macOS, check GPU time and wakeups too. Missing counters can be null.",
+      "keys": ",D · :debug · :debug trace 10",
       "commands": [
         "debug"
       ],

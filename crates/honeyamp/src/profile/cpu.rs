@@ -49,13 +49,21 @@ pub(crate) struct CpuReading {
 #[derive(Debug, Default)]
 pub(crate) struct CpuMeter {
     last: Option<Sample>,
+    since: Option<Instant>,
 }
 
 impl CpuMeter {
+    /// Discard the previous interval and any sample still in flight when the trace started.
+    pub(super) fn begin_trace(&mut self, start: Instant) {
+        self.last = None;
+        self.since = Some(start);
+    }
+
     /// What was used between the last sample and `sample`; `None` for the first one, or
     /// without a sample (where the system says nothing).
     pub(crate) fn read(&mut self, sample: Option<Sample>) -> Option<CpuReading> {
-        let sample = sample?;
+        let sample = sample.filter(|s| self.since.is_none_or(|start| s.at >= start))?;
+        self.since = None;
         let reading = self.last.as_ref().map(|last| compare(last, &sample));
         self.last = Some(sample);
         reading
@@ -390,6 +398,19 @@ mod tests {
         assert_eq!(group_of("ha-playing-lyri", false), "lyrics");
         assert_eq!(group_of("ha-browser", false), "browser launch");
         assert_eq!(group_of("tokio-runtime-w", false), "other");
+    }
+
+    #[test]
+    fn trace_readings_exclude_the_previous_recording_and_late_samples() {
+        let start = Instant::now();
+        let sample = |ms| Some(Sample { at: start + Duration::from_millis(ms), threads: Vec::new(), resident: None });
+        let mut meter = CpuMeter::default();
+        assert!(meter.read(sample(0)).is_none());
+        assert!(meter.read(sample(250)).is_some());
+        meter.begin_trace(start + Duration::from_millis(1000));
+        assert!(meter.read(sample(999)).is_none());
+        assert!(meter.read(sample(1000)).is_none());
+        assert!(meter.read(sample(1250)).is_some());
     }
 
     #[test]

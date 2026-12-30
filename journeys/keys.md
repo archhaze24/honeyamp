@@ -243,7 +243,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `g · , · ge · gE`   [W09 · Shortcut hints](window.md#w09)
 - `5j`   [W10 · Command count](window.md#w10)
 - `:about · Enter · h · Enter · Esc · Esc`   [W11 · About the player](window.md#w11)
-- `,D · :debug`   [W12 · Diagnostics](window.md#w12)
+- `,D · :debug · :debug trace 10`   [W12 · Diagnostics](window.md#w12)
 - `Ctrl+⌘+F / F11`   [W14 · Full screen](window.md#w14)
 - `⌘+M · ⌘+H`   [W15 · Hide on macOS](window.md#w15)
 - `⌘/Ctrl+W · Alt+F4 (Windows)`   [W16 · Close the window](window.md#w16)

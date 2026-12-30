@@ -224,6 +224,35 @@ enum TraceEvent {
     },
 }
 
+impl TraceEvent {
+    // The final sampler tick can run later than the trace deadline.
+    fn clip(&mut self, from: Instant, until: Instant) -> bool {
+        match self {
+            Self::Moment { at, .. } | Self::Counter { at, .. } | Self::FrameStart { at, .. } => {
+                (from..until).contains(at)
+            }
+            Self::Span { start, took, .. } => {
+                let end = (*start + *took).min(until);
+                *start = (*start).max(from);
+                *took = end.saturating_duration_since(*start);
+                end > *start
+            }
+            Self::Frame { start, end, phases, .. } => {
+                *start = (*start).max(from);
+                *end = (*end).min(until);
+                if *end <= *start {
+                    return false;
+                }
+                if let Some((prepaint, paint)) = phases {
+                    *prepaint = (*prepaint).clamp(*start, *end);
+                    *paint = (*paint).clamp(*prepaint, *end);
+                }
+                true
+            }
+        }
+    }
+}
+
 fn with_state<R>(cx: &App, f: impl FnOnce(&mut State) -> R) -> Option<R> {
     cx.try_global::<Profiler>().map(|profiler| f(&mut profiler.state.borrow_mut()))
 }
@@ -317,14 +346,13 @@ pub fn set_overlay(cx: &mut App, on: bool) {
     }
 }
 
-/// Starts recording a trace of `length`, in place of one under way. Returns when it
-/// ends; [`finish_trace`] takes it then.
-pub fn start_trace(cx: &mut App, length: Duration) -> Instant {
+/// Replaces any active trace and returns the interval to use for its counters.
+pub fn start_trace(cx: &mut App, length: Duration) -> std::ops::Range<Instant> {
     let start = Instant::now();
     let until = start + length;
     cx.default_global::<Profiler>().state.get_mut().trace =
         Some(Trace { start, until, events: Vec::new(), ui_work: Arc::default(), dropped_events: 0 });
-    until
+    start..until
 }
 
 /// When the trace under way ends, if one is.
@@ -333,9 +361,12 @@ pub fn trace_until(cx: &App) -> Option<Instant> {
 }
 
 /// Energy measured during a trace. Use `None` for readings the platform cannot supply.
+#[derive(Default)]
 pub struct TraceEnergy {
     /// What consumed the energy, for example the process or the system's CPU packages.
     pub scope: &'static str,
+    /// Start of the energy sample in microseconds from the beginning of the trace.
+    pub sample_start_us: u64,
     /// Actual time between the first and last energy readings.
     pub seconds: f64,
     /// Average power over the sample, in milliwatts.
@@ -346,6 +377,18 @@ pub struct TraceEnergy {
     pub cycles: Option<(u64, Option<u64>)>,
     /// Retired CPU instructions, with the total and the P-core portion if available.
     pub instructions: Option<(u64, Option<u64>)>,
+    /// Process clock sample boundaries in microseconds from the beginning of the trace.
+    pub process_interval_us: Option<[u64; 2]>,
+    /// CPU time across all threads of the player, independent of the power source.
+    pub process_cpu_time_ns: Option<u64>,
+    /// GPU execution time attributed to this process during the trace.
+    pub gpu_time_ns: Option<u64>,
+    /// GPU time across the macOS resource coalition, which can include other processes.
+    pub coalition_gpu_time_ns: Option<u64>,
+    /// Interrupt wakeups attributed to this process.
+    pub interrupt_wakeups: Option<u64>,
+    /// Wakeups of an idle platform attributed to this process.
+    pub platform_idle_wakeups: Option<u64>,
 }
 
 /// A completed recording ready to serialize outside the UI thread.
@@ -393,8 +436,10 @@ pub fn counter(cx: &App, name: &'static str, values: Vec<(String, f64)>) {
     with_state(cx, |state| record(state, TraceEvent::Counter { name, at: Instant::now(), values }));
 }
 
-fn record(state: &mut State, event: TraceEvent) {
-    if let Some(trace) = &mut state.trace {
+fn record(state: &mut State, mut event: TraceEvent) {
+    if let Some(trace) = &mut state.trace
+        && event.clip(trace.start, trace.until)
+    {
         if trace.events.len() < TRACE_EVENTS {
             trace.events.push(event);
         } else {
@@ -846,32 +891,74 @@ fn chrome_json(
 
 fn energy_json(energy: Option<TraceEnergy>) -> String {
     let Some(energy) = energy else { return r#"{"status":"unavailable"}"#.into() };
-    let number = |value: Option<f64>| value.map_or_else(|| "null".into(), |value| format!("{value:.6}"));
-    let counts = |value: Option<(u64, Option<u64>)>| {
-        value.map_or_else(
-            || "null".into(),
-            |(total, p)| {
-                let p = p.filter(|p| *p <= total);
-                let integer = |n: Option<u64>| n.map_or_else(|| "null".into(), |n| n.to_string());
-                format!(r#"{{"total":{total},"p_cores":{},"e_cores":{}}}"#, integer(p), integer(p.map(|p| total - p)))
-            },
-        )
+    let counts = |(total, p): (u64, Option<u64>)| {
+        let p = p.filter(|p| *p <= total);
+        serde_json::json!({"total": total, "p_cores": p, "e_cores": p.map(|p| total - p)})
     };
-    let status = if energy.average_mw.is_some() { "available" } else { "unavailable" };
-    format!(
-        r#"{{"status":"{status}","scope":{},"sample_seconds":{:.6},"average_mw":{},"p_core_energy_share":{},"cycles":{},"instructions":{}}}"#,
-        json_string(energy.scope),
-        energy.seconds,
-        number(energy.average_mw),
-        number(energy.p_core_energy_share),
-        counts(energy.cycles),
-        counts(energy.instructions)
-    )
+    serde_json::json!({
+        "status": if energy.average_mw.is_some() { "available" } else { "unavailable" },
+        "scope": energy.scope,
+        "sample_start_us": energy.sample_start_us,
+        "sample_seconds": energy.seconds,
+        "process_interval_us": energy.process_interval_us,
+        "average_mw": energy.average_mw,
+        "p_core_energy_share": energy.p_core_energy_share,
+        "cycles": energy.cycles.map(counts),
+        "instructions": energy.instructions.map(counts),
+        "process_cpu_time_ns": energy.process_cpu_time_ns,
+        "gpu_time_ns": energy.gpu_time_ns,
+        "coalition_gpu_time_ns": energy.coalition_gpu_time_ns,
+        "interrupt_wakeups": energy.interrupt_wakeups,
+        "platform_idle_wakeups": energy.platform_idle_wakeups,
+    })
+    .to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gpu_time_and_wakeups_are_independent_of_cpu_power() {
+        let json = energy_json(Some(TraceEnergy {
+            scope: "process CPU power",
+            seconds: 2.,
+            process_cpu_time_ns: Some(3_100_000_000),
+            process_interval_us: Some([1, 3_000_140]),
+            coalition_gpu_time_ns: Some(120_000_000),
+            gpu_time_ns: Some(0),
+            interrupt_wakeups: Some(14),
+            ..Default::default()
+        }));
+        let data: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(data["status"], "unavailable");
+        assert!(data["average_mw"].is_null());
+        assert_eq!(data["process_cpu_time_ns"], 3_100_000_000u64);
+        assert_eq!(data["gpu_time_ns"], 0);
+        assert_eq!(data["coalition_gpu_time_ns"], 120_000_000);
+        assert_eq!(data["process_interval_us"], serde_json::json!([1, 3_000_140]));
+        assert_eq!(data["interrupt_wakeups"], 14);
+        assert!(data.get("platform_idle_wakeups").unwrap().is_null());
+    }
+
+    #[test]
+    fn mac_power_and_core_counts_survive_a_missing_gpu_reading() {
+        let data: serde_json::Value = serde_json::from_str(&energy_json(Some(TraceEnergy {
+            scope: "process CPU power",
+            seconds: 12.5,
+            average_mw: Some(16.125),
+            cycles: Some((101, Some(77))),
+            instructions: Some((50, Some(51))),
+            ..Default::default()
+        })))
+        .unwrap();
+        assert_eq!(data["status"], "available");
+        assert_eq!(data["average_mw"], 16.125);
+        assert_eq!(data["sample_seconds"], 12.5);
+        assert_eq!(data["cycles"], serde_json::json!({"total":101,"p_cores":77,"e_cores":24}));
+        assert_eq!(data["instructions"], serde_json::json!({"total":50,"p_cores":null,"e_cores":null}));
+        assert!(data.get("gpu_time_ns").unwrap().is_null());
+    }
 
     #[test]
     fn summary_counts_slow_frames() {
@@ -927,6 +1014,25 @@ mod tests {
         note_wait(&mut frames, None);
         assert_eq!(frames.take_paced(), None);
         assert_eq!(frames.take_paced(), None);
+    }
+
+    #[test]
+    fn trace_excludes_late_samples_and_clips_work_crossing_either_boundary() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut event = TraceEvent::Counter { name: "cpu", at: at(11), values: Vec::new() };
+        assert!(!event.clip(at(1), at(10)));
+        let mut span =
+            TraceEvent::Span { name: Cow::Borrowed("scan"), window: None, start, took: Duration::from_millis(12) };
+        assert!(span.clip(at(1), at(10)));
+        assert!(matches!(span, TraceEvent::Span { start, took, .. }
+            if start == at(1) && took == Duration::from_millis(9)));
+        let mut frame =
+            TraceEvent::Frame { window: WindowId::from(1), start: at(9), end: at(13), phases: Some((at(11), at(12))) };
+        assert!(frame.clip(at(1), at(10)));
+        assert!(matches!(frame, TraceEvent::Frame { end, phases: Some((a, b)), .. }
+            if end == at(10) && a == end && b == end));
+        assert!(!frame.clip(at(10), at(20)));
     }
 
     #[test]

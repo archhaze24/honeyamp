@@ -4085,7 +4085,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Diagnostics\n\n`,D · :debug`\n\nThe user enters `:debug`.\n\n**Response** The panel updates frame time, CPU usage and memory usage four times per second.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-debug.gif) · [[window#W12|W12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)"
+      "text": "### Diagnostics\n\n`,D · :debug · :debug trace 10`\n\nUse `,D` or `:debug` for the overlay. Press `:`, type `debug trace 10` and press Enter to record with or without the overlay.\n\n**Response** The overlay refreshes four times a second. A trace saves timings in the cache and shows the file path.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-debug.gif) · [[window#W12|W12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)"
     },
     {
       "id": "W13",

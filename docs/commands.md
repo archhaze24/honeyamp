@@ -384,28 +384,42 @@ What to look for: with nothing moving on screen and the music paused, the main w
 and the CPU should be near zero; an animation name that keeps drawing then, or a thread that keeps working, is the
 culprit worth reporting. While music plays, `playback feed` frames are expected.
 
-`:debug trace 10` records the same for 10 seconds (up to 120), with every frame, how long each step of drawing it
-took and what asked for it: start it, then do what stutters. It saves a trace file in the `traces` folder of
-honeyamp's cache (see [Getting started](getting-started.md) for where that is); a message shows the full path. Open
-it in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
+In the main window press `:`, type `debug trace 10` and press Enter. The overlay can stay closed.
+Reproduce the slowdown during the next ten seconds. For a longer recording, replace `10` with a number up to
+`120`. When the recording ends, a message shows the file path. The file is in the `traces` folder of
+[honeyamp's cache](getting-started.md#where-honeyamp-keeps-its-files). Look for the newest JSON file there.
+On macOS the default folder is `~/Library/Caches/honeyamp/traces/`.
+To check CPU and GPU totals, open it in a text editor and search for `energy` near the end.
+
+To see the timeline, open the file in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`. In Perfetto each
+window has a row of frames. The `UI thread work` row shows key presses, clicks, timers and animation wakeups
+between frames. The file ends with two summaries.
+
+- `frame_intervals` lists gaps longer than one and a half times the expected frame interval. At 60 Hz that means
+  gaps over 25 ms. Animations such as the spectrum can draw at 60 FPS on a faster display, so their expected
+  interval uses that rate. For a gap marked `after_pause`, check whether you expected movement. A gap while
+  nothing was moving is normal. A gap during scrolling can indicate a stall.
+- `energy` records power and activity during the trace. `average_mw` is the average CPU power in milliwatts.
+  On macOS it covers honeyamp alone. On Linux it covers the entire CPU, including other programs. A status of
+  `unavailable` means the system did not report power. The time counters can still be available.
+
+Under `energy`, `process_cpu_time_ns` adds up CPU time across the player's threads. Divide by 1,000,000 to get
+milliseconds. For example, 500,000,000 nanoseconds of CPU time in a ten-second trace is half a second, or 5% of
+one core. `process_interval_us` gives the start and end of the measurement in microseconds since recording began.
+
+On macOS, `gpu_time_ns` measures GPU time for honeyamp alone. Some Macs only report `coalition_gpu_time_ns`,
+which can include other processes grouped with the player. Both use nanoseconds. Compare the same counter for
+the same task and recording length. A `null` counter was unavailable.
+
+When checking battery use on an idle Mac, compare `interrupt_wakeups` and `platform_idle_wakeups` in recordings
+of equal length. The first counts how often signals from hardware woke a player thread.
+The second counts how often the player woke an idle system. Frequent wakeups can shorten battery life.
 
 In the trace, `memory MB` shows how much memory decoded images use. `active grid covers` measures the memory
 used by the current view's covers. `other grid covers` measures covers kept only for other views or clearing a filter.
 `images awaiting first sweep` shows MB of unused images waiting for the next draw. `images pending other windows`
 shows MB retained until other windows redraw or close. These four figures explain parts of `decoded image buffers`.
 The total also includes other images, such as queue thumbnails, and excludes GPU textures.
-
-In Perfetto each window has a row of its frames, and the `UI thread work` row shows what else the app did between
-frames: key presses, clicks, timers, animation wake-ups. The end of the file, readable in any text editor, has two
-summaries:
-
-- `frame_intervals`: gaps longer than one and a half times the expected frame interval, with the work between
-  frames. A gap on a 60 Hz screen is listed after 25 ms. Animations such as the spectrum can draw at 60 FPS on a
-  faster display, so their expected interval uses that rate. Compare a gap marked `after_pause` with the timeline
-  to tell time spent idle from a stall.
-- `energy`: average power over the trace, in milliwatts. On macOS it is honeyamp's own CPU power, with the share
-  spent on the fast (performance) cores. On Linux it is the power of the whole CPU, all programs together, and only
-  where the system lets programs read it. Elsewhere it says `unavailable`.
 
 A trace holds timings and the names of the app's own parts, not what you typed or which music played. To report a
 stutter, attach it to an [issue](https://github.com/archhaze24/honeyamp/issues).
