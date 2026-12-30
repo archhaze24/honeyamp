@@ -11,6 +11,34 @@ use gpui::Rgba;
 
 use crate::motion::{Clock, FOLLOW_DELAY, Motion, Time, Tween};
 
+/// GPUI's linear gradient at an offset from the centre of a rectangle.
+/// Project along the angle after scaling the short axis for the aspect ratio.
+pub fn gradient_position(angle: f32, width: f32, height: f32) -> impl Fn(f32, f32) -> f32 {
+    let (mut dy, mut dx) = (angle - 90.).to_radians().sin_cos();
+    let longest = width.max(height).max(f32::EPSILON);
+    dx *= width / longest;
+    dy *= height / longest;
+    let length = dx.hypot(dy) * if dx.abs() > dy.abs() { width } else { height };
+    let scale = if length > 0. { length.recip() } else { 0. };
+    move |x, y| (0.5 + (dx * x + dy * y) * scale).clamp(0., 1.)
+}
+
+#[test]
+fn the_gradient_follows_the_long_edge_and_keeps_its_midpoint() {
+    let across = gradient_position(90., 600., 300.);
+    let down = gradient_position(180., 300., 600.);
+    for t in [-1., -0.5, 0., 0.5, 1.] {
+        let expected = 0.5 + 0.5 * t;
+        assert!((across(t * 300., 100.) - expected).abs() < 1e-6);
+        assert!((down(100., t * 300.) - expected).abs() < 1e-6);
+    }
+    let tilt = gradient_position(100., 1600., 900.);
+    assert_eq!(tilt(0., 0.), 0.5);
+    assert!(tilt(0., 400.) > tilt(0., 0.));
+    assert_eq!(tilt(-800., -450.), 0.);
+    assert_eq!(gradient_position(100., 0., 0.)(0., 0.), 0.5);
+}
+
 /// An opaque sRGB colour with 8 bits per channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rgb {

@@ -13,8 +13,7 @@
 //! - [`LyricsVisual::Drift`]: specks of light rising slowly from above the transport
 //!   row, faster and brighter with the music.
 //!
-//! Every visual follows the shared [spectrum](crate::spectrum) while it is drawn and
-//! is drawn by one canvas: a handful of quads and blurred shadows per frame. Paused,
+//! Each visible effect follows the shared [spectrum](crate::spectrum). Paused,
 //! a visual settles into its resting shape and asks for no more frames; with reduced
 //! motion it stays at rest. Their light stays above the transport row and behind the
 //! text, faint enough for the lyrics to read over it. Switching from one to another
@@ -32,6 +31,7 @@ use smallvec::SmallVec;
 use crate::{
     lyrics_screen,
     motion::{Clock, Motion, Time, Tween},
+    soft_shadow::SoftShadow,
     spectrum::{self, BANDS, Levels, Pace},
     theme::{Frame, Theme},
     tint::mix,
@@ -113,6 +113,7 @@ pub struct LyricsVisualView {
     calmed: Option<Time>,
     /// Aurora's bass, middle and treble before the fade to rest.
     clouds: [f32; 3],
+    lights: [SoftShadow; 3],
 }
 
 /// How quickly the visuals swell with the music and ebb after it (time constants, in
@@ -149,6 +150,7 @@ impl LyricsVisualView {
             calm: [0.0; BANDS],
             calmed: None,
             clouds: [0.0; 3],
+            lights: Default::default(),
         }
     }
 
@@ -287,39 +289,49 @@ impl Render for LyricsVisualView {
         };
         let layers = blend(&self.previous, self.drawn, self.fade.value(now));
         let cover = self.cover;
-        root.child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window: &mut Window, _: &mut App| {
-                    for (visual, alpha) in layers {
-                        paint(visual, &scene, alpha, bounds, cover, window);
+        let mut root = root;
+        for (visual, alpha) in layers {
+            if visual == LyricsVisual::Aurora {
+                let colors = [scene.light, scene.light_2, mix(scene.light, scene.light_2, 0.5)];
+                for (i, color) in colors.into_iter().enumerate() {
+                    let part = scene.clouds[i];
+                    let opacity = (0.13 + 0.24 * part) * alpha;
+                    if opacity <= 0.002 {
+                        continue;
                     }
-                },
-            )
-            .size_full(),
-        )
-    }
-}
-
-/// Paints `visual` over `bounds` at `alpha`; the halo goes round `cover`, from the
-/// top left corner of `bounds`.
-fn paint(
-    visual: LyricsVisual,
-    scene: &Scene,
-    alpha: f32,
-    bounds: Bounds<Pixels>,
-    cover: Option<Bounds<Pixels>>,
-    window: &mut Window,
-) {
-    match visual {
-        LyricsVisual::None => {}
-        LyricsVisual::Glow => glow(scene, alpha, bounds, window),
-        LyricsVisual::Aurora => aurora(scene, alpha, bounds, window),
-        LyricsVisual::Halo => match cover {
-            Some(cover) => halo(scene, alpha, cover + bounds.origin, window),
-            None => glow(scene, alpha, bounds, window),
-        },
-        LyricsVisual::Drift => drift(scene, alpha, bounds, window),
+                    let shadow = self.lights[i].clone();
+                    let layer = canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, cx| {
+                            let (shape, radius, blur) = CLOUDS[i].shape(bounds, scene.flow, part);
+                            let color = with_alpha(color, 1.0);
+                            if !shadow.paint(shape, radius, blur, color, window, cx) {
+                                light(window, shape, radius, color, blur, 0.0);
+                            }
+                        },
+                    );
+                    root = root.child(div().absolute().inset_0().opacity(opacity).child(layer.size_full()));
+                }
+                continue;
+            }
+            root = root.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| match visual {
+                        LyricsVisual::Glow => glow(&scene, alpha, bounds, window),
+                        LyricsVisual::Halo => match cover {
+                            Some(cover) => halo(&scene, alpha, cover + bounds.origin, window),
+                            None => glow(&scene, alpha, bounds, window),
+                        },
+                        LyricsVisual::Drift => drift(&scene, alpha, bounds, window),
+                        LyricsVisual::None | LyricsVisual::Aurora => {}
+                    },
+                )
+                .absolute()
+                .size_full(),
+            );
+        }
+        root
     }
 }
 
@@ -380,23 +392,18 @@ const CLOUDS: [Cloud; 3] = [
     Cloud { size: (0.3, 0.26), home: (0.5, 0.42), reach: (0.3, 0.16), speed: (0.047, 0.053), phase: (0.2, 0.9) },
 ];
 
-/// The aurora: three clouds in the cover's colours, each swelling and brightening
-/// with its part of the spectrum.
-fn aurora(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window) {
-    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    // Above the transport row, with room for the clouds' soft edges below.
-    let area = (height - lyrics_screen::ROW_HEIGHT).max(1.0);
-    let colors = [scene.light, scene.light_2, mix(scene.light, scene.light_2, 0.5)];
-    for ((cloud, part), color) in CLOUDS.iter().zip(scene.clouds).zip(colors) {
-        let turn = |speed: f32, phase: f32| ((scene.flow * speed + phase) * TAU).sin();
-        let x = width * (cloud.home.0 + cloud.reach.0 * turn(cloud.speed.0, cloud.phase.0));
-        let y = area * (cloud.home.1 + cloud.reach.1 * turn(cloud.speed.1, cloud.phase.1));
+impl Cloud {
+    fn shape(&self, bounds: Bounds<Pixels>, flow: f32, part: f32) -> (Bounds<Pixels>, f32, f32) {
+        let width = f32::from(bounds.size.width);
+        let area = (f32::from(bounds.size.height) - lyrics_screen::ROW_HEIGHT).max(1.0);
+        let turn = |speed: f32, phase: f32| ((flow * speed + phase) * TAU).sin();
+        let x = width * (self.home.0 + self.reach.0 * turn(self.speed.0, self.phase.0));
+        let y = area * (self.home.1 + self.reach.1 * turn(self.speed.1, self.phase.1));
         let swell = 1.0 + 0.3 * part;
-        let (w, h) = (width * cloud.size.0 * swell, area * cloud.size.1 * swell);
+        let (w, h) = (width * self.size.0 * swell, area * self.size.1 * swell);
         let blur = (w.min(h) * 0.45).clamp(60.0, 220.0);
-        let color = with_alpha(color, (0.13 + 0.24 * part) * alpha);
         let shape = centred(x + f32::from(bounds.origin.x), y + f32::from(bounds.origin.y), w, h);
-        light(window, shape, w.min(h) / 2.0, color, blur, 0.0);
+        (shape, w.min(h) / 2.0, blur)
     }
 }
 

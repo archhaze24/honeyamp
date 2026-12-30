@@ -13,7 +13,7 @@
 //! side than the window ([`ground_bounds`]): the outermost texels lie outside the
 //! window and only the clean inside is seen.
 
-use std::sync::Arc;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, Bounds, ContentMask, Corners, Div, Pixels, RenderImage, Rgba, Size, Window, canvas, div, fill, point,
@@ -29,6 +29,65 @@ use crate::{
 /// Strips a fade is made of. More are not visible; fewer show as steps.
 const FADE_STEPS: usize = 20;
 
+/// Darken the reading side of the lyrics screen. On a settled cover, apply
+/// this to the small opaque backdrop once instead of blending a second
+/// full-window layer on every frame.
+const READING_ANGLE: f32 = 100.0;
+const DARKEN: f32 = 0.3;
+
+pub(crate) fn reading_veil() -> gpui::Background {
+    let black = |a| Rgba { r: 0.0, g: 0.0, b: 0.0, a };
+    gpui::linear_gradient(
+        READING_ANGLE,
+        gpui::linear_color_stop(black(0.0), 0.0),
+        gpui::linear_color_stop(black(DARKEN), 1.0),
+    )
+}
+
+struct ReadingImage {
+    viewport: Size<Pixels>,
+    clip: Bounds<Pixels>,
+    ground: Rgba,
+    image: Arc<RenderImage>,
+}
+
+fn shade_image(
+    source: Option<&RenderImage>,
+    ground: Rgba,
+    viewport: Size<Pixels>,
+    clip: Bounds<Pixels>,
+) -> Option<Arc<RenderImage>> {
+    let (w, h) = (f32::from(clip.size.width), f32::from(clip.size.height));
+    let (cols, rows) = source.map_or((96, 96), |image| {
+        let map = image.size(0);
+        (map.width.0, map.height.0)
+    });
+    if w <= 0.0 || h <= 0.0 || !(3..=128).contains(&cols) || !(3..=128).contains(&rows) {
+        return None;
+    }
+    let area = ground_bounds(viewport, (cols as u32, rows as u32));
+    let origin = area.origin - clip.center();
+    let t = crate::tint::gradient_position(READING_ANGLE, w, h);
+    let cell_x = f32::from(area.size.width) / cols as f32;
+    let cell_y = f32::from(area.size.height) / rows as f32;
+    let mut rgba = match source {
+        Some(image) => image.as_bytes(0)?.to_vec(),
+        None => [ground.b, ground.g, ground.r, 1.].map(|v| (v * 255.).round() as u8).repeat((cols * rows) as usize),
+    };
+    for (row, line) in rgba.chunks_exact_mut(4 * cols as usize).enumerate() {
+        let y = f32::from(origin.y) + cell_y * (row as f32 + 0.5);
+        for (col, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let x = f32::from(origin.x) + cell_x * (col as f32 + 0.5);
+            let keep = 1.0 - DARKEN * t(x, y);
+            pixel.swap(0, 2); // RenderImage stores BGRA.
+            for channel in &mut pixel[..3] {
+                *channel = (f32::from(*channel) * keep).round() as u8;
+            }
+        }
+    }
+    crate::images::render_image(cols as u32, rows as u32, rgba)
+}
+
 #[derive(Clone)]
 struct Layer {
     opaque: bool,
@@ -42,6 +101,7 @@ struct Layer {
 #[derive(Clone, Default)]
 pub struct Backdrop {
     layers: Vec<Layer>,
+    reading: Rc<RefCell<Option<ReadingImage>>>,
 }
 
 /// Where a ground image of `texels` (width and height in texels) is drawn for a
@@ -128,6 +188,8 @@ impl Backdrop {
             .and_then(|image| image.as_bytes(0))
             .is_some_and(|bytes| !bytes.is_empty() && bytes.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
         self.layers.push(Layer { image, opacity, opaque });
+        // Other views may still be displaying a clone of the previous backdrop.
+        self.reading = Default::default();
     }
 
     /// Whether a cross-fade is running.
@@ -142,6 +204,48 @@ impl Backdrop {
         if let Some(top_opaque) = self.layers.iter().rposition(|layer| layer.opacity.done(now)) {
             self.layers.drain(..top_opaque);
         }
+    }
+
+    // The lyrics veil and the backdrop touch only once the transition ends.
+    // Keep both draws during the fade or when the image lets light through.
+    pub(crate) fn reading_ground(&self, now: Time, ground: Rgba) -> Option<Div> {
+        if ground.a < 1. {
+            return None;
+        }
+        let source = match self.layers.as_slice() {
+            [] => None,
+            [layer] if layer.opacity.done(now) && (layer.image.is_none() || layer.opaque) => layer.image.clone(),
+            _ => return None,
+        };
+        let cache = self.reading.clone();
+        Some(
+            div().absolute().inset_0().child(
+                canvas(
+                    |_, _, _| (),
+                    move |clip, _, window, cx| {
+                        let viewport = window.viewport_size();
+                        let mut saved = cache.borrow_mut();
+                        if saved
+                            .as_ref()
+                            .is_none_or(|old| old.viewport != viewport || old.clip != clip || old.ground != ground)
+                        {
+                            *saved = shade_image(source.as_deref(), ground, viewport, clip).map(|image| {
+                                ImageStore::track(cx, &image);
+                                ReadingImage { viewport, clip, ground, image }
+                            });
+                        }
+                        if saved.as_ref().is_some_and(|bg| paint_ground(&bg.image, clip, window)) {
+                            return;
+                        }
+                        if !source.as_ref().is_some_and(|image| paint_ground(image, clip, window)) {
+                            window.paint_quad(fill(clip, ground));
+                        }
+                        window.paint_quad(fill(clip, reading_veil()));
+                    },
+                )
+                .size_full(),
+            ),
+        )
     }
 
     // Only the window root has no translucent ancestors. A settled opaque
@@ -223,6 +327,23 @@ mod tests {
     use gpui::px;
 
     use super::*;
+
+    #[test]
+    fn reading_shade_keeps_channel_order_and_matches_a_solid_cover() {
+        let viewport = size(px(1200.), px(700.));
+        let clip = Bounds::new(point(px(0.), px(0.)), viewport);
+        let solid = gpui::rgb(0xd48440);
+        let source = crate::images::render_image(96, 96, [212, 132, 64, 255].repeat(96 * 96)).unwrap();
+        let image = shade_image(Some(&source), solid, viewport, clip).unwrap();
+        let flat = shade_image(None, solid, viewport, clip).unwrap();
+        let pixels = image.as_bytes(0).unwrap();
+        assert_eq!(flat.as_bytes(0).unwrap(), pixels);
+        assert_eq!(&pixels[..4], &[64, 132, 212, 255]);
+        assert_eq!(&pixels[pixels.len() - 4..], &[45, 92, 148, 255]);
+        let bad = crate::images::render_image(2, 2, vec![255; 16]).unwrap();
+        assert!(shade_image(Some(&bad), solid, viewport, clip).is_none());
+        assert!(shade_image(None, solid, viewport, Bounds::default()).is_none());
+    }
 
     #[test]
     fn the_outer_texels_lie_outside_the_window() {
