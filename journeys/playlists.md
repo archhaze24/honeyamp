@@ -499,7 +499,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Track covers update even if both lists have the same length. Old buttons cannot control the new playlist.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2737) · [move](commands.md#move) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2741) · [move](commands.md#move) · [open](commands.md#open)
 
 - GIF · [The panel switches quickly between two playlists](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif)
 

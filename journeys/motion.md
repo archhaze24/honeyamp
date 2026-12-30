@@ -84,7 +84,9 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [Press gv in Years and choose Albums with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-list.gif) · [B01 · Switch tabs](library.md#b01) · [W25 · Choose from all tabs](window.md#w25)
 - [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif) · [B07 · Resize covers](library.md#b07)
 - No clip · Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Press j again, then k before it reaches the cover. The outline reverses in place. · [B03 · Move the grid cursor](library.md#b03)
-- No clip · Click a cover and press j. The outline moves from the cover to the first track. Press j again quickly. It continues to the second track, skipping any disc heading. Reduce Motion moves it immediately. · [B10 · Start at a track](library.md#b10)
+- No clip · Click a cover. The outline appears in place and reaches full brightness. With Reduce Motion it appears immediately. · [B08 · Open an album](library.md#b08)
+- No clip · Click a cover and press j during the fade. The outline moves from its current brightness to the first track. A second j continues to the next track, skipping any disc heading. Reduce Motion moves it immediately. · [B10 · Start at a track](library.md#b10)
+- No clip · Click a different album in the group. Its outline fades in without crossing the gap between the covers. Press j during the fade. Try again with Reduce Motion. · [B12 · Expand a group](library.md#b12)
 
 ## Search and commands
 

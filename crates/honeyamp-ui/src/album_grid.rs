@@ -345,7 +345,7 @@ struct PanelPlace<'a> {
     /// Where the keyboard cursor is, while the grid has the keyboard.
     focus: Option<GridFocus>,
     /// The open album to outline inside a group after a click.
-    group_album: Option<usize>,
+    group_album: Option<model::TileRing>,
 }
 
 /// The warning of an album with tag notes: its side, how far it sits from the cover's
@@ -640,6 +640,12 @@ fn ring_pulse_size(side: f32, clearance: f32, pulse: f32) -> (f32, f32) {
     let peak = side * PULSE_GROWTH / 2.0;
     let growth = peak.min((clearance - 1.0).max(0.0));
     (pulse * growth, RING_WIDTH + pulse * (peak - growth).min(1.5))
+}
+
+fn cover_ring(bounds: Bounds<Pixels>, radius: f32, color: Rgba, opacity: f32) -> cursor::Shape {
+    let mut shape = cursor::Shape::ring(bounds, radius, RING_WIDTH, opacity, 0.3 * opacity);
+    shape.border_color = color;
+    shape
 }
 
 /// Seconds before the first track line of an opening panel appears, the delay
@@ -2106,9 +2112,10 @@ impl AlbumGrid {
                     point(bounds.origin.x + px(left) + swipe, bounds.origin.y + px(top)),
                     gpui::size(px(side), px(side)),
                 );
-                let mut shape = cursor::Shape::ring(ring, ring_radius, RING_WIDTH, 1.0, 0.3);
-                shape.border_color = palette.text;
-                self.cursor_mark.set(Some(shape));
+                // A move out of the cover starts at the opacity already on screen.
+                // A move into it supplies its own fade.
+                let alpha = if morphing || self.page_morph { 1. } else { opacity };
+                self.cursor_mark.set(Some(cover_ring(ring, ring_radius, palette.text, alpha)));
             }
             // While the cursor glides in from elsewhere, its stand-in is the ring.
             if in_view && opacity > 0.0 && !(focus == Some(GridFocus::Tiles) && (morphing || self.page_morph)) {
@@ -3044,7 +3051,12 @@ impl AlbumGrid {
         if in_tracks && let Some(line) = body.cursor_line() {
             let (column, row) = geometry.place(line);
             let top = line_top(row);
-            let height = (at.shown - top).min(geometry.pitch);
+            // A quick j can start the flight before the panel reveals the first track.
+            let height = if morphing && !panel.progress.done(frame.now) {
+                geometry.pitch
+            } else {
+                (at.shown - top).min(geometry.pitch)
+            };
             if height > 0.0 {
                 let shape = cursor::Shape::ring(Bounds::default(), radius::ROW, 1.0, 0.72, 0.0);
                 children.push(
@@ -3546,14 +3558,13 @@ impl AlbumGrid {
         }
 
         // A click marks the open cover. Only a visible cover can start a morph.
-        if let Some(index) = place.group_album {
+        if let Some(model::TileRing { album: index, opacity, .. }) = place.group_album {
             let outset = RING_GAP + RING_WIDTH;
             let left = geometry.cell_left(index) - outset;
             let top = geometry.row_top(geometry.row_of(index)) - outset;
             let size = side + 2. * outset;
             if top < place.shown && place.top + top + size > 0. && place.top + top < self.model.viewport.1 {
-                let mut shape = cursor::Shape::ring(Bounds::default(), radius::COVER + outset, RING_WIDTH, 1., 0.3);
-                shape.border_color = palette.text;
+                let shape = cover_ring(Bounds::default(), radius::COVER + outset, palette.text, opacity);
                 let mark = (self.cursor_target == Some(cursor::Target::Strip)).then(|| self.cursor_mark.clone());
                 children.push(
                     canvas(
