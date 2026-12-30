@@ -594,9 +594,9 @@ Motion without a recording · Change speed and watch the duration preview. Rever
 
 **Event** Search for Warm bass and select it. Press s.
 
-**Response** Save just the EQ or include speed and compression. The saved name appears in Settings.
+**Response** Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.
 
-**Check** Choose a duplicate name, restart, search for both copies and cancel deletion. An EQ preset leaves the current speed unchanged.
+**Check** Give one EQ two names. Select the first, restart and verify its name and speed. Cancel deletion and check that both names remain.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Settings](settings.md)
 
@@ -624,15 +624,15 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 `d`
 
-**Start** The device supplies a stable identifier.
+**Start** Sound shows Use for this output.
 
 **Event** Choose Use for this output with headphones connected.
 
 **Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.
 
-**Check** Change EQ on two outputs, reconnect and remove one assignment. Speed and dynamics stay shared. Try a device with no ID.
+**Check** Give the same EQ different names on two outputs. Reconnect and verify each name. Remove one assignment. Both outputs share the compressor, speed and pitch.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L85) · [eq](commands.md#eq)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L91) · [eq](commands.md#eq)
 
 ### R37
 
@@ -660,8 +660,8 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 **Event** Use Import or Export in Presets.
 
-**Response** Review a JSON or Equalizer APO preset, then apply or cancel. All effects need JSON.
+**Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.
 
-**Check** Export EQ as .txt and import it. Try a full JSON preset and an invalid file. Cancel and check the old curve.
+**Check** Export EQ as .txt and import it. Check the active name in a full JSON export. Cancel an import and try an invalid file. The old curve stays in place.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49) · [eq](commands.md#eq) · [dsp](commands.md#dsp)

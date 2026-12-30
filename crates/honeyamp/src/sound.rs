@@ -234,9 +234,11 @@ fn edit_session(
         return Err(tr("sound-external"));
     }
     let sound = cx.global_mut::<Sound>();
-    let before = sound.session.now.settings.clone();
+    let before = &sound.session.now.settings;
+    let (dsp, speed) = (before.dsp(), before.speed);
     if edit(&mut sound.session)? {
-        let changed = sound.session.now.settings != before;
+        let after = &sound.session.now.settings;
+        let changed = speed != after.speed || dsp != after.dsp();
         if sound.session.assigned() {
             sound.catalogue.dismiss();
         }

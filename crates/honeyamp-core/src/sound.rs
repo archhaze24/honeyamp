@@ -65,6 +65,9 @@ impl EqBank {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SoundSettings {
+    /// Prefer the chosen name when several presets match the same sound.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset_name: Option<String>,
     pub eq_enabled: bool,
     pub mode: EqMode,
     pub graphic: EqBank,
@@ -82,6 +85,7 @@ impl Default for SoundSettings {
             .map(|frequency_hz| Band { frequency_hz, ..Band::default() })
             .collect();
         Self {
+            preset_name: None,
             eq_enabled: false,
             mode: EqMode::Graphic,
             graphic: EqBank::flat(graphic_bands(10)),

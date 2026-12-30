@@ -1340,7 +1340,7 @@
       "trigger": "Open Audio and select Preset.",
       "state": "An output on this computer.",
       "response": "Press / to filter, then select a preset. Press p on the setting to edit it in Sound.",
-      "check": "Try a saved preset and a built-in one. Cancel with Esc. Playback elsewhere disables the picker.",
+      "check": "Save a copy of a built-in preset. Switch between them and check the name in Sound. Cancel with Esc. Playback elsewhere disables the picker.",
       "keys": "Enter · / · p · Esc",
       "commands": [
         "eq"

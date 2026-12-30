@@ -73,7 +73,13 @@ impl Session {
                 })
         };
         let builtin = built_in_presets();
-        self.library.presets.iter().rev().chain(&builtin).find(matches).map(|p| p.name.clone())
+        let mut candidates = self.library.presets.iter().rev().chain(&builtin);
+        if let Some(name) = &settings.preset_name
+            && candidates.clone().any(|p| p.name == *name && matches(&p))
+        {
+            return Some(name.clone());
+        }
+        candidates.find(matches).map(|p| p.name.clone())
     }
 
     fn clear_history(&mut self) {
@@ -119,7 +125,11 @@ impl Session {
     }
 
     pub fn save(&mut self, name: &str, scope: PresetScope) -> Result<String, &'static str> {
-        Arc::make_mut(&mut self.library).insert(Preset::capture(name, &self.now.settings, scope))
+        let library = Arc::make_mut(&mut self.library);
+        let name = library.insert(Preset::capture(name, &self.now.settings, scope))?;
+        self.now.settings.preset_name = Some(name.clone());
+        library.remember(self.output.as_deref(), &self.now.settings);
+        Ok(name)
     }
 
     pub fn command(&mut self, command: &SoundCommand) -> Result<bool, &'static str> {
@@ -180,6 +190,51 @@ mod tests {
     fn command(session: &mut Session, text: &str) {
         let (name, args) = text.split_once(' ').unwrap();
         session.command(&SoundCommand::parse(name, args).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn choosing_between_equal_presets_survives_undo_and_a_restart() {
+        let mut session = Session::new(SoundLibrary::default());
+        command(&mut session, "eq preset Afterglow");
+        command(&mut session, "eq save Radio");
+        command(&mut session, "dsp save Night ride");
+        assert_eq!(session.current().as_deref(), Some("Night ride"));
+        let before = session.now.settings.dsp();
+        command(&mut session, "eq preset Radio");
+        assert_eq!(session.current().as_deref(), Some("Radio"));
+        assert_eq!(session.now.settings.dsp(), before);
+        command(&mut session, "eq undo");
+        assert_eq!(session.current().as_deref(), Some("Night ride"));
+        command(&mut session, "eq redo");
+        let mut session = Session::new((*session.library).clone());
+        assert_eq!(session.current().as_deref(), Some("Radio"));
+        command(&mut session, "eq preset afterglow");
+        assert_eq!(session.current().as_deref(), Some("Afterglow"));
+        command(&mut session, "eq gain -2");
+        assert_eq!(session.current(), None);
+        command(&mut session, "eq undo");
+        assert_eq!(session.current().as_deref(), Some("Afterglow"));
+    }
+
+    #[test]
+    fn saved_names_follow_each_output_only_while_their_controls_match() {
+        let mut session = Session::new(SoundLibrary::default());
+        command(&mut session, "eq preset Afterglow");
+        session.connect(Some("usb".into()), 44100);
+        command(&mut session, "eq save Radio");
+        command(&mut session, "eq assign on");
+        command(&mut session, "dsp save Night ride");
+        command(&mut session, "eq save Radio");
+        assert_eq!(session.current().as_deref(), Some("Radio"));
+        session.connect(None, 48000);
+        assert_eq!(session.current().as_deref(), Some("Afterglow"));
+        session.connect(Some("usb".into()), 96000);
+        assert_eq!(session.current().as_deref(), Some("Radio"));
+        command(&mut session, "eq preset Night ride");
+        command(&mut session, "compressor on");
+        assert_eq!(session.current().as_deref(), Some("Radio"));
+        Arc::make_mut(&mut session.library).presets.clear();
+        assert_eq!(session.current().as_deref(), Some("Afterglow"));
     }
 
     #[test]

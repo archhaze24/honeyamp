@@ -20,6 +20,8 @@ pub struct SoundLibrary {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Equalizer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preset_name: Option<String>,
     enabled: bool,
     mode: EqMode,
     graphic: EqBank,
@@ -29,6 +31,7 @@ struct Equalizer {
 impl Equalizer {
     fn capture(settings: &SoundSettings) -> Self {
         Self {
+            preset_name: settings.preset_name.clone(),
             enabled: settings.eq_enabled,
             mode: settings.mode,
             graphic: settings.graphic.clone(),
@@ -37,6 +40,7 @@ impl Equalizer {
     }
 
     fn restore(&self, settings: &mut SoundSettings) {
+        settings.preset_name.clone_from(&self.preset_name);
         settings.eq_enabled = self.enabled;
         settings.mode = self.mode;
         settings.graphic.clone_from(&self.graphic);
@@ -199,6 +203,32 @@ mod tests {
         library.forget("usb:1");
         assert_eq!(library.for_output(Some("usb:1")), speaker);
         assert!(library.assign("", &headphones).is_err());
+    }
+
+    #[test]
+    fn preferred_names_are_optional_and_belong_to_the_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("profiles.json");
+        let mut library = SoundLibrary::default();
+        library.assign("usb", &library.settings.clone()).unwrap();
+        library.save(&path).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("preset_name"));
+        let mut library = SoundLibrary::load(&path).unwrap();
+        assert_eq!(library.for_output(Some("usb")).preset_name, None);
+
+        let preset = Preset::capture("Speakers", &library.settings, PresetScope::Eq);
+        library.insert(preset.clone()).unwrap();
+        preset.apply(&mut library.settings).unwrap();
+        let mut headphones = library.for_output(Some("usb"));
+        library.named("Flat").unwrap().apply(&mut headphones).unwrap();
+        library.remember(Some("usb"), &headphones);
+        library.save(&path).unwrap();
+        let loaded = SoundLibrary::load(&path).unwrap();
+        assert_eq!(loaded.for_output(None).preset_name.as_deref(), Some("Speakers"));
+        assert_eq!(loaded.for_output(Some("usb")).preset_name.as_deref(), Some("Flat"));
+        let portable = Preset::capture("Shared", &headphones, PresetScope::Chain).to_json().unwrap();
+        assert!(!portable.contains("preset_name"));
+        assert!(!portable.contains("Flat"));
     }
 
     #[test]

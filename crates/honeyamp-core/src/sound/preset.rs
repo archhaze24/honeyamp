@@ -63,6 +63,7 @@ impl Preset {
     /// Both preserve edits in the other equalizer.
     pub fn apply(&self, settings: &mut SoundSettings) -> Result<(), &'static str> {
         self.validate()?;
+        settings.preset_name = Some(self.name.clone());
         settings.mode = self.mode;
         settings.eq_mut().clone_from(&self.eq);
         if let Some(chain) = self.chain {

@@ -3035,7 +3035,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Load and save presets\n\n`p · s · Enter · Esc`\n\nSearch for Warm bass and select it. Press s.\n\n**Response** Save just the EQ or include speed and compression. The saved name appears in Settings.\n\n[[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156) · [[settings.canvas|Settings]]"
+      "text": "### Load and save presets\n\n`p · s · Enter · Esc`\n\nSearch for Warm bass and select it. Press s.\n\n**Response** Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.\n\n[[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R35",
@@ -3053,7 +3053,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Remember an output\n\n`d`\n\nChoose Use for this output with headphones connected.\n\n**Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.\n\n[[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L85)"
+      "text": "### Remember an output\n\n`d`\n\nChoose Use for this output with headphones connected.\n\n**Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.\n\n[[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L91)"
     },
     {
       "id": "R37",
@@ -3071,7 +3071,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Exchange a preset\n\n`p · Tab · Enter`\n\nUse Import or Export in Presets.\n\n**Response** Review a JSON or Equalizer APO preset, then apply or cancel. All effects need JSON.\n\n[[playback#R38|R38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49)"
+      "text": "### Exchange a preset\n\n`p · Tab · Enter`\n\nUse Import or Export in Presets.\n\n**Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.\n\n[[playback#R38|R38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49)"
     },
     {
       "id": "lyrics-area-1",

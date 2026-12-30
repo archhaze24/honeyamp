@@ -746,8 +746,8 @@
       "title": "Load and save presets",
       "trigger": "Search for Warm bass and select it. Press s.",
       "state": "Sound, Presets.",
-      "response": "Save just the EQ or include speed and compression. The saved name appears in Settings.",
-      "check": "Choose a duplicate name, restart, search for both copies and cancel deletion. An EQ preset leaves the current speed unchanged.",
+      "response": "Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.",
+      "check": "Give one EQ two names. Select the first, restart and verify its name and speed. Cancel deletion and check that both names remain.",
       "keys": "p · s · Enter · Esc",
       "commands": [
         "eq",
@@ -783,15 +783,15 @@
       "box": [2560, 3240, 452, 358],
       "title": "Remember an output",
       "trigger": "Choose Use for this output with headphones connected.",
-      "state": "The device supplies a stable identifier.",
+      "state": "Sound shows Use for this output.",
       "response": "Reconnecting restores the headphone EQ. The speakers keep their own curve.",
-      "check": "Change EQ on two outputs, reconnect and remove one assignment. Speed and dynamics stay shared. Try a device with no ID.",
+      "check": "Give the same EQ different names on two outputs. Reconnect and verify each name. Remove one assignment. Both outputs share the compressor, speed and pitch.",
       "keys": "d",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L85"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L91"
     },
     {
       "id": "R37",
@@ -814,8 +814,8 @@
       "title": "Exchange a preset",
       "trigger": "Use Import or Export in Presets.",
       "state": "Sound, Presets.",
-      "response": "Review a JSON or Equalizer APO preset, then apply or cancel. All effects need JSON.",
-      "check": "Export EQ as .txt and import it. Try a full JSON preset and an invalid file. Cancel and check the old curve.",
+      "response": "Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.",
+      "check": "Export EQ as .txt and import it. Check the active name in a full JSON export. Cancel an import and try an invalid file. The old curve stays in place.",
       "keys": "p · Tab · Enter",
       "commands": [
         "eq",

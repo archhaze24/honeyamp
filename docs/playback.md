@@ -167,7 +167,8 @@ to raise the level after compression. The output limiter protects both stereo ch
 
 ### Presets and headphones
 
-Press `p` in Sound to search built-in and saved presets. [AutoEq](https://github.com/jaakkopasanen/AutoEq)
+Open [Sound](#sound) and press `p` to search built-in and saved presets.
+[AutoEq](https://github.com/jaakkopasanen/AutoEq)
 uses headphone measurements to suggest a correction for each model. Allow network access in
 **Settings → Network**. Back in **Sound**, choose **Presets → Find headphones** to load the list.
 Matching happens on your computer. Previously downloaded profiles work offline.
@@ -175,24 +176,30 @@ Matching happens on your computer. Previously downloaded profiles work offline.
 If honeyamp recognizes your headphones, it can offer a match for 30 seconds. Click the suggestion
 or select a model from the list to see the curve. Peaks boost frequencies and dips lower them.
 Playback stays unchanged until you choose **Apply**, which saves the preset and lets you hear it.
-Press Esc to dismiss the suggestion or cancel the preview. Data Saver defers automatic downloads.
+Press Esc to dismiss the suggestion or cancel the preview. With Data Saver on, use **Find headphones**
+to download the list manually.
 
 Check the output name at the top of Sound before you assign a preset. If your headphones have
 their own output, choose **Use for this output** before applying the preset. The player remembers
-the headphone EQ when you reconnect. If you already applied the preset, assign it before disconnecting
-or quitting. Other outputs keep the EQ you had when you connected the headphones.
+the last EQ you used on that output, including later edits. If you applied the preset first,
+assign it before disconnecting or quitting. Otherwise the change also affects other unassigned outputs.
 Headphones plugged into your speakers can share the speakers' output. In that case the same EQ
 applies to both. Switch presets manually with `p` if they share an output or the assignment button
-is missing. Speed and dynamics apply across outputs.
+is missing. Choose **Remove assignment** to return to the shared EQ and keep the saved preset.
+All outputs share the compressor, speed and pitch.
 
 Press `s` to save the **Equalizer only** or **All effects**. In the list opened with `p`, presets marked
 **All effects** also change the compressor, speed and pitch. Other presets leave those settings alone.
-If you reuse a name with different settings, honeyamp adds a number to the new
-preset. For example, `:eq preset Warm bass (2)` selects the second version. To remove an old version,
-select it in **My presets** and choose **Delete preset**.
-Use **Import** and **Export** in Presets to exchange JSON files.
-For Equalizer APO, import a stereo text file with `Preamp` and `Filter` lines. To export in that format,
-choose **Equalizer only** and end the filename with `.txt`. Use JSON for all effects.
+If you save or import different settings under the same name, honeyamp adds a number, as in **Warm bass (2)**.
+Compare the small curves in the list. Press Enter to apply a preset and see each band's values
+below the [EQ graph](#equalizer). This changes the sound immediately. Undo with Ctrl+Z or Command+Z.
+To delete a preset, highlight it in **My presets** and choose **Delete preset**.
+
+Choose **Import** in Presets to preview a file. **Apply** adds it to **My presets** and changes
+the sound. **Export** writes the current settings and the name shown in Sound to JSON,
+even if you highlight another preset in the list.
+For Equalizer APO, import a stereo text file with `Preamp` and `Filter` lines. To create one,
+choose **Export → Equalizer only** and end the filename with `.txt`. Use JSON for all effects.
 
 ### Speed and pitch
 
