@@ -30,14 +30,17 @@ pub(super) struct Chart<'a> {
     cx: &'a mut App,
 }
 
-fn band_label_y(y: f32, top: f32, height: f32) -> Option<f32> {
+fn band_label_y(y: f32, top: f32, height: f32, was_below: bool) -> Option<f32> {
     // At small sizes use up to 8 px of the 14 px top inset. Keep the
     // 22 px label clear of both the handle and the frequency labels.
     if height < 68. {
         return None;
     }
     let above = if height < 90. { 30. } else { 38. };
-    Some(if y - top < above { y + 27. } else { y - 27. })
+    // Crossing a neighbouring peak must not make the caption jump back
+    // and forth. Keep its side until the opposite edge needs the space.
+    let below = y - top < above || (was_below && y + 38. <= top + height);
+    Some(if below { y + 27. } else { y - 27. })
 }
 
 impl<'a> Chart<'a> {
@@ -196,6 +199,9 @@ impl<'a> Chart<'a> {
         for (index, &band) in bands.iter().enumerate() {
             let u = position(band.frequency_hz);
             let center = at(self.x(u), self.gain(level(&curves.total, u)));
+            // The marker follows the animated curve, while hit testing and the
+            // readout use the exact values currently heard.
+            let band = if index == selected { curves.selected_target.unwrap_or(band) } else { band };
             handles.push(Handle { index, band, center });
         }
         handles.sort_by_key(|h| h.index == selected);
@@ -225,18 +231,21 @@ impl<'a> Chart<'a> {
             if hot {
                 self.dot(handle.center, 2.2, if enabled { p.ground } else { tint }, p.ground, 0.);
                 if parametric && self.width > 270. {
-                    self.band_label(handle, grabbed);
+                    self.band_label(handle, grabbed, curves);
                 }
             }
         }
         handles
     }
 
-    fn band_label(&mut self, handle: Handle, grabbed: f32) {
-        let Some(y) = band_label_y(f32::from(handle.center.y), self.top, self.height) else { return };
+    fn band_label(&mut self, handle: Handle, grabbed: f32, curves: &Curves) {
+        let center = f32::from(handle.center.y);
+        let below = curves.label_below.get() == Some(handle.index);
+        let Some(y) = band_label_y(center, self.top, self.height, below) else { return };
+        curves.label_below.set((y > center).then_some(handle.index));
         let color = band_color(handle.index, self.palette);
         let hz = handle.band.frequency_hz;
-        let frequency = if hz < 1000. { format!("{hz:.0} Hz") } else { format!("{} kHz", (hz / 10.).round() / 100.) };
+        let frequency = if hz < 1000. { format!("{hz:.0} Hz") } else { format!("{:.2} kHz", hz / 1000.) };
         let value = if handle.band.kind.uses_gain() {
             format!("{} dB", db_label(handle.band.gain_db))
         } else {
@@ -300,12 +309,17 @@ mod tests {
         for height in [68., 72., 90., 158.] {
             for step in 0..=100 {
                 let handle = top + height * step as f32 / 100.;
-                let y = band_label_y(handle, top, height).unwrap();
-                assert!((handle - y).abs() >= 26.);
-                assert!(y - 11. >= 6. && y + 11. <= top + height);
+                for below in [false, true] {
+                    let y = band_label_y(handle, top, height, below).unwrap();
+                    assert!((handle - y).abs() >= 26.);
+                    assert!(y - 11. >= 6. && y + 11. <= top + height);
+                }
             }
         }
-        assert_eq!(band_label_y(40., top, 40.), None);
+        assert_eq!(band_label_y(40., top, 40., false), None);
+        assert_eq!(band_label_y(top + 37., top, 158., false), Some(top + 64.));
+        assert_eq!(band_label_y(top + 39., top, 158., true), Some(top + 66.));
+        assert_eq!(band_label_y(top + 128., top, 158., true), Some(top + 101.));
     }
 
     #[test]

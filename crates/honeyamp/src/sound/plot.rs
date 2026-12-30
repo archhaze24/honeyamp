@@ -185,14 +185,28 @@ pub(super) fn equalizer(
     let active = settings.eq_enabled && !view.comparing;
     let grab = view.adjusting && matches!(view.focus, Some(super::pages::Control::Band(_)));
     let parametric = settings.mode == EqMode::Parametric;
-    let bands = settings.eq().bands.clone();
+    let mut bands = settings.eq().bands.clone();
+    let editing = parametric
+        && view.adjusting
+        && view.digits.is_empty()
+        && matches!(
+            view.focus,
+            Some(
+                super::pages::Control::Band(_)
+                    | super::pages::Control::Field(Parameter::Frequency | Parameter::Gain | Parameter::Q)
+            )
+        );
     let input = Input::new(if parametric { "parametric-graph" } else { "graphic-graph" }, window, cx);
     let response = window.use_keyed_state("eq-response", cx, |_, _| Response::default());
     let curves = response.update(cx, |response, cx| {
         let clock = Clock::global(cx);
         let now = clock.now();
-        let curves = response.frame(&bands, parametric, rate, input.dragging(), clock, now);
-        if response.moving(now) {
+        let glide = editing && !input.dragging() && !clock.reduce_motion();
+        let target = bands.get(selected).copied();
+        let moving = response.glide(&mut bands, glide.then_some(selected), now);
+        let mut curves = response.frame(&bands, parametric, rate, input.dragging() || editing, clock, now);
+        curves.selected_target = target;
+        if moving || response.moving(now) {
             debug::animate(window, cx, "equalizer response");
         }
         curves
