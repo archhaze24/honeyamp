@@ -30,6 +30,9 @@ use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
+mod history;
+pub(crate) use history::Warmup;
+
 use crate::analysis::SpectrumTap;
 use crate::dsp::{DspPlan, DspProfiles, Processor};
 
@@ -362,6 +365,7 @@ pub(crate) fn stream(
         instructions: instruction_tx,
         flushes: flush_tx,
         last_flush: Flush::default(),
+        history: history::History::new(config.sample_rate, capacity, config.ramp_frames > 0),
         backlog: VecDeque::new(),
         link: Arc::clone(&link),
         epoch: 0,
@@ -411,6 +415,7 @@ pub(crate) struct Feeder {
     instructions: Producer<Tagged>,
     flushes: triple_buffer::Input<Flush>,
     last_flush: Flush,
+    history: history::History,
     /// Instructions that did not fit into the ring yet.
     backlog: VecDeque<Tagged>,
     link: Arc<Link>,
@@ -443,6 +448,33 @@ impl Feeder {
         (cursor + u64::from(fade)).min(self.pushed)
     }
 
+    /// Snapshot just the input the listener heard, excluding both kinds of buffering.
+    pub(crate) fn warmup(&self) -> Option<Warmup> {
+        let needs_history = {
+            let dsp = self.link.controls.dsp.lock().unwrap_or_else(PoisonError::into_inner);
+            std::iter::once(&dsp.profiles.fallback).chain(dsp.profiles.outputs.values()).any(|p| {
+                let settings = &p.settings;
+                settings.compressor.enabled || (settings.eq_enabled && settings.bands.iter().any(|b| b.enabled))
+            })
+        };
+        if !needs_history {
+            return None;
+        }
+        let heard = self.link.cursor().saturating_sub(self.link.controls.latency.frames());
+        self.history.before(self.pushed.saturating_sub(heard))
+    }
+
+    /// Prime the new processor from recent dry audio, without enqueueing it again.
+    pub(crate) fn resume_at(&mut self, renderer: &mut Renderer, warmup: Option<&Warmup>) {
+        renderer.fade.jump(false);
+        if let Some(warmup) = warmup
+            && let Ok(mut input) = warmup.at_rate(self.link.sample_rate())
+        {
+            self.history.record(&input);
+            renderer.dsp.process(&mut input);
+        }
+    }
+
     /// Queue interleaved stereo samples and push what fits.
     pub(crate) fn push(&mut self, samples: &[f32]) {
         if self.carry_start == self.carry.len() {
@@ -451,6 +483,7 @@ impl Feeder {
             self.pump_instructions();
             let pushed = Self::write(&mut self.producer, samples, &self.link);
             self.pushed += (pushed / CHANNELS) as u64;
+            self.history.record(&samples[..pushed]);
             self.carry.extend_from_slice(&samples[pushed..]);
         } else {
             self.carry.extend_from_slice(samples);
@@ -476,6 +509,7 @@ impl Feeder {
         let waiting = &self.carry[self.carry_start..];
         if !waiting.is_empty() {
             let pushed = Self::write(&mut self.producer, waiting, &self.link);
+            self.history.record(&waiting[..pushed]);
             self.carry_start += pushed;
             self.pushed += (pushed / CHANNELS) as u64;
         }
@@ -512,6 +546,7 @@ impl Feeder {
         self.carry.clear();
         self.carry_start = 0;
         self.backlog.clear();
+        self.history.clear();
         self.epoch = self.epoch.wrapping_add(1);
         let mut fade_until = if fade_out { boundary.unwrap_or(self.pushed).min(self.pushed) } else { 0 };
         // A second replacement can arrive before the first reaches the output. It
@@ -540,6 +575,7 @@ impl Feeder {
         }
         self.carry.clear();
         self.carry_start = 0;
+        self.history.clear();
         self.instruct(Instruction::Cut { from: position, to: self.pushed });
         self.pushed
     }

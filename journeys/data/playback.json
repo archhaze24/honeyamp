@@ -801,7 +801,7 @@
       "trigger": "Type :eq in the player and press Enter. In Sound, press 4 or click the output name.",
       "state": "Play a file or a buffered service track through honeyamp.",
       "response": "Sound shows the track format, effects, output rate, channels and delay.",
-      "check": "Switch headphones in your system sound settings. Check the new rate and delay. A song that still supports seeking keeps its place. Esc returns to EQ.",
+      "check": "Switch outputs in system settings while a seekable song plays. Check the rate and delay. The song keeps its place. With the same EQ and compression on both outputs, check for a sudden volume jump. Esc returns to EQ.",
       "keys": "4 · Esc",
       "commands": [
         "dsp"
@@ -845,7 +845,7 @@
       "response": "The track rate changes in Sound. The output rate stays the same.",
       "check": "Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L280"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L282"
     }
   ],
   "edges": [

@@ -648,7 +648,7 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Response** Sound shows the track format, effects, output rate, channels and delay.
 
-**Check** Switch headphones in your system sound settings. Check the new rate and delay. A song that still supports seeking keeps its place. Esc returns to EQ.
+**Check** Switch outputs in system settings while a seekable song plays. Check the rate and delay. The song keeps its place. With the same EQ and compression on both outputs, check for a sudden volume jump. Esc returns to EQ.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L487) · [dsp](commands.md#dsp)
 
@@ -694,4 +694,4 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check** Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L280)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L282)

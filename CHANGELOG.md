@@ -28,6 +28,7 @@ All notable changes to honeyamp are documented here. The format follows
 ### Fixed
 
 - When you switch audio outputs, honeyamp keeps your place in a [buffered song](docs/playback.md#the-seek-bar-and-the-spectrum) that still supports seeking. Seeking and switching outputs keep the next song's buffered audio too.
+- Switching outputs during a song no longer causes a sudden volume jump as the compressor starts up.
 - Fixed distortion on loud peaks at 24-bit output and on bass notes that trigger the limiter.
 - Small EQ adjustments no longer cause sudden jumps in bass volume.
 - [Gapless playback](docs/playback.md#gapless-playback) avoids a click when a continuous recording spans tracks with different sample rates.

@@ -132,6 +132,61 @@ fn seeking_discards_only_the_previous_filter_and_compressor_history() {
 }
 
 #[test]
+fn reconnecting_keeps_bass_filters_and_compression_at_the_level_playing_before_the_switch() {
+    use crate::common::harness::pull_engine_with;
+    use honeyamp_audio::EngineConfig;
+    let pcm: Vec<_> = (0..96_000)
+        .flat_map(|frame| {
+            let value = (28672. * (std::f64::consts::TAU * frame as f64 / 960.).sin()).round() as i32;
+            [value, -value]
+        })
+        .collect();
+    let source = track("resume", 1, &pcm);
+    let compressor = Compressor {
+        enabled: true,
+        threshold_db: -36.,
+        ratio: 12.,
+        attack_ms: 200.,
+        release_ms: 2000.,
+        ..Compressor::default()
+    };
+    let notch = Band { kind: FilterKind::Notch, frequency_hz: 50., q: 12., ..Band::default() };
+    let peak = |audio: &[f32]| audio.iter().map(|x| x.abs()).fold(0., f32::max);
+    for settings in [
+        DspSettings { compressor, ..DspSettings::default() },
+        DspSettings { eq_enabled: true, bands: vec![notch], ..DspSettings::default() },
+    ] {
+        for rate in [32000, 44100, RATE, 96000] {
+            let (engine, _, mut output) = pull_engine_with(RATE, EngineConfig::default());
+            engine.play(vec![source.clone()]);
+            engine.sync();
+            // The first output has already queued the whole recording before
+            // the listener enables the effects.
+            engine.set_dsp(settings.clone()).unwrap();
+            output.set_latency(240);
+            let audio = output.pull_exact(57_600 + 240);
+            let before = peak(&audio[2 * 56_640..2 * 57_600]);
+            assert_eq!(engine.position().unwrap().frame, 57_600);
+            output.set_rate(rate);
+            output.device_changed();
+            engine.sync();
+            let start = output.pull_exact(rate as usize / 10);
+            assert!(start[0].abs() < 0.00002);
+            let after = peak(&start[rate as usize / 25..]);
+            assert!(after <= before * 1.05 + 0.0005, "{rate} Hz: {before} to {after}");
+            if settings.compressor.enabled {
+                assert!(after > 0.92 * before);
+            }
+            assert_eq!(engine.position().unwrap().frame, 62_400);
+            output.device_changed();
+            engine.sync();
+            let peak_again = peak(&output.pull_exact(rate as usize / 10));
+            assert!(peak_again <= before * 1.05 + 0.0005, "second switch at {rate} Hz: {peak_again}");
+        }
+    }
+}
+
+#[test]
 fn reopening_at_a_new_rate_recalculates_filters_that_were_out_of_range() {
     let pcm = [0, 0, 8192, -4096, -8192, 4096].repeat(8000);
     let settings = DspSettings {

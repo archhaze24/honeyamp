@@ -44,11 +44,13 @@ struct Queued {
     /// The track was playing already and is picked up again (after the output was reopened):
     /// it is not announced a second time.
     resumed: bool,
+    /// Previous DSP input, only for resuming this entry on another output.
+    warmup: Option<pipeline::Warmup>,
 }
 
 impl Queued {
     fn fresh(track: Track) -> Self {
-        Self { track, retained: None, start: None, resumed: false, retry_at: None }
+        Self { track, retained: None, start: None, resumed: false, retry_at: None, warmup: None }
     }
 
     fn from_flight(flight: Flight) -> Self {
@@ -531,19 +533,17 @@ impl Core {
             ramp_frames: frames(self.config.ramp) as u32,
             volume_ramp_frames: frames(self.config.volume_ramp) as u32,
         };
-        let (feeder, renderer, link) =
+        let (mut feeder, mut renderer, link) =
             pipeline::stream(config, Arc::clone(&self.shared.controls), thread::current(), info.device_id.as_deref());
+        if let Some(queued) = self.upcoming.front().filter(|q| q.start.is_some()) {
+            feeder.resume_at(&mut renderer, queued.warmup.as_ref());
+        }
         let events = OutputEvents::new(thread::current());
         if let Err(error) = self.output.start(renderer, events.clone()) {
             self.output.close();
             return Err(error);
         }
         self.shared.timeline().attach(Arc::clone(&link));
-        let mut feeder = feeder;
-        if self.upcoming.front().is_some_and(|queued| queued.start.is_some()) {
-            // Playback starts in the middle of a track: ramp it in.
-            feeder.flush(false, true, None);
-        }
         self.stream = Some(Stream {
             feeder,
             link,
@@ -595,9 +595,11 @@ impl Core {
     /// stream continues where this one was heard.
     fn close_stream(&mut self) {
         let Some(stream) = self.stream.take() else { return };
-        let position = self.flights.front().and_then(|front| self.shared.timeline().position_in(front.track.id));
         stream.link.close();
         self.output.close();
+        // Both the position and the recent input must use the final device cursor.
+        let position = self.flights.front().and_then(|front| self.shared.timeline().position_in(front.track.id));
+        let mut warmup = position.and_then(|_| stream.feeder.warmup());
         // The report was about this device; the next one reports its own.
         self.shared.controls.latency.reset(0);
         self.decoding = None;
@@ -607,6 +609,7 @@ impl Core {
             if resume {
                 queued.start = position.map(|p| Place::Frame(p.frame));
                 queued.resumed = true;
+                queued.warmup = warmup.take();
             }
             self.upcoming.push_front(queued);
         }
@@ -884,6 +887,11 @@ impl Core {
         let id = track.id;
         self.emit(Event::TrackError { id, path: track.path, error });
         if resumed {
+            // The next track must not inherit the restored filter response, for
+            // example when access to a retained stream has expired.
+            if let Some(stream) = &mut self.stream {
+                stream.feeder.flush(false, false, None);
+            }
             // This track was announced on the old device. Close it at the last heard frame.
             let position = self.current_position();
             self.shared.timeline().park(None);
@@ -948,6 +956,10 @@ impl Core {
             self.rewind_to(last);
         }
         let Some(stream) = self.stream.as_mut() else { return };
+        if resumed && !matches!(start, Some(Place::Frame(frame)) if seek_target == Some(frame)) {
+            // A failed or imprecise seek starts at a different point in the recording.
+            stream.feeder.flush(false, true, None);
+        }
         let begin = match stream.begin_track(info.sample_rate, self.speed, &mut self.resampled) {
             Ok(begin) => begin,
             Err(error) => return self.start_failed(track, resumed, error),
@@ -1348,6 +1360,7 @@ impl Core {
                 return;
             }
             let Some(queued) = self.upcoming.front_mut() else { return };
+            queued.warmup = None;
             match parked {
                 // Where it would be is unknown: it starts there when the output is back.
                 None => queued.start = Some(place),

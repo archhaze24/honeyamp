@@ -559,6 +559,26 @@ fn a_new_output_cannot_play_a_revoked_buffer() {
 }
 
 #[test]
+fn a_failed_resume_cannot_carry_filter_history_into_the_next_song() {
+    let (response, decoded) = Response::new("revoke_effects", 3200, true);
+    let (engine, events, mut output) = pull_engine_with(RATE, EngineConfig::default());
+    engine.set_dsp(crate::dsp::profile()).unwrap();
+    engine.play(vec![Track::new(1, "revoked").with_stream(response.clone()), track("silence", 2, RATE, &[0; 4800])]);
+    while decoded.recv_timeout(Duration::from_secs(5)).unwrap() < 3200 {}
+    engine.sync();
+    output.pull_exact(1600);
+    response.revoked.store(true, Ordering::Release);
+    output.device_changed();
+    engine.sync();
+    let audio = output.pull_to_end();
+    assert_eq!(audio.len(), 4800);
+    assert!(audio.iter().all(|&x| x == 0.), "old filter response reached a different track");
+    engine.sync();
+    assert_eq!(response.requests.load(Ordering::Relaxed), 1);
+    assert_eq!(finished(&drain(&events)), [2]);
+}
+
+#[test]
 fn a_speed_edit_reuses_the_already_downloaded_next_track() {
     let (response, decoded) = Response::new("download", 8000, true);
     let (engine, events, mut output) = pull_engine(RATE);
