@@ -8,6 +8,7 @@ mod files;
 mod keys;
 mod overlay;
 mod pages;
+mod placement;
 mod plot;
 mod presets;
 mod scroll;
@@ -42,6 +43,7 @@ pub(crate) struct Sound {
     signal: Signal,
     catalogue: catalogue::Catalogue,
     window: Option<WindowHandle<SoundWindow>>,
+    window_size: Option<gpui::Size<gpui::Pixels>>,
     opening: bool,
     pending: Option<view::Show>,
     storage: Storage,
@@ -107,6 +109,7 @@ pub(crate) fn install(cx: &mut App) {
         signal: Signal::default(),
         catalogue: catalogue::Catalogue::default(),
         window: None,
+        window_size: None,
         opening: false,
         pending: None,
         storage: Storage { path, error, revision: 0, saved: Arc::default(), timer: None },

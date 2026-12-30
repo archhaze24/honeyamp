@@ -42,18 +42,23 @@ pub(crate) fn notch(window: &Window) -> Option<Notch> {
 /// Turns an open window into a frameless one: no title bar, no rim, no system shadow.
 /// Only what the window draws shows. Call it on the main thread right after the
 /// window opens; a window that is not an AppKit window is left as it is.
-pub(crate) fn make_frameless(window: &impl HasWindowHandle) {
-    let Ok(handle) = window.window_handle() else { return };
+pub(crate) fn make_frameless(window: &Window) {
+    let resizable = window.is_resizable();
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
     // SAFETY: an AppKit window handle holds the window's content `NSView`, alive while
     // the window is; the caller is on the main thread, where AppKit objects are used.
     let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
     let Some(window) = view.window() else { return };
     let mask = window.styleMask();
-    if mask.contains(NSWindowStyleMask::Titled) {
+    // GPUI omits Resizable for windows opened without a title bar. Restore
+    // the requested behavior for Sound while keeping the two popups fixed.
+    let mut frameless = mask.difference(NSWindowStyleMask::Titled);
+    frameless.set(NSWindowStyleMask::Resizable, resizable);
+    if mask != frameless {
         // A borderless window has a different top-level view, so AppKit rebuilds the
         // frame around the content; the content view and its subviews stay.
-        window.setStyleMask(mask.difference(NSWindowStyleMask::Titled));
+        window.setStyleMask(frameless);
         // Rebuilding the frame may hand the keyboard to the window itself: give it
         // back to the view, which takes the keys and the typed text.
         window.makeFirstResponder(Some(view));

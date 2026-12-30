@@ -34,7 +34,7 @@ use std::borrow::Cow;
 use gpui::{App, Application};
 
 mod scale;
-pub use scale::set_ui_scale;
+pub use scale::{factor as ui_scale, set_ui_scale};
 
 pub mod album_grid;
 pub mod backdrop;

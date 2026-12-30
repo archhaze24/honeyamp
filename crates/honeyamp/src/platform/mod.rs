@@ -124,11 +124,12 @@ pub(crate) fn make_frameless(window: &Window, cx: &App) {
         // goes in a task of its own, not while the app is busy with the window that is
         // opening (the window hears of its new size at once and GPUI updates the app
         // for it); shown again once it has drawn a frame at its new size.
+        let resizable = window.is_resizable();
         windows::chrome::conceal(hwnd);
         let timer = cx.background_executor().timer(REVEAL_AFTER);
         cx.foreground_executor()
             .spawn(async move {
-                windows::chrome::make_frameless(hwnd);
+                windows::chrome::make_frameless(hwnd, resizable);
                 timer.await;
                 windows::chrome::reveal(hwnd);
             })

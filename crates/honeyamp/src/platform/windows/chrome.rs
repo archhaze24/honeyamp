@@ -71,7 +71,7 @@ fn set_attributes(hwnd: HWND, attributes: &[(u32, u32)]) {
 ///
 /// Call it from a task of its own, not while the app handles an event: the window
 /// hears of its new size at once, and GPUI handles that by updating the app.
-pub(crate) fn make_frameless(hwnd: HWND) {
+pub(crate) fn make_frameless(hwnd: HWND, resizable: bool) {
     // SAFETY: plain Win32 calls on a window of this thread, with pointers to locals
     // that outlive the calls. A window closed meanwhile only makes them fail.
     unsafe {
@@ -83,7 +83,9 @@ pub(crate) fn make_frameless(hwnd: HWND) {
             && ClientToScreen(hwnd, &mut origin) != 0;
 
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-        let frameless = (style & !(WS_CAPTION | WS_BORDER | WS_DLGFRAME | WS_THICKFRAME)) | WS_POPUP;
+        // Keep the native resize edges on Sound. Search and the tray panel have a fixed size.
+        let remove = WS_CAPTION | WS_BORDER | WS_DLGFRAME | if resizable { 0 } else { WS_THICKFRAME };
+        let frameless = (style & !remove) | WS_POPUP;
         if frameless != style {
             SetWindowLongPtrW(hwnd, GWL_STYLE, frameless as isize);
         }

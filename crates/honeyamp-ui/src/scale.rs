@@ -15,7 +15,8 @@ thread_local! {
     static SCALE: Cell<f32> = const { Cell::new(1.0) };
 }
 
-pub(crate) fn factor() -> f32 {
+/// Desktop points per logical pixel at the current interface scale.
+pub fn factor() -> f32 {
     SCALE.get()
 }
 

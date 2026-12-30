@@ -11,8 +11,8 @@ use super::{
 };
 use crate::preferences::{self, DIM, INK};
 use gpui::{
-    ActivationPolicy, App, AppContext, Bounds, Context, Div, FocusHandle, FontWeight, MouseButton, Render, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, div, prelude::*, px, rgb, size,
+    ActivationPolicy, App, AppContext, Context, Div, FocusHandle, FontWeight, MouseButton, Render, Window,
+    WindowBackgroundAppearance, WindowDecorations, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use honeyamp_core::{
     command::sound::SoundPage,
@@ -93,16 +93,16 @@ pub(super) fn show(request: Show, cx: &mut App) {
         cx.global_mut::<Sound>().opening = true;
         cx.set_activation_policy(ActivationPolicy::Regular);
         let mut options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(766.), px(618.)), cx))),
             titlebar: None,
             app_owns_titlebar_drag: true,
             show: cfg!(target_os = "linux"),
             window_background: WindowBackgroundAppearance::Transparent,
             window_decorations: Some(WindowDecorations::Client),
-            window_min_size: Some(size(px(680.), px(600.))),
+            is_resizable: true,
             app_id: Some(app::APP_ID.into()),
             ..WindowOptions::default()
         };
+        super::placement::place(&mut options, cx);
         crate::platform::power::limit_frames(&mut options, cx);
         let opening = cx.open_window(options, |window, cx| cx.new(|cx| SoundWindow::new(window, cx)));
         cx.spawn(async move |cx| {
@@ -245,6 +245,12 @@ impl SoundWindow {
     pub(super) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.closing.is_some() {
             return;
+        }
+        if !window.is_maximized() && !window.is_fullscreen() {
+            // The compositor adds its resize margins again when reopening.
+            let scale = honeyamp_ui::ui_scale();
+            let content = shell::content_size(window).map(|size| size * scale);
+            cx.global_mut::<Sound>().window_size = Some(content);
         }
         if cx.global_mut::<Sound>().session.clear_temporary() {
             super::send(cx);
