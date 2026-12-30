@@ -58,7 +58,24 @@ impl Remote {
     }
 }
 
+pub(super) struct Saved {
+    pub(super) check: Access,
+    permit: Arc<offline::readers::Permit>,
+    expires: u64,
+}
+
 impl Source {
+    /// Check already decoded packets without asking the database or the service.
+    pub(crate) fn saved_expired(&self) -> bool {
+        self.item.offline_only() && self.saved_expired_at(unix_now())
+    }
+
+    pub(super) fn saved_expired_at(&self, now: u64) -> bool {
+        self.live.lock().map_or(true, |live| {
+            live.saved.as_ref().is_some_and(|saved| now >= saved.expires || saved.permit.retired())
+        })
+    }
+
     pub(super) fn open_saved(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let gate = self.gate.as_ref().ok_or_else(denied)?;
@@ -74,6 +91,8 @@ impl Source {
             .offline(&registry, &grant, |store| store.recording(track))
             .map_err(|_| denied())?
             .ok_or(io::ErrorKind::NotFound)?;
+        let permit = cache.readers.watch(&grant);
+        let expires = audio.expires.min(grant.rights().expires);
         let registry = Mutex::new(registry);
         let revoked = self.revoked.clone();
         let server = gate.server_revoked.clone();
@@ -81,7 +100,7 @@ impl Source {
             if cancelled.load(Ordering::Acquire) {
                 return false;
             }
-            if unix_now() < audio.expires
+            if unix_now() < expires
                 && !server.load(Ordering::Acquire)
                 && registry.lock().is_ok_and(|db| cache.check_offline(&db, &grant).is_ok())
             {
@@ -95,7 +114,7 @@ impl Source {
         }
         let mut live = self.live.lock().map_err(|_| denied())?;
         live.reset_analysis();
-        live.saved = Some(allowed.clone());
+        live.saved = Some(Saved { check: allowed.clone(), permit, expires });
         Ok(Box::new(Reader { data: io::Cursor::new(audio.data), allowed }))
     }
 }

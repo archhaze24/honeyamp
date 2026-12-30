@@ -154,7 +154,7 @@
       "response": "The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.",
       "check": "Wait for the reply before showing a missing lyrics label. Devices must report a track ID. A guest can move between artist and title if the length and artists match.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1184",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1185",
       "see": [
         "settings"
       ]
@@ -173,7 +173,7 @@
         "lyrics-source"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3532",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3545",
       "clips": [
         "lyrics-credit-fade.gif",
         "lyricsfile-choice.gif"
@@ -193,7 +193,7 @@
         "lyrics-source"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3532",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3545",
       "clips": [
         "lyricsfile-choice.gif",
         "lyrics-credit-fade.gif",
@@ -214,7 +214,7 @@
         "lyrics-fetch"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1293"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1294"
     },
     {
       "id": "T49",
@@ -230,7 +230,7 @@
         "lyrics-fetch"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1350"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1351"
     },
     {
       "id": "T05",
@@ -516,7 +516,7 @@
         "lyrics-offset"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3576",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3589",
       "clips": [
         "focus-lyric-offset.gif"
       ]
@@ -535,7 +535,7 @@
         "lyrics-offset"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3576",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3589",
       "clips": [
         "focus-lyric-offset.gif"
       ]
@@ -554,7 +554,7 @@
         "output-delay"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3415",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3428",
       "see": [
         "settings"
       ]
@@ -1135,7 +1135,7 @@
       "commands": ["force-instrumental"],
       "motion": "The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3493"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3506"
     },
     {
       "id": "T57",
@@ -1148,7 +1148,7 @@
       "check": "Turn it off. Plain lyrics return in search and playback, even offline for local files. Turn it back on. A synced line at 00:00 still matches.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1184",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1185",
       "see": [
         "settings",
         "search"

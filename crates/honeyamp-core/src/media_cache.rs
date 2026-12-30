@@ -35,6 +35,7 @@ pub struct CacheUsage {
 #[derive(Clone)]
 pub struct MediaCache {
     pub(crate) audio: Store,
+    pub(crate) readers: Arc<crate::net::offline::readers::Readers>,
     metadata: Store,
 }
 
@@ -92,8 +93,11 @@ impl MediaCache {
     }
 
     pub(crate) fn open(root: &Path, gib: u16, trimmed: impl FnOnce() + Send + 'static) -> Self {
-        let cache =
-            Self { audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB), metadata: Store::metadata(root) };
+        let cache = Self {
+            audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB),
+            metadata: Store::metadata(root),
+            readers: Arc::default(),
+        };
         if cache.audio.path.exists() {
             cache.trim_audio(true, trimmed);
         }
@@ -477,8 +481,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert!(Store::new(root.path(), "audio-v1.sqlite", GIB).put(&[1; 32], b"old"));
         // Model the interval between opening the store and the worker getting CPU time.
-        let cache =
-            MediaCache { audio: Store::new(root.path(), "audio-v1.sqlite", 0), metadata: Store::metadata(root.path()) };
+        let cache = MediaCache {
+            audio: Store::new(root.path(), "audio-v1.sqlite", 0),
+            metadata: Store::metadata(root.path()),
+            readers: Arc::default(),
+        };
         cache.set_limit(1);
         assert!(cache.audio.get(&[1; 32], 3).is_none());
         cache.audio.trim(true).unwrap();

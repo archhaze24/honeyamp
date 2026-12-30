@@ -352,14 +352,22 @@ The player checks saved playlists when you reconnect. If the connection drops du
 the previous list stays available. With **Data Saver** on, choose **Update offline music**
 yourself to fetch changes.
 
-The service sets time limits for your account and individual recordings. The player shows
-**Unavailable offline** beside expired or interrupted downloads.
-If the copy playing now expires, playback pauses. Press `]` for the next available song.
-The player never switches an offline copy to streaming.
-If account access expires or the service denies it, **Unavailable offline** replaces the list.
-Connect and press F5 or click **Try again**. Once the service approves, your lists return.
-Choose **Update offline music** for tracks, albums and playlists you saved with **Keep offline**.
-For a song you only played online, play it through online again to refill the cache.
+If a song or your account loses offline access, playback pauses. The player keeps your
+queue and position. It never switches to streaming. Press `]` to skip to the next
+available song, or stay on this song and reconnect.
+
+- If **Unavailable offline** replaces the list, press F5 or click **Try again**.
+  Check your account on the service's website if access is still denied.
+  Your position stays in the queue, but you need offline access to resume.
+- If only the song says **Unavailable offline**, choose **Update offline music**.
+  This retries all copies you chose to keep, including songs in saved playlists.
+
+When **Unavailable offline** disappears from the current song, press Space to resume
+where you paused, even with **Data Saver** on.
+
+If the song was only in the ordinary cache and its copy expired, you need to play it
+through online again. Starting it in another tab of the service replaces your queue
+and starts the song from the beginning.
 [Offline search](search.md#music-service-results) shows only complete tracks you can still play.
 
 To like a song or add it to a playlist, connect and open the song in another tab of the service.

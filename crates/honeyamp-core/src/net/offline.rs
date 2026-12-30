@@ -3,6 +3,7 @@
 
 mod audio;
 mod cache;
+pub(crate) mod readers;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -232,6 +233,10 @@ impl Grant {
 
     pub fn rights(&self) -> Rights {
         self.rights
+    }
+
+    pub(crate) fn provider(&self) -> &str {
+        &self.provider
     }
 
     pub fn session(&self) -> u64 {

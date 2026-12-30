@@ -421,7 +421,7 @@ enum Analysis {
 
 #[derive(Default)]
 struct Live {
-    saved: Option<Access>,
+    saved: Option<offline::Saved>,
     metadata: Option<StreamMetadata>,
     peaks: peaks::Peaks,
     pending: Option<Analysis>,
@@ -596,7 +596,7 @@ impl StreamSource for Source {
 
     fn check_access(&self) -> io::Result<()> {
         let allowed = if self.item.offline_only() {
-            let check = self.live.lock().ok().and_then(|live| live.saved.clone());
+            let check = self.live.lock().ok().and_then(|live| live.saved.as_ref().map(|saved| saved.check.clone()));
             check.is_some_and(|active| active())
         } else {
             self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire))

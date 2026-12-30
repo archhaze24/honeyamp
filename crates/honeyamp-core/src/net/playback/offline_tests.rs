@@ -161,6 +161,69 @@ fn offline_cache_requires_a_grant_and_preserves_a_complete_copy_through_promotio
 }
 
 #[test]
+fn decoded_copies_stop_on_denial_even_without_another_read() {
+    let service = Service::new(false, true);
+    let grant = service.grant(true).unwrap();
+    service.play();
+    let track = Arc::new(service.available(&grant).pop().unwrap());
+    let open = || {
+        let source = track.source(Some(service.gate.clone()));
+        let _reader = source.open().unwrap();
+        source.check_access().unwrap();
+        source
+    };
+    let current = open();
+    let queued = open();
+    let now = unix_now();
+    assert!(!current.saved_expired_at(now));
+    assert!(current.saved_expired_at(grant.rights().expires));
+    // A renewal without any change of rights must keep both readers.
+    service.grant(true).unwrap();
+    assert!(!current.saved_expired_at(now));
+    assert!(!queued.saved_expired_at(now));
+
+    let deny = || {
+        service.cache.authorize_offline(
+            &service.registry,
+            "music",
+            service.track.digest,
+            grant.session(),
+            "test-listener",
+            Rights::default(),
+        )
+    };
+    assert!(matches!(deny(), Err(Error::Denied)));
+    assert!(current.saved_expired_at(now));
+    assert!(queued.saved_expired_at(now));
+    assert!(current.check_access().is_err());
+    // Reapproval must not restart a previously decoded copy.
+    service.grant(true).unwrap();
+    assert!(current.saved_expired_at(now));
+}
+
+#[test]
+fn cancelled_changes_leave_active_readers_alone_until_logout() {
+    let service = Service::new(false, true);
+    let grant = service.grant(true).unwrap();
+    service.play();
+    let track = Arc::new(service.available(&grant).pop().unwrap());
+    let current = track.source(Some(service.gate.clone()));
+    let _reader = current.open().unwrap();
+    let stale = service.cache.authorize_offline_if(
+        &service.registry,
+        ("music", service.track.digest),
+        grant.session(),
+        "test-listener",
+        Rights::default(),
+        || false,
+    );
+    assert!(matches!(stale, Err(Error::Stale)));
+    assert!(!current.saved_expired_at(unix_now()));
+    service.cache.clone().logout_offline(&grant, true).unwrap();
+    assert!(current.saved_expired_at(unix_now()));
+}
+
+#[test]
 fn offline_is_opt_in_for_providers_with_an_existing_online_cache() {
     let service = Service::new(false, false);
     service.play();
@@ -226,6 +289,41 @@ fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_c
     });
     player.send(Request::ResumeLibrary(Some("music".into())));
     wait(&updates, |update| matches!(update, Update::Position { position, .. } if !position.is_zero()));
+    // Changing the lifetime retires the reader, even though a fresh open still
+    // has access. A paused reader must also be replaced before resuming.
+    let shorten = |seconds| {
+        player
+            .media_cache()
+            .authorize_offline(
+                &service.registry,
+                "music",
+                saved.digest,
+                grant.session(),
+                "test-listener",
+                Rights { expires: grant.rights().expires - seconds, ..grant.rights() },
+            )
+            .unwrap();
+    };
+    let paused = |update: &Update| {
+        matches!(update, Update::State(state)
+        if state.playback == Playback::Paused && !state.position.is_zero() && state.queue.track_count == 1)
+    };
+    let playing = |update: &Update| {
+        matches!(update, Update::State(state)
+        if state.playback == Playback::Playing && state.queue.track_count == 1)
+    };
+    shorten(5);
+    wait(&updates, paused);
+    player.command(crate::command::Command::Play).unwrap();
+    wait(&updates, playing);
+    wait(&updates, |update| matches!(update, Update::Position { position, .. } if !position.is_zero()));
+    player.command(crate::command::Command::Pause).unwrap();
+    wait(&updates, paused);
+    shorten(10);
+    player.command(crate::command::Command::PlayPause).unwrap();
+    wait(&updates, playing);
+    wait(&updates, |update| matches!(update, Update::Position { position, .. } if !position.is_zero()));
+
     service.registry.sign_out("music", saved.digest).unwrap();
     player.send(Request::StreamGrants(Vec::new()));
     wait(

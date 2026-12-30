@@ -1322,7 +1322,7 @@ Motion without a recording · Keep the album open until one copy expires. Check 
 
 **Response** Esc keeps the current queue. Enter plays only the available tracks, in order.
 
-**Check** Start at a repeat. Check Play and Shuffle. Let the current copy expire. Playback pauses. Next skips expired copies.
+**Check** Check Play and Shuffle on the second occurrence of a repeated song. If the current copy expires, the player pauses and keeps the queue. Press `]` for the next available song.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L566) · [Queue](queue.md) · [Playback and audio](playback.md) · [Route 20](routes.md#route-20)
 
@@ -1378,7 +1378,7 @@ Motion without a recording · The update notice fades in above the playback bar.
 
 **Check** Clear cached music. The remaining saved tracks still play. The separate size excludes the removed copies.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L516) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L521) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · Watch the row selection after removing the album.
 
@@ -1460,13 +1460,13 @@ Motion without a recording · Watch the queue change while the seek bar stays in
 
 `F5 · Enter`
 
-**Start** Access expired or the service denied an update. Offline shows Unavailable offline.
+**Start** Offline shows Unavailable offline in place of the entire list.
 
 **Event** While connected, press F5 or Enter, or click Try again.
 
-**Response** The player checks access again. After approval, the lists return. Data Saver still waits for a manual update.
+**Response** The lists return if the service grants access. If it refuses, check your account on the service's website.
 
-**Check** While access is denied, wait for the notice to close. Retry once. Old tracks stay hidden until the service approves.
+**Check** If access ends during playback, check that the song pauses and the queue stays intact. Retry. Once the song is available offline again, press Space to resume at the same position.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L314) · [network](commands.md#network) · [Settings](settings.md) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
 

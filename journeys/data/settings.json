@@ -641,7 +641,7 @@
       "check": "Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.",
       "keys": "Enter · Esc · - · + · Space · m · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2925",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2938",
       "clips": [
         "settings-toggle-reset.gif"
       ],
@@ -848,7 +848,7 @@
       "check": "Check the open album in Offline. Its count drops as cached tracks disappear. Restart to check the limit. Press r on the row to restore 5 GiB.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L108",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L112",
       "see": [
         "service"
       ]
@@ -1211,7 +1211,7 @@
       "see": [
         "automation"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3877"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3890"
     },
     {
       "id": "S74",
@@ -1227,7 +1227,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3111",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3124",
       "clips": [
         "network-save-session.gif"
       ]

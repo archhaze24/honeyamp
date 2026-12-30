@@ -705,6 +705,7 @@ impl Core {
                 Err(RecvTimeoutError::Disconnected) => break,
             };
             batch.extend(inputs.try_iter());
+            self.suspend_expired_copy();
             let mut quit = false;
             let mut synced = Vec::new();
             for input in batch {
@@ -1826,6 +1827,18 @@ impl Core {
         // The track is shown from now on: its lyrics go out before it does, so that the
         // interface knows at once whether it has any.
         self.publish_lyrics();
+    }
+
+    /// A decoder can still have packets after its last read. Retire that audio
+    /// on the next position tick, or before handling Play on a paused track.
+    fn suspend_expired_copy(&mut self) {
+        if self.engine_active
+            && !self.streams.get_mut().is_empty()
+            && let Some(entry) = self.shown_entry()
+            && self.streams.get_mut().get(&entry).is_some_and(|source| source.saved_expired())
+        {
+            self.suspend_stream();
+        }
     }
 
     fn suspend_stream(&mut self) {

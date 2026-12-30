@@ -66,7 +66,12 @@ impl MediaCache {
     ) -> Result<Grant> {
         let mut db = self.audio.open()?;
         db.busy_timeout(WORKER_WAIT)?;
-        Grant::authorize(&mut db, registry, source, session, account, rights, current)
+        let result = Grant::authorize(&mut db, registry, source, session, account, rights, current);
+        // A denial can commit a revocation even though no usable grant comes back.
+        if matches!(result, Ok(_) | Err(Error::Denied)) {
+            self.readers.refresh(&db, source.0);
+        }
+        result
     }
 
     /// Check the installed package and the last service grant without a request.
@@ -130,7 +135,9 @@ impl MediaCache {
 
     pub(crate) fn logout_offline_at(&self, grant: &Grant, keep: bool, at: u64) -> Result<()> {
         let mut db = self.audio.existing_cache(WORKER_WAIT)?.ok_or(Error::Denied)?;
-        grant.logout_at(&mut db, keep, at)
+        grant.logout_at(&mut db, keep, at)?;
+        self.readers.refresh(&db, grant.provider());
+        Ok(())
     }
 }
 
