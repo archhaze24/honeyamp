@@ -116,14 +116,15 @@ If your track doesn't come back, [select the library you were listening to and r
 
 ## Gapless playback
 
-Tracks play back to back with nothing added or taken away between them: the next file is opened before the current
-one ends, and the last sample of one track is followed by the first of the next. Encoder delay and padding (the LAME
-header of MP3 files, the Opus pre-skip) are removed, so albums meant to play without a gap do. Changing the queue
-while a track plays keeps this.
+honeyamp opens the next file before the current one ends. It removes the silence added by encoders
+when the file reports that delay or padding. You can edit the queue while an album plays without
+adding a pause between tracks.
 
-honeyamp plays to the system's default output device. When the device runs at another sample rate than the files,
-the sound is resampled; one resampler runs across consecutive tracks of the same rate, so a track change leaves no
-trace there either. Mono files play on both channels; files with more channels are mixed down to stereo. FLAC files
+honeyamp converts tracks to the sample rate of the system's default output when needed.
+When the track rate changes, it uses the audio on each side of the join to avoid adding a click.
+Open [Sound](#sound) and press `4`. **Track** shows each file's rate. The output keeps its own rate.
+
+Mono files play on both channels. Files with more channels are mixed down to stereo. FLAC files
 with more than 24 bits and Opus files with more than two channels are not supported.
 
 ## Sound

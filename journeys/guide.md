@@ -326,6 +326,10 @@
 
 [R02 · Follow the music](playback.md#r02) · [R22 · Set animation frequency](playback.md#r22) · [S64 · Power mode](settings.md#s64)
 
+### [playback / gapless playback](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback)
+
+[R40 · Change sample rates between tracks](playback.md#r40)
+
 ### [playback / loudness](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
 
 [R19 · Normalize volume](playback.md#r19) · [S41 · Normalization](settings.md#s41) · [S42 · Preamp](settings.md#s42) · [S43 · R128 offset](settings.md#s43) · [S44 · Clipping protection](settings.md#s44) · [S45 · Unknown peak limit](settings.md#s45)

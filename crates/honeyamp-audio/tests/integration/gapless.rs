@@ -214,6 +214,56 @@ fn flac_resampled_matches_a_one_pass_resample_of_the_uncut_source() {
 }
 
 #[test]
+fn a_continuous_tone_survives_source_rate_changes() {
+    // Each fifth of a second ends after whole cycles. The left channel joins at a crest
+    // and the right at a zero crossing. Its higher tone changes quickly even between
+    // the last sample at 8 kHz and the start of the next track.
+    fn tone(rate: u32) -> Vec<i32> {
+        (0..rate / 5)
+            .flat_map(|i| {
+                let phase = std::f64::consts::TAU * f64::from(i) / f64::from(rate);
+                let left = 28_672.0 * (50.0 * phase).cos();
+                let right = 8192.0 * (250.0 * phase).sin() + 4096.0 * (3200.0 * phase).sin();
+                [left.round() as i32, right.round() as i32]
+            })
+            .collect()
+    }
+
+    let dir = common::test_dir("continuous_rate_change");
+    let rates = [48_000, 96_000, 32_000, 48_000, 44_100, 8000, 48_000];
+    let files: Vec<_> = rates
+        .iter()
+        .enumerate()
+        .map(|(i, &rate)| {
+            let file = dir.join(format!("track{i}.wav"));
+            common::write_wav_pcm(&file, rate, 2, 16, &tone(rate)).unwrap();
+            file
+        })
+        .collect();
+    let (engine, events, mut output) = harness::pull_engine(48_000);
+    engine.play(tracks(&files, None));
+    engine.sync();
+    let mut heard = Vec::new();
+    for (i, &rate) in rates.iter().enumerate().skip(1) {
+        heard.extend(output.pull_exact(48_000 / 5 - 1));
+        assert_eq!(engine.position().unwrap().id.0, i as u64);
+        heard.extend(output.pull_exact(1));
+        let next = engine.position().unwrap();
+        assert_eq!((next.id.0, next.frame, next.sample_rate), (i as u64 + 1, 0, rate));
+    }
+    heard.extend(output.pull_to_end());
+    engine.sync();
+    assert_eq!(finished(&harness::drain(&events)), [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(engine.underruns(), 0);
+    let expected = pcm_to_f32(&tone(48_000), 16).repeat(rates.len());
+    assert_eq!(heard.len(), expected.len());
+    assert!(heard.iter().all(|sample| sample.is_finite()));
+    let worst = max_abs_diff(&heard, &expected);
+    eprintln!("mixed rates vs native 48 kHz: max difference {worst:.3e}");
+    assert!(worst < 2e-4, "worst error against the native signal: {worst}");
+}
+
+#[test]
 fn a_rate_change_in_the_queue_ends_the_resampler_session_cleanly() {
     require_tools!("flac");
     let dir = common::test_dir("rate_change");
@@ -227,8 +277,7 @@ fn a_rate_change_in_the_queue_ends_the_resampler_session_cleanly() {
 
     let queue = tracks(&[first.clone(), second, third], None);
     let (events, out) = render(queue, 48_000, WavFormat::F32, &dir.join("out.wav"));
-    // Each session gives exactly the rounded-up length: nothing is lost or invented where the
-    // rate changes, which is as gapless as two different rates can be.
+    // Each session gives exactly the rounded-up length, including the fractional last frame.
     let resampled = (low_frames * 160).div_ceil(147);
     assert_eq!(out.frames(), resampled + high_frames + resampled);
     assert_eq!(finished(&events), [1, 2, 3]);
@@ -238,11 +287,20 @@ fn a_rate_change_in_the_queue_ends_the_resampler_session_cleanly() {
     let exact = middle.iter().zip(&high).all(|(&f, &i)| f64::from(f) * 32768.0 == f64::from(i));
     assert!(exact, "the native-rate track was altered");
 
-    // Both resampled tracks are what the first one is when played alone.
+    // An isolated track borders on silence. At the two edges next to the native track,
+    // check the sweep against its 48 kHz samples instead. Everywhere outside those 10 ms
+    // the resampled tracks must still match isolated playback exactly.
     let (_, alone) = render(tracks(&[first], None), 48_000, WavFormat::F32, &dir.join("alone.wav"));
     assert_eq!(alone.frames(), resampled);
-    assert!(out.floats[..resampled * 2] == alone.floats[..]);
-    assert!(out.floats[(resampled + high_frames) * 2..] == alone.floats[..]);
+    let before = &out.floats[..resampled * 2];
+    let after = &out.floats[(resampled + high_frames) * 2..];
+    let sweep = pcm_to_f32(&high[..resampled * 2], 16);
+    let edge = 480 * 2;
+    let tail = before.len() - edge;
+    assert!(before[..tail] == alone.floats[..tail]);
+    assert!(after[edge..] == alone.floats[edge..]);
+    assert!(max_abs_diff(&before[tail..], &sweep[tail..]) < 2e-4);
+    assert!(max_abs_diff(&after[..edge], &sweep[..edge]) < 2e-4);
 }
 
 #[test]

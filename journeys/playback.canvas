@@ -535,6 +535,15 @@
       "width": 452,
       "height": 358,
       "text": "### Limit peaks on both channels\n\nA peak would exceed the digital maximum.\n\n**Response** The limiter turns both channels down together. It holds the lower level for 25 ms before releasing it.\n\n[[playback#R39|R39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/output/device.rs#L84)"
+    },
+    {
+      "id": "R40",
+      "type": "text",
+      "x": 3200,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Change sample rates between tracks\n\nOpen Sound and press 4. Check each track's rate in Signal path as it starts.\n\n**Response** The track rate changes in Sound. The output rate stays the same.\n\n[[playback#R40|R40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L280)"
     }
   ],
   "edges": [
@@ -1046,6 +1055,15 @@
       "toSide": "left",
       "color": "5",
       "label": "Peaks"
+    },
+    {
+      "id": "e-R36-R40",
+      "fromNode": "R36",
+      "toNode": "R40",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Next track"
     }
   ]
 }

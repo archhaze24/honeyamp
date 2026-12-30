@@ -681,3 +681,17 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 **Check** Listen for steady bass at a comfortable volume. To verify limiting without speakers, run cargo test -p honeyamp-audio --lib output::device from the source folder.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/output/device.rs#L84)
+
+### R40
+
+**Change sample rates between tracks**
+
+**Start** Use two tracks that run together. Check their rates in Sound first. If they match, use the test below.
+
+**Event** Open Sound and press 4. Check each track's rate in Signal path as it starts.
+
+**Response** The track rate changes in Sound. The output rate stays the same.
+
+**Check** Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L280)

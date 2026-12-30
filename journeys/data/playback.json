@@ -835,6 +835,17 @@
       "check": "Listen for steady bass at a comfortable volume. To verify limiting without speakers, run cargo test -p honeyamp-audio --lib output::device from the source folder.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/output/device.rs#L84"
+    },
+    {
+      "id": "R40",
+      "box": [3200, 3240, 452, 358],
+      "title": "Change sample rates between tracks",
+      "trigger": "Open Sound and press 4. Check each track's rate in Signal path as it starts.",
+      "state": "Use two tracks that run together. Check their rates in Sound first. If they match, use the test below.",
+      "response": "The track rate changes in Sound. The output rate stays the same.",
+      "check": "Listen for a click or pause. To generate and check both joins from source, run cargo test -p honeyamp-audio a_continuous_tone_survives_source_rate_changes.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#gapless-playback",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-audio/src/engine/core.rs#L280"
     }
   ],
   "edges": [
@@ -1346,6 +1357,15 @@
       "toSide": "left",
       "color": "5",
       "label": "Peaks"
+    },
+    {
+      "id": "e-R36-R40",
+      "fromNode": "R36",
+      "toNode": "R40",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Next track"
     }
   ]
 }

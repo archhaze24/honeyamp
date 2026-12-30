@@ -35,12 +35,21 @@ fn gcd(mut a: usize, mut b: usize) -> usize {
     a.max(1)
 }
 
+/// At a rate change, padding either side with silence would put a step under the
+/// filter. Each session continues its own signal at its own rate instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    Silence,
+    RateChange,
+}
+
 /// Where a session was, to come back to it.
 #[derive(Clone, Debug)]
 pub(crate) struct ResamplerCheckpoint {
     /// The last chunk handed to rubato, which determines its state.
-    last: Option<Vec<f32>>,
+    last: Vec<f32>,
     pending: Vec<f32>,
+    start_edge: Edge,
     to_trim: usize,
     frames_in: u64,
     frames_out: u64,
@@ -56,11 +65,11 @@ pub(crate) struct StreamResampler {
     pending: Vec<f32>,
     /// Interleaved scratch output for one rubato call.
     scratch: Vec<f32>,
-    /// One chunk of input for the calls made by `finish`.
-    tail: Vec<f32>,
-    /// The last chunk handed to rubato, when `has_last`.
+    /// One chunk of synthetic input before or after a rate change.
+    padding: Vec<f32>,
+    /// The last full chunk handed to rubato, empty until the first call.
     last: Vec<f32>,
-    has_last: bool,
+    start_edge: Edge,
     /// Output frames of start-up delay still to drop.
     to_trim: usize,
     frames_in: u64,
@@ -89,7 +98,7 @@ impl StreamResampler {
         )
         .map_err(error)?;
         let scratch = vec![0.0; inner.output_frames_max() * channels];
-        let tail = vec![0.0; inner.input_frames_max() * channels];
+        let padding = vec![0.0; inner.input_frames_max() * channels];
         let to_trim = inner.output_delay();
         Ok(Self {
             channels,
@@ -97,9 +106,9 @@ impl StreamResampler {
             out_rate,
             pending: Vec::with_capacity(blocks * block * channels),
             scratch,
-            tail,
+            padding,
             last: Vec::with_capacity(blocks * block * channels),
-            has_last: false,
+            start_edge: Edge::Silence,
             to_trim,
             frames_in: 0,
             frames_out: 0,
@@ -136,11 +145,11 @@ impl StreamResampler {
             if self.pending.len() < need {
                 break;
             }
-            let produced = run_chunk(&mut self.inner, &self.pending, &mut self.scratch, self.channels, None)?;
+            self.prime_overlap()?;
+            let produced = run_chunk(&mut self.inner, &self.pending, &mut self.scratch, self.channels)?;
             // Keep the checkpoint chunk without copying it or moving a partial chunk.
             std::mem::swap(&mut self.last, &mut self.pending);
             self.pending.clear();
-            self.has_last = true;
             emit(&self.scratch[..produced * self.channels], self.channels, &mut self.to_trim, out);
         }
         self.frames_out += ((out.len() - out_before) / self.channels) as u64;
@@ -150,8 +159,9 @@ impl StreamResampler {
     /// The state after everything fed so far.
     pub(crate) fn checkpoint(&self) -> ResamplerCheckpoint {
         ResamplerCheckpoint {
-            last: self.has_last.then(|| self.last.clone()),
+            last: self.last.clone(),
             pending: self.pending.clone(),
+            start_edge: self.start_edge,
             to_trim: self.to_trim,
             frames_in: self.frames_in,
             frames_out: self.frames_out,
@@ -162,14 +172,12 @@ impl StreamResampler {
     /// same rates. What follows comes out exactly as it would have after the checkpoint.
     pub(crate) fn restore(&mut self, checkpoint: &ResamplerCheckpoint) -> Result<(), DecodeError> {
         self.inner.reset();
-        self.has_last = false;
-        if let Some(last) = &checkpoint.last {
+        self.start_edge = checkpoint.start_edge;
+        self.last.clone_from(&checkpoint.last);
+        if !self.last.is_empty() {
             // Processing the last chunk again leaves rubato in the state it had after it; the
             // output was put out before.
-            run_chunk(&mut self.inner, last, &mut self.scratch, self.channels, None)?;
-            self.last.clear();
-            self.last.extend_from_slice(last);
-            self.has_last = true;
+            run_chunk(&mut self.inner, &self.last, &mut self.scratch, self.channels)?;
         }
         self.pending.clear();
         self.pending.extend_from_slice(&checkpoint.pending);
@@ -179,24 +187,44 @@ impl StreamResampler {
         Ok(())
     }
 
-    /// End of the session: push the remaining input and enough silence through the resampler to
-    /// recover its tail, so that the total output is exactly `expected_out(frames_in)`. The
-    /// resampler is reset afterwards and can start a new session.
-    pub(crate) fn finish(&mut self, out: &mut Vec<f32>) -> Result<(), DecodeError> {
+    /// Seed only the FFT overlap. A whole chunk leaves the phase unchanged. Discard its
+    /// output without counting any padding towards the duration or the startup delay.
+    fn prime_overlap(&mut self) -> Result<(), DecodeError> {
+        if self.start_edge == Edge::RateChange && self.last.is_empty() && !self.pending.is_empty() {
+            for ch in 0..self.channels {
+                let input = self.pending.chunks_exact(self.channels).map(|frame| frame[ch]);
+                let padding = self.padding[ch..].iter_mut().step_by(self.channels).rev();
+                extrapolate(input, padding);
+            }
+            run_chunk(&mut self.inner, &self.padding, &mut self.scratch, self.channels)?;
+        }
+        Ok(())
+    }
+
+    /// Recover the tail up to exactly `expected_out(frames_in)`, then reset the session.
+    pub(crate) fn finish(&mut self, end: Edge, out: &mut Vec<f32>) -> Result<(), DecodeError> {
+        self.prime_overlap()?;
+        let mut padding = if end == Edge::RateChange {
+            let input = self.last.chunks_exact(self.channels).chain(self.pending.chunks_exact(self.channels));
+            for ch in 0..self.channels {
+                let padding = self.padding[ch..].iter_mut().step_by(self.channels);
+                extrapolate(input.clone().rev().map(|frame| frame[ch]), padding);
+            }
+            &self.padding[..]
+        } else {
+            &[]
+        };
         let target = self.expected_out(self.frames_in);
         let mut produced_total = self.frames_out;
-        let mut first = true;
         while produced_total < target {
             let need = self.inner.input_frames_next() * self.channels;
-            let have = if first { self.pending.len().min(need) } else { 0 };
-            first = false;
-            // rubato reads `partial_len` frames and treats the rest of the chunk as silence,
-            // but the buffer it is handed must still hold a whole chunk.
-            self.tail.clear();
-            self.tail.resize(need, 0.0);
-            self.tail[..have].copy_from_slice(&self.pending[..have]);
-            let produced =
-                run_chunk(&mut self.inner, &self.tail, &mut self.scratch, self.channels, Some(have / self.channels))?;
+            // The overlap can reach into a second chunk when the pending one is nearly full.
+            let take = padding.len().min(need - self.pending.len());
+            self.pending.extend_from_slice(&padding[..take]);
+            padding = &padding[take..];
+            self.pending.resize(need, 0.0);
+            let produced = run_chunk(&mut self.inner, &self.pending, &mut self.scratch, self.channels)?;
+            self.pending.clear();
             let before = out.len();
             emit(&self.scratch[..produced * self.channels], self.channels, &mut self.to_trim, out);
             let frames = ((out.len() - before) / self.channels) as u64;
@@ -210,12 +238,74 @@ impl StreamResampler {
 
     /// Forget everything: the next input starts a new session.
     pub(crate) fn reset(&mut self) {
+        self.start(Edge::Silence);
+    }
+
+    pub(crate) fn start(&mut self, edge: Edge) {
         self.pending.clear();
         self.inner.reset();
-        self.has_last = false;
+        self.last.clear();
+        self.start_edge = edge;
         self.to_trim = self.inner.output_delay();
         self.frames_in = 0;
         self.frames_out = 0;
+    }
+}
+
+/// Extend one channel under the FFT filter. Both iterators start next to the join
+/// and move away from it, into the real samples and the padding respectively.
+fn extrapolate<'a>(input: impl Iterator<Item = f32>, padding: impl Iterator<Item = &'a mut f32>) {
+    const ORDER: usize = 8;
+    let mut forward = [0.0; BLOCK_TARGET_FRAMES];
+    let mut peak = 0.0_f64;
+    let mut n = 0;
+    for (slot, sample) in forward.iter_mut().zip(input) {
+        if !sample.is_finite() {
+            break;
+        }
+        *slot = f64::from(sample);
+        peak = peak.max(slot.abs());
+        n += 1;
+    }
+    if n < 2 {
+        for sample in padding {
+            *sample = forward[0] as f32;
+        }
+        return;
+    }
+
+    // Fit a short linear predictor by Burg's method. At each order, minimize the
+    // combined forward and backward prediction error over the available pairs.
+    let mut backward = forward;
+    let mut reflection = [0.0; ORDER];
+    for (k, coefficient) in reflection.iter_mut().enumerate().take(n / 2) {
+        let f = &mut forward[..n - k - 1];
+        let b = &mut backward[k + 1..n];
+        let (mut cross, mut energy) = (0.0, 0.0);
+        for (&x, &y) in f.iter().zip(b.iter()) {
+            cross += x * y;
+            energy += x * x + y * y;
+        }
+        if energy == 0.0 {
+            break;
+        }
+        let r = (2.0 * cross / energy).clamp(-1.0, 1.0);
+        *coefficient = r;
+        for (x, y) in f.iter_mut().zip(b) {
+            (*x, *y) = (*x - r * *y, *y - r * *x);
+        }
+    }
+
+    // The unused prefix of `backward` holds the errors at the edge for each order.
+    // Run the filter in reverse and bound only the padding to the observed peak.
+    for sample in padding {
+        let mut next = 0.0;
+        for (k, &r) in reflection.iter().enumerate().rev() {
+            next += r * backward[k];
+            backward[k + 1] = backward[k] - r * next;
+        }
+        backward[0] = next;
+        *sample = next.clamp(-peak, peak) as f32;
     }
 }
 
@@ -226,19 +316,12 @@ pub(crate) fn expected_out(frames_in: u64, in_rate: u32, out_rate: u32) -> u64 {
 
 /// Run one fixed-size chunk through rubato. Returns the number of output frames written to
 /// `scratch`.
-fn run_chunk(
-    inner: &mut Fft<f32>,
-    chunk: &[f32],
-    scratch: &mut [f32],
-    channels: usize,
-    partial_len: Option<usize>,
-) -> Result<usize, DecodeError> {
+fn run_chunk(inner: &mut Fft<f32>, chunk: &[f32], scratch: &mut [f32], channels: usize) -> Result<usize, DecodeError> {
     let frames_in = chunk.len() / channels;
     let frames_out_cap = scratch.len() / channels;
     let input = InterleavedSlice::new(chunk, channels, frames_in).map_err(error)?;
     let mut output = InterleavedSlice::new_mut(scratch, channels, frames_out_cap).map_err(error)?;
-    let indexing = partial_len.map(|n| rubato::Indexing::new().partial_len(n));
-    let (_, produced) = inner.process_into_buffer(&input, &mut output, indexing.as_ref()).map_err(error)?;
+    let (_, produced) = inner.process_into_buffer(&input, &mut output, None).map_err(error)?;
     Ok(produced)
 }
 
@@ -275,7 +358,7 @@ mod tests {
             pos += len;
             i += 1;
         }
-        resampler.finish(&mut out).unwrap();
+        resampler.finish(Edge::Silence, &mut out).unwrap();
         out
     }
 
@@ -310,15 +393,44 @@ mod tests {
     }
 
     #[test]
+    fn rate_changes_keep_short_tracks_level_even_after_a_rewind() {
+        let frame = [0.75, -0.1875];
+        for rate in [32_000, 44_100, 96_000] {
+            let mut resampler = StreamResampler::new(rate, 48_000, 2).unwrap();
+            let chunk = resampler.inner.input_frames_next();
+            for frames in [0, 1, 37, chunk - 1, chunk, chunk + 1, 2 * chunk - 1] {
+                resampler.start(Edge::RateChange);
+                let mut out = Vec::new();
+                for block in frame.repeat(frames).chunks(31 * 2) {
+                    resampler.process(block, &mut out).unwrap();
+                }
+                let checkpoint = resampler.checkpoint();
+                let mut replay = out.clone();
+                resampler.finish(Edge::RateChange, &mut out).unwrap();
+                assert_eq!(out.len(), (frames * 48_000).div_ceil(rate as usize) * 2);
+                for pair in out.as_chunks::<2>().0 {
+                    assert!(
+                        (pair[0] - frame[0]).abs() < 1e-5 && pair[1] == -0.25 * pair[0],
+                        "{rate} Hz, {frames} frames"
+                    );
+                }
+                resampler.restore(&checkpoint).unwrap();
+                resampler.finish(Edge::RateChange, &mut replay).unwrap();
+                assert!(out == replay, "{rate} Hz, {frames} frames");
+            }
+        }
+    }
+
+    #[test]
     fn a_finished_resampler_starts_a_clean_session() {
         let input = tone(30_000, 44_100);
         let mut resampler = StreamResampler::new(44_100, 48_000, 2).unwrap();
         let mut first = Vec::new();
         resampler.process(&input, &mut first).unwrap();
-        resampler.finish(&mut first).unwrap();
+        resampler.finish(Edge::Silence, &mut first).unwrap();
         let mut second = Vec::new();
         resampler.process(&input, &mut second).unwrap();
-        resampler.finish(&mut second).unwrap();
+        resampler.finish(Edge::Silence, &mut second).unwrap();
         assert!(first == second);
     }
 
@@ -339,14 +451,14 @@ mod tests {
                 let checkpoint = first.checkpoint();
                 let mut discarded = Vec::new();
                 first.process(&detour, &mut discarded).unwrap();
-                first.finish(&mut discarded).unwrap();
+                first.finish(Edge::Silence, &mut discarded).unwrap();
                 let mut second = StreamResampler::new(in_rate, out_rate, 2).unwrap();
                 second.restore(&checkpoint).unwrap();
                 assert_eq!(second.frames_out(), (out.len() / 2) as u64);
                 for block in input[split * 2..].chunks(3000 * 2) {
                     second.process(block, &mut out).unwrap();
                 }
-                second.finish(&mut out).unwrap();
+                second.finish(Edge::Silence, &mut out).unwrap();
                 assert_eq!(out.len(), one_pass.len(), "{in_rate} -> {out_rate}, split at {split}");
                 assert!(out == one_pass, "{in_rate} -> {out_rate}, split at {split}: the output changed");
             }

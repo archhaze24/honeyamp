@@ -15,7 +15,7 @@ use crate::error::{DecodeError, OutputError};
 use crate::event::Event;
 use crate::output::{Output, OutputEvents, OutputInfo};
 use crate::pipeline::{self, CHANNELS, Feeder, Link, StreamConfig};
-use crate::resample::{ResamplerCheckpoint, StreamResampler};
+use crate::resample::{Edge, ResamplerCheckpoint, StreamResampler};
 use crate::speed::PlaybackSpeed;
 use crate::stretch::Stretch;
 
@@ -253,11 +253,15 @@ impl Stream {
         }
     }
 
-    /// Drain the resampler first, then the tempo and pitch processor.
     fn finish_session(&mut self, scratch: &mut Vec<f32>) {
+        self.finish_at(Edge::Silence, scratch);
+    }
+
+    /// Drain the resampler first, then the tempo and pitch processor.
+    fn finish_at(&mut self, end: Edge, scratch: &mut Vec<f32>) {
         if let Some(resampler) = self.active_resampler() {
             scratch.clear();
-            if resampler.finish(scratch).is_ok() {
+            if resampler.finish(end, scratch).is_ok() {
                 self.push_stereo(scratch);
             } else {
                 resampler.reset();
@@ -275,9 +279,10 @@ impl Stream {
     /// which the next track starts.
     fn begin_track(&mut self, rate: u32, speed: PlaybackSpeed, scratch: &mut Vec<f32>) -> Result<u64, DecodeError> {
         if self.session_rate != Some(rate) || self.speed != speed {
-            self.finish_session(scratch);
+            let edge = if self.session_rate.is_some_and(|old| old != rate) { Edge::RateChange } else { Edge::Silence };
+            self.finish_at(edge, scratch);
             if rate != self.info.sample_rate {
-                self.resampler_for(rate)?.reset();
+                self.resampler_for(rate)?.start(edge);
             }
             self.session_rate = Some(rate);
             self.session_base = self.feeder.produced();
