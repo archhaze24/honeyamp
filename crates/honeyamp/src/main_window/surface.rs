@@ -637,6 +637,7 @@ impl MainWindow {
     /// Shows the play or pause symbol and controls the countdown in lyric gaps.
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
         self.refresh_station(Some(playing), cx);
+        self.refresh_source_track(cx);
         self.player_bar.update(cx, |bar, cx| bar.set_playing(playing, cx));
         self.screen.update(cx, |screen, cx| screen.set_playing(playing, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_playing(playing, cx));

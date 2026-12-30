@@ -354,13 +354,10 @@ impl Location {
     fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<(Item, usize)>, usize) {
         let offset = index - range.start;
         let (mut rows, start) = playable_rows(&self.page.items[range], offset);
-        if (self.native.artist.is_some()
-            || self.is_history()
-            || self.page.subject.as_deref().is_some_and(|s| s.kind == Kind::Artist)
-            || matches!(self.request, Request::Browse { .. }) && !self.page.sections.is_empty())
+        if (self.is_history() || matches!(self.request, Request::Browse { .. }) && !self.page.sections.is_empty())
             && let Some(prefix) = rows.get_mut(..=start)
         {
-            // Start with the requested song, then play the rest in provider order.
+            // History and Home put the requested song first.
             prefix.rotate_right(1);
             return (rows, 0);
         }
@@ -1876,7 +1873,7 @@ mod tests {
     }
 
     #[test]
-    fn playing_a_section_keeps_repeated_tracks_and_skips_unplayable_rows() {
+    fn artist_section_starts_at_the_selected_occurrence_in_provider_order() {
         let request = Request::Detail { id: "artist".into(), cursor: None };
         let row = |id| json!({"kind":"track","id":id,"title":"Song","open":true,"play":true});
         let Reply::Page(page) = request
@@ -1894,20 +1891,50 @@ mod tests {
             unreachable!()
         };
         let loc = Location { request, page: *page, cursor: 3, native: View::default() };
-        let range = loc.track_list(3).unwrap();
-        let (rows, start) = super::playable_rows(&loc.page.items[range.clone()], 3 - range.start);
-        assert_eq!(start, 1);
-        assert_eq!(rows.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["same", "same", "last"]);
-        let (duplicates, _) = loc.queue_rows(range.clone(), 3);
-        assert_eq!(duplicates.iter().map(|(_, n)| *n).collect::<Vec<_>>(), [1, 0, 0]);
-        let (hits, start) = loc.queue_rows(range, 4);
-        assert_eq!(start, 0);
-        assert_eq!(hits.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["last", "same", "same"]);
+        assert_eq!(loc.track_list(2), None);
+        for (index, expected) in [(3, 1), (4, 2)] {
+            let (rows, start) = loc.queue_rows(loc.track_list(index).unwrap(), index);
+            assert_eq!(start, expected);
+            assert_eq!(
+                rows.iter().map(|(item, n)| (item.id.as_str(), *n)).collect::<Vec<_>>(),
+                [("same", 0), ("same", 1), ("last", 0)]
+            );
+        }
         let browser = super::Browser { current: Some(loc), ..Default::default() };
         let launch = browser.list_context(3).unwrap();
         assert_eq!(launch.name, "Sky");
         assert_eq!(launch.subtitle.as_deref(), Some("Popular"));
         assert_eq!(launch.portrait.unwrap().as_str(), "https://example.com/sky.jpg");
+    }
+
+    #[test]
+    fn artist_show_all_keeps_the_selected_track_in_place_across_pages() {
+        let request = Request::Detail { id: "songs".into(), cursor: None };
+        let row = |id| json!({"kind":"track","id":id,"title":"Song","play":true});
+        let Reply::Page(page) = request.reply(json!({"items":[row("a"),row("b")],"next_cursor":"more"})).unwrap()
+        else {
+            unreachable!()
+        };
+        let artist = super::Launch { name: "Sky".into(), subtitle: Some("Popular".into()), portrait: None };
+        let native = View { artist: Some(artist), ..Default::default() };
+        let mut loc = Location { request, page: *page, cursor: 1, native };
+        let Reply::Page(next) = loc
+            .next()
+            .unwrap()
+            .reply(json!({
+                "items":[{"kind":"track","id":"missing","title":"Unavailable","open":true},row("c"),row("b")]
+            }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        loc.append(*next);
+        let (rows, start) = loc.queue_rows(loc.track_list(loc.cursor).unwrap(), loc.cursor);
+        assert_eq!(start, 1);
+        assert_eq!(
+            rows.iter().map(|(item, n)| (item.id.as_str(), *n)).collect::<Vec<_>>(),
+            [("a", 0), ("b", 0), ("c", 0), ("b", 1)]
+        );
     }
 
     #[test]

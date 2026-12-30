@@ -316,7 +316,10 @@ Album pages, cover grids, lists with other items and pages with sections keep th
 
 Use the [arrow keys](keyboard.md#going-places-g) to select a track. Left and right stop at the
 edges of a row. If the last row is short, ↓ lands on the last track in place of a missing cell.
-Press Enter to play a track. If the track has its own page, its menu includes **Open**.
+Press Enter to play a track. Bars beside a track show which song is playing.
+The outline stays on your selection, so you can press `L` to like the selected song while another plays.
+
+If the track has its own page, its menu includes **Open**.
 Press `o` to open that page directly. Press Esc or `gb` to go back.
 
 ### Track radio

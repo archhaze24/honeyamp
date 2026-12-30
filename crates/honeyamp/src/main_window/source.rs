@@ -11,6 +11,7 @@ mod likes;
 mod native;
 mod navigation;
 mod offline;
+mod playing;
 mod position;
 pub(crate) mod shortcuts;
 mod station;
@@ -236,6 +237,7 @@ pub(super) struct Browser {
     loading: honeyamp_ui::loading::Loading<(AlbumKey, Option<usize>)>,
     loading_revision: Option<u64>,
     page_loading: honeyamp_ui::loading::Loading<()>,
+    marker: Option<playing::Marker>,
     station_light: std::rc::Rc<station::Light>,
     reloading: bool,
     generation: u64,
@@ -3016,6 +3018,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 honeyamp_ui::debug::animate(window, cx, "source rows");
             }
             let subject_row = loc.subject_row();
+            // A page can open while its track is already playing.
+            s.marker = playing::Marker::current(s, cx);
+            let playing_row = s.playing_rows(loc);
             let controller = crate::controller::active(cx);
             let mut row_at = |i: usize, accent: Option<Rgba>| {
                 let item = loc.page.items.get(i);
@@ -3043,12 +3048,18 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let selected = loc.native.navigation.is_none()
                     && loc.cursor == i
                     && honeyamp_ui::keyboard_cursor::visible(window, cx);
+                let playing = playing_row(i);
+                let fill = match playing {
+                    Some(true) => 0.17,
+                    Some(false) => 0.11,
+                    None => 0.,
+                };
                 let mut row = surface
                     .when_some(appended.filter(|(first, _)| i >= *first), |row, (_, fade)| {
                         row.opacity(fade.value(frame.now))
                     })
                     .when_some(recent.filter(|(reveal, _)| reveal.includes(i)), |row, (_, amount)| row.opacity(amount))
-                    .bg(p.white(0.06 * hover))
+                    .bg(p.white(fill + 0.06 * hover))
                     .active(|style| style.opacity(0.8))
                     .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                         menu.update(cx, |main, cx| {
@@ -3127,6 +3138,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     let unavailable = item.kind == Kind::Track && !item.play && offline::local(&loc.request);
                     let title = div()
                         .truncate()
+                        .when(playing.is_some(), |title| title.font_weight(FontWeight::SEMIBOLD))
                         .when(unavailable, |title| title.text_color(p.text_2))
                         .when(subject_row == Some(i), |title| title.text_color(accent));
                     let title = title.when(featured, |title| {
@@ -3178,13 +3190,18 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .child(duration(ms as f32 / 1000.0)),
                         );
                     }
-                    if playable && item.kind != Kind::Station {
+                    if playing.is_some() || playable && item.kind != Kind::Station {
+                        let glyph = match playing {
+                            Some(true) => Icon::Playing,
+                            Some(false) => Icon::Pause,
+                            None => Icon::Play,
+                        };
                         row = row.child(
                             div()
                                 .relative()
                                 .flex_none()
                                 .size(px(14.))
-                                .child(icon(Icon::Play, 12., accent).opacity(loading.map_or(1., |i| 1. - i.alpha)))
+                                .child(icon(glyph, 12., accent).opacity(loading.map_or(1., |i| 1. - i.alpha)))
                                 .children(loading.map(|i| i.ring(14., accent).absolute().top_0().left_0())),
                         );
                     }
@@ -3192,7 +3209,6 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 row.when(!loc.page.sections.is_empty(), |r| {
                     r.relative()
                         .when(selected, |row| row.child(cursor::marker(&destination, row_style)))
-                        .bg(p.white(0.06 * hover))
                         .border_1()
                         .border_color(p.white(0.))
                 })
