@@ -3860,7 +3860,8 @@ impl Core {
             self.queue_dirty = true;
         }
         let synced_only_changed = self.config.playback.synced_lyrics_only != config.playback.synced_lyrics_only;
-        self.media_cache.set_limit(config.network.audio_cache_gib);
+        let publish = self.publish.clone();
+        self.media_cache.set_limit_then(config.network.audio_cache_gib, move || publish(Update::AudioCacheTrimmed));
         self.config = config;
         if recovering {
             self.restore_history_sync();

@@ -421,7 +421,7 @@ impl Harness {
             Update::Event(event) => self.events.push(event),
             Update::Task(progress) => self.tasks.push(progress),
             Update::CacheEstimate(estimate) => self.estimate = Some(estimate.expect("cache estimate")),
-            Update::ArtistPicture { .. } => {}
+            Update::AudioCacheTrimmed | Update::ArtistPicture { .. } => {}
         }
     }
 

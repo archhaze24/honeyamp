@@ -151,7 +151,8 @@ In **Settings → Network**, choose **Clear cached music** to free space once.
 To clear and disable the ordinary cache, select **Music cache limit (GiB)**, press Enter, type `0`
 and press Tab. Both options keep the current track playing. You can still seek within the part held in memory.
 Pending cache writes cannot refill it. The size of copies saved with **Keep offline** appears separately.
-Clearing or disabling the cache leaves those copies in place.
+Clearing or disabling the cache leaves those copies in place. If you have an album or playlist
+open in **Offline**, its count updates when the player removes cached tracks.
 **Clear cached covers and metadata** removes service covers and page previews. Cached lyrics and artist
 photos stay on disk. The service cache fills again as you browse.
 

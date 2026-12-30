@@ -865,6 +865,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::Search(response)) => search_pictures::show(shared, response, cx),
         Event::Update(Update::Event(event)) => show_event(shared, event, cx),
         Event::Update(Update::Task(progress)) => show_task(shared, progress, cx),
+        Event::Update(Update::AudioCacheTrimmed) => with_window(shared, cx, MainWindow::audio_cache_trimmed),
         Event::Update(Update::CacheEstimate(estimate)) => {
             if std::mem::take(&mut shared.borrow_mut().estimate_stale) {
                 shared.borrow().send(Request::EstimateCaches);

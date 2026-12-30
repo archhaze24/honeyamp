@@ -16,6 +16,7 @@ use std::{cell::Cell, path::PathBuf, rc::Rc};
 use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Window};
 use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingEdit, SettingValue};
 use honeyamp_core::keys::{Key, KeyStroke};
+use honeyamp_core::media_cache::CacheKind;
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
@@ -41,7 +42,7 @@ pub(super) enum Action {
     PickFolders,
     Folders(Vec<PathBuf>),
     Permission(usize, bool),
-    ClearCache(honeyamp_core::media_cache::CacheKind),
+    ClearCache(CacheKind),
     ResetAll,
 }
 
@@ -563,11 +564,7 @@ impl Settings {
         }
     }
 
-    pub(super) fn update_cache(
-        &mut self,
-        clear: Option<honeyamp_core::media_cache::CacheKind>,
-        cx: &mut Context<MainWindow>,
-    ) {
+    pub(super) fn update_cache(&mut self, clear: Option<CacheKind>, cx: &mut Context<MainWindow>) {
         if self.cache_busy {
             self.cache_refresh |= clear.is_none();
             return;
@@ -578,17 +575,29 @@ impl Settings {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    if let Some(kind) = clear {
-                        cache.clear(kind)?;
+                    match clear {
+                        Some(kind) => cache.clear(kind).map(|()| None),
+                        None => cache.usage().map(Some),
                     }
-                    cache.usage()
                 })
                 .await;
             this.update(cx, |this, cx| {
-                let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle) else { return };
+                // Refresh the library before reading the size, even if Settings closed.
+                let cleared = matches!(result, Ok(None));
+                if cleared && clear != Some(CacheKind::Metadata) {
+                    this.audio_cache_changed(cx);
+                }
+                let Some(view) = this.settings.as_mut() else { return };
+                if view.handle != handle {
+                    if cleared {
+                        view.update_cache(None, cx);
+                    }
+                    return;
+                }
                 view.cache_busy = false;
                 match result {
-                    Ok(usage) => view.cache_usage = Some(usage),
+                    Ok(Some(usage)) => view.cache_usage = Some(usage),
+                    Ok(None) => view.cache_refresh = true,
                     Err(error) => view.error = Some(error.to_string()),
                 }
                 if std::mem::take(&mut view.cache_refresh) {
@@ -1538,6 +1547,13 @@ impl Settings {
 }
 
 impl MainWindow {
+    pub(crate) fn audio_cache_trimmed(&mut self, cx: &mut Context<Self>) {
+        self.audio_cache_changed(cx);
+        if let Some(view) = &mut self.settings {
+            view.update_cache(None, cx);
+        }
+    }
+
     pub(crate) fn prompt_login_client(
         &mut self,
         id: String,

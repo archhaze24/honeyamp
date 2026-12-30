@@ -244,7 +244,7 @@ impl App {
             Update::Task(_) => {}
             Update::CacheEstimate(Ok(estimate)) => println!("  {}", estimate.describe()),
             Update::CacheEstimate(Err(error)) => eprintln!("  {error}"),
-            Update::ArtistPicture { .. } => {}
+            Update::AudioCacheTrimmed | Update::ArtistPicture { .. } => {}
         }
     }
 

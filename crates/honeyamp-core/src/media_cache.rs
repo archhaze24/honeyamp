@@ -86,25 +86,37 @@ impl Drop for Lease<'_> {
 }
 
 impl MediaCache {
+    #[cfg(test)]
     pub(crate) fn new(root: &Path, gib: u16) -> Self {
+        Self::open(root, gib, || {})
+    }
+
+    pub(crate) fn open(root: &Path, gib: u16, trimmed: impl FnOnce() + Send + 'static) -> Self {
         let cache =
             Self { audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB), metadata: Store::metadata(root) };
         if cache.audio.path.exists() {
-            cache.trim_audio(true);
+            cache.trim_audio(true, trimmed);
         }
         cache
     }
 
+    #[cfg(test)]
     pub(crate) fn set_limit(&self, gib: u16) {
+        self.set_limit_then(gib, || {});
+    }
+
+    pub(crate) fn set_limit_then(&self, gib: u16, trimmed: impl FnOnce() + Send + 'static) {
         if self.audio.update_limit(u64::from(gib) * GIB) {
-            self.trim_audio(false);
+            self.trim_audio(false, trimmed);
         }
     }
 
-    fn trim_audio(&self, startup: bool) {
+    fn trim_audio(&self, startup: bool, trimmed: impl FnOnce() + Send + 'static) {
         let audio = self.audio.clone();
         let _ = std::thread::Builder::new().name("ha-cache-trim".into()).spawn(move || {
-            let _ = audio.trim(startup);
+            if matches!(audio.trim(startup), Ok(true)) {
+                trimmed();
+            }
         });
     }
 
@@ -350,16 +362,16 @@ impl Store {
             && self.write(Some((id, data)), None, current).unwrap_or(false)
     }
 
-    fn trim(&self, startup: bool) -> rusqlite::Result<()> {
+    fn trim(&self, startup: bool) -> rusqlite::Result<bool> {
         // On startup a cache within budget needs no write. A limit change,
         // however, must wait for downloads that started under the previous limit.
         if startup
             && self.pending_clear.load(Ordering::Acquire) == 0
             && self.size().is_ok_and(|bytes| bytes <= self.limit.load(Ordering::Relaxed))
         {
-            return Ok(());
+            return Ok(false);
         }
-        self.write(None, None, || true).map(|_| ())
+        self.write(None, None, || true)
     }
 
     fn write(
@@ -689,6 +701,23 @@ mod tests {
         assert!(audio.update_limit(2));
         audio.trim(true).expect("a smaller budget evicts the block");
         assert_eq!(audio.size().unwrap(), 0);
+    }
+
+    #[test]
+    fn an_eviction_publishes_the_new_size_only_after_waiting_for_a_writer() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        assert!(cache.audio.put(&[1; 32], b"abc"));
+        let db = cache.audio.open().unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let observe = cache.clone();
+        cache.set_limit_then(0, move || tx.send(observe.usage().unwrap().audio_bytes).unwrap());
+        assert!(matches!(rx.recv_timeout(Duration::from_millis(100)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)));
+        db.execute_batch("COMMIT").unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), 0);
+        cache.set_limit_then(1, || panic!("raising a limit has nothing to evict"));
+        cache.set_limit_then(1, || panic!("unchanged limit"));
     }
 
     #[test]

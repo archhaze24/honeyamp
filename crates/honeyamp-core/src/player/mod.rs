@@ -467,6 +467,8 @@ pub enum Update {
     Task(crate::task::TaskProgress),
     /// What building the caches would take, as asked with [`Request::EstimateCaches`].
     CacheEstimate(Result<Arc<CacheEstimate>, String>),
+    /// The cache worker applied a lower audio limit. Refresh open offline pages and sizes.
+    AudioCacheTrimmed,
     /// The picture of an artist wished for with [`Player::artist_pictures`]: a square JPEG
     /// in the cache folder ([`crate::net::load_picture`] decodes it), or `None` when there
     /// is none to be had.
@@ -790,8 +792,12 @@ impl Player {
         #[cfg(test)]
         let registry = options.test_registry.or(registry);
         let permissions = options.permissions.or_else(|| profile.clone());
-        let media_cache =
-            crate::media_cache::MediaCache::new(&options.cache_dir, options.config.network.audio_cache_gib);
+        let notify = publish.clone();
+        let media_cache = crate::media_cache::MediaCache::open(
+            &options.cache_dir,
+            options.config.network.audio_cache_gib,
+            move || notify(Update::AudioCacheTrimmed),
+        );
         let gate = options.http.map(|http| {
             let mut gate =
                 Gate::new(http, network.clone()).with_registry(registry).with_permissions(permissions.expect("grants"));

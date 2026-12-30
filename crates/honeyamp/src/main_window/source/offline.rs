@@ -358,6 +358,14 @@ impl MainWindow {
         .detach();
     }
 
+    pub(in crate::main_window) fn audio_cache_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(source) = api::selected_source(cx) else { return };
+        let Some(session) = self.source.listened.session else { return };
+        if self.source.selected.as_ref() == Some(&source) && api::active_session(&source, cx) == Some(session) {
+            self.reload_offline(&source, cx);
+        }
+    }
+
     pub(super) fn reload_offline(&mut self, source: &api::SourceId, cx: &mut Context<Self>) {
         self.source.invalidate_tabs(source, &[TAB]);
         if self.source.active
