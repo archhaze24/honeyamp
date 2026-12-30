@@ -189,6 +189,10 @@ To open a search result’s folder, use the shortcut in the results list.
 - A command that cannot run says why in the popup, which stays open to correct it.
 - Backspace on an empty line, over the `:`, goes back to searching. Esc closes the popup.
 
+[Set close and quit shortcuts](configuration.md#close-and-quit-shortcuts) separately for
+music search and the command line. In a separate window opened with `honeyamp search-popup`,
+`close-window` closes only search. Inside the player, it closes the main window.
+
 Only a `:` at the start counts: in `year:1997` or `genre:shoegaze` it is a [field filter](#field-filters).
 
 ## What matches

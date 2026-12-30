@@ -325,6 +325,7 @@ impl PopupWindow {
                 }
             }
             Command::Close => self.hide(window, cx),
+            Command::CloseWindow | Command::Quit => self.run(command, window, cx),
             Command::Move(direction @ (Direction::Down | Direction::Up)) => {
                 if let Some(palette) = &mut self.palette {
                     palette.step(direction == Direction::Down);

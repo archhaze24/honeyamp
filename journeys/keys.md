@@ -176,7 +176,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:network off · :resume-library · :network on`   [R26 · Handle revoked access](playback.md#r26)
 - `,x · :stop · ×`   [R27 · Stop playback on another device](playback.md#r27)
 - `e · w · Click or drag`   [R28 · Seek while a song loads](playback.md#r28)
-- `:eq · Tab · 1 · [ ] · ? · p · Esc`   [R29 · Open Sound](playback.md#r29)
+- `:eq · Tab · 1 · [ ] · ? · p · Esc · ⌘/Ctrl+W`   [R29 · Open Sound](playback.md#r29)
 - `h l · j k · b · Enter`   [R30 · Set graphic bands](playback.md#r30)
 - `a · Del · Tab · Enter`   [R31 · Edit a filter](playback.md#r31)
 - `2 · Tab · Tab · Enter`   [R32 · Set compression](playback.md#r32)

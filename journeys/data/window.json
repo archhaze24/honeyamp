@@ -349,10 +349,10 @@
       "box": [1280, 540, 452, 358],
       "color": "5",
       "title": "Close the window",
-      "trigger": "The user closes the window with the mouse or keyboard.",
+      "trigger": "Click the close button or press the shortcut for close-window.",
       "state": "Main window.",
-      "response": "By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.",
-      "check": "Reopen from the icon or command line. Try the button and Ctrl+W. Closing Sound or search keeps playback going even with Quit enabled.",
+      "response": "By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, every close-window shortcut keeps it running.",
+      "check": "Reopen the player. Hold the shortcut in Sound or a separate search window. Only that window closes, even with Quit enabled.",
       "keys": "⌘/Ctrl+W",
       "commands": [
         "close-window",
@@ -360,8 +360,10 @@
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
       "see": [
-        "playback"
-      ]
+        "playback",
+        "search"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L33"
     },
     {
       "id": "W17",
@@ -453,7 +455,7 @@
       "box": [1920, 1620, 452, 358],
       "color": "2",
       "title": "Quit and restore playback",
-      "trigger": "The user chooses Quit or runs `honeyamp quit`.",
+      "trigger": "Choose Quit, press its shortcut in Sound or run `honeyamp quit`.",
       "state": "Window, app icon or terminal.",
       "response": "Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.",
       "check": "Quit with three tracks. Move two outside the library, then restart twice. The saved queue waits even with a cached index. Restore the files and rescan, or press ,c to discard it. Restart clears undo history.",

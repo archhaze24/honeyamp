@@ -286,13 +286,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Main window.
 
-**Event** The user closes the window with the mouse or keyboard.
+**Event** Click the close button or press the shortcut for close-window.
 
-**Response** By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, ⌘W always keeps it running.
+**Response** By default the player keeps running. Enable Quit when closing the main window in General to exit instead. On Mac, every close-window shortcut keeps it running.
 
-**Check** Reopen from the icon or command line. Try the button and Ctrl+W. Closing Sound or search keeps playback going even with Quit enabled.
+**Check** Reopen the player. Hold the shortcut in Sound or a separate search window. Only that window closes, even with Quit enabled.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [close-window](commands.md#close-window) · [show-window](commands.md#show-window) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L33) · [close-window](commands.md#close-window) · [show-window](commands.md#show-window) · [Playback and audio](playback.md) · [Search and commands](search.md)
 
 ### W17
 
@@ -384,7 +384,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Window, app icon or terminal.
 
-**Event** The user chooses Quit or runs `honeyamp quit`.
+**Event** Choose Quit, press its shortcut in Sound or run `honeyamp quit`.
 
 **Response** Playback stops. On restart the current track returns paused. An unplugged drive keeps its cached tracks. A folder removed in the config no longer supplies tracks.
 

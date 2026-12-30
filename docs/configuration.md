@@ -404,6 +404,37 @@ and for bindings that take a different key when the app modifier is Ctrl.
 Outside text fields, honeyamp uses `[keymap.global]` unless the focused area has its own binding for the same keys.
 The filter, command line and search field each have their own shortcuts for opening library search and the command palette.
 
+### Close and quit shortcuts
+
+Press `,o` in the main window to [open your config](#editing-the-file).
+To add F9 for closing a window and F10 for quitting, merge the entries below into your tables.
+Sound uses the main window's global shortcuts even in its own dialogs.
+Music search uses only `[keymap.search]`. In the player and search, the command palette (`:`)
+and shortcut lookup (`?`) use only `[keymap.command-line]`.
+Repeat the entries in each table where you want them.
+
+```toml
+[keymap.global]
+"<F9>" = "close-window"
+"<F10>" = "quit"
+
+[keymap.search]
+"<F9>" = "close-window"
+"<F10>" = "quit"
+
+[keymap.command-line]
+"<F9>" = "close-window"
+"<F10>" = "quit"
+```
+
+To replace the defaults, also add `"<D-w>" = ""` and `"<D-q>" = ""` under `[keymap.global]`.
+On Windows and Linux this also disables the default Ctrl+W and Ctrl+Q shortcuts.
+An explicit `"<C-w>"` or `"<C-q>"` entry still takes precedence.
+Save the file and run `:reload-config`.
+
+On macOS, any `close-window` shortcut keeps honeyamp running even with **Quit when closing
+the main window** on. Use `quit` to exit.
+
 ## `[hotkeys]`
 
 Hotkeys work in every application, also while honeyamp is in the background. Each is a single key with modifiers

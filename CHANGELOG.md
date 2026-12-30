@@ -34,6 +34,7 @@ All notable changes to honeyamp are documented here. The format follows
 - [Gapless playback](docs/playback.md#gapless-playback) avoids a click when a continuous recording spans tracks with different sample rates.
 - Seeking or replacing the queue just before a song ends no longer plays a fragment of the next song.
 - Playback buttons respond while the command palette fades out.
+- The [command palette in search](docs/search.md#commands-in-the-popup) honors custom shortcuts for closing a window and quitting honeyamp.
 
 ## [0.5.0] - 2026-12-29
 

@@ -655,15 +655,17 @@
       "title": "Open Sound",
       "trigger": "Click the equalizer next to volume or type :eq.",
       "state": "Player bar or full-screen lyrics.",
-      "response": "Sound opens separately. Repeat :eq to bring it forward. Tab keeps controls visible. Press ? for shortcuts. Use ↑ and ↓ to scroll.",
+      "response": "Sound opens separately. Repeat :eq to bring it forward. Tab keeps controls visible. Press ? for shortcuts. Closing Sound keeps music playing.",
       "check": "Open Presets with p. In the main window, connect Spotify as in R27. The list closes. Look for the service name above the instructions. Disconnect in the player. The previous preset returns. Esc closes Sound.",
-      "keys": ":eq · Tab · 1 · [ ] · ? · p · Esc",
+      "keys": ":eq · Tab · 1 · [ ] · ? · p · Esc · ⌘/Ctrl+W",
       "commands": [
         "eq",
-        "dsp"
+        "dsp",
+        "close-window",
+        "quit"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L75",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L77",
       "motion": "Switch tabs, then switch back. Watch the underline and album tint. Changing devices fades in the new view. Reduce Motion keeps the fade.",
       "see": [
         "window",
@@ -700,7 +702,7 @@
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L167"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L170"
     },
     {
       "id": "R32",
@@ -807,7 +809,7 @@
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L535"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L540"
     },
     {
       "id": "R38",

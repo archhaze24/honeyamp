@@ -4,6 +4,7 @@ use super::{
     Sound, app,
     dialogs::Editor,
     external,
+    keys::WindowKeys,
     pages::{self, Control, Glyph},
     presets::Browser,
     scroll::PageScroll,
@@ -49,6 +50,7 @@ pub(super) enum Modal {
 
 pub(super) struct SoundWindow {
     pub handle: FocusHandle,
+    pub keys: WindowKeys,
     pub page: SoundPage,
     pub focus: Option<Control>,
     pub scroll: PageScroll,
@@ -183,6 +185,8 @@ impl SoundWindow {
         honeyamp_ui::spectrum::observe(cx);
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
+        cx.observe_global::<app::AppState>(|view, _| view.keys = WindowKeys::default()).detach();
+        cx.observe_window_activation(window, |view, _, _| view.keys = WindowKeys::default()).detach();
         cx.observe_global_in::<Sound>(window, |view, window, cx| {
             let stale = view.edit_interrupted(cx.global::<Sound>());
             view.sync(cx);
@@ -197,6 +201,7 @@ impl SoundWindow {
         .detach();
         let mut view = Self {
             handle,
+            keys: WindowKeys::default(),
             page: SoundPage::Equalizer,
             focus: None,
             scroll: PageScroll::default(),
@@ -704,7 +709,11 @@ impl Render for SoundWindow {
             .font_family(frame.font)
             .text_size(px(13.))
             .line_height(px(19.))
+            .child(Self::cancel_shortcut_on_click(cx))
             .capture_key_down(cx.listener(Self::key_down))
+            .on_key_up(cx.listener(|view, event: &gpui::KeyUpEvent, _, _| {
+                view.keys.press.release(&event.keystroke.key);
+            }))
             .child(wash(150., 0.092, 0.44))
             .child(wash(325., 0.037, 0.33))
             .child(content);

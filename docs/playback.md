@@ -267,6 +267,10 @@ in the original track.
 | ↑, ↓ or `k`, `j` | Scroll in Signal path and the shortcuts list. Home and End jump to the top and bottom |
 | Esc | Cancel an edit or dismiss a panel. From Signal path, return to Equalizer. Otherwise, close Sound |
 
+Sound follows your [close and quit shortcuts](configuration.md#close-and-quit-shortcuts).
+Closing Sound keeps the track playing. Quitting exits honeyamp. While typing a preset name,
+use a function key like F9 or a shortcut with Ctrl, Alt or Command.
+
 Scroll between controls to move up or down. Scrolling over a graphic slider leaves its gain
 unchanged. To see more bands, hold Shift and turn the wheel over the sliders or band numbers.
 On a trackpad, swipe sideways.

@@ -63,6 +63,7 @@ impl SoundWindow {
     }
 
     pub fn enter(&mut self, cx: &mut Context<Self>) {
+        self.keys = Default::default();
         cx.global_mut::<Sound>().session.end_drag();
         self.dismissing = false;
         let clock = Clock::global(cx);
@@ -79,6 +80,7 @@ impl SoundWindow {
     }
 
     pub fn close_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.keys = Default::default();
         self.message = None;
         self.download = None;
         let clock = Clock::global(cx);
@@ -93,6 +95,7 @@ impl SoundWindow {
     }
 
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.keys = Default::default();
         self.message = None;
         self.download = None;
         self.finish_dismiss();

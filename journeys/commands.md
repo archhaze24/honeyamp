@@ -38,7 +38,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### close-window
 
-[W16 · Close the window](window.md#w16) · [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
+[F20 · Switch search modes](search.md#f20) · [R29 · Open Sound](playback.md#r29) · [W16 · Close the window](window.md#w16) · [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
 
 ### command-palette
 
@@ -362,7 +362,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### quit
 
-[A11 · Upgrade the app](start.md#a11) · [R27 · Stop playback on another device](playback.md#r27) · [W22 · Quit and restore playback](window.md#w22) · [X06 · Quit from the terminal](automation.md#x06)
+[A11 · Upgrade the app](start.md#a11) · [F20 · Switch search modes](search.md#f20) · [R27 · Stop playback on another device](playback.md#r27) · [R29 · Open Sound](playback.md#r29) · [W22 · Quit and restore playback](window.md#w22) · [X06 · Quit from the terminal](automation.md#x06)
 
 ### rate
 

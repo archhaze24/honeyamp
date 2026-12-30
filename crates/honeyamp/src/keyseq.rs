@@ -171,6 +171,8 @@ impl KeySequencer {
                         | Command::Filter(_)
                         | Command::Search(_)
                         | Command::ToggleSearchPopup
+                        | Command::CloseWindow
+                        | Command::Quit
                 )
             });
         let result = match step {
@@ -705,6 +707,21 @@ mod tests {
             let (step, capture) = keys.feed_press(&map, Context::Queue, stroke("j"), None);
             assert!(matches!(step, Step::Run(_)));
             assert!(!capture);
+        }
+    }
+
+    #[test]
+    fn a_held_close_shortcut_cannot_close_a_second_window() {
+        let map = keymap_with(
+            "[keymap.search]\n'<F9>' = 'close-window'\n[keymap.command-line]\n'<F9>' = 'close-window'\n'<F10>' = 'quit'\n",
+        );
+        let mut keys = KeySequencer::new();
+        for (context, key, command) in [
+            (Context::Search, "<F9>", Command::CloseWindow),
+            (Context::CommandLine, "<F9>", Command::CloseWindow),
+            (Context::CommandLine, "<F10>", Command::Quit),
+        ] {
+            assert_eq!(keys.feed_press(&map, context, stroke(key), None), (Step::Run(vec![once(command)]), true));
         }
     }
 

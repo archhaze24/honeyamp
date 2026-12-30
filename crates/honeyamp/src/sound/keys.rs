@@ -5,30 +5,168 @@ use super::{
     pages::Control,
     view::{Modal, Show},
 };
-use crate::keyseq;
-use gpui::{Context, KeyDownEvent, ScrollHandle, Window, point, px};
+use crate::{
+    app,
+    dispatch::{self, Action, Origin},
+    keyseq::{self, KeySequencer, Resolved, Step},
+};
+use gpui::{
+    Context, DispatchPhase, KeyDownEvent, MouseDownEvent, ScrollHandle, Task, Window, canvas, point, prelude::*, px,
+};
 use honeyamp_core::{
-    command::sound::{Parameter, SoundCommand, SoundPage},
-    keys::Key,
+    command::{
+        Command,
+        sound::{Parameter, SoundCommand, SoundPage},
+    },
+    keymap::{Context as KeyContext, Keymap},
+    keys::{Key, KeyStroke},
     sound::EqMode,
 };
 
+#[derive(Default)]
+pub(super) struct WindowKeys {
+    sequence: KeySequencer,
+    timer: Option<Task<()>>,
+    pub press: keyseq::ShortcutPress,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum WindowKey {
+    Handled,
+    Close,
+    Quit,
+}
+
+impl WindowKey {
+    // A failed continuation can run both the prefix and a new shortcut.
+    // Quit takes precedence and two close commands still close only Sound.
+    fn resolved(commands: Vec<Resolved>) -> Option<Self> {
+        let mut action = None;
+        for resolved in commands {
+            match resolved.command {
+                Command::Quit => return Some(Self::Quit),
+                Command::CloseWindow => action = Some(Self::Close),
+                _ => {}
+            }
+        }
+        action
+    }
+
+    // Keep a longer window binding or a shorter one waiting for its timeout.
+    fn pending(map: &Keymap, prefix: &[KeyStroke]) -> bool {
+        map.bindings(KeyContext::Global).any(|(keys, command)| {
+            let keys = keys.strokes();
+            matches!(command, Command::CloseWindow | Command::Quit)
+                && (keys.starts_with(prefix) || prefix.starts_with(keys))
+        })
+    }
+}
+
+impl WindowKeys {
+    fn feed(&mut self, map: &Keymap, reading: (KeyStroke, Option<KeyStroke>), sheet: bool) -> Option<WindowKey> {
+        let (stroke, alternate) = reading;
+        let mods = stroke.modifiers;
+        let cancel = self.sequence.is_pending() && stroke == KeyStroke::plain(Key::Escape);
+        // Text, navigation and confirmation belong to the editor, preset browser or dialog.
+        if sheet && !cancel && !(mods.ctrl || mods.alt || mods.cmd || matches!(stroke.key, Key::F(_))) {
+            self.sequence.reset();
+            return None;
+        }
+        let step = self.sequence.feed(map, KeyContext::Global, stroke, alternate);
+        if let Step::Run(run) = step
+            && let Some(action) = WindowKey::resolved(run)
+        {
+            self.sequence.reset();
+            return Some(action);
+        }
+        // Other global commands, their prefixes and counts must leave Sound's own keys alone.
+        if cancel || self.sequence.pending().is_some_and(|(_, prefix)| WindowKey::pending(map, prefix)) {
+            return Some(WindowKey::Handled);
+        }
+        self.sequence.reset();
+        None
+    }
+
+    fn timeout(&mut self) -> Option<WindowKey> {
+        WindowKey::resolved(self.sequence.timeout())
+    }
+
+    fn run(&mut self, action: WindowKey, window: &mut Window, cx: &mut Context<SoundWindow>) {
+        match action {
+            WindowKey::Handled => {}
+            WindowKey::Close => {
+                // A held shortcut must not close the player when it regains focus.
+                *cx.default_global::<keyseq::ShortcutPress>() = std::mem::take(&mut self.press);
+                window.remove_window();
+            }
+            WindowKey::Quit => dispatch::post(Action::Command(Command::Quit), Origin::Keymap, cx),
+        }
+    }
+
+    fn handle(
+        &mut self,
+        key: &str,
+        reading: (KeyStroke, Option<KeyStroke>),
+        sheet: bool,
+        window: &mut Window,
+        cx: &mut Context<SoundWindow>,
+    ) -> bool {
+        if self.sequence.is_pending() && self.press.consume_repeat(key) {
+            return true;
+        }
+        let action = self.feed(&app::state(cx).config.keymap, reading, sheet);
+        self.timer = self.sequence.wants_timeout().then(|| {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(keyseq::SEQUENCE_TIMEOUT).await;
+                this.update_in(cx, |view, window, cx| {
+                    if let Some(action) = view.keys.timeout() {
+                        view.keys.run(action, window, cx);
+                    }
+                })
+                .ok();
+            })
+        });
+        let Some(action) = action else { return false };
+        self.press.capture(key);
+        self.run(action, window, cx);
+        true
+    }
+}
+
 impl SoundWindow {
+    /// A click in an editor or preset sheet must also cancel a pending shortcut.
+    /// Those controls occlude the root div, so listen across the whole window.
+    pub(super) fn cancel_shortcut_on_click(cx: &Context<Self>) -> impl IntoElement {
+        let view = cx.entity().downgrade();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        let _ = view.update(cx, |view, _| view.keys = WindowKeys::default());
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+
     pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // A departing sheet must not eat the next shortcut.
         if self.dismissing {
             self.finish_dismiss();
         }
-        let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), self.editor.is_some()) else {
+        let Some(reading @ (stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), self.editor.is_some())
+        else {
             return;
         };
-        let key = stroke.key;
-        let mods = stroke.modifiers;
-        if (mods.cmd || mods.ctrl) && key == Key::Char('w') {
+        if self.keys.handle(&event.keystroke.key, reading, self.has_sheet(), window, cx) {
             cx.stop_propagation();
-            window.remove_window();
             return;
         }
+        let key = stroke.key;
+        let mods = stroke.modifiers;
         if external(cx) {
             if key == Key::Escape {
                 cx.stop_propagation();
@@ -213,6 +351,130 @@ fn nudge(p: Parameter, value: f32, key: Key, coarse: bool) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use honeyamp_core::{config::Config, keys::KeyboardLayout};
+
+    fn map(config: &str) -> Keymap {
+        Config::from_toml(config).unwrap().config.keymap
+    }
+
+    fn press(keys: &mut WindowKeys, map: &Keymap, key: &str, sheet: bool) -> Option<WindowKey> {
+        keys.feed(map, (key.parse().unwrap(), None), sheet)
+    }
+
+    #[test]
+    fn close_and_quit_require_the_exact_platform_shortcut() {
+        let map = Keymap::default();
+        let mac = cfg!(target_os = "macos");
+        for sheet in [false, true] {
+            for (key, action) in [
+                ("<C-w>", (!mac).then_some(WindowKey::Close)),
+                ("<A-w>", (!mac).then_some(WindowKey::Close)),
+                ("<D-w>", mac.then_some(WindowKey::Close)),
+                ("<C-q>", (!mac).then_some(WindowKey::Quit)),
+                ("<A-q>", (!mac).then_some(WindowKey::Quit)),
+                ("<D-q>", mac.then_some(WindowKey::Quit)),
+                ("<C-S-w>", None),
+                ("<D-S-w>", None),
+                ("<C-A-w>", None),
+                ("<A-S-q>", None),
+            ] {
+                assert_eq!(press(&mut WindowKeys::default(), &map, key, sheet), action, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn sound_uses_global_bindings_and_the_configured_app_modifier() {
+        let map = map(r#"
+            [keymap]
+            command-modifier = "super"
+            [keymap.global]
+            "<F9>" = "close-window"
+            "<F10>" = "quit"
+            "<C-w>" = ""
+            "<C-q>" = "pause"
+            [keymap.grid]
+            "<F8>" = "quit"
+            "<F9>" = "quit"
+            "#);
+        for sheet in [false, true] {
+            let mut keys = WindowKeys::default();
+            for key in ["<C-w>", "<C-q>", "<A-w>", "<A-q>", "<F8>"] {
+                assert_eq!(press(&mut keys, &map, key, sheet), None, "{key}");
+            }
+            for key in ["<F9>", "<D-w>"] {
+                assert_eq!(press(&mut keys, &map, key, sheet), Some(WindowKey::Close), "{key}");
+            }
+            for key in ["<F10>", "<D-q>"] {
+                assert_eq!(press(&mut keys, &map, key, sheet), Some(WindowKey::Quit), "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn disabling_portable_bindings_leaves_only_the_explicit_replacement() {
+        let map = map("[keymap.global]\n'<D-w>' = ''\n'<D-q>' = ''\n'<C-S-w>' = 'close-window'");
+        let mut keys = WindowKeys::default();
+        for key in ["<C-w>", "<A-w>", "<D-w>", "<C-q>", "<A-q>", "<D-q>"] {
+            assert_eq!(press(&mut keys, &map, key, false), None, "{key}");
+        }
+        assert_eq!(press(&mut keys, &map, "<C-S-w>", false), Some(WindowKey::Close));
+    }
+
+    #[test]
+    fn sheets_keep_text_and_navigation_even_if_rebound_globally() {
+        let map = map("[keymap.global]\nq = 'quit'\nW = 'close-window'\nj = 'quit'\n'<Enter>' = 'close-window'\n");
+        let mut keys = WindowKeys::default();
+        for key in ["q", "W", "j", "<Enter>"] {
+            assert_eq!(press(&mut keys, &map, key, true), None, "{key}");
+        }
+        assert_eq!(press(&mut keys, &map, "q", false), Some(WindowKey::Quit));
+        assert_eq!(press(&mut keys, &map, "W", false), Some(WindowKey::Close));
+        for key in ["1", "3", "p", "<Space>", "<C-z>", "<Tab>", "g", ",", "<Esc>"] {
+            assert_eq!(press(&mut keys, &map, key, false), None, "{key}");
+        }
+    }
+
+    #[test]
+    fn window_sequences_cancel_or_wait_for_the_longer_binding() {
+        let map = map("[keymap.global]\n'<F9>' = 'close-window'\n'<F9> q' = 'quit'\n'<leader> w' = 'close-window'");
+        let mut keys = WindowKeys::default();
+        assert_eq!(press(&mut keys, &map, "<F9>", false), Some(WindowKey::Handled));
+        assert_eq!(keys.timeout(), Some(WindowKey::Close));
+        assert_eq!(press(&mut keys, &map, "<F9>", false), Some(WindowKey::Handled));
+        assert_eq!(press(&mut keys, &map, "q", false), Some(WindowKey::Quit));
+        assert_eq!(keys.timeout(), None);
+        assert_eq!(press(&mut keys, &map, "<F9>", false), Some(WindowKey::Handled));
+        let quit = map.resolve("<D-q>").unwrap().strokes()[0];
+        assert_eq!(keys.feed(&map, (quit, None), false), Some(WindowKey::Quit));
+        assert_eq!(press(&mut keys, &map, "<F9>", false), Some(WindowKey::Handled));
+        assert_eq!(press(&mut keys, &map, "<Esc>", false), Some(WindowKey::Handled));
+        assert_eq!(keys.timeout(), None);
+        assert_eq!(press(&mut keys, &map, ",", false), Some(WindowKey::Handled));
+        assert_eq!(press(&mut keys, &map, "w", false), Some(WindowKey::Close));
+        assert_eq!(press(&mut keys, &map, ",", false), Some(WindowKey::Handled));
+        assert_eq!(press(&mut keys, &map, "1", false), None);
+        assert!(!keys.sequence.is_pending());
+        assert_eq!(press(&mut keys, &map, "<F9>", true), Some(WindowKey::Handled));
+        assert_eq!(press(&mut keys, &map, "q", true), None);
+        assert_eq!(keys.timeout(), None);
+    }
+
+    #[test]
+    fn layout_fallback_only_runs_when_the_physical_key_is_free() {
+        let event = gpui::Keystroke {
+            key: "ц".into(),
+            key_char: None,
+            modifiers: gpui::Modifiers { control: true, ..Default::default() },
+        };
+        let reading = keyseq::read(&event, KeyboardLayout::RussianPc, true).unwrap();
+        let mut keys = WindowKeys::default();
+        let bound = map("[keymap.global]\n'<C-w>' = 'pause'\n'<C-ц>' = 'quit'");
+        assert_eq!(keys.feed(&bound, reading, true), None);
+        let unbound = map("[keymap.global]\n'<C-w>' = ''\n'<C-ц>' = 'quit'");
+        assert_eq!(keys.feed(&unbound, reading, true), Some(WindowKey::Quit));
+    }
+
     #[test]
     fn arrows_hit_exact_steps_and_stay_within_limits() {
         assert_eq!(nudge(Parameter::Gain, 3.8, Key::Down, true), 2.8);

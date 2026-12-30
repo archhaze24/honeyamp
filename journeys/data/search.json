@@ -92,7 +92,7 @@
       "clips": [
         "search-desktop.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1300"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1301"
     },
     {
       "id": "search-scope",
@@ -287,7 +287,7 @@
       "see": [
         "library"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L790"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L791"
     },
     {
       "id": "F14",
@@ -340,7 +340,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L683",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L684",
       "see": [
         "service"
       ]
@@ -420,11 +420,13 @@
       "trigger": "In empty search, press `?` for shortcuts or `:` for commands. Hold the key. The new field stays empty.",
       "state": "Empty search field.",
       "response": "Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.",
-      "check": "Switch twice during the transition. Open commands on a service result and return to search. Before setup, `:network on` cannot enable access.",
+      "check": "Switch twice during the transition. Return to a service result. Remap close-window and quit under [keymap.command-line]. Press : in each search window and try both shortcuts.",
       "keys": ": · ? · Backspace",
       "commands": [
         "command-palette",
-        "help"
+        "help",
+        "close-window",
+        "quit"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup",
       "clips": [
@@ -432,7 +434,10 @@
         "search-reverse.gif",
         "search-command-queue.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281",
+      "see": [
+        "window"
+      ]
     },
     {
       "id": "F21",
