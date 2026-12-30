@@ -1812,6 +1812,10 @@ impl AlbumGrid {
         let (origin_x, origin_y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let target_width = self.width_hint.target_width(width, window.scale_factor()).unwrap_or(0.0);
         self.scroll_playlist_drag(now, bounds, window, cx);
+        let keyboard_visible = crate::keyboard_cursor::grid_visible(window, cx);
+        if keyboard_visible {
+            self.model.resume_cover(Clock::global(cx), now);
+        }
         let prepared = self.model.prepare_layout(now, width, height, target_width, origin_x, Clock::global(cx));
         if width > 0.0
             && height > 0.0
@@ -1875,7 +1879,6 @@ impl AlbumGrid {
         self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
-        let keyboard_visible = crate::keyboard_cursor::visible(window, cx);
         let model::CursorFrame { focus, target, tile: ring, group_album } = if self.cursor_enabled {
             self.model.cursor_frame(keyboard_visible, self.focus.is_focused(window), now)
         } else {

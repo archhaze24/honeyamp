@@ -46,7 +46,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `Enter · p · a · i · v`   [B06 · Reveal the cursor](library.md#b06)
 - `⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0`   [B07 · Resize covers](library.md#b07)
 - `Enter · j · Esc`   [B08 · Open an album](library.md#b08)
-- `Click a cover`   [B09 · Switch albums](library.md#b09)
+- `Click a cover or press k to reach the cover, then h or l and Enter`   [B09 · Switch albums](library.md#b09)
 - `← ↓ ↑ → · Enter`   [B10 · Start at a track](library.md#b10)
 - `p · Shift+Enter`   [B11 · Play an album](library.md#b11)
 - `Enter · ↓ · j`   [B12 · Expand a group](library.md#b12)

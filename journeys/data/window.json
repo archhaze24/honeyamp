@@ -58,8 +58,8 @@
       "title": "Move focus by direction",
       "trigger": "Press Ctrl+H for the left panel, Ctrl+L for the queue or Ctrl+J or Ctrl+K for the grid.",
       "state": "Main window.",
-      "response": "The keyboard outline returns when you move with arrows, hjkl or a focus shortcut. Volume and pause keep it hidden after a click.",
-      "check": "Click a cover, then adjust the volume. Its outline stays bright. Press j and watch it move to the first track. Use gq and gl to find the playing song and lyric.",
+      "response": "Clicking a cover replaces the keyboard cursor with a dim outline on the open album. Arrows, hjkl and focus shortcuts bring back the keyboard cursor.",
+      "check": "Click a cover. Volume and pause leave the outline dim. Press j to move the outline to the first track.",
       "keys": "Ctrl+H/L · Ctrl+J/K",
       "commands": [
         "focus",
@@ -89,7 +89,7 @@
         "window-panel.gif",
         "window-right.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3136",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3138",
       "see": [
         "library"
       ]

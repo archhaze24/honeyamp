@@ -678,6 +678,8 @@ enum Pulse {
 
 /// How long the ring's pulse after a jump takes, in seconds.
 const PULSE: f32 = 0.5;
+const OPEN_COVER_ALPHA: f32 = 0.55;
+const COVER_FADE: Motion = Motion { moves: true, ..Motion::FADE };
 
 pub(super) struct Prepared {
     ranges: Ranges,
@@ -820,7 +822,7 @@ impl Model {
             track_ring: None,
             ring_shown: Tween::fixed(1.0),
             inner_shown: Tween::fixed(1.0),
-            open_ring: Tween::fixed(1.0),
+            open_ring: Tween::fixed(OPEN_COVER_ALPHA),
             ring_on_tiles: true,
             panels: Vec::new(),
             reflow: Tween::fixed(1.0),
@@ -2607,7 +2609,7 @@ impl Model {
         body.entered = true;
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
-        self.open_ring = Self::cover_fade(clock, now);
+        self.open_ring = clock.tween_at(now, 0., OPEN_COVER_ALPHA, COVER_FADE);
         self.reveal_group_album(clock, now);
         true
     }
@@ -2746,7 +2748,7 @@ impl Model {
         // The keyboard stays inside only when the same tile opens again.
         if self.open_album() != Some(key) {
             self.focus = GridFocus::Tiles;
-            self.open_ring = Self::cover_fade(clock, now);
+            self.open_ring = clock.tween_at(now, 0., OPEN_COVER_ALPHA, COVER_FADE);
         }
         let motion = match &content {
             Content::Album(body) if content.is_playlist() => Motion::playlist_open(body.details.tracks.len()),
@@ -3630,7 +3632,7 @@ impl Model {
     fn hand_ring_over(&mut self, clock: &Clock, now: Time) {
         let on_tiles = self.focus() == GridFocus::Tiles;
         if clock.reduce_motion() {
-            self.open_ring = Tween::fixed(1.);
+            self.open_ring = Tween::fixed(OPEN_COVER_ALPHA);
             self.ring_shown = Tween::fixed(1.);
             self.inner_shown = Tween::fixed(1.);
         }
@@ -3639,11 +3641,11 @@ impl Model {
             if on_tiles {
                 self.ring.0.snap(0.0);
                 self.ring.1.snap(0.0);
-                self.ring_shown = Self::cover_fade(clock, now);
+                self.ring_shown = clock.tween_at(now, 0., 1., COVER_FADE);
                 self.inner_shown = Tween::fixed(0.0);
             } else {
                 self.ring_shown = Tween::fixed(0.0);
-                self.inner_shown = Self::cover_fade(clock, now);
+                self.inner_shown = clock.tween_at(now, 0., 1., COVER_FADE);
             }
         }
     }
@@ -3660,9 +3662,13 @@ impl Model {
         if self.focus() == GridFocus::Tiles { 0.0 } else { self.inner_shown.value(now) }
     }
 
-    fn cover_fade(clock: &Clock, now: Time) -> Tween {
-        // The outline arrives with the panel, including when Reduce Motion skips the opening.
-        clock.tween_at(now, 0., 1., Motion { moves: true, ..Motion::FADE })
+    /// Brighten a clicked cover from its current opacity as the first key moves it.
+    pub(super) fn resume_cover(&mut self, clock: &Clock, now: Time) {
+        for shown in [&mut self.ring_shown, &mut self.inner_shown] {
+            if shown.target() == OPEN_COVER_ALPHA {
+                *shown = clock.tween_at(now, shown.value(now), 1., COVER_FADE);
+            }
+        }
     }
 
     /// Pointer input marks the open cover. Keep it as the starting shape for
@@ -3672,8 +3678,7 @@ impl Model {
         let focus = self.focus();
         let mut frame = CursorFrame::default();
         if keyboard_visible {
-            // A later click elsewhere must not dim a cover opened with the keyboard.
-            self.open_ring = Tween::fixed(1.);
+            self.open_ring = Tween::fixed(OPEN_COVER_ALPHA);
             if focused {
                 frame.focus = Some(focus);
                 frame.target = match focus {
@@ -3685,7 +3690,8 @@ impl Model {
             }
             if focus == GridFocus::Tiles && !self.albums.is_empty() {
                 let pulse = self.ring_pulse(now);
-                let opacity = if focused { 1. } else { 0.55 + 0.45 * pulse } * self.ring_shown(now);
+                let opacity = if focused { 1. } else { OPEN_COVER_ALPHA + (1. - OPEN_COVER_ALPHA) * pulse }
+                    * self.ring_shown(now);
                 frame.tile = Some(TileRing { album: self.selected, opacity, pulse });
             }
             return frame;
@@ -5521,11 +5527,11 @@ mod tests {
 
         let now = Time(2.);
         assert!(!model.prepare(now, WIDTH, HEIGHT, 0., &clock).moving);
-        assert_eq!(model.cursor_frame(false, true, now).tile, cover(6, 1.));
+        assert_eq!(model.cursor_frame(false, true, now).tile, cover(6, OPEN_COVER_ALPHA));
         model.open(AlbumKey(6), details(4), &clock, now);
-        assert_eq!(model.cursor_frame(false, true, now).tile, cover(6, 1.));
+        assert_eq!(model.cursor_frame(false, true, now).tile, cover(6, OPEN_COVER_ALPHA));
         model.focus_tile(7, &clock, now);
-        assert_eq!(model.cursor_frame(false, false, now).tile, cover(6, 1.));
+        assert_eq!(model.cursor_frame(false, false, now).tile, cover(6, OPEN_COVER_ALPHA));
         assert_eq!(model.cursor_frame(false, true, now).target, None);
         model.activate(6, &clock, now);
         let closing = model.cursor_frame(false, true, now);
@@ -5539,7 +5545,10 @@ mod tests {
         model.activate(6, &clock, reopen);
         model.open(AlbumKey(6), details(4), &clock, reopen);
         assert_eq!(model.cursor_frame(false, true, reopen).tile, cover(6, 0.));
-        assert_eq!(model.cursor_frame(false, true, reopen.after(Motion::FADE.seconds)).tile, cover(6, 1.));
+        assert_eq!(
+            model.cursor_frame(false, true, reopen.after(Motion::FADE.seconds)).tile,
+            cover(6, OPEN_COVER_ALPHA)
+        );
     }
 
     #[test]
@@ -5565,7 +5574,7 @@ mod tests {
             assert_eq!((group.ring.0.value(at), group.ring.1.value(at)), (0., 0.));
         }
         model.open_group_album(AlbumKey(0), AlbumKey(1002), details(4), &clock, Time(3.));
-        assert_eq!(model.cursor_frame(false, true, Time(3.)).group_album.unwrap().opacity, 1.);
+        assert_eq!(model.cursor_frame(false, true, Time(3.)).group_album.unwrap().opacity, OPEN_COVER_ALPHA);
         model.activate_strip(2, &clock, Time(3.));
         let closing = model.cursor_frame(false, true, Time(3.));
         assert_eq!(closing.tile, None);
@@ -5577,7 +5586,7 @@ mod tests {
         model.open_group_album(AlbumKey(0), AlbumKey(1002), details(4), &clock, reopen);
         assert_eq!(model.cursor_frame(false, true, reopen).group_album.unwrap().opacity, 0.);
         assert!(!model.prepare(Time(5.), WIDTH, HEIGHT, 0., &clock).moving);
-        assert_eq!(model.cursor_frame(false, true, Time(5.)).group_album.unwrap().opacity, 1.);
+        assert_eq!(model.cursor_frame(false, true, Time(5.)).group_album.unwrap().opacity, OPEN_COVER_ALPHA);
     }
 
     #[test]
@@ -5590,8 +5599,9 @@ mod tests {
             model.prepare(click, WIDTH, HEIGHT, 0., &clock);
             let at = click.after(0.04);
             let clicked = model.cursor_frame(false, true, at).tile.unwrap();
-            assert!(0. < clicked.opacity && clicked.opacity < 1.);
+            assert!(0. < clicked.opacity && clicked.opacity < OPEN_COVER_ALPHA);
             assert!(model.step(step, &clock, at));
+            model.resume_cover(&clock, at);
             let layout = model.prepare(at, WIDTH, HEIGHT, 0., &clock).layout;
             let moved = model.cursor_frame(true, true, at).tile.unwrap();
             assert_eq!(moved.album, target);
@@ -5621,13 +5631,14 @@ mod tests {
             let frame = model.cursor_frame(false, true, at);
             let clicked = frame.group_album.unwrap();
             assert_eq!(frame.target, Some(Target::Strip));
-            assert_eq!(clicked.opacity == 1., reduce);
+            assert_eq!(clicked.opacity == OPEN_COVER_ALPHA, reduce);
             assert!(model.step(GridStep::Right, &clock, at));
+            model.resume_cover(&clock, at);
             model.prepare(at, WIDTH, HEIGHT, 0., &clock);
             let moved = model.cursor_frame(true, true, at);
             assert_eq!(moved.target, Some(Target::Strip));
             assert_eq!(moved.group_album, None);
-            assert_eq!(model.inner_shown(at), clicked.opacity);
+            assert_eq!(model.inner_shown(at), if reduce { 1. } else { clicked.opacity });
             let (geometry, selected) = model.group_cursor().unwrap();
             assert_eq!(selected, 2);
             let group = model.open_panel().unwrap().group().unwrap();
@@ -5654,7 +5665,7 @@ mod tests {
             let clicked = model.cursor_frame(false, true, click);
             let ring = clicked.tile.unwrap();
             assert_eq!(ring.album, 1);
-            assert_eq!(ring.opacity, if reduce { 1. } else { 0. });
+            assert_eq!(ring.opacity, if reduce { OPEN_COVER_ALPHA } else { 0. });
             let from = clicked.target.unwrap();
             assert_eq!(from, Target::Tiles);
 

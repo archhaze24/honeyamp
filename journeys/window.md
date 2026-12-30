@@ -34,9 +34,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** Press Ctrl+H for the left panel, Ctrl+L for the queue or Ctrl+J or Ctrl+K for the grid.
 
-**Response** The keyboard outline returns when you move with arrows, hjkl or a focus shortcut. Volume and pause keep it hidden after a click.
+**Response** Clicking a cover replaces the keyboard cursor with a dim outline on the open album. Arrows, hjkl and focus shortcuts bring back the keyboard cursor.
 
-**Check** Click a cover, then adjust the volume. Its outline stays bright. Press j and watch it move to the first track. Use gq and gl to find the playing song and lyric.
+**Check** Click a cover. Volume and pause leave the outline dim. Press j to move the outline to the first track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [focus](commands.md#focus) · [goto-lyrics](commands.md#goto-lyrics) · [goto-queue](commands.md#goto-queue)
 
@@ -56,7 +56,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Toggle the panel again before it closes. The covers reverse from their current positions. The next arrow key moves the grid selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3136) · [toggle-panel](commands.md#toggle-panel) · [Library](library.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3138) · [toggle-panel](commands.md#toggle-panel) · [Library](library.md) · [Route 09](routes.md#route-09)
 
 - GIF · [The left panel closes, opens and reverses direction during a quick toggle](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-panel.gif)
 - GIF · [The queue closes, opens and reverses direction as the grid changes width](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-right.gif)

@@ -91,11 +91,11 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** The user clicks a letter in the index.
 
-**Response** The first tile for that letter takes focus. The index follows scrolling. Press a movement key to see the keyboard outline again.
+**Response** The first tile for that letter takes focus. Enter opens it with a dim outline. Press a movement key to bring back the bright keyboard outline. The index follows scrolling.
 
 **Check** From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1609)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1611)
 
 - GIF · [Letters in the index light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif)
 - GIF · [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-clear.gif)
@@ -133,7 +133,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Reverse the zoom mid-movement. Covers turn back in place and stay clear of the open track list.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3203) · [zoom](commands.md#zoom) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3205) · [zoom](commands.md#zoom) · [Window and focus](window.md)
 
 - GIF · [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif)
 - GIF · [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif)
@@ -146,11 +146,11 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Start** Collapsed album.
 
-**Event** The user clicks a closed cover or presses Enter.
+**Event** Move to a cover with h or l and press Enter, or click a closed cover.
 
-**Response** The panel opens below the row. Its cover, heading and tracks fade in. A click fades the outline in on the open cover. Press j to move that outline to the first track.
+**Response** A panel opens below the row. Its cover, heading and tracks fade in. A keyboard selection keeps its bright outline. A click leaves a dim outline. Press j to reach the first track.
 
-**Check** Esc collapses the album. Enter opens it even with marks.
+**Check** Esc closes the album. Mark a cover with v and press Enter. It still opens.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3126) · [open](commands.md#open) · [Route 01](routes.md#route-01) · [Route 02](routes.md#route-02) · [Route 09](routes.md#route-09)
 
@@ -163,17 +163,17 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Switch albums**
 
-`Click a cover`
+`Click a cover or press k to reach the cover, then h or l and Enter`
 
 **Start** Open album.
 
-**Event** The user selects a neighboring cover in the same row.
+**Event** With the keyboard cursor on a track, press and hold a neighboring cover in the same row.
 
-**Response** The outline fades in on the new cover without travelling between albums. The panel takes the new album's color. Reversing starts from the visible color.
+**Response** The outline stays on the track until release. It then fades in on the new cover. The old cover never flashes. The panel changes to the new album's color.
 
-**Check** Switch covers during the fade. Only the open cover stays outlined. Hidden rows ignore clicks. Click the same cover again to close, then reopen it and check the outline.
+**Check** Click the original cover during the fade. Its outline returns. Click it again to close, then once more to reopen. Press j to reach a track, then k until the outline reaches the cover, then h or l and Enter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L4036) · [close](commands.md#close) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L4042) · [close](commands.md#close) · [open](commands.md#open)
 
 - GIF · [The album panel switches covers in the same row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif)
 - GIF · [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif)
@@ -230,9 +230,9 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** Press Enter on an artist, year or genre.
 
-**Response** Press Down to reach the covers. Enter or a click opens one album. A click fades the outline in on the open album inside the group. Press j to move it to the tracks.
+**Response** Press Down to reach the covers. Enter or a click opens one album. A click fades in a dim outline on its cover. Press j to move it to the tracks.
 
-**Check** Hold j to scroll through albums. Press k to reverse direction. Esc closes one level at a time.
+**Check** Hold j to scroll through albums. Press k to reverse direction. From a track, click a new cover. Only the new cover lights up. Esc closes one level at a time.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3126) · [close](commands.md#close) · [move](commands.md#move) · [open](commands.md#open)
 

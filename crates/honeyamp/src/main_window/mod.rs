@@ -3941,11 +3941,11 @@ impl MainWindow {
             |_, _, _| (),
             move |_area, _, window, _| {
                 let click = entity.clone();
-                window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
                     if phase != DispatchPhase::Capture {
                         return;
                     }
-                    keyboard_cursor::hide(window, cx);
+                    keyboard_cursor::press(event.button == gpui::MouseButton::Left, window, cx);
                     if gestures {
                         let _ = click.update(cx, |this, _cx| {
                             this.cancel_playlist_picker();
@@ -3954,6 +3954,11 @@ impl MainWindow {
                                 this.cancel_pointer_swipe(_cx);
                             }
                         });
+                    }
+                });
+                window.on_mouse_event(|event: &gpui::MouseUpEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture && event.button == gpui::MouseButton::Left {
+                        keyboard_cursor::release(window, cx);
                     }
                 });
                 if !gestures {
