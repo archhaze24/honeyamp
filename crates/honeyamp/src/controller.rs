@@ -115,7 +115,7 @@ fn button(code: &str, ps: bool) -> Option<SharedString> {
 #[derive(Default)]
 struct State {
     current: Option<(Arc<ActionStop>, Buttons)>,
-    dispatching: bool,
+    dispatching: Option<Arc<ActionStop>>,
 }
 impl Global for State {}
 
@@ -158,7 +158,7 @@ pub(crate) fn finish(owner: &Arc<ActionStop>, cx: &mut App) {
 }
 
 fn keyboard(cx: &mut App) {
-    if active(cx) && !cx.global::<State>().dispatching {
+    if active(cx) && sender(cx).is_none() {
         cx.global_mut::<State>().current = None;
         refresh(cx);
     }
@@ -168,10 +168,15 @@ pub(crate) fn install(cx: &mut App) {
     cx.intercept_keystrokes(|_, _, cx| keyboard(cx)).detach();
 }
 
-pub(crate) fn dispatch(cx: &mut App, send: impl FnOnce(&mut App) -> bool) -> bool {
-    cx.default_global::<State>().dispatching = true;
+// Hints outlive the press and are optional. Only dispatch identifies a key's sender.
+pub(crate) fn sender(cx: &App) -> Option<&Arc<ActionStop>> {
+    cx.try_global::<State>()?.dispatching.as_ref()
+}
+
+pub(crate) fn dispatch(owner: &Arc<ActionStop>, cx: &mut App, send: impl FnOnce(&mut App) -> bool) -> bool {
+    let previous = cx.default_global::<State>().dispatching.replace(owner.clone());
     let accepted = send(cx);
-    cx.global_mut::<State>().dispatching = false;
+    cx.global_mut::<State>().dispatching = previous;
     accepted
 }
 

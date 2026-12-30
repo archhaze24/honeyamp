@@ -171,7 +171,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.
 
-**Check** Hold `g`, then release it. Press `g` again to move to the top, or Esc to cancel. A key with its own command runs that command after one second unless you finish or cancel the sequence.
+**Check** Press `g` twice for the top. Esc cancels. A command bound to `g` runs after one second. In Gamepad, set RB to Shortcut 1 and Shortcut 1 to `g`. Press RB, then keyboard `a`. The album joins the queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)
 
@@ -183,13 +183,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 `5j`
 
-**Start** Before a command.
+**Start** The cursor is at least five rows above the end of the list.
 
 **Event** The user types `5j`.
 
 **Response** The cursor moves down five rows. Esc before `j` clears the count.
 
-**Check** Esc cancels incomplete sequences. Try 3gt for tab three and 3gT for three tabs back. On non-Latin layouts, use the same physical keys.
+**Check** Try 3gt and 3gT. Switching between keyboard and Gamepad clears a count. Each digit on Gamepad restarts a one-second timer. Non-Latin layouts use the same physical keys.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences) · [move](commands.md#move)
 
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3235) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 

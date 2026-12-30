@@ -232,7 +232,7 @@
       "trigger": "Press `g` or comma and pause.",
       "state": "Keyboard navigation.",
       "response": "Hints for the next key fade in at the bottom. Holding a key cannot complete a sequence.",
-      "check": "Hold `g`, then release it. Press `g` again to move to the top, or Esc to cancel. A key with its own command runs that command after one second unless you finish or cancel the sequence.",
+      "check": "Press `g` twice for the top. Esc cancels. A command bound to `g` runs after one second. In Gamepad, set RB to Shortcut 1 and Shortcut 1 to `g`. Press RB, then keyboard `a`. The album joins the queue.",
       "keys": "g · ,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences",
       "clips": [
@@ -245,9 +245,9 @@
       "color": "4",
       "title": "Command count",
       "trigger": "The user types `5j`.",
-      "state": "Before a command.",
+      "state": "The cursor is at least five rows above the end of the list.",
       "response": "The cursor moves down five rows. Esc before `j` clears the count.",
-      "check": "Esc cancels incomplete sequences. Try 3gt for tab three and 3gT for three tabs back. On non-Latin layouts, use the same physical keys.",
+      "check": "Try 3gt and 3gT. Switching between keyboard and Gamepad clears a count. Each digit on Gamepad restarts a one-second timer. Non-Latin layouts use the same physical keys.",
       "keys": "5j",
       "commands": [
         "move"
@@ -490,7 +490,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3230",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3235",
       "see": [
         "yandex"
       ],

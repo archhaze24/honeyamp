@@ -22,6 +22,8 @@
 use honeyamp_core::command::{Command, Switch};
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
+use honeyamp_plugins::native::ActionStop;
+use std::sync::{Arc, Weak};
 
 /// GPUI passes WM_SYSKEYDOWN to Windows only if the app lets it propagate.
 /// Defer Alt+F4 to key down, where we can tell a repeat from a fresh press.
@@ -139,6 +141,7 @@ pub enum Step {
 #[derive(Debug, Default)]
 pub struct KeySequencer {
     context: Option<Context>,
+    sender: Option<Weak<ActionStop>>,
     pending: Vec<KeyStroke>,
     /// The readings of each pending physical key, for replay after a shorter binding.
     readings: Vec<(KeyStroke, Option<KeyStroke>)>,
@@ -152,6 +155,23 @@ impl KeySequencer {
     /// A sequencer with nothing typed.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Call before routing a press, even if a dialog or a native shortcut may take it.
+    /// A disconnected controller can leave half a binding behind. Never join that
+    /// prefix or count to a key from the keyboard or a different plugin session.
+    /// Return true if the window needs to dismiss its hint and cancel its timer.
+    pub(crate) fn begin_key(&mut self, sender: Option<&Arc<ActionStop>>) -> bool {
+        let next = sender.map(Arc::downgrade);
+        match (&self.sender, &next) {
+            (None, None) => return false,
+            (Some(old), Some(new)) if old.ptr_eq(new) => return false,
+            _ => {}
+        }
+        self.sender = next;
+        let interrupted = self.is_pending();
+        self.reset();
+        interrupted
     }
 
     /// Let a system shortcut pass through an unrelated pending sequence.
@@ -250,17 +270,21 @@ impl KeySequencer {
         self.flush_and_retry(keymap, context, stroke, alternate, run)
     }
 
-    /// Whether keys of a sequence are waiting that are bound themselves: the caller
-    /// then calls [`KeySequencer::timeout`] after [`SEQUENCE_TIMEOUT`] unless another
-    /// key comes. Keys that only start longer bindings, and a count alone, wait as long
-    /// as it takes (the which-key panel lists what may follow; Escape cancels).
+    /// Call [`KeySequencer::timeout`] after [`SEQUENCE_TIMEOUT`] unless another key
+    /// arrives. Only a keyboard prefix or count without a binding waits indefinitely.
     pub fn wants_timeout(&self) -> bool {
-        self.fallback.is_some()
+        self.fallback.is_some() || self.sender.is_some() && self.is_pending()
     }
 
     /// The timeout of a pending sequence ran out: runs the command bound to its
     /// start, if any, and forgets the rest.
     pub fn timeout(&mut self) -> Vec<Resolved> {
+        if let Some(sender) = &self.sender
+            && sender.upgrade().is_none_or(|owner| owner.cancelled())
+        {
+            self.reset();
+            return Vec::new();
+        }
         let resolved = self.fallback.take().map(|(command, _)| self.resolve(command));
         self.reset();
         resolved.into_iter().collect()
@@ -927,6 +951,67 @@ mod tests {
         type_keys(&mut keys, &keymap, Context::Grid, "<Space>");
         assert_eq!(keys.timeout(), Vec::new());
         assert!(!keys.is_pending());
+    }
+
+    #[test]
+    fn only_the_same_input_session_can_finish_a_shortcut() {
+        let map = Keymap::default();
+        let mut keys = KeySequencer::new();
+        let pad = Arc::new(ActionStop::default());
+        let next = Arc::new(ActionStop::default());
+        let press = |keys: &mut KeySequencer| keys.feed(&map, Context::Queue, stroke("d"), None);
+
+        assert!(!keys.begin_key(None));
+        assert_eq!(press(&mut keys), Step::Pending);
+        assert!(!keys.wants_timeout());
+        assert!(keys.begin_key(Some(&pad)));
+        assert_eq!(press(&mut keys), Step::Pending);
+        assert!(keys.wants_timeout());
+        assert!(keys.begin_key(None));
+        assert_eq!(press(&mut keys), Step::Pending);
+        assert!(keys.begin_key(Some(&pad)));
+        assert_eq!(press(&mut keys), Step::Pending);
+        assert!(keys.begin_key(Some(&next)));
+        assert_eq!(press(&mut keys), Step::Pending);
+        assert!(!keys.begin_key(Some(&next)));
+        assert_eq!(press(&mut keys), Step::Run(vec![once(Command::QueueRemove)]));
+        assert!(!keys.wants_timeout());
+    }
+
+    #[test]
+    fn interrupted_controller_prefixes_and_counts_expire() {
+        let map = Keymap::default();
+        let pad = Arc::new(ActionStop::default());
+        let mut keys = KeySequencer::new();
+        for key in ["g", "3"] {
+            assert!(!keys.begin_key(Some(&pad)));
+            assert_eq!(keys.feed(&map, Context::Grid, stroke(key), None), Step::Pending);
+            assert!(keys.wants_timeout());
+            assert!(keys.timeout().is_empty());
+            assert!(!keys.is_pending());
+            assert!(!keys.begin_key(None));
+            assert_eq!(keys.feed(&map, Context::Grid, stroke(key), None), Step::Pending);
+            assert!(!keys.wants_timeout());
+            assert!(keys.begin_key(Some(&pad)));
+            assert_eq!(type_keys(&mut keys, &map, Context::Grid, "j"), vec![once(Command::Move(Direction::Down))]);
+        }
+    }
+
+    #[test]
+    fn a_stopped_input_plugin_cannot_run_a_delayed_command() {
+        let map = keymap_with("[keymap.grid]\ng = \"top\"\n");
+        let mut keys = KeySequencer::new();
+        let pad = Arc::new(ActionStop::default());
+        keys.begin_key(Some(&pad));
+        assert_eq!(keys.feed(&map, Context::Grid, stroke("g"), None), Step::Pending);
+        assert_eq!(keys.timeout(), vec![once(Command::Top)]);
+        assert_eq!(keys.feed(&map, Context::Grid, stroke("g"), None), Step::Pending);
+        pad.cancel();
+        assert!(keys.timeout().is_empty());
+        assert!(!keys.is_pending());
+        assert!(!keys.begin_key(None));
+        assert_eq!(keys.feed(&map, Context::Grid, stroke("g"), None), Step::Pending);
+        assert_eq!(keys.timeout(), vec![once(Command::Top)]);
     }
 
     #[test]

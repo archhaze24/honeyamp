@@ -887,6 +887,9 @@ impl PopupWindow {
     /// was taken; one that was not is typed into the field.
     pub(crate) fn on_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: search popup key");
+        if self.keys.begin_key(crate::controller::sender(cx)) {
+            self.key_timer = None;
+        }
         // Keys typed while the popup fades out would land in a field about to go.
         if self.is_hiding() {
             return true;

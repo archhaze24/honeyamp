@@ -41,13 +41,22 @@ you can change it under [`[keymap]`](configuration.md#keymap). The Windows and L
   This works in the library and in [music services](https://archhaze24.github.io/honeyamp/journeys/#service/U02/focus).
   While a local track plays, press `gp` in a service to find its album in the library.
   The extra tab at the end takes you back to the service and counts like any other tab.
-- With the default bindings, you can pause after `g` for as long as you need.
+- On the keyboard, the default `g` and comma shortcuts wait as long as you need for the next key.
   If you assign a command to a key that also starts a longer sequence, honeyamp waits one second for the next key.
   If the next key doesn't continue the sequence, it runs the shorter command if there is one, then reads the new key
   on its own. For example, `gx` in the queue drops the `g` and runs `x`, which removes the selection.
 - Hold a key to move, seek, skip tracks with `[` or `]`, or change the volume repeatedly. Holding Space toggles playback once.
   A sequence like `dd` in the queue needs two presses. Holding `d` won't remove anything.
 - Esc cancels a sequence or count being typed.
+- The [Gamepad plugin](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad)
+  sends its own keystrokes. Switching between Gamepad and the keyboard cancels the previous
+  sequence or count, including any command waiting for the timer. Other apps that emulate
+  a keyboard count as keyboard input.
+- With Gamepad, each key or digit restarts a one-second timer. If the controller
+  disconnects after sending `g`, a keyboard press starts a new command. For example, `a`
+  adds the selected album to the queue. Unplugging the controller leaves the plugin running.
+  If you wait a full second, honeyamp runs any command you assigned to `g` and clears
+  the sequence. Stopping the plugin cancels that command.
 - On a keyboard layout without Latin letters (Russian, say) the letter keys still work: a key that means nothing as
   typed is read as the Latin letter on the same key.
 

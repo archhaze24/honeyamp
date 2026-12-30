@@ -135,7 +135,8 @@ impl Request {
                         if let Some(buttons) = buttons {
                             crate::controller::use_buttons(owner, buttons, cx);
                         }
-                        let accepted = crate::controller::dispatch(cx, |cx| window.dispatch_keystroke(key.clone(), cx));
+                        let accepted =
+                            crate::controller::dispatch(owner, cx, |cx| window.dispatch_keystroke(key.clone(), cx));
                         window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke: key }), cx);
                         accepted.then_some(Reply::Accepted)
                     }

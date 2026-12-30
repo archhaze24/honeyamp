@@ -2628,6 +2628,11 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.keys.sequence.begin_key(crate::controller::sender(cx)) {
+            self.keys.timeout = None;
+            self.keys.fade_hint(Clock::global(cx));
+            cx.notify();
+        }
         if keyseq::pass_native_close(event, cx) {
             if !event.is_held && !crate::panels::active(cx) {
                 self.native_close_binding(&event.keystroke, window, cx);
@@ -2998,8 +3003,8 @@ impl MainWindow {
                 }
             }
         }
-        // A sequence that is bound itself runs if no key follows soon; one that only
-        // starts longer bindings waits, with the which-key panel, for the next key.
+        // A keyboard prefix without its own binding keeps the hint open until
+        // the next key. A controller can disappear halfway through a shortcut.
         self.keys.timeout = self.keys.sequence.wants_timeout().then(|| {
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(SEQUENCE_TIMEOUT).await;

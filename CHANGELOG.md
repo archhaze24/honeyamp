@@ -27,7 +27,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
-- With Gamepad 0.5.3, [search](docs/search.md#the-popup) hides the default Start button for **Add to queue**. If you assign Shift+Enter to another button, the hint shows that button.
+- A controller shortcut interrupted by a disconnect no longer changes what the [next key](docs/keyboard.md#counts-and-sequences) on your keyboard does.
+- With the Gamepad plugin 0.5.3, the default Start action stays inactive in search and its hint disappears. [Assign Shift+Enter](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad#type-with-the-controller) to Start or another button to use it for **Add to queue**.
 - When you switch audio outputs, honeyamp keeps your place in a [buffered song](docs/playback.md#the-seek-bar-and-the-spectrum) that still supports seeking. Seeking and switching outputs keep the next song's buffered audio too.
 - Switching outputs during a song no longer causes a sudden volume jump as the compressor starts up.
 - If the output changes as playback starts, honeyamp checks the [assigned EQ](docs/playback.md#presets-and-headphones) again before playing.
