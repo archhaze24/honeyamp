@@ -22,6 +22,8 @@ pub enum PresetScope {
 pub struct Chain {
     pub eq_enabled: bool,
     pub compressor: Compressor,
+    #[serde(default)]
+    pub mono: bool,
     pub speed: PlaybackSpeed,
     pub linked: bool,
 }
@@ -47,6 +49,7 @@ impl Preset {
         let chain = (scope == PresetScope::Chain).then_some(Chain {
             eq_enabled: settings.eq_enabled,
             compressor: settings.compressor,
+            mono: settings.mono,
             speed: settings.speed,
             linked: settings.linked,
         });
@@ -76,6 +79,7 @@ impl Preset {
         if let Some(chain) = self.chain {
             settings.eq_enabled = chain.eq_enabled;
             settings.compressor = chain.compressor;
+            settings.mono = chain.mono;
             settings.speed = chain.speed;
             settings.linked = chain.linked;
         } else {
@@ -174,7 +178,8 @@ pub fn built_in_presets() -> Vec<Preset> {
                 .map(|&(kind, frequency_hz, gain_db, q)| Band { enabled: true, kind, frequency_hz, gain_db, q })
                 .collect();
             let mut eq = EqBank { bands, preamp_db: 0.0, auto_preamp: true };
-            eq.preamp_db = eq.dsp(true, Compressor::default()).prepare(48_000).expect("built-in EQ").auto_preamp_db();
+            eq.preamp_db =
+                eq.dsp(true, Compressor::default(), false).prepare(48_000).expect("built-in EQ").auto_preamp_db();
             Preset { name: name.into(), mode: EqMode::Parametric, eq, chain: None }
         }
 

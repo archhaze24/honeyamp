@@ -132,6 +132,9 @@ impl Chain {
         if let Some(dynamics) = &self.plan.dynamics {
             dynamics.apply(&mut frame, &mut self.gain);
         }
+        if self.plan.mono {
+            frame = [frame[0] * 0.5 + frame[1] * 0.5; 2];
+        }
         frame
     }
 }

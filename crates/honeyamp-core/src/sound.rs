@@ -36,8 +36,8 @@ impl EqBank {
         Self { bands, preamp_db: 0.0, auto_preamp: true }
     }
 
-    fn dsp(&self, eq_enabled: bool, compressor: Compressor) -> DspSettings {
-        DspSettings { eq_enabled, preamp_db: self.preamp_db, bands: self.bands.clone(), compressor }
+    fn dsp(&self, eq_enabled: bool, compressor: Compressor, mono: bool) -> DspSettings {
+        DspSettings { eq_enabled, preamp_db: self.preamp_db, bands: self.bands.clone(), compressor, mono }
     }
 
     fn validate(&self, mode: EqMode, compressor: Compressor) -> Result<(), &'static str> {
@@ -58,7 +58,7 @@ impl EqBank {
             }
             EqMode::Parametric => {}
         }
-        self.dsp(true, compressor).validate()
+        self.dsp(true, compressor, false).validate()
     }
 }
 
@@ -73,6 +73,7 @@ pub struct SoundSettings {
     pub graphic: EqBank,
     pub parametric: EqBank,
     pub compressor: Compressor,
+    pub mono: bool,
     pub speed: PlaybackSpeed,
     pub linked: bool,
     pub remember_speed: bool,
@@ -91,6 +92,7 @@ impl Default for SoundSettings {
             graphic: EqBank::flat(graphic_bands(10)),
             parametric: EqBank::flat(bands),
             compressor: Compressor::default(),
+            mono: false,
             speed: PlaybackSpeed::default(),
             linked: false,
             remember_speed: false,
@@ -114,7 +116,7 @@ impl SoundSettings {
     }
 
     pub fn dsp(&self) -> DspSettings {
-        self.eq().dsp(self.eq_enabled, self.compressor)
+        self.eq().dsp(self.eq_enabled, self.compressor, self.mono)
     }
 
     /// Check both equalizers so a later mode switch cannot activate invalid filters.
@@ -127,7 +129,7 @@ impl SoundSettings {
     /// Refresh the active bank after editing or switching outputs, even while bypassed.
     pub fn update_preamp(&mut self, sample_rate: u32) -> Result<(), &'static str> {
         if SoundSettings::eq(self).auto_preamp {
-            let plan = SoundSettings::eq(self).dsp(true, self.compressor).prepare(sample_rate)?;
+            let plan = SoundSettings::eq(self).dsp(true, self.compressor, self.mono).prepare(sample_rate)?;
             self.eq_mut().preamp_db = plan.auto_preamp_db();
         }
         Ok(())

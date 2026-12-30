@@ -26,6 +26,7 @@ pub(super) fn profile() -> DspSettings {
         preamp_db: 3.0,
         bands: vec![Band { kind: FilterKind::LowShelf, frequency_hz: 200.0, gain_db: 6.0, ..Band::default() }],
         compressor: Compressor { enabled: true, attack_ms: 1.0, ..Compressor::default() },
+        mono: false,
     }
 }
 

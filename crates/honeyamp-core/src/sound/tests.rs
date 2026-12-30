@@ -135,6 +135,7 @@ fn speed_is_opt_in_for_restarts_and_reset_leaves_other_controls_alone() {
 #[test]
 fn preset_scope_survives_json_and_preserves_the_other_equalizer_and_preferences() {
     let mut source = SoundSettings {
+        mono: true,
         speed: PlaybackSpeed::linked(1.25),
         linked: true,
         compressor: Compressor { enabled: true, ..Compressor::default() },
@@ -160,10 +161,33 @@ fn preset_scope_survives_json_and_preserves_the_other_equalizer_and_preferences(
         assert!(target.remember_speed);
         let chain = if scope == PresetScope::Eq { &old } else { &source };
         assert_eq!(target.eq_enabled, scope == PresetScope::Eq);
+        assert_eq!(target.mono, chain.mono);
         assert_eq!(target.compressor, chain.compressor);
         assert_eq!(target.speed, chain.speed);
         assert_eq!(target.linked, chain.linked);
     }
+}
+
+#[test]
+fn mono_follows_full_presets_and_survives_output_changes_and_restarts() {
+    let mut library = SoundLibrary::default();
+    let mut settings = SoundSettings::default();
+    library.assign("desk", &settings).unwrap();
+    settings.mono = true;
+    library.remember(Some("desk"), &settings);
+    let path = tempfile::tempdir().unwrap();
+    let file = path.path().join("sound.json");
+    library.save(&file).unwrap();
+    let library = SoundLibrary::load(&file).unwrap();
+    assert!(library.for_output(Some("desk")).mono);
+    assert!(library.for_output(None).mono);
+    assert!(library.dsp_profiles().outputs["desk"].settings.mono);
+    assert!(library.dsp_profiles().fallback.settings.mono);
+    let mut preset = serde_json::to_value(Preset::capture("Old", &settings, PresetScope::Chain)).unwrap();
+    preset["chain"].as_object_mut().unwrap().remove("mono");
+    let old = Preset::from_json(&preset.to_string()).unwrap();
+    old.apply(&mut settings).unwrap();
+    assert!(!settings.mono);
 }
 
 #[test]

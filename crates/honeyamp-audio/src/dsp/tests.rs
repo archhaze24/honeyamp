@@ -91,6 +91,91 @@ fn bypass_and_flat_controls_preserve_every_bit() {
 }
 
 #[test]
+fn mono_averages_both_channels_with_eq_and_compression_off() {
+    let settings = DspSettings { mono: true, preamp_db: 6.0, ..DspSettings::default() };
+    let plan = settings.prepare(RATE).unwrap();
+    assert!(!plan.is_bypassed());
+    let mut processor = Processor::new(plan);
+    for (mut frame, expected) in [
+        ([1.0, 0.0], 0.5),
+        ([0.0, -0.5], -0.25),
+        ([0.75, 0.75], 0.75),
+        ([1.0, -1.0], 0.0),
+        ([-0.75, 0.25], -0.25),
+        ([f32::MAX, f32::MAX], f32::MAX),
+        ([f32::MAX, -f32::MAX], 0.0),
+    ] {
+        processor.process(&mut frame);
+        assert_eq!(frame, [expected; 2]);
+    }
+}
+
+#[test]
+fn mono_mixes_before_the_float_ceiling_and_leaves_peaks_for_the_output_limiter() {
+    let settings = DspSettings { eq_enabled: true, preamp_db: 6.0, mono: true, ..DspSettings::default() };
+    let mut audio = [f32::MAX, 0.0, 1.0, 0.5, f32::MAX, f32::MAX];
+    Processor::new(settings.prepare(RATE).unwrap()).process(&mut audio);
+    let gain = db_to_linear(6.0) as f32;
+    close(audio[0] / f32::MAX, gain * 0.5, 1e-6);
+    assert_eq!(audio[0], audio[1]);
+    close(audio[2], gain * 0.75, 1e-6);
+    assert_eq!(audio[2], audio[3]);
+    assert_eq!(&audio[4..], &[f32::MAX; 2]);
+}
+
+#[test]
+fn switching_mono_preserves_stereo_eq_and_compressor_history() {
+    let mut settings = equalizer(vec![Band { frequency_hz: 50.0, gain_db: 9.0, q: 12.0, ..Band::default() }]);
+    settings.compressor.enabled = true;
+    let stereo = settings.prepare(RATE).unwrap();
+    let mut reference = Processor::new(stereo);
+    let mut processor = Processor::new(stereo);
+    let fade = RATE as usize / 100;
+    for mono in [false, true, false] {
+        settings.mono = mono;
+        processor.set_plan(settings.prepare(RATE).unwrap());
+        let mut audio = [1.0, 0.0].repeat(2 * fade);
+        let mut expected = audio.clone();
+        reference.process(&mut expected);
+        processor.process(&mut audio);
+        for (frame, &pair) in audio.as_chunks::<2>().0.iter().zip(expected.as_chunks::<2>().0).skip(fade) {
+            assert_eq!(*frame, if mono { [pair[0] * 0.5; 2] } else { pair });
+        }
+    }
+}
+
+#[test]
+fn rapid_mono_switches_fade_both_ways_and_return_to_exact_bypass() {
+    let stereo = DspSettings::default().prepare(RATE).unwrap();
+    let mono = DspSettings { mono: true, ..DspSettings::default() }.prepare(RATE).unwrap();
+    let mut processor = Processor::new(stereo);
+    processor.process(&mut [1.0, 0.0]);
+    let fade = RATE as usize / 100;
+    let mut audio = [1.0, 0.0].repeat(2 * fade);
+    processor.set_plan(mono);
+    // Interrupt the first fade halfway through, then change the pending edit twice.
+    processor.process(&mut audio[..fade]);
+    processor.set_plan(stereo);
+    processor.set_plan(mono);
+    processor.set_plan(stereo);
+    processor.process(&mut audio[fade..]);
+    let frames = audio.as_chunks::<2>().0;
+    assert_eq!(frames[fade / 2 - 1], [0.75, 0.25]);
+    assert_eq!(frames[fade - 1], [0.5, 0.5]);
+    assert_eq!(frames[fade + fade / 2 - 1], [0.75, 0.25]);
+    assert_eq!(frames[2 * fade - 1], [1.0, 0.0]);
+    assert!(frames.windows(2).all(|pair| (pair[0][0] - pair[1][0]).abs() < 0.002));
+    assert!(frames.iter().all(|[l, r]| l + r == 1.0));
+
+    processor.set_plan(mono);
+    processor.set_plan(stereo);
+    let mut dry = [-0.0, f32::from_bits(1), f32::NAN, 1.0];
+    let bits = dry.map(f32::to_bits);
+    processor.process(&mut dry);
+    assert_eq!(dry.map(f32::to_bits), bits);
+}
+
+#[test]
 fn the_float_ceiling_preserves_channel_balance_before_the_output_limiter() {
     let shelf = Band { kind: FilterKind::LowShelf, frequency_hz: 1000., q: 12., gain_db: 12., ..Band::default() };
     let mut settings = equalizer(vec![shelf; MAX_BANDS]);

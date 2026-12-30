@@ -1,4 +1,4 @@
-//! Stereo equalization and compression at the output sample rate.
+//! Equalization, compression and mono mixing at the output sample rate.
 //!
 //! Prepare a [plan](DspSettings::prepare) off the audio thread. The [processor](Processor) can
 //! switch plans while it plays. It leaves peaks above full scale to the output's limiter.
@@ -136,7 +136,7 @@ impl Default for Compressor {
 /// One output's filters. Automatic preamp follows the device's actual sample rate.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DspProfile {
-    /// EQ, manual preamp and compression.
+    /// EQ, manual preamp, compression and mono mixing.
     pub settings: DspSettings,
     /// Recalculate the preamp at the output rate when the EQ is active.
     pub auto_preamp: bool,
@@ -175,7 +175,7 @@ impl DspProfiles {
     }
 }
 
-/// Settings for the active equalizer and compressor. Both default to bypass.
+/// Output processing settings. All effects default to bypass.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DspSettings {
     /// Bypass both the EQ bands and preamp when false.
@@ -186,6 +186,8 @@ pub struct DspSettings {
     pub bands: Vec<Band>,
     /// Compressor after the equalizer and preamp.
     pub compressor: Compressor,
+    /// Send the average of the left and right channels to both channels after compression.
+    pub mono: bool,
 }
 
 impl DspSettings {
@@ -251,6 +253,7 @@ impl DspSettings {
         if compressor.enabled && (compressor.ratio != 1.0 || compressor.makeup_db != 0.0) {
             plan.dynamics = Some(Dynamics::new(compressor, sample_rate));
         }
+        plan.mono = self.mono;
         Ok(plan)
     }
 }
@@ -263,12 +266,20 @@ pub struct DspPlan {
     filters: [Biquad; MAX_BANDS],
     count: usize,
     dynamics: Option<Dynamics>,
+    mono: bool,
 }
 
 impl DspPlan {
     /// An exact pass through, also available when the output rate is unknown.
     pub fn bypass(sample_rate: u32) -> Self {
-        Self { sample_rate, preamp: 1.0, filters: [Biquad::default(); MAX_BANDS], count: 0, dynamics: None }
+        Self {
+            sample_rate,
+            preamp: 1.0,
+            filters: [Biquad::default(); MAX_BANDS],
+            count: 0,
+            dynamics: None,
+            mono: false,
+        }
     }
 
     /// Output rate in Hz.
@@ -278,7 +289,7 @@ impl DspPlan {
 
     /// True if this plan leaves all samples untouched.
     pub fn is_bypassed(&self) -> bool {
-        self.count == 0 && self.preamp == 1.0 && self.dynamics.is_none()
+        self.count == 0 && self.preamp == 1.0 && self.dynamics.is_none() && !self.mono
     }
 
     fn filters(&self) -> &[Biquad] {

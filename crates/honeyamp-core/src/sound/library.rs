@@ -111,7 +111,7 @@ impl SoundLibrary {
     /// notifying the player, even if the interface is busy or hidden.
     pub fn dsp_profiles(&self) -> DspProfiles {
         let profile = |bank: &EqBank, enabled| DspProfile {
-            settings: bank.dsp(enabled, self.settings.compressor),
+            settings: bank.dsp(enabled, self.settings.compressor, self.settings.mono),
             auto_preamp: bank.auto_preamp,
         };
         DspProfiles {
@@ -152,6 +152,7 @@ impl SoundLibrary {
         if let Some(eq) = device.and_then(|id| self.outputs.get_mut(id)) {
             *eq = Equalizer::capture(settings);
             self.settings.compressor = settings.compressor;
+            self.settings.mono = settings.mono;
             self.settings.speed = settings.speed;
             self.settings.linked = settings.linked;
             self.settings.remember_speed = settings.remember_speed;

@@ -193,6 +193,27 @@ fn pause_and_resume_lose_and_repeat_nothing() {
 }
 
 #[test]
+fn mono_dsp_switch_affects_buffered_frames_and_the_first_frame_after_resume() {
+    let (mut feeder, mut renderer, link) = make(0, 2048);
+    let stereo = [0.75, -0.25];
+    feeder.push(&stereo.repeat(2048));
+    assert_eq!(pull_exact(&mut renderer, 1), stereo);
+
+    let mut profiles = DspProfiles::default();
+    profiles.fallback.settings.mono = true;
+    link.controls.set_dsp(profiles).unwrap();
+    let fade = pull_exact(&mut renderer, RATE as usize / 100);
+    assert!(fade[0] > 0.749 && fade[1] < -0.249);
+    assert_eq!(&fade[fade.len() - CHANNELS..], &[0.25; 2]);
+
+    link.controls.paused.store(true, Ordering::Release);
+    assert_eq!(renderer.pull(&mut [0.0; 2]).state, StreamState::Paused);
+    link.controls.set_dsp(DspProfiles::default()).unwrap();
+    link.controls.paused.store(false, Ordering::Release);
+    assert_eq!(pull_exact(&mut renderer, 1), stereo);
+}
+
+#[test]
 fn filters_catch_up_if_playback_advances_during_tempo_preparation() {
     use crate::PlaybackSpeed;
     use crate::dsp::{Band, FilterKind};
