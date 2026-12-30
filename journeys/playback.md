@@ -528,11 +528,11 @@ Motion without a recording · Switch tabs and reverse direction. Check the slidi
 
 **Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.
 
-**Check** Try 3 and 32 bands. Undo a drag, enter a number, toggle bypass and switch modes twice. Check that edits survive.
+**Check** Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7) · [eq](commands.md#eq)
 
-Motion without a recording · Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation.
+Motion without a recording · Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place.
 
 ### R31
 
@@ -542,13 +542,13 @@ Motion without a recording · Move a fader in both directions. The response foll
 
 **Start** Sound, Equalizer.
 
-**Event** Choose Parametric and add a band.
+**Event** Choose Parametric and press a to add a band.
 
 **Response** Drag a point for frequency and gain, scroll for Q or type an exact value.
 
-**Check** Test a shelf and a notch. Delete the last editable point, cancel an invalid value and undo one gesture.
+**Check** In a terminal that can run honeyamp, enter sleep 5 && honeyamp cmd eq preset Warm bass. Drag a point before the switch. Release, undo and verify its last position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L146) · [eq](commands.md#eq)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166) · [eq](commands.md#eq)
 
 ### R32
 
@@ -562,7 +562,7 @@ Motion without a recording · Move a fader in both directions. The response foll
 
 **Response** The graph shows how loud passages change. The output limiter still protects both channels.
 
-**Check** Enter a threshold and a ratio, bypass compression and reset. Check with EQ on and off.
+**Check** Enter a threshold and a ratio. Type another threshold in Sound. Run :compressor threshold -24 in the player. The field closes and the value stays at −24 dB.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L376) · [compressor](commands.md#compressor)
 
@@ -596,7 +596,7 @@ Motion without a recording · Change speed and watch the duration preview. Rever
 
 **Response** Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.
 
-**Check** Give one EQ two names. Select the first, restart and verify its name and speed. Cancel deletion and check that both names remain.
+**Check** Give one EQ two names. Select the first, restart and verify its name. Cancel deletion. While naming a copy, change the curve in the player. The copy stays unsaved.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L156) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Settings](settings.md)
 
@@ -628,11 +628,13 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 **Event** Choose Use for this output with headphones connected.
 
-**Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.
+**Response** Reconnecting restores the last headphone EQ, including edits. The speakers keep their own curve.
 
-**Check** Give the same EQ different names on two outputs. Reconnect and verify each name. Remove one assignment. Both outputs share the compressor, speed and pitch.
+**Check** Confirm a gain, type another and switch outputs in system settings. The field closes. Reconnect and verify the confirmed gain. Choose Remove assignment.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L91) · [eq](commands.md#eq)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L99) · [eq](commands.md#eq)
+
+Motion without a recording · Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately.
 
 ### R37
 
@@ -648,7 +650,7 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 **Check** Switch headphones in your system sound settings. Check the new rate and delay. A song that still supports seeking keeps its place. Esc returns to EQ.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L486) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L487) · [dsp](commands.md#dsp)
 
 ### R38
 
@@ -662,6 +664,6 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 **Response** Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.
 
-**Check** Export EQ as .txt and import it. Check the active name in a full JSON export. Cancel an import and try an invalid file. The old curve stays in place.
+**Check** Export EQ as .txt and import it. Check the active name in JSON. Try an invalid file. Switch outputs during preview. Check that the new output keeps its EQ.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L49) · [eq](commands.md#eq) · [dsp](commands.md#dsp)

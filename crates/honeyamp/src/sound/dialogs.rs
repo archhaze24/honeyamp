@@ -1,7 +1,11 @@
 //! Single field prompts. Keyboard and pointer submissions share the window's validation.
 
 use gpui::{App, Context, Div, Entity, Focusable, FontWeight, Window, div, prelude::*, px};
-use honeyamp_core::{audio::dsp::MAX_BANDS, command::sound::Parameter, sound::PresetScope};
+use honeyamp_core::{
+    audio::dsp::MAX_BANDS,
+    command::sound::{Parameter, SoundPage},
+    sound::{PresetScope, SoundSettings},
+};
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::{Button, button_surface, palette},
@@ -18,6 +22,23 @@ pub(super) enum Edit {
     Count,
     Exact(Parameter),
     Commands,
+}
+
+impl Edit {
+    pub(super) fn interrupted(self, old: &SoundSettings, new: &SoundSettings, band_changed: bool) -> bool {
+        let eq_changed = || old.mode != new.mode || old.eq() != new.eq() || old.preset_name != new.preset_name;
+        match self {
+            Self::Commands => false,
+            Self::Name(PresetScope::Chain) => old != new,
+            Self::Name(PresetScope::Eq) | Self::Count => eq_changed(),
+            Self::Exact(parameter) => match parameter.page() {
+                SoundPage::Equalizer => eq_changed() || (band_changed && parameter != Parameter::Preamp),
+                SoundPage::Dynamics => old.compressor != new.compressor,
+                SoundPage::Speed => old.speed != new.speed || old.linked != new.linked,
+                SoundPage::Info => false,
+            },
+        }
+    }
 }
 
 pub(super) struct Editor {
@@ -163,4 +184,34 @@ fn commands(window: &mut Window, cx: &mut Context<SoundWindow>) -> Div {
         );
     }
     list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_entry_depends_only_on_the_values_it_would_edit() {
+        let old = SoundSettings::default();
+        let mut changed = old.clone();
+        let gain = Edit::Exact(Parameter::Gain);
+        let tempo = Edit::Exact(Parameter::Tempo);
+        let ratio = Edit::Exact(Parameter::Ratio);
+        assert!(gain.interrupted(&old, &old, true));
+        assert!(!Edit::Exact(Parameter::Preamp).interrupted(&old, &old, true));
+        changed.speed.tempo = 1.5;
+        assert!(!gain.interrupted(&old, &changed, false));
+        assert!(tempo.interrupted(&old, &changed, false));
+        assert!(!Edit::Name(PresetScope::Eq).interrupted(&old, &changed, false));
+        assert!(Edit::Name(PresetScope::Chain).interrupted(&old, &changed, false));
+        changed.reset_speed();
+        changed.compressor.ratio = 7.;
+        assert!(ratio.interrupted(&old, &changed, false));
+        assert!(!tempo.interrupted(&old, &changed, false));
+        changed.resize_graphic(3).unwrap();
+        assert!(gain.interrupted(&old, &changed, false));
+        assert!(Edit::Count.interrupted(&old, &changed, false));
+        assert!(Edit::Name(PresetScope::Eq).interrupted(&old, &changed, false));
+        assert!(!Edit::Commands.interrupted(&old, &changed, false));
+    }
 }

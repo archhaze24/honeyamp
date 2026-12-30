@@ -1,7 +1,7 @@
 //! All input paths go through Session so a command, a key and a point on the plot agree.
 
 use super::{
-    SoundWindow,
+    Sound, SoundWindow,
     dialogs::{Edit, Editor},
     edit_session, external,
     pages::{self, Control},
@@ -21,6 +21,25 @@ use honeyamp_ui::motion::{Clock, Motion};
 use std::sync::Arc;
 
 impl SoundWindow {
+    /// A command from another window can change what Enter would edit.
+    pub(super) fn edit_interrupted(&self, sound: &Sound) -> bool {
+        if self.dismissing {
+            return false;
+        }
+        let output_changed = self.output != sound.signal.device;
+        let edit = match &self.modal {
+            Some(Modal::Preview(_)) => return output_changed,
+            Some(Modal::Kind) => Edit::Exact(Parameter::Frequency),
+            Some(Modal::Save | Modal::Export) => Edit::Name(PresetScope::Chain),
+            _ => match &self.editor {
+                Some(editor) => editor.mode,
+                None => return false,
+            },
+        };
+        let next = &sound.session.now;
+        output_changed || edit.interrupted(&self.settings, &next.settings, self.selected != next.selected)
+    }
+
     pub fn present(&mut self, request: Show, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss(window, cx);
         if external(cx) {
@@ -44,6 +63,7 @@ impl SoundWindow {
     }
 
     pub fn enter(&mut self, cx: &mut Context<Self>) {
+        cx.global_mut::<Sound>().session.end_drag();
         self.dismissing = false;
         let clock = Clock::global(cx);
         self.sheet = clock.tween(if clock.reduce_motion() { 1. } else { 0. }, 1., Motion::POPUP_SHOW);
@@ -130,7 +150,7 @@ impl SoundWindow {
             Control::Nightcore => self.command(Parameter::Rate.set(1.25).unwrap(), cx),
             Control::ResetDynamics => {
                 self.message = edit_session(cx, |session| {
-                    session.edit(false, |s| {
+                    session.edit(|s| {
                         s.settings.compressor = Default::default();
                         Ok(())
                     })
@@ -148,7 +168,7 @@ impl SoundWindow {
             return;
         }
         let result = edit_session(cx, |session| {
-            session.edit(!finished, |s| {
+            session.drag(!finished, |s| {
                 if selected >= s.settings.eq().bands.len() {
                     return Err(tr("sound-range-error"));
                 }
@@ -199,6 +219,9 @@ impl SoundWindow {
     }
 
     pub fn submit(&mut self, value: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dismissing {
+            return;
+        }
         let (Some(value), Some(editor)) = (value, &self.editor) else {
             self.close_sheet(window, cx);
             return;
@@ -243,6 +266,9 @@ impl SoundWindow {
     }
 
     pub fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dismissing {
+            return;
+        }
         let Some(modal) = self.modal.clone() else { return };
         self.close_sheet(window, cx);
         match modal {

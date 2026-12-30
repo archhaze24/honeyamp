@@ -24,6 +24,8 @@ pub(super) struct Session {
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
     dragging: bool,
+    /// Ignore pointer events from a drag interrupted by a command or a new output.
+    pub drag_epoch: u64,
 }
 
 impl Session {
@@ -39,6 +41,7 @@ impl Session {
             undo: Vec::new(),
             redo: Vec::new(),
             dragging: false,
+            drag_epoch: 0,
         }
     }
 
@@ -47,6 +50,7 @@ impl Session {
     }
 
     pub fn connect(&mut self, output: Option<String>, rate: u32) {
+        self.end_drag();
         self.rate = if rate == 0 { 48000 } else { rate };
         if self.output != output {
             self.original = self.library.settings.clone();
@@ -82,10 +86,14 @@ impl Session {
         candidates.find(matches).map(|p| p.name.clone())
     }
 
+    pub(super) fn end_drag(&mut self) {
+        self.dragging = false;
+        self.drag_epoch = self.drag_epoch.wrapping_add(1);
+    }
+
     fn clear_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
-        self.dragging = false;
     }
 
     fn assign(&mut self, active: bool) -> Result<bool, &'static str> {
@@ -104,6 +112,7 @@ impl Session {
             self.now.settings.update_preamp(self.rate)?;
             self.now.selected = 0;
         }
+        self.end_drag();
         self.clear_history();
         Ok(true)
     }
@@ -117,7 +126,7 @@ impl Session {
     }
 
     pub fn apply(&mut self, preset: &Preset) -> Result<bool, &'static str> {
-        self.edit(false, |s| {
+        self.edit(|s| {
             preset.apply(&mut s.settings)?;
             s.selected = 0;
             Ok(())
@@ -125,6 +134,7 @@ impl Session {
     }
 
     pub fn save(&mut self, name: &str, scope: PresetScope) -> Result<String, &'static str> {
+        self.end_drag();
         let library = Arc::make_mut(&mut self.library);
         let name = library.insert(Preset::capture(name, &self.now.settings, scope))?;
         self.now.settings.preset_name = Some(name.clone());
@@ -147,16 +157,24 @@ impl Session {
                 let Some(mut prior) = from.pop() else { return Ok(false) };
                 prior.settings.update_preamp(self.rate)?;
                 to.push(std::mem::replace(&mut self.now, prior));
-                self.dragging = false;
+                self.end_drag();
                 Arc::make_mut(&mut self.library).remember(self.output.as_deref(), &self.now.settings);
                 Ok(true)
             }
-            _ => self.edit(false, |s| command.edit(&mut s.settings, &mut s.selected)),
+            _ => self.edit(|s| command.edit(&mut s.settings, &mut s.selected)),
         }
     }
 
-    /// Keep a whole pointer gesture in one undo step. A selection does not change the audio.
     pub fn edit(
+        &mut self,
+        action: impl FnOnce(&mut Snapshot) -> Result<(), &'static str>,
+    ) -> Result<bool, &'static str> {
+        self.end_drag();
+        self.drag(false, action)
+    }
+
+    /// Keep a whole pointer gesture in one undo step. A selection does not change the audio.
+    pub fn drag(
         &mut self,
         dragging: bool,
         action: impl FnOnce(&mut Snapshot) -> Result<(), &'static str>,
@@ -258,12 +276,38 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_or_device_change_ends_the_pointer_gesture_before_the_next_edit() {
+        let mut session = Session::new(SoundLibrary::default());
+        command(&mut session, "eq preset Afterglow");
+        let start = session.now.settings.clone();
+        let epoch = session.drag_epoch;
+        for gain in [1., 3., 6.] {
+            session.drag(true, |s| Parameter::Gain.set(gain).unwrap().edit(&mut s.settings, &mut s.selected)).unwrap();
+        }
+        assert_eq!(session.drag_epoch, epoch);
+        let moved = session.now.settings.clone();
+        command(&mut session, "eq preset Warm bass");
+        assert_ne!(session.drag_epoch, epoch);
+        assert!(!session.dragging);
+        command(&mut session, "eq undo");
+        assert_eq!(session.now.settings, moved);
+        command(&mut session, "eq undo");
+        assert_eq!(session.now.settings, start);
+        session.drag(true, |s| Parameter::Gain.set(2.).unwrap().edit(&mut s.settings, &mut s.selected)).unwrap();
+        let epoch = session.drag_epoch;
+        session.connect(Some("usb".into()), 44100);
+        assert_ne!(session.drag_epoch, epoch);
+        assert!(!session.dragging);
+        assert!(!session.can_undo());
+    }
+
+    #[test]
     fn a_pointer_drag_has_one_undo_and_invalid_edits_leave_it_intact() {
         let mut session = Session::new(SoundLibrary::default());
         let original = session.now.settings.clone();
         for level in 1..=8 {
             session
-                .edit(level < 8, |s| Parameter::Gain.set(level as f32).unwrap().edit(&mut s.settings, &mut s.selected))
+                .drag(level < 8, |s| Parameter::Gain.set(level as f32).unwrap().edit(&mut s.settings, &mut s.selected))
                 .unwrap();
         }
         let edited = session.now.settings.clone();

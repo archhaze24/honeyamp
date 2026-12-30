@@ -678,29 +678,29 @@
       "trigger": "Select Graphic, change Bands and drag a slider.",
       "state": "Sound, Equalizer.",
       "response": "The curve follows the gain. Auto lowers the preamp to leave room for boosts.",
-      "check": "Try 3 and 32 bands. Undo a drag, enter a number, toggle bypass and switch modes twice. Check that edits survive.",
+      "check": "Try 3 and 32 bands. Undo a drag, enter a number and toggle EQ. Switch modes during input. An unfinished number must not change the new EQ.",
       "keys": "h l · j k · b · Enter",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7",
-      "motion": "Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation."
+      "motion": "Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place."
     },
     {
       "id": "R31",
       "box": [0, 3780, 452, 358],
       "title": "Edit a filter",
-      "trigger": "Choose Parametric and add a band.",
+      "trigger": "Choose Parametric and press a to add a band.",
       "state": "Sound, Equalizer.",
       "response": "Drag a point for frequency and gain, scroll for Q or type an exact value.",
-      "check": "Test a shelf and a notch. Delete the last editable point, cancel an invalid value and undo one gesture.",
+      "check": "In a terminal that can run honeyamp, enter sleep 5 && honeyamp cmd eq preset Warm bass. Drag a point before the switch. Release, undo and verify its last position.",
       "keys": "a · Del · Tab · Enter",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L146"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166"
     },
     {
       "id": "R32",
@@ -709,7 +709,7 @@
       "trigger": "Open Dynamics and turn on the compressor.",
       "state": "Sound, Dynamics.",
       "response": "The graph shows how loud passages change. The output limiter still protects both channels.",
-      "check": "Enter a threshold and a ratio, bypass compression and reset. Check with EQ on and off.",
+      "check": "Enter a threshold and a ratio. Type another threshold in Sound. Run :compressor threshold -24 in the player. The field closes and the value stays at −24 dB.",
       "keys": "2 · Tab · Enter",
       "commands": [
         "compressor"
@@ -747,7 +747,7 @@
       "trigger": "Search for Warm bass and select it. Press s.",
       "state": "Sound, Presets.",
       "response": "Save just the EQ or include the compressor, speed and pitch. The name appears in Settings.",
-      "check": "Give one EQ two names. Select the first, restart and verify its name and speed. Cancel deletion and check that both names remain.",
+      "check": "Give one EQ two names. Select the first, restart and verify its name. Cancel deletion. While naming a copy, change the curve in the player. The copy stays unsaved.",
       "keys": "p · s · Enter · Esc",
       "commands": [
         "eq",
@@ -784,14 +784,15 @@
       "title": "Remember an output",
       "trigger": "Choose Use for this output with headphones connected.",
       "state": "Sound shows Use for this output.",
-      "response": "Reconnecting restores the headphone EQ. The speakers keep their own curve.",
-      "check": "Give the same EQ different names on two outputs. Reconnect and verify each name. Remove one assignment. Both outputs share the compressor, speed and pitch.",
+      "response": "Reconnecting restores the last headphone EQ, including edits. The speakers keep their own curve.",
+      "check": "Confirm a gain, type another and switch outputs in system settings. The field closes. Reconnect and verify the confirmed gain. Choose Remove assignment.",
       "keys": "d",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L91"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L99",
+      "motion": "Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately."
     },
     {
       "id": "R37",
@@ -806,7 +807,7 @@
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L486"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L487"
     },
     {
       "id": "R38",
@@ -815,7 +816,7 @@
       "trigger": "Use Import or Export in Presets.",
       "state": "Sound, Presets.",
       "response": "Preview a JSON or Equalizer APO preset. Apply saves it in My presets. Cancel keeps the current settings. All effects need JSON.",
-      "check": "Export EQ as .txt and import it. Check the active name in a full JSON export. Cancel an import and try an invalid file. The old curve stays in place.",
+      "check": "Export EQ as .txt and import it. Check the active name in JSON. Try an invalid file. Switch outputs during preview. Check that the new output keeps its EQ.",
       "keys": "p · Tab · Enter",
       "commands": [
         "eq",

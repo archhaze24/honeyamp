@@ -2999,7 +2999,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic, change Bands and drag a slider.\n\n**Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a fader in both directions. The response follows without a jump. Reduce Motion skips interpolation. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7)"
+      "text": "### Set graphic bands\n\n`h l · j k · b · Enter`\n\nSelect Graphic, change Bands and drag a slider.\n\n**Response** The curve follows the gain. Auto lowers the preamp to leave room for boosts.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L7)"
     },
     {
       "id": "R31",
@@ -3008,7 +3008,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and add a band.\n\n**Response** Drag a point for frequency and gain, scroll for Q or type an exact value.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L146)"
+      "text": "### Edit a filter\n\n`a · Del · Tab · Enter`\n\nChoose Parametric and press a to add a band.\n\n**Response** Drag a point for frequency and gain, scroll for Q or type an exact value.\n\n[[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/edit.rs#L166)"
     },
     {
       "id": "R32",
@@ -3053,7 +3053,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Remember an output\n\n`d`\n\nChoose Use for this output with headphones connected.\n\n**Response** Reconnecting restores the headphone EQ. The speakers keep their own curve.\n\n[[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L91)"
+      "text": "### Remember an output\n\n`d`\n\nChoose Use for this output with headphones connected.\n\n**Response** Reconnecting restores the last headphone EQ, including edits. The speakers keep their own curve.\n\n◌ Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately. · [[playback#R36|R36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L99)"
     },
     {
       "id": "R37",
@@ -3062,7 +3062,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`4 · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L486)"
+      "text": "### Check the signal path\n\n`4 · Esc`\n\nType :eq in the player and press Enter. In Sound, press 4 or click the output name.\n\n**Response** Sound shows the track format, effects, output rate, channels and delay.\n\n[[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L487)"
     },
     {
       "id": "R38",

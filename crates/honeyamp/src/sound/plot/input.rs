@@ -10,6 +10,7 @@ use honeyamp_core::{
 };
 
 use super::{SoundWindow, frequency, position};
+use crate::sound::Sound;
 
 #[derive(Clone, Copy)]
 pub(super) struct Handle {
@@ -130,21 +131,25 @@ enum Gesture {
 #[derive(Clone)]
 pub(super) struct Input {
     view: Entity<SoundWindow>,
-    drag: Rc<Cell<Option<Gesture>>>,
+    drag: Rc<Cell<Option<(u64, Gesture)>>>,
+    epoch: u64,
 }
 
 impl Input {
     pub fn new(key: &'static str, window: &mut Window, cx: &mut Context<SoundWindow>) -> Self {
         let drag = window.use_keyed_state(key, cx, |_, _| Rc::new(Cell::new(None)));
-        Self { view: cx.entity(), drag: drag.read(cx).clone() }
+        let epoch = cx.global::<Sound>().session.drag_epoch;
+        Self { view: cx.entity(), drag: drag.read(cx).clone(), epoch }
     }
 
     pub fn dragging(&self) -> bool {
-        self.drag.get().is_some()
+        self.drag.get().is_some_and(|(epoch, _)| epoch == self.epoch)
     }
 
     fn send(&self, index: usize, changes: &[(Parameter, f32)], finished: bool, cx: &mut App) {
-        self.view.update(cx, |view, cx| view.plot_edit(index, changes, finished, cx));
+        if self.epoch == cx.global::<Sound>().session.drag_epoch {
+            self.view.update(cx, |view, cx| view.plot_edit(index, changes, finished, cx));
+        }
     }
 
     pub fn press(&self, handle: Handle, surface: Surface, event: &MouseDownEvent, cx: &mut App) {
@@ -155,20 +160,23 @@ impl Input {
         } else {
             let mut drag = Drag { handle, surface, start: event.position, last: handle.band };
             let changes = drag.changes(event.position);
-            self.drag.set(Some(Gesture::Band(drag)));
+            self.drag.set(Some((self.epoch, Gesture::Band(drag))));
             self.send(handle.index, &changes, false, cx);
         }
         cx.stop_propagation();
     }
 
     fn update(&self, position: Option<Point<Pixels>>, finished: bool, cx: &mut App) {
-        let Some(mut drag) = self.drag.take() else { return };
+        let Some((epoch, mut drag)) = self.drag.take() else { return };
+        if epoch != self.epoch {
+            return;
+        }
         let (index, changes) = match &mut drag {
             Gesture::Band(band) => (band.handle.index, position.map_or_else(Vec::new, |p| band.changes(p))),
             Gesture::Slider(slider) => (slider.index, position.map_or_else(Vec::new, |p| slider.changes(p.x.into()))),
         };
         if !finished {
-            self.drag.set(Some(drag));
+            self.drag.set(Some((epoch, drag)));
         }
         if finished || !changes.is_empty() {
             self.send(index, &changes, finished, cx);
@@ -202,7 +210,7 @@ impl Input {
                 if offset.abs() <= 7. {
                     slider.left += offset;
                 }
-                down.drag.set(Some(Gesture::Slider(slider)));
+                down.drag.set(Some((down.epoch, Gesture::Slider(slider))));
                 down.update(Some(event.position), false, cx);
                 cx.stop_propagation();
             }

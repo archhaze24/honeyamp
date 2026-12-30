@@ -164,6 +164,9 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) {
         return;
     }
     let sound = cx.global_mut::<Sound>();
+    if remote && !sound.signal.external {
+        sound.session.end_drag();
+    }
     sound.signal = Signal {
         device: state.device.clone(),
         format: format.into(),
@@ -217,7 +220,9 @@ pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
 
 pub(crate) fn closed(id: WindowId, cx: &mut App) {
     if handle(cx).is_some_and(|handle| handle.window_id() == id) {
-        cx.global_mut::<Sound>().window = None;
+        let sound = cx.global_mut::<Sound>();
+        sound.session.end_drag();
+        sound.window = None;
         if let Some(main) = app::main_window(cx) {
             let _ = main.update(cx, |_, window, _| window.activate_window());
         } else {

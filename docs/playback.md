@@ -130,7 +130,8 @@ with more than 24 bits and Opus files with more than two channels are not suppor
 
 Click the equalizer beside the volume control or type `:eq` and press Enter. Edits take effect while
 you listen. Closing Sound returns you to the player and keeps your changes. For a quick change of preset,
-open **Settings → Audio → Preset**.
+open **Settings → Audio → Preset**. Press `s` in Sound
+to save a copy before choosing another preset. The original stays in the list.
 
 Sound affects only audio that honeyamp plays. If you [control Spotify](#playback-on-another-device),
 use Spotify's own sound settings, even when both apps use the same headphones.
@@ -146,15 +147,22 @@ Press Space in the main window to resume your local queue.
 ### Equalizer
 
 **Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass. Click **Bands**
-to change the count. **Parametric** lets you
-place up to 32 filters anywhere on the graph. Drag a point sideways to set its frequency or up and down
-to adjust gain where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
-To soften a narrow range, try a **Bell** (`eq filter peak`) and lower its gain. Scroll over the point
+to change the count. **Parametric** lets you place up to 32 filters on the graph. Click a point and
+choose its type under **Filter**. Drag sideways to change frequency or vertically to change gain
+where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
+To soften a narrow range, try a **Bell** and lower its gain. Scroll over the point
 to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value.
 To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
 by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
 for hiss or **Notch** to remove a single ringing frequency.
-Switching between Graphic and Parametric preserves both sets of edits.
+Switching between Graphic and Parametric preserves both sets of edits. Assigning an output
+keeps both sets for that output. A preset saves one mode. Loading it leaves the other mode untouched.
+
+Press Enter to confirm gain, frequency or Q. If you change bands, select a different preset or
+switch outputs in your system sound settings, Sound closes the field and drops the unfinished value.
+Switching outputs also cancels a preset preview.
+If you switch presets during a drag, the point stops moving. Press Ctrl+Z or Command+Z to return
+to the previous EQ with the point where you left it.
 
 The preamp sets the level going into the EQ. **Auto** lowers it to leave room for boosts, so music
 can sound quieter. [ReplayGain](#loudness) works separately.
@@ -182,11 +190,11 @@ to download the list manually.
 Check the output name at the top of Sound before you assign a preset. If your headphones have
 their own output, choose **Use for this output** before applying the preset. The player remembers
 the last EQ you used on that output, including later edits. If you applied the preset first,
-assign it before disconnecting or quitting. Otherwise the change also affects other unassigned outputs.
+assign it before disconnecting or quitting to restore the previous EQ on other unassigned outputs.
 Headphones plugged into your speakers can share the speakers' output. In that case the same EQ
 applies to both. Switch presets manually with `p` if they share an output or the assignment button
-is missing. Choose **Remove assignment** to return to the shared EQ and keep the saved preset.
-All outputs share the compressor, speed and pitch.
+is missing. **Remove assignment** discards the output's edits and restores the shared EQ.
+Save a preset first to keep those edits. All outputs share the compressor, speed and pitch.
 
 Press `s` to save the **Equalizer only** or **All effects**. In the list opened with `p`, presets marked
 **All effects** also change the compressor, speed and pitch. Other presets leave those settings alone.

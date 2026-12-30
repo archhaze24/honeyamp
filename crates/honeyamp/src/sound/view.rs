@@ -160,9 +160,12 @@ impl SoundWindow {
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         cx.observe_global_in::<Sound>(window, |view, window, cx| {
+            let stale = view.edit_interrupted(cx.global::<Sound>());
             view.sync(cx);
             if external(cx) {
                 view.dismiss(window, cx);
+            } else if stale {
+                view.close_sheet(window, cx);
             } else {
                 cx.notify();
             }
@@ -200,9 +203,6 @@ impl SoundWindow {
             self.output.clone_from(&sound.signal.device);
             self.download = None;
             self.message = None;
-            if matches!(self.modal, Some(Modal::Preview(_))) {
-                self.modal = None;
-            }
         }
         let previous = self.focus.as_ref().and_then(|f| pages::controls(self).iter().position(|c| c == f));
         let s = &sound.session;
@@ -223,6 +223,7 @@ impl SoundWindow {
 
     pub fn page(&mut self, page: SoundPage, cx: &mut Context<Self>) {
         if self.page != page {
+            cx.global_mut::<Sound>().session.end_drag();
             let clock = Clock::global(cx);
             let now = clock.now();
             let start = if clock.reduce_motion() {
