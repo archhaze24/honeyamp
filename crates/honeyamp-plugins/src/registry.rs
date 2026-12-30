@@ -1,7 +1,7 @@
 //! Transactional plugin packages. Approval is bound to the exact package bytes.
 //! This store is private to the profile and is never imported with listening history.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{cell::OnceCell, collections::BTreeMap, path::Path};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
@@ -503,6 +503,52 @@ impl Registry {
         Ok(())
     }
 
+    // Resident actions can poll on every frame. Recheck the live grant on both
+    // sides of every exchange, but validate a matching manifest only once.
+    pub(crate) fn resident_session(&self, package: &Package, verified: &OnceCell<Vec<u8>>) -> Result<Option<u64>> {
+        let mut query = self.0.prepare_cached(
+            "SELECT manifest, CASE WHEN coalesce(changing,0)=0 THEN coalesce(session,0) END,
+                    digest=?2 AND approved IS digest
+             FROM packages LEFT JOIN media_epochs USING(id)
+             WHERE id=?1",
+        )?;
+        let mut rows = query.query(params![package.manifest().id, package.digest()])?;
+        let row = rows.next()?.ok_or(Error::Missing)?;
+        if !row.get::<_, bool>(2)? {
+            return Err(Error::Disabled);
+        }
+        let bytes = row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?;
+        if let Some(expected) = verified.get() {
+            if bytes != expected {
+                return Err(Error::Changed);
+            }
+        } else {
+            // Older registries may have serialized defaults differently.
+            let expected = serde_json::to_vec(package.manifest()).map_err(|e| Error::Invalid(e.to_string()))?;
+            if bytes != expected {
+                let parsed = Manifest::parse(bytes).map_err(Error::Invalid)?;
+                if serde_json::to_vec(&parsed).map_err(|e| Error::Invalid(e.to_string()))? != expected {
+                    return Err(Error::Changed);
+                }
+            }
+            verified.get_or_init(|| bytes.to_vec());
+        }
+        Ok(row.get::<_, Option<i64>>(1)?.map(|session| session as u64))
+    }
+
+    pub(crate) fn plugin_settings(&self, package: &Package) -> Result<BTreeMap<String, Value>> {
+        let mut query = self.0.prepare_cached(
+            "SELECT overrides, digest=?2 AND approved IS digest FROM packages LEFT JOIN settings USING(id)
+             WHERE id=?1",
+        )?;
+        let mut rows = query.query(params![package.manifest().id, package.digest()])?;
+        let row = rows.next()?.ok_or(Error::Missing)?;
+        if !row.get::<_, bool>(1)? {
+            return Err(Error::Disabled);
+        }
+        Ok(effective_settings(package.manifest(), row.get_ref(0)?.as_blob().ok()))
+    }
+
     /// Scope cached responses to the current approval, settings and sign-in.
     /// A failed lookup means callers must bypass the cache.
     pub fn cache_epoch(&self, id: &str, digest: [u8; 32]) -> Result<u64> {
@@ -815,18 +861,22 @@ fn list(conn: &Connection) -> Result<Vec<Installed>> {
     Ok(plugins)
 }
 
-fn installed(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<Installed> {
-    let manifest = Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
-        .map_err(Error::Invalid)?;
-    let mut saved = row.get_ref(5)?.as_blob().map(overrides).unwrap_or_default();
-    let settings = manifest
+fn effective_settings(manifest: &Manifest, bytes: Option<&[u8]>) -> BTreeMap<String, Value> {
+    let mut saved = bytes.map(overrides).unwrap_or_default();
+    manifest
         .settings
         .iter()
         .map(|(key, setting)| {
             let value = saved.remove(key).filter(|v| setting.accepts(v)).unwrap_or_else(|| setting.default.clone());
             (key.clone(), value)
         })
-        .collect();
+        .collect()
+}
+
+fn installed(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<Installed> {
+    let manifest = Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
+        .map_err(Error::Invalid)?;
+    let settings = effective_settings(&manifest, row.get_ref(5)?.as_blob().ok());
     if row.get::<_, String>(7)? != manifest.id {
         return Err(Error::Changed);
     }

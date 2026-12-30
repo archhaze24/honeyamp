@@ -79,6 +79,47 @@ fn service_keeps_state_across_settings_continuations_and_removes_its_executable(
 }
 
 #[test]
+fn a_resident_reads_live_settings_and_rechecks_the_exact_registered_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let digest = install(&mut settings, "1.0.0");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    // A previous player may have serialized the same manifest differently.
+    db.execute("UPDATE packages SET manifest=cast(' ' || manifest AS BLOB)", []).unwrap();
+    let registry = Registry::open(&path).unwrap();
+    let mut service = registry.resident("example", digest, "watch").unwrap();
+    for compact in [false, true, false] {
+        settings.set_setting("example", "compact", compact.then(|| json!(true))).unwrap();
+        let reply = service.step(json!({}), &mut NoEffects).unwrap();
+        assert_eq!(reply["resume"]["params"]["result"]["compact"], compact);
+    }
+
+    // The package digest and approval are untouched. Even a valid replacement
+    // must not inherit the permission check for the original bytes.
+    db.execute("UPDATE packages SET manifest=cast(replace(cast(manifest AS TEXT),'Example','Revised') AS BLOB)", [])
+        .unwrap();
+    assert!(service.step(json!({}), &mut NoEffects).is_err());
+    assert!(registry.resident("example", digest, "watch").is_err());
+}
+
+#[test]
+fn reapproval_between_ticks_does_not_revive_a_background_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let digest = install(&mut settings, "1.0.0");
+    let registry = Registry::open(&path).unwrap();
+    let mut service = registry.resident("example", digest, "watch").unwrap();
+    service.step(json!({}), &mut NoEffects).unwrap();
+    settings.revoke("example").unwrap();
+    settings.approve("example", digest).unwrap();
+    assert_eq!(service.step(json!({}), &mut NoEffects).unwrap_err(), "account approval changed");
+    let mut fresh = registry.resident("example", digest, "watch").unwrap();
+    assert_eq!(fresh.step(json!({}), &mut NoEffects).unwrap()["turn"], 1);
+}
+
+#[test]
 fn only_declared_resident_actions_can_start_and_effects_still_require_permission() {
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
     let digest = install(&mut registry, "1.0.0");
@@ -130,5 +171,7 @@ fn running_services_recheck_grants_and_package_identity_between_turns() {
     settings.approve("example", old).unwrap();
     assert_eq!(service.step(json!({}), &mut NoEffects).unwrap_err(), "plugin permission denied");
     drop(service);
-    drop(start(old));
+    let mut service = start(old);
+    settings.uninstall("example").unwrap();
+    assert_eq!(service.step(json!({}), &mut NoEffects).unwrap_err(), "plugin is not installed");
 }

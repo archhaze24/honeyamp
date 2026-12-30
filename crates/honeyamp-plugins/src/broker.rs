@@ -1,6 +1,7 @@
 //! Effect requests go through the broker, never directly from one guest to another.
 
 use std::{
+    cell::OnceCell,
     io::Write,
     time::{Duration, Instant},
 };
@@ -292,6 +293,7 @@ enum Guest<'a> {
 
 struct Session<'a> {
     process: Option<&'a mut native::Process>,
+    resident_manifest: Option<&'a OnceCell<Vec<u8>>>,
     selected: Option<(&'a str, &'a str)>,
     host: &'a mut dyn Host,
     remaining: usize,
@@ -300,7 +302,7 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     fn new(host: &'a mut dyn Host) -> Self {
-        Self { selected: None, host, remaining: 16, chain: Vec::new(), process: None }
+        Self { selected: None, host, remaining: 16, chain: Vec::new(), process: None, resident_manifest: None }
     }
 
     fn call(&mut self, guest: Guest<'_>, method: &str, params: Value) -> Result<Value, String> {
@@ -426,11 +428,7 @@ impl<'a> Session<'a> {
                 let Guest::Installed { registry, package, .. } = guest else {
                     return Err("plugin settings unavailable".into());
                 };
-                let current = registry.get(&package.manifest().id).map_err(|e| e.to_string())?;
-                if !current.enabled || current.digest != package.digest() {
-                    return Err("plugin permission denied".into());
-                }
-                Ok(json!(current.settings))
+                Ok(json!(registry.plugin_settings(package).map_err(call_error)?))
             } else {
                 self.check(guest, Some(&permission(&method, &params)?))?;
                 if depth == 1
@@ -480,6 +478,22 @@ impl<'a> Session<'a> {
         {
             return Err("plugin selection changed".into());
         }
+        // Only a direct call with no dependencies can use the resident's
+        // checked manifest. Nested providers still need the entire chain.
+        if self.chain.len() == 1
+            && let Some(verified) = self.resident_manifest
+            && let Guest::Installed { package, epoch, .. } = guest
+            && package.manifest().requires.is_empty()
+        {
+            let session = registry.resident_session(package, verified).map_err(call_error)?;
+            if required.is_some_and(|p| !package.manifest().permissions.contains(p)) {
+                return Err("plugin permission denied".into());
+            }
+            if epoch != session {
+                return Err(ACCOUNT_CHANGED.into());
+            }
+            return Ok(());
+        }
         let mut routes = None;
         for (id, digest, epoch) in &self.chain {
             let current = registry.get(id).map_err(|e| e.to_string())?;
@@ -508,10 +522,18 @@ impl<'a> Session<'a> {
     }
 }
 
+fn call_error(error: Error) -> String {
+    match error {
+        Error::Disabled => "plugin permission denied".into(),
+        other => other.to_string(),
+    }
+}
+
 /// A resident action keeps its executable and original grants across bounded turns.
 /// Drop the child before removing its executable on Windows.
 pub struct Resident<'a> {
     process: native::Process,
+    verified: OnceCell<Vec<u8>>,
     path: Option<tempfile::TempPath>,
     package: Package,
     registry: &'a Registry,
@@ -550,6 +572,7 @@ impl Resident<'_> {
         self.started = true;
         let mut session = Session::new(host);
         session.process = Some(&mut self.process);
+        session.resident_manifest = Some(&self.verified);
         session.call(
             Guest::Installed {
                 registry: self.registry,
@@ -604,14 +627,16 @@ impl Registry {
             return Err("unavailable background action".into());
         }
         let routes = self.resolution().map_err(|e| e.to_string())?;
-        if self.session_epoch(id, digest).ok() != Some(session) {
-            return Err("account approval changed".into());
+        let verified = OnceCell::new();
+        if self.resident_session(&package, &verified).map_err(call_error)? != Some(session) {
+            return Err(ACCOUNT_CHANGED.into());
         }
         let epoch = Some(session);
         let path = executable(&package)?;
         let process = native::Process::start(&path)?;
         Ok(Resident {
             process,
+            verified,
             path: Some(path),
             package,
             registry: self,
