@@ -31,6 +31,7 @@ All notable changes to honeyamp are documented here. The format follows
 - Fixed distortion on loud peaks at 24-bit output and on bass notes that trigger the limiter.
 - Small EQ adjustments no longer cause sudden jumps in bass volume.
 - [Gapless playback](docs/playback.md#gapless-playback) avoids a click when a continuous recording spans tracks with different sample rates.
+- Seeking or replacing the queue just before a song ends no longer plays a fragment of the next song.
 - Playback buttons respond while the command palette fades out.
 
 ## [0.5.0] - 2026-12-29

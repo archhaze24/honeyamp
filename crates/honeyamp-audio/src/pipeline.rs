@@ -11,8 +11,8 @@
 //! Track boundaries, flushes and the end of the stream are all expressed as stream positions,
 //! which is what keeps them sample-exact without any locking:
 //!
-//! - **Flush** (seek, skip, stop): fade out what is playing, drop everything up to a position,
-//!   continue from there, optionally fading in.
+//! - **Flush** (seek, skip, stop): fade out the current track, skip the rest of the old
+//!   queue and continue at the new position, optionally fading in.
 //! - **Cut** (the upcoming tracks were replaced after some of their audio was already
 //!   buffered): when playback reaches a position, jump to a later one. The track that is
 //!   playing is not touched.
@@ -216,30 +216,16 @@ fn sanitize_volume(volume: f32) -> f32 {
     if volume.is_finite() { volume.max(0.0) } else { 1.0 }
 }
 
-/// A flush packed into one atomic: the position in the upper 46 bits (years of audio at any
-/// rate), the flush's epoch in the next 16 and two flags below.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One lock-free update tells the renderer how far it may play the old queue and where
+/// the new audio starts. The old queue can contain several more fully buffered songs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Flush {
     to: u64,
+    fade_until: u64,
     /// Counts the flushes of the stream. Instructions carry the epoch they were sent in.
     epoch: u16,
     fade_out: bool,
     fade_in: bool,
-}
-
-impl Flush {
-    fn pack(self) -> u64 {
-        (self.to << 18) | (u64::from(self.epoch) << 2) | (u64::from(self.fade_in) << 1) | u64::from(self.fade_out)
-    }
-
-    fn unpack(raw: u64) -> Option<Self> {
-        (raw != NONE).then_some(Self {
-            to: raw >> 18,
-            epoch: (raw >> 2) as u16,
-            fade_out: raw & 1 != 0,
-            fade_in: raw & 2 != 0,
-        })
-    }
 }
 
 /// Instructions that must be seen in order with the audio.
@@ -270,8 +256,6 @@ pub(crate) struct Link {
     cursor: AtomicU64,
     /// Old samples a flush would still play while fading to silence.
     fade_frames: AtomicU32,
-    /// The pending flush, packed; `NONE` when there is none.
-    flush: AtomicU64,
     /// The engine wants to be woken when the cursor reaches this position.
     wake_at: AtomicU64,
     /// The engine sleeps until the ring buffer has drained to the low-water mark.
@@ -345,12 +329,12 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
     let capacity = config.buffer_frames.max(1024) * CHANNELS;
     let (producer, consumer) = RingBuffer::<f32>::new(capacity);
     let (instruction_tx, instruction_rx) = RingBuffer::<Tagged>::new(32);
+    let (flush_tx, flush_rx) = triple_buffer::triple_buffer(&Flush::default());
     let link = Arc::new(Link {
         controls,
         sample_rate: config.sample_rate,
         cursor: AtomicU64::new(0),
         fade_frames: AtomicU32::new(0),
-        flush: AtomicU64::new(NONE),
         wake_at: AtomicU64::new(NONE),
         want_data: AtomicBool::new(false),
         pause_faded: AtomicBool::new(false),
@@ -366,6 +350,8 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
     let feeder = Feeder {
         producer,
         instructions: instruction_tx,
+        flushes: flush_tx,
+        last_flush: Flush::default(),
         backlog: VecDeque::new(),
         link: Arc::clone(&link),
         epoch: 0,
@@ -379,6 +365,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
     let renderer = Renderer {
         consumer,
         instructions: instruction_rx,
+        flushes: flush_rx,
         link: Arc::clone(&link),
         cursor: 0,
         flush: None,
@@ -388,6 +375,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         dsp: Box::new(Processor::new(*plans.output_buffer())),
         plans,
         fade: Fade::new(config.ramp_frames),
+        tail: None,
         volume,
         volume_target: volume,
         volume_step: 0.0,
@@ -411,6 +399,8 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
 pub(crate) struct Feeder {
     producer: Producer<f32>,
     instructions: Producer<Tagged>,
+    flushes: triple_buffer::Input<Flush>,
+    last_flush: Flush,
     /// Instructions that did not fit into the ring yet.
     backlog: VecDeque<Tagged>,
     link: Arc<Link>,
@@ -508,13 +498,20 @@ impl Feeder {
 
     /// Drop everything that has not been played yet. Returns the position at which new audio
     /// continues.
-    pub(crate) fn flush(&mut self, fade_out: bool, fade_in: bool) -> u64 {
+    pub(crate) fn flush(&mut self, fade_out: bool, fade_in: bool, boundary: Option<u64>) -> u64 {
         self.carry.clear();
         self.carry_start = 0;
         self.backlog.clear();
         self.epoch = self.epoch.wrapping_add(1);
-        let flush = Flush { to: self.pushed, epoch: self.epoch, fade_out, fade_in };
-        self.link.flush.store(flush.pack(), Ordering::SeqCst);
+        let mut fade_until = if fade_out { boundary.unwrap_or(self.pushed).min(self.pushed) } else { 0 };
+        // A second replacement can arrive before the first reaches the output. It
+        // must never extend the original fade into audio that was already dropped.
+        if self.link.cursor() < self.last_flush.to {
+            fade_until = fade_until.min(self.last_flush.fade_until);
+        }
+        let flush = Flush { to: self.pushed, fade_until, epoch: self.epoch, fade_out, fade_in };
+        self.last_flush = flush;
+        self.flushes.write(flush);
         self.link.wake_consumer();
         self.pushed
     }
@@ -561,17 +558,20 @@ impl Feeder {
 // ---------------------------------------------------------------------------------------------
 
 /// A raised-cosine-like ramp between silence and full level, counted in frames.
+#[derive(Clone, Copy)]
 struct Fade {
     position: u32,
     length: u32,
     rising: bool,
     instant: bool,
+    // When a flush shortens the fade, keep the same starting level.
+    fall_scale: f32,
 }
 
 impl Fade {
     fn new(ramp_frames: u32) -> Self {
         let length = ramp_frames.max(1);
-        Self { position: length, length, rising: true, instant: ramp_frames == 0 }
+        Self { position: length, length, rising: true, instant: ramp_frames == 0, fall_scale: 1.0 }
     }
 
     fn is_silent(&self) -> bool {
@@ -583,6 +583,7 @@ impl Fade {
     }
 
     fn jump(&mut self, full: bool) {
+        self.fall_scale = 1.0;
         self.rising = full;
         self.position = if full { self.length } else { 0 };
     }
@@ -591,6 +592,15 @@ impl Fade {
         self.rising = full;
         if self.instant {
             self.jump(full);
+        }
+    }
+
+    /// Stretch the remaining shape over the frames that belong to this track.
+    fn finish_within(&mut self, frames: u64) {
+        self.aim(false);
+        if frames > 0 && frames < u64::from(self.position) {
+            self.fall_scale *= self.position as f32 / frames as f32;
+            self.position = frames as u32;
         }
     }
 
@@ -606,7 +616,7 @@ impl Fade {
         } else {
             self.position = self.position.saturating_sub(1);
         }
-        let x = self.position as f32 / self.length as f32;
+        let x = self.position as f32 * self.fall_scale / self.length as f32;
         x * x * (3.0 - 2.0 * x)
     }
 }
@@ -699,6 +709,7 @@ pub struct Pulled {
 pub struct Renderer {
     consumer: Consumer<f32>,
     instructions: Consumer<Tagged>,
+    flushes: triple_buffer::Output<Flush>,
     link: Arc<Link>,
     /// Stream position of the next frame to play.
     cursor: u64,
@@ -710,6 +721,8 @@ pub struct Renderer {
     dsp: Box<Processor>,
     plans: triple_buffer::Output<DspPlan>,
     fade: Fade,
+    // Last wanted sample of a queue that ended before its shortest smooth fade.
+    tail: Option<([f32; CHANNELS], Fade)>,
     volume: f32,
     volume_target: f32,
     volume_step: f32,
@@ -752,7 +765,17 @@ impl Renderer {
     ///
     /// Realtime-safe: no locks, no allocation, no blocking.
     pub fn render(&mut self, out: &mut [f32]) -> usize {
-        let (frames, _) = self.process(out, true);
+        let (mut frames, _) = self.process(out, true);
+        // The replacement decoder can still be opening. Finish the release on
+        // the device clock without advancing the new track or its position.
+        if let Some((_, fade)) = self.tail {
+            let count = fade.left().min(out.len() / CHANNELS - frames);
+            let release = &mut out[frames * CHANNELS..(frames + count) * CHANNELS];
+            release.fill(0.0);
+            self.mix_tail(release);
+            self.apply_level(release, self.recording);
+            frames += count;
+        }
         let silence = &mut out[frames * CHANNELS..];
         silence.fill(0.0);
         // The tap hands out what is heard, which is what was rendered a latency ago: the
@@ -823,7 +846,11 @@ impl Renderer {
 
     /// Take over a flush the engine made since the last look.
     fn take_flush(&mut self) {
-        if let Some(flush) = Flush::unpack(self.link.flush.swap(NONE, Ordering::SeqCst)) {
+        if self.flushes.update() {
+            let mut flush = *self.flushes.output_buffer();
+            if let Some((from, _)) = self.cuts.first() {
+                flush.fade_until = flush.fade_until.min(from);
+            }
             // A flush supersedes everything that concerned the audio it drops. If an earlier
             // flush is still fading out, the fade simply continues.
             self.flush = Some(flush);
@@ -854,7 +881,8 @@ impl Renderer {
                 Instruction::Cut { from, to } if to > floor => {
                     if from < self.cursor || !self.cuts.add(from.max(floor), to) {
                         // Too late to be seamless: treat what is left as a flush.
-                        self.flush = Some(Flush { to, epoch: self.epoch, fade_out: true, fade_in: false });
+                        self.flush =
+                            Some(Flush { to, fade_until: to, epoch: self.epoch, fade_out: true, fade_in: false });
                         self.cuts.clear();
                     }
                     if self.end_at.is_some_and(|end| end < to) {
@@ -889,6 +917,19 @@ impl Renderer {
         }
     }
 
+    /// Mix in the last sample of a short fade. Never read a sample from the dropped track.
+    fn mix_tail(&mut self, out: &mut [f32]) {
+        let Some((held, fade)) = self.tail.as_mut() else { return };
+        for frame in out.as_chunks_mut::<CHANNELS>().0.iter_mut().take(fade.left()) {
+            let gain = fade.next();
+            frame[0] += held[0] * gain;
+            frame[1] += held[1] * gain;
+        }
+        if fade.is_silent() {
+            self.tail = None;
+        }
+    }
+
     /// Move `out.len() / 2` frames from the ring buffer to `out`, applying DSP, fade and volume.
     /// The caller made sure that many frames are in the ring buffer.
     fn play(&mut self, out: &mut [f32], record: bool) {
@@ -902,6 +943,11 @@ impl Renderer {
             Err(_) => out.fill(0.0),
         }
         self.dsp.process(out);
+        let last = self.flush.and_then(|flush| {
+            let count = out.len() / CHANNELS;
+            (self.cursor + count as u64 == flush.fade_until && self.fade.left() > count)
+                .then(|| out.as_chunks::<CHANNELS>().0[count - 1])
+        });
         if !(self.fade.is_full() && self.fade.rising) {
             for frame in out.as_chunks_mut::<CHANNELS>().0 {
                 let gain = self.fade.next();
@@ -909,6 +955,17 @@ impl Renderer {
                 frame[1] *= gain;
             }
         }
+        self.mix_tail(out);
+        if let Some(sample) = last {
+            self.tail = Some((sample.map(|x| if x.is_finite() { x } else { 0.0 }), self.fade));
+        }
+        self.apply_level(out, record);
+        self.cursor += (out.len() / CHANNELS) as u64;
+        self.expect_gap = false;
+        self.starved = false;
+    }
+
+    fn apply_level(&mut self, out: &mut [f32], record: bool) {
         if record {
             self.link.controls.tap.record(out, 1.0);
         }
@@ -929,9 +986,6 @@ impl Renderer {
                 *sample *= self.volume;
             }
         }
-        self.cursor += (out.len() / CHANNELS) as u64;
-        self.expect_gap = false;
-        self.starved = false;
     }
 
     /// The common part of rendering and pulling. Returns the frames written to the front of
@@ -960,9 +1014,12 @@ impl Renderer {
 
             if let Some(flush) = self.flush {
                 let stale = (flush.to.saturating_sub(self.cursor) as usize).min(available);
-                if flush.fade_out && stale > 0 && !self.fade.is_silent() {
-                    self.fade.aim(false);
-                    let n = (want - done).min(stale).min(self.fade.left());
+                if flush.fade_until > self.cursor && stale > 0 && !self.fade.is_silent() {
+                    let left = flush.fade_until - self.cursor;
+                    // Compress the fade by up to 8x. At the default 20 ms this leaves at
+                    // least 2.5 ms to smooth a switch made on the very last sample.
+                    self.fade.finish_within(left.max(u64::from(self.fade.length / 8)));
+                    let n = (want - done).min(stale).min(self.fade.left()).min(left as usize);
                     if n > 0 {
                         self.play(&mut out[done * CHANNELS..(done + n) * CHANNELS], record);
                         done += n;
@@ -1047,6 +1104,11 @@ impl Renderer {
             done += n;
         };
 
+        // A pulled output doesn't ask for silence during a pause. Drop any
+        // remaining release there so it doesn't play on a later resume.
+        if !realtime && matches!(stop, Stop::Paused | Stop::Ended) {
+            self.tail = None;
+        }
         match stop {
             Stop::Starved if realtime && !self.expect_gap => {
                 let controls = &self.link.controls;

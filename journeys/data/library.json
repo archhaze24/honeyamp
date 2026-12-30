@@ -335,8 +335,8 @@
       "title": "Play an album",
       "trigger": "Double-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.",
       "state": "To play the whole album, press Esc until the numbered marks disappear.",
-      "response": "Playback starts as the old queue fades out. The new list fades in without sliding. Track shuffle starts with a random song. Other modes start with the first.",
-      "check": "Switch twice quickly. The last album plays. With Reduce motion, the queue changes instantly. With marks, `p` and Shift+Enter play just the marked items. Press `u` to undo.",
+      "response": "Playback starts as the old queue fades out and the new list fades in. Track shuffle starts with a random song. To start at track one, press s until shuffle is off before choosing the album.",
+      "check": "Switch twice quickly near the end of a song. The last album should keep playing. With Reduce Motion the queue changes instantly. With marks, p and Shift+Enter play only marked items. Press u to restore the previous queue.",
       "keys": "p · Shift+Enter",
       "commands": [
         "play-album",

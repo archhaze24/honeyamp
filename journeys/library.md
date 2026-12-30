@@ -211,9 +211,9 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** Double-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.
 
-**Response** Playback starts as the old queue fades out. The new list fades in without sliding. Track shuffle starts with a random song. Other modes start with the first.
+**Response** Playback starts as the old queue fades out and the new list fades in. Track shuffle starts with a random song. To start at track one, press s until shuffle is off before choosing the album.
 
-**Check** Switch twice quickly. The last album plays. With Reduce motion, the queue changes instantly. With marks, `p` and Shift+Enter play just the marked items. Press `u` to undo.
+**Check** Switch twice quickly near the end of a song. The last album should keep playing. With Reduce Motion the queue changes instantly. With marks, p and Shift+Enter play only marked items. Press u to restore the previous queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3007) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Playback and audio](playback.md) · [Route 01](routes.md#route-01) · [Route 14](routes.md#route-14)
 

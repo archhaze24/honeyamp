@@ -199,7 +199,7 @@ fn a_flush_fades_out_drops_the_rest_and_continues_at_the_new_audio() {
     pull_exact(&mut renderer, 500);
 
     // A seek: everything queued is stale, new audio follows.
-    let to = feeder.flush(true, true);
+    let to = feeder.flush(true, true, None);
     assert_eq!(to, 3000);
     feeder.push(&vec![0.5; 1000 * CHANNELS]);
     let out = pull_exact(&mut renderer, 400);
@@ -221,7 +221,7 @@ fn a_flush_to_a_track_start_does_not_fade_in() {
     let (mut feeder, mut renderer, _link) = make(RAMP, 8192);
     feeder.push(&vec![1.0; 3000 * CHANNELS]);
     pull_exact(&mut renderer, 500);
-    feeder.flush(true, false);
+    feeder.flush(true, false, None);
     feeder.push(&ramp_signal(7000, 8000));
     let out = pull_exact(&mut renderer, RAMP as usize + 200);
     assert!(out[RAMP as usize * CHANNELS..] == ramp_signal(7000, 7200), "the new track must start untouched");
@@ -233,7 +233,7 @@ fn a_flush_with_nothing_left_to_fade_out_ramps_the_new_audio_in() {
     feeder.push(&vec![1.0; 3000 * CHANNELS]);
     // Everything buffered was played at full level: there is nothing to fade out.
     pull_exact(&mut renderer, 3000);
-    feeder.flush(true, false);
+    feeder.flush(true, false, None);
     feeder.push(&vec![0.5; 1000 * CHANNELS]);
     let heard = left(&pull_exact(&mut renderer, 300));
     let ramp = RAMP as usize;
@@ -251,7 +251,7 @@ fn a_flush_after_the_end_of_the_stream_starts_the_new_track_untouched() {
     let mut out = vec![0.0; 100 * CHANNELS];
     assert_eq!(renderer.pull(&mut out).state, StreamState::Ended);
     // A new queue after the old one played to its end.
-    feeder.flush(true, false);
+    feeder.flush(true, false, None);
     feeder.push(&ramp_signal(500, 900));
     assert!(pull_exact(&mut renderer, 400) == ramp_signal(500, 900));
 }
@@ -265,7 +265,7 @@ fn a_flush_while_paused_is_immediate_and_stays_silent() {
     let mut out = vec![0.0; 200 * CHANNELS];
     renderer.pull(&mut out);
 
-    feeder.flush(true, false);
+    feeder.flush(true, false, None);
     feeder.push(&ramp_signal(100, 1100));
     assert_eq!(renderer.pull(&mut out), Pulled { frames: 0, state: StreamState::Paused });
     assert_eq!(link.cursor(), 3000, "the stale audio is dropped although playback is paused");
@@ -283,7 +283,7 @@ fn instant_ramps_make_a_flush_sample_exact() {
     let (mut feeder, mut renderer, _link) = make(0, 8192);
     feeder.push(&ramp_signal(0, 3000));
     let mut all = pull_exact(&mut renderer, 700);
-    feeder.flush(true, true);
+    feeder.flush(true, true, None);
     feeder.push(&ramp_signal(9000, 9500));
     all.extend(pull_exact(&mut renderer, 500));
     let mut expected = ramp_signal(0, 700);
@@ -360,7 +360,7 @@ fn a_flush_supersedes_pending_cuts_and_ends() {
     feeder.truncate(1000);
     feeder.end();
     pull_exact(&mut renderer, 100);
-    let to = feeder.flush(true, false);
+    let to = feeder.flush(true, false, None);
     feeder.push(&ramp_signal(80_000, 80_050));
     assert!(pull_exact(&mut renderer, 50) == ramp_signal(80_000, 80_050));
     assert_eq!(link.cursor(), to + 50);
@@ -506,7 +506,7 @@ fn an_end_found_before_its_flush_is_kept() {
     assert_eq!(renderer.render(&mut out), 500);
 
     renderer.take_flush();
-    let to = feeder.flush(false, false);
+    let to = feeder.flush(false, false, None);
     feeder.push(&ramp_signal(10_000, 10_300));
     feeder.end();
     renderer.take_queued();
@@ -526,7 +526,7 @@ fn instructions_sent_before_a_flush_stay_superseded() {
     feeder.push(&ramp_signal(0, 2000));
     feeder.end();
     // The flush is taken first; the end from before it is still queued.
-    feeder.flush(false, false);
+    feeder.flush(false, false, None);
     renderer.take_flush();
     renderer.take_queued();
     feeder.push(&ramp_signal(10_000, 10_100));
@@ -536,13 +536,84 @@ fn instructions_sent_before_a_flush_stay_superseded() {
 }
 
 #[test]
-fn a_flush_round_trips_through_its_atomic() {
-    for flush in [
-        Flush { to: 0, epoch: 0, fade_out: false, fade_in: false },
-        Flush { to: (1 << 46) - 2, epoch: u16::MAX, fade_out: true, fade_in: true },
-        Flush { to: 123_456_789, epoch: 4242, fade_out: true, fade_in: false },
-    ] {
-        assert_eq!(Flush::unpack(flush.pack()), Some(flush));
+fn an_output_releases_the_last_sample_even_while_the_replacement_is_loading() {
+    let (mut feeder, mut renderer, link) = make(960, 8192);
+    feeder.push(&[0.75; 1501 * CHANNELS]);
+    feeder.push(&[-0.5; 500 * CHANNELS]);
+    link.controls.set_volume(0.5);
+    assert_eq!(renderer.render(&mut [0.0; 1500 * CHANNELS]), 1500);
+    feeder.flush(true, false, Some(1501));
+
+    // The device asks for real time audio before the next song has been decoded.
+    let mut out = vec![0.0; 240 * CHANNELS];
+    let mut rendered = 0;
+    for chunk in out.chunks_mut(17 * CHANNELS) {
+        rendered += renderer.render(chunk);
     }
-    assert_eq!(Flush::unpack(NONE), None);
+    assert_eq!(rendered, 120);
+    assert_eq!(link.cursor(), 2001);
+    let heard = left(&out);
+    assert!((heard[0] - 0.375).abs() < 0.001);
+    assert!(heard[..120].windows(2).all(|s| s[0] > s[1] && s[0] - s[1] < 0.005));
+    assert!(heard[119..].iter().all(|&x| x == 0.0));
+    assert_eq!(link.controls.underruns.load(Ordering::Relaxed), 0);
+    feeder.push(&[0.0; 1000 * CHANNELS]);
+    assert_eq!(renderer.render(&mut out), 240);
+    assert!(out.iter().all(|&x| x == 0.0));
+}
+
+#[test]
+fn the_last_sample_does_not_reappear_after_a_pause_in_a_pulled_output() {
+    let (mut feeder, mut renderer, link) = make(960, 8192);
+    feeder.push(&[0.75; 1501 * CHANNELS]);
+    pull_exact(&mut renderer, 1500);
+    feeder.flush(true, true, Some(1501));
+    feeder.push(&[0.0; 1000 * CHANNELS]);
+    pull_exact(&mut renderer, 1);
+    link.controls.paused.store(true, Ordering::Release);
+    assert_eq!(renderer.pull(&mut [0.0; 128]).state, StreamState::Paused);
+    link.controls.paused.store(false, Ordering::Release);
+    assert!(pull_exact(&mut renderer, 256).iter().all(|&x| x == 0.0));
+}
+
+#[test]
+fn repeated_flushes_keep_the_first_boundary_and_the_last_destination() {
+    for already_faded in [0, 7, 18] {
+        let (mut feeder, mut renderer, link) = make(RAMP, 8192);
+        feeder.push(&[0.5; 119 * CHANNELS]);
+        feeder.push(&[-0.5; 271 * CHANNELS]);
+        pull_exact(&mut renderer, 100);
+        feeder.flush(true, false, Some(119));
+        let mut fade = Vec::new();
+        if already_faded > 0 {
+            fade = pull_exact(&mut renderer, already_faded);
+        }
+        feeder.push(&[-0.8; 100 * CHANNELS]);
+        let to = feeder.flush(true, true, Some(490));
+        feeder.push(&[0.25; 120 * CHANNELS]);
+        fade.extend(pull_exact(&mut renderer, 19 - already_faded));
+        let heard = left(&fade);
+        assert!(heard.windows(2).all(|pair| pair[0] > pair[1]));
+        assert_eq!(heard.last(), Some(&0.0));
+        let start = left(&pull_exact(&mut renderer, RAMP as usize));
+        assert!(start[0] > 0. && start[0] < 0.01);
+        assert_eq!(start.last(), Some(&0.25));
+        assert_eq!(link.cursor(), to + u64::from(RAMP));
+    }
+}
+
+#[test]
+fn the_latest_flush_carries_both_positions_and_its_epoch_together() {
+    let (mut feeder, mut renderer, _) = make(RAMP, 8192);
+    feeder.pushed = u64::MAX - 3;
+    feeder.epoch = u16::MAX - 1;
+    let to = feeder.flush(true, true, Some(u64::MAX - 7));
+    renderer.take_flush();
+    assert_eq!(
+        renderer.flush,
+        Some(Flush { to, fade_until: u64::MAX - 7, epoch: u16::MAX, fade_out: true, fade_in: true })
+    );
+    feeder.flush(false, false, None);
+    renderer.take_flush();
+    assert_eq!(renderer.flush, Some(Flush { to, ..Default::default() }));
 }

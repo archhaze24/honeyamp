@@ -303,14 +303,14 @@ impl Stream {
 
     /// Drop everything that was not played yet. Returns the position at which new audio
     /// continues.
-    fn flush(&mut self, fade_out: bool, fade_in: bool) -> u64 {
+    fn flush(&mut self, fade_out: bool, fade_in: bool, boundary: Option<u64>) -> u64 {
         if let Some(resampler) = self.active_resampler() {
             resampler.reset();
         }
         self.session_rate = None;
         self.stretch = None;
         self.ended = false;
-        self.feeder.flush(fade_out, fade_in)
+        self.feeder.flush(fade_out, fade_in, boundary)
     }
 }
 
@@ -541,7 +541,7 @@ impl Core {
         let mut feeder = feeder;
         if self.upcoming.front().is_some_and(|queued| queued.start.is_some()) {
             // Playback starts in the middle of a track: ramp it in.
-            feeder.flush(false, true);
+            feeder.flush(false, true, None);
         }
         self.stream = Some(Stream {
             feeder,
@@ -1138,6 +1138,7 @@ impl Core {
     /// the current one are returned, in play order, for the caller to queue again or drop.
     fn abandon_stream(&mut self, fade_in: bool) -> VecDeque<Flight> {
         let position = self.current_position();
+        let boundary = self.flights.front().and_then(|flight| flight.end);
         let current = match self.flights.pop_front() {
             Some(front) => front.started.then_some(front.track.id),
             // A pending start is current too, but only a resumed track was announced.
@@ -1152,7 +1153,7 @@ impl Core {
         let rest = std::mem::take(&mut self.flights);
         self.decoding = None;
         if let Some(stream) = self.stream.as_mut() {
-            stream.flush(true, fade_in);
+            stream.flush(true, fade_in, boundary);
         }
         self.shared.timeline().clear();
         rest
@@ -1375,6 +1376,7 @@ impl Core {
     fn seek_flight(&mut self, index: usize, frame: u64, previous_end: Option<u64>) {
         let Some(target) = self.flights.get(index) else { return };
         let (id, rate, gain) = (target.track.id, target.info.sample_rate, target.track.gain);
+        let boundary = previous_end.or(target.end);
         // Keep a later track's decoder in place until the seek succeeds.
         let reuse = self.flights.len() == index + 1 && self.decoding.is_some();
         let mut decoding = match self.decoding.take_if(|_| reuse) {
@@ -1415,7 +1417,7 @@ impl Core {
         self.forget_stale_preopened();
         let Some(stream) = self.stream.as_mut() else { return };
         let fade_out = previous_end.is_none_or(|end| end > stream.link.cursor());
-        stream.flush(fade_out, true);
+        stream.flush(fade_out, true, boundary);
         let begin = match stream.begin_track(rate, self.speed, &mut self.resampled) {
             Ok(begin) => begin,
             Err(error) => {

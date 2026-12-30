@@ -150,9 +150,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** Press w to go back or e to go forward. Shift+Left and Shift+Right do the same.
 
-**Response** Each step moves ten seconds within the available audio. If a device reports no duration, `--:--` replaces the length and `w` explains why seeking is unavailable.
+**Response** Each step moves ten seconds on the song's timeline. For a local file, e past the end plays the next song from zero. If a device shows `--:--` for the length, w explains why seeking is unavailable.
 
-**Check** Pause with a minute left and type 3e, then 3w. The player moves ahead 30 seconds and back. In a text field the letters type and Shift with either arrow selects text.
+**Check** Pause with a minute left. Type 3e and 3w to go forward 30 seconds and back. Resume. Press w near the end. The next song should start only after the current one finishes. In text fields, Shift+Left and Shift+Right select text.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3278) · [seek](commands.md#seek) · [Route 03](routes.md#route-03) · [Route 16](routes.md#route-16) · [Route 18](routes.md#route-18)
 

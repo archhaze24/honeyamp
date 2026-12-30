@@ -89,7 +89,7 @@ impl PanelAudio {
 
     /// Reset interpolation now and discard pending audio on the next callback.
     pub fn clear(&mut self) {
-        self.feeder.flush(false, false);
+        self.feeder.flush(false, false, None);
         self.previous = None;
     }
 }

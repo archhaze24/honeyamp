@@ -300,6 +300,101 @@ fn stale_seeks_leave_a_pending_stream_open_alone() {
 }
 
 #[test]
+fn replacing_a_queue_during_the_last_ramp_never_plays_a_discarded_track() {
+    let dir = common::test_dir("flush_before_successor");
+    let file = |name: &str, level: i32| {
+        let path = dir.join(name);
+        common::write_wav_pcm(&path, RATE, 2, 16, &[level, -level].repeat(5000)).unwrap();
+        path
+    };
+    let silent = file("silence.wav", 0);
+    let loud = file("loud.wav", 16_384);
+    let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+    for left in [882, 881, 200, 1] {
+        let (engine, events, mut output) = pull_engine_with(RATE, config.clone());
+        engine.play(vec![Track::new(1, &silent), Track::new(2, &loud)]);
+        engine.sync();
+        assert!(output.pull_exact(5000 - left).iter().all(|&x| x == 0.));
+        engine.play_from(vec![Track::new(3, &silent)], Duration::ZERO, false);
+        engine.sync();
+        let audio = output.pull_to_end();
+        assert!(audio.iter().all(|&x| x == 0.), "discarded audio with {left} frames left");
+        assert_eq!(audio.len(), 2 * (5000 + left));
+        let seen = settle(&engine, &events);
+        assert_eq!(started(&seen), [1, 3]);
+        assert_eq!(finished(&seen), [3]);
+        assert_eq!(engine.underruns(), 0);
+    }
+}
+
+#[test]
+fn a_seek_near_the_end_fits_its_fade_in_the_remaining_frames() {
+    let dir = common::test_dir("short_seek_fade");
+    let current = dir.join("current.wav");
+    let queued = dir.join("next.wav");
+    common::write_wav_pcm(&current, RATE, 2, 16, &[16_384, -8192].repeat(5000)).unwrap();
+    common::write_wav_pcm(&queued, RATE, 2, 16, &[-16_384, 8192].repeat(5000)).unwrap();
+    for left in [881, 450, 154] {
+        let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+        let (engine, events, mut output) = pull_engine_with(RATE, config);
+        engine.play(vec![Track::new(1, &current), Track::new(2, &queued)]);
+        engine.sync();
+        output.pull_exact(5000 - left);
+        engine.seek_to_frame(0);
+        engine.sync();
+        let mut fade = output.pull_exact(left / 2);
+        fade.extend(output.pull_exact(left - left / 2));
+        for (i, pair) in fade.as_chunks::<2>().0.iter().enumerate() {
+            let t = (left - i - 1) as f32 / left as f32;
+            let expected = 0.5 * t * t * (3.0 - 2.0 * t);
+            assert!((pair[0] - expected).abs() < 1e-6, "fade {left} frame {i}: {} vs {expected}", pair[0]);
+            assert_eq!(pair[1], -0.5 * pair[0]);
+        }
+        let audio = output.pull_to_end();
+        assert_eq!(audio.len(), 20_000);
+        assert!(audio[..10_000].iter().step_by(2).all(|&x| x >= 0.0));
+        assert_eq!(finished(&settle(&engine, &events)), [1, 2]);
+    }
+}
+
+#[test]
+fn replacing_a_track_in_the_last_millisecond_has_no_full_scale_step() {
+    let dir = common::test_dir("flush_last_sample");
+    let file = |name: &str, level: i32| {
+        let path = dir.join(name);
+        common::write_wav_pcm(&path, RATE, 2, 16, &[level, -level].repeat(5000)).unwrap();
+        path
+    };
+    let current = file("current.wav", 16_384);
+    let queued = file("unwanted.wav", -16_384);
+    let silent = file("silence.wav", 0);
+    for left in [1, 23, 44] {
+        let config = EngineConfig { ramp: Duration::from_millis(20), ..EngineConfig::default() };
+        let (engine, events, mut output) = pull_engine_with(RATE, config);
+        engine.play(vec![Track::new(1, &current), Track::new(2, &queued)]);
+        engine.sync();
+        output.pull_exact(5000 - left);
+        engine.play_from(vec![Track::new(3, &silent)], Duration::ZERO, false);
+        engine.sync();
+
+        // End a callback exactly at the join and another during the release.
+        let mut audio = vec![0.5, -0.5];
+        audio.extend(output.pull_exact(left));
+        audio.extend(output.pull_exact(17));
+        audio.extend(output.pull_to_end());
+        assert_eq!(audio.len(), 2 * (5000 + left + 1));
+        for window in audio.as_chunks::<2>().0.windows(2) {
+            let [a, b] = window[1];
+            assert_eq!(a, -b);
+            assert!(a >= 0. && a <= window[0][0]);
+            assert!(window[0][0] - a < 0.01, "step with {left} frames before the join: {window:?}");
+        }
+        assert!(audio[2 * 120..].iter().all(|&x| x == 0.));
+        assert_eq!(finished(&settle(&engine, &events)), [3]);
+    }
+}
+
+#[test]
 fn a_seek_past_the_end_moves_on_to_the_next_track() {
     require_tools!("flac");
     let album = Album::new("transport_seek_end");
