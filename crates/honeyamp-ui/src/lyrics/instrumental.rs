@@ -1,22 +1,44 @@
-use gpui::{App, Div, FontWeight, Rgba, SharedString, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, AnyView, App, Div, FontWeight, Rgba, SharedString, StyleRefinement, Window, div, prelude::*, px,
+};
 
 use super::InstrumentalStyle;
-use crate::spectrum;
+use crate::{sized::LiveSlot, spectrum};
 
-/// The illustration animates without laying out the cover and track details.
+/// The shell draws the lyrics or the illustration beside the cached cover and
+/// track details. During a crossfade the panel draws the lyrics under the note.
 #[derive(Clone, Default)]
-pub struct PanelMark(crate::sized::LiveSlot<(InstrumentalStyle, f32)>);
+pub struct PanelOverlay(LiveSlot<PanelItem>);
 
-impl PanelMark {
+#[derive(Clone, Copy)]
+enum PanelItem {
+    Words,
+    Illustration(InstrumentalStyle, f32),
+}
+
+impl PanelOverlay {
     pub(crate) fn clear(&self) {
         self.0.clear();
     }
 
-    /// Draw beside the cached panel, within the space reserved by its label.
-    pub fn overlay(&self) -> gpui::AnyElement {
-        self.0.overlay(|(style, opacity), _, _| {
-            div().id("now-playing-illustration").size_full().opacity(opacity).child(Mark(style)).into_any_element()
-        })
+    pub(crate) fn words(&self) -> AnyElement {
+        self.0.focusable_placeholder(PanelItem::Words).size_full().into_any_element()
+    }
+
+    /// Mount beside the panel, preserving the position and clip of its placeholder.
+    pub fn draw(self, words: AnyView) -> impl Fn() -> AnyElement {
+        move || {
+            let words = words.clone();
+            self.0.overlay(move |item, _, _| match item {
+                PanelItem::Words => words.cached(StyleRefinement::default().size_full()).into_any_element(),
+                PanelItem::Illustration(style, opacity) => div()
+                    .id("now-playing-illustration")
+                    .size_full()
+                    .opacity(opacity)
+                    .child(Mark(style))
+                    .into_any_element(),
+            })
+        }
     }
 }
 
@@ -24,7 +46,7 @@ pub(crate) fn panel(
     label: SharedString,
     color: Rgba,
     style: Option<InstrumentalStyle>,
-    overlay: Option<&PanelMark>,
+    overlay: Option<&PanelOverlay>,
     opacity: f32,
 ) -> Div {
     div()
@@ -47,7 +69,9 @@ pub(crate) fn panel(
                 .h(px(if style == InstrumentalStyle::Pulse { 50.0 } else { 54.0 }))
                 .min_h_0()
                 .child(match overlay {
-                    Some(mark) => mark.0.placeholder((style, opacity)).size_full().into_any_element(),
+                    Some(overlay) => {
+                        overlay.0.placeholder(PanelItem::Illustration(style, opacity)).size_full().into_any_element()
+                    }
                     None => Mark(style).into_any_element(),
                 })
         }))

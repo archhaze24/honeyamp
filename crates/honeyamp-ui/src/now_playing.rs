@@ -18,8 +18,8 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 pub(crate) use focus::LinkFocus;
 use gpui::{
-    AnyElement, AnyView, App, Div, FontWeight, IntoElement, MouseButton, RenderImage, SharedString, StyleRefinement,
-    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, AnyView, App, Div, Entity, FontWeight, IntoElement, MouseButton, RenderImage, SharedString,
+    StyleRefinement, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -28,7 +28,7 @@ use crate::{
     fades::{self, CoverPicture, Layers, Swap, cover_layer},
     icon::{Icon, icon},
     images::ImageStore,
-    lyrics::{LyricsNote, LyricsStyle, lyrics_note},
+    lyrics::{LyricsNote, LyricsStyle, LyricsView, PanelOverlay, instrumental, lyrics_note},
     marquee::{marquee, marquee_when},
     motion::{Clock, Easing, Motion, Time, Tween},
     sized::sized,
@@ -390,7 +390,7 @@ pub struct NowPlaying {
     fades: Option<PanelFrame>,
     lyrics: Option<AnyView>,
     note: Option<LyricsNote>,
-    mark: Option<crate::lyrics::PanelMark>,
+    overlay: Option<PanelOverlay>,
     credit: Option<SharedString>,
     link_cursor: Option<usize>,
     on_link: Option<LinkHandler>,
@@ -408,7 +408,7 @@ impl NowPlaying {
             fades: None,
             lyrics: None,
             note: None,
-            mark: None,
+            overlay: None,
             credit: None,
             link_cursor: None,
             on_link: None,
@@ -451,9 +451,16 @@ impl NowPlaying {
         self
     }
 
-    /// Draw the instrumental mark in a separate layer of the shell.
-    pub fn panel_mark(mut self, mark: crate::lyrics::PanelMark) -> Self {
-        self.mark = Some(mark);
+    /// Reserve space for the shell to draw the lyrics or instrumental illustration.
+    pub fn panel_lyrics(mut self, lyrics: &Entity<LyricsView>, overlay: PanelOverlay, cx: &App) -> Self {
+        overlay.clear();
+        let view = lyrics.read(cx);
+        self.lyrics = view.has_content().then(|| AnyView::from(lyrics.clone()));
+        // Keep the fading last lines inline so their final frame also
+        // removes the empty viewport and its mouse handlers from this panel.
+        if self.lyrics.is_none() || !view.is_empty() {
+            self.overlay = Some(overlay);
+        }
         self
     }
 
@@ -783,9 +790,6 @@ fn type_of(shape: Shape) -> (TextSize, TextSize) {
 impl RenderOnce for NowPlaying {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
-        if let Some(mark) = &self.mark {
-            mark.clear();
-        }
         let fades = self.fades.clone().unwrap_or_else(|| PanelFrame::still(&self.track));
         for (cover, _) in &fades.covers {
             ImageStore::track_option(cx, cover.hero.as_ref());
@@ -840,7 +844,17 @@ impl RenderOnce for NowPlaying {
                 if self.lyrics.is_none() && note.is_none() && credit.is_none() {
                     return None;
                 }
-                let view = self.lyrics.clone().map(|view| view.cached(StyleRefinement::default().size_full()));
+                let view = self.lyrics.clone().map(|view| {
+                    // Keep the words behind a fading note and inside the layout fade.
+                    if let Some(overlay) = &self.overlay
+                        && note.is_none()
+                        && arrival == 1.0
+                    {
+                        overlay.words()
+                    } else {
+                        view.cached(StyleRefinement::default().size_full()).into_any_element()
+                    }
+                });
                 // Keep the footer outside the scrolling viewport, even on a wrapped line.
                 Some(
                     area.relative()
@@ -869,11 +883,11 @@ impl RenderOnce for NowPlaying {
                                 LyricsNote::Missing(text) => text,
                                 LyricsNote::Illustrated(label, style) => {
                                     return area.child(
-                                        crate::lyrics::instrumental::panel(
+                                        instrumental::panel(
                                             label,
                                             palette.accent_soft,
                                             style,
-                                            self.mark.as_ref(),
+                                            self.overlay.as_ref(),
                                             opacity * arrival,
                                         )
                                         .opacity(opacity),

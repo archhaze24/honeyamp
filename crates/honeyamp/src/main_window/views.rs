@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, Point, RenderImage, Rgba,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, Point, RenderImage, Rgba,
     SharedString, StyleRefinement, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
@@ -1151,7 +1151,7 @@ pub(crate) struct NowPlayingView {
     link_cursor: usize,
     /// Where the buttons under the track wrapped when last laid out.
     web_rows: WebLinkRows,
-    pub(super) mark: honeyamp_ui::lyrics::PanelMark,
+    pub(super) overlay: honeyamp_ui::lyrics::PanelOverlay,
 }
 
 impl EventEmitter<TrackLink> for NowPlayingView {}
@@ -1175,7 +1175,7 @@ impl NowPlayingView {
             focus: cx.focus_handle(),
             link_cursor: 0,
             web_rows: WebLinkRows::new(),
-            mark: Default::default(),
+            overlay: Default::default(),
         }
     }
 
@@ -1371,7 +1371,6 @@ impl Render for NowPlayingView {
         }
         let track = self.current_track();
         let fades = self.fades.frame(now);
-        let has_lyrics = self.lyrics.read(cx).has_content();
         let focused = self.focus.is_focused(window);
         let entity = cx.entity();
         let web_links = self.web_links(cx);
@@ -1385,9 +1384,8 @@ impl Render for NowPlayingView {
         div().track_focus(&self.focus).size_full().child(
             panel
                 .fades(fades)
-                .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
+                .panel_lyrics(&self.lyrics, self.overlay.clone(), cx)
                 .note(self.no_lyrics.clone().filter(|_| self.shown.is_some()))
-                .panel_mark(self.mark.clone())
                 // An outgoing view may still be fading, but its replacement has no words.
                 .credit(self.lyrics_credit.clone().filter(|_| !self.lyrics.read(cx).is_empty()))
                 .link_cursor(focused.then_some(self.link_cursor))

@@ -29,18 +29,28 @@ impl<T: Copy + 'static> LiveSlot<T> {
         self.0.set(None);
     }
 
-    /// Whether the last layout placed the detail inside the viewport.
+    /// Whether the last layout reserved a place for the overlay.
     pub fn visible(&self) -> bool {
         self.0.get().is_some()
     }
 
     /// Reserve the same space the detail would occupy inline.
     pub fn placeholder(&self, data: T) -> Canvas<()> {
+        self.reserve(data, false)
+    }
+
+    /// Keep a keyboard focus target in the dispatch tree even if layout
+    /// leaves no room for it, for example below several rows of links.
+    pub(crate) fn focusable_placeholder(&self, data: T) -> Canvas<()> {
+        self.reserve(data, true)
+    }
+
+    fn reserve(&self, data: T, focusable: bool) -> Canvas<()> {
         let slot = self.clone();
         canvas(
             move |bounds, window, _| {
                 let mask = window.content_mask();
-                if bounds.intersects(&mask.bounds) {
+                if focusable || bounds.intersects(&mask.bounds) {
                     slot.0.set(Some(Placement { bounds, mask, data }));
                 }
             },
@@ -48,7 +58,7 @@ impl<T: Copy + 'static> LiveSlot<T> {
         )
     }
 
-    /// Mount after the cached sibling. Only visible details request frames.
+    /// Mount after the cached sibling with the placeholder's content mask.
     pub fn overlay(&self, build: impl FnOnce(T, &mut Window, &mut App) -> AnyElement + 'static) -> AnyElement {
         let slot = self.clone();
         canvas(
