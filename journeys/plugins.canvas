@@ -325,7 +325,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. External plugins show a red warning about running with your permissions on this computer. Check for background POST requests and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
+      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nScroll through the requested permissions with `j`.\n\n**Response** Each step scrolls 44 px. External plugins show a red warning about your computer permissions. Check Background notifications, any sites the plugin can send data to and unavailable functions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-service-review.gif) · [[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1311) · [[routes#Route 10|↗10]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "P25",
@@ -345,7 +345,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Install without access\n\n`← then Space or Enter`\n\nMove left from Cancel and clear Allow and enable.\n\n**Response** The check mark fades over 180 ms. After installation, the plugin stays disabled and Enable takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-package.gif) · [[plugins#P26|P26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L423) · [[routes#Route 10|↗10]]"
+      "text": "### Install without access\n\n`← then Space or Enter`\n\nMove left from Cancel and clear Allow and enable.\n\n**Response** The check mark fades over 180 ms. After installation, the plugin stays disabled and Enable takes focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-package.gif) · [[plugins#P26|P26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L463) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P27",
@@ -384,7 +384,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Inspect permissions\n\n`p · Shift+Tab · Enter or Space · Esc`\n\nIn Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.\n\n**Response** The dialog lists requested permissions by category. Press Shift+Tab to move from Close to Technical details. The outline stays visible while scrolling.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif) · [[plugins#P30|P30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L450)"
+      "text": "### Inspect permissions\n\n`p · Shift+Tab · Enter or Space · Esc`\n\nIn Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.\n\n**Response** Check which changes the plugin receives under Background notifications. Read access appears separately. Shift+Tab goes from Close to Technical details. Scroll to check the outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif) · [[plugins#P30|P30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L490)"
     },
     {
       "id": "P31",
@@ -394,7 +394,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Review permissions before enabling\n\n`Enter`\n\nPress Enter on Enable.\n\n**Response** The dialog lists permissions and explains any unavailable functions. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L244) · [[routes#Route 10|↗10]]"
+      "text": "### Review permissions before enabling\n\n`Enter`\n\nPress Enter on Enable.\n\n**Response** Check the data sent to the plugin under Background notifications, if listed. The dialog also explains unavailable functions. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L244) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P32",
@@ -454,7 +454,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Keep a plugin enabled\n\n`Shift+Tab from Cancel · Space to toggle · Tab back to Cancel`\n\nIn Settings → Plugins, select the update in Find plugins. For a local file, choose Install from file…\n\n**Response** Review the permissions. A checkmark keeps the plugin enabled and signed in. New event subscriptions need fresh approval. For a file, check the box if available.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L239)"
+      "text": "### Keep a plugin enabled\n\n`Shift+Tab from Cancel · Space to toggle · Tab back to Cancel`\n\nIn Settings → Plugins, select the update in Find plugins. For a local file, choose Install from file…\n\n**Response** New access lists added notifications. A catalog update that adds them has no checkbox. For file updates, a checkbox may let you grant all access and keep your sign-in.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L239)"
     },
     {
       "id": "P38",

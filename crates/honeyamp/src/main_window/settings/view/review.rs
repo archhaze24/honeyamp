@@ -1,5 +1,5 @@
 //! Show the permissions before the account choice and package metadata.
-use honeyamp_plugins::{Manifest, Permission, Runtime};
+use honeyamp_plugins::{Manifest, Permission, Runtime, manifest::EventTopic};
 
 use super::*;
 use crate::main_window::settings::{Review, plugins::sign_in_effect};
@@ -29,6 +29,8 @@ fn purpose(manifest: &Manifest) -> String {
 #[derive(Default)]
 struct Access {
     new: Vec<String>,
+    new_events: Vec<EventTopic>,
+    events: Vec<EventTopic>,
     player: Vec<String>,
     library: Vec<String>,
     network: Vec<String>,
@@ -39,12 +41,39 @@ struct Access {
     radio_added: bool,
 }
 
+fn event_name(topic: EventTopic) -> &'static str {
+    tr(match topic {
+        EventTopic::Player => "settings-section-playback",
+        EventTopic::Library => "settings-section-library",
+        EventTopic::Playlists => "settings-playlists",
+    })
+}
+
+fn event_label(topic: EventTopic) -> String {
+    tr(match topic {
+        EventTopic::Player => "plugins-player-events",
+        EventTopic::Library => "plugins-library-events",
+        EventTopic::Playlists => "plugins-playlist-events",
+    })
+    .to_owned()
+}
+
 fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
     use Permission::*;
     let mut groups = Access::default();
     for permission in &manifest.permissions {
         let (group, label) = match permission {
-            PlayerEvents => (&mut groups.player, tr("plugins-player-events").to_owned()),
+            PlayerEvents => {
+                // Compare what the host delivers, including the implicit player subscription.
+                for topic in EventTopic::ALL.into_iter().filter(|&t| manifest.subscribes(t)) {
+                    if previous.is_some_and(|p| !p.subscribes(topic)) {
+                        groups.new_events.push(topic);
+                    } else {
+                        groups.events.push(topic);
+                    }
+                }
+                continue;
+            }
             PlayerRead => (&mut groups.player, tr("plugins-player-read").to_owned()),
             PlaybackControl => (&mut groups.player, tr("plugins-playback-control").to_owned()),
             Panel => (&mut groups.player, tr("plugins-panel").to_owned()),
@@ -137,6 +166,10 @@ pub(super) fn permission_summary(manifest: &Manifest, bundled: bool) -> String {
     }
     if !groups.redirects.is_empty() {
         parts.push(format!("{} {}", tr("plugins-audio-redirect"), groups.redirects.join(", ")));
+    }
+    if !groups.events.is_empty() {
+        parts.push(tr("plugins-events-title").to_owned());
+        parts.push(groups.events.into_iter().map(event_name).collect::<Vec<_>>().join(", "));
     }
     parts.extend(groups.player);
     parts.extend(groups.library);
@@ -339,8 +372,12 @@ impl View<'_> {
             return body;
         }
         let groups = access(manifest, old.filter(|_| review.updating()));
-        if !groups.new.is_empty() {
-            body = body.child(group("modified", "plugins-new-access", list(groups.new), true));
+        let events = |topics: Vec<EventTopic>| list(topics.into_iter().map(event_label).collect());
+        if !groups.new.is_empty() || !groups.new_events.is_empty() {
+            let added = list(groups.new).when(!groups.new_events.is_empty(), |content| {
+                content.child(bold().child(tr("plugins-events-title"))).child(events(groups.new_events))
+            });
+            body = body.child(group("modified", "plugins-new-access", added, true));
         }
         if !groups.web.is_empty() {
             let info = column().gap(px(6.)).child(div().child(tr("plugins-web-warning"))).child(pills(groups.web));
@@ -399,6 +436,9 @@ impl View<'_> {
         }
         if !groups.library.is_empty() {
             body = body.child(group("library", "settings-section-library", list(groups.library), false));
+        }
+        if !groups.events.is_empty() {
+            body = body.child(group("radio", "plugins-events-title", events(groups.events), false));
         }
         if !groups.player.is_empty() {
             body = body.child(group("general", "settings-permissions", list(groups.player), false));
@@ -504,6 +544,85 @@ impl View<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use EventTopic::{Library, Player, Playlists};
+
+    fn listener() -> Manifest {
+        Manifest::parse(
+            br#"{
+                "api":1, "id":"listener", "version":"1.0.0", "name":"Listener", "runtime":"wasm",
+                "permissions":["player_events", "library_read", "playlist_read"]
+            }"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn install_details_and_enable_show_each_requested_notification_once() {
+        use crate::main_window::settings::plugins::Operation;
+        use honeyamp_plugins::{Package, Registry};
+
+        let mut manifest = listener();
+        manifest.subscriptions.extend([Library, Playlists]);
+        let package = Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap();
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        registry.install(&package, "local").unwrap();
+        let entry = registry.get(&manifest.id).unwrap();
+        assert!(!entry.enabled);
+        for review in [
+            Review::install(package, &[]),
+            Review::installed(&entry, Operation::Details),
+            Review::installed(&entry, Operation::Enable),
+        ] {
+            assert!(review.shows_access());
+            let groups = access(&review.manifest, None);
+            assert_eq!(groups.events, [Player, Library, Playlists]);
+            assert!(groups.new_events.is_empty());
+            assert_eq!(groups.library, [tr("plugins-library-read"), tr("plugins-playlist-read")]);
+            let summary = permission_summary(&review.manifest, false);
+            let descriptions = ["plugins-player-events", "plugins-library-events", "plugins-playlist-events"];
+            for (topic, key) in groups.events.into_iter().zip(descriptions) {
+                assert!(summary.contains(event_name(topic)));
+                assert!(!summary.contains(topic.method()));
+                assert_eq!(event_label(topic), tr(key));
+            }
+        }
+    }
+
+    #[test]
+    fn reading_a_topic_does_not_subscribe_to_its_notifications() {
+        let mut manifest = listener();
+        assert_eq!(access(&manifest, None).events, [Player]);
+        manifest.permissions.remove(&Permission::PlayerEvents);
+        manifest.permissions.insert(Permission::PlayerRead);
+        assert!(access(&manifest, None).events.is_empty());
+        assert!(!permission_summary(&manifest, false).contains(tr("plugins-events-title")));
+        assert_eq!(access(&listener(), Some(&manifest)).new_events, [Player]);
+    }
+
+    #[test]
+    fn updates_highlight_only_new_subscriptions_even_when_read_access_is_unchanged() {
+        let old = listener();
+        let mut next = old.clone();
+        next.subscriptions.extend([Player, Library]);
+        let added = access(&next, Some(&old));
+        assert!(added.new.is_empty());
+        assert_eq!(added.new_events, [Library]);
+        assert_eq!(added.events, [Player]);
+
+        let mut changed = next.clone();
+        changed.subscriptions = [Playlists].into();
+        let replaced = access(&changed, Some(&next));
+        assert_eq!(replaced.new_events, [Playlists]);
+        assert_eq!(replaced.events, [Player]);
+        assert!(access(&old, Some(&changed)).new_events.is_empty());
+        assert!(access(&changed, Some(&changed)).new_events.is_empty());
+
+        let mut both = next.clone();
+        both.subscriptions.insert(Playlists);
+        let extended = access(&both, Some(&next));
+        assert_eq!(extended.events, [Player, Library]);
+        assert_eq!(extended.new_events, [Playlists]);
+    }
 
     #[test]
     fn review_uses_the_same_action_label_for_purpose_and_autostart() {

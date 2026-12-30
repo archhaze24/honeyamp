@@ -415,7 +415,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** Scroll through the requested permissions with `j`.
 
-**Response** Each step scrolls 44 px. External plugins show a red warning about running with your permissions on this computer. Check for background POST requests and unavailable functions.
+**Response** Each step scrolls 44 px. External plugins show a red warning about your computer permissions. Check Background notifications, any sites the plugin can send data to and unavailable functions.
 
 **Check** Check which sites receive sign-in details, whether the plugin can read them and where it can redirect playback. Try a lyrics plugin with extra permissions. Any approval checkbox stays visible as you scroll. Tab reaches the buttons.
 
@@ -453,7 +453,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Space or Enter toggles the checkbox. Press Tab for Cancel and Tab again for Install. Clearing the box keeps the countdown. Esc discards the choice.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L423) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L463) · [Route 10](routes.md#route-10)
 
 - GIF · [The Echo package checkbox clears before the countdown ends](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-package.gif)
 
@@ -526,11 +526,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** In Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.
 
-**Response** The dialog lists requested permissions by category. Press Shift+Tab to move from Close to Technical details. The outline stays visible while scrolling.
+**Response** Check which changes the plugin receives under Background notifications. Read access appears separately. Shift+Tab goes from Close to Technical details. Scroll to check the outline.
 
 **Check** Press Enter or Space for the ID, license and links. Esc returns to the same row without changing access. Even mid-expansion, the text fades in place.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L450)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L490)
 
 - GIF · [Install the sample plugin Echo without enabling it, then expand Technical details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-install.gif)
 - GIF · [Open Technical details. Press Shift+Tab for the author link, then Tab and Space to collapse the details.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/de5ae9535cb3e900b0f6c65a7140b12c65ea5538/clips/settings-technical.gif)
@@ -546,7 +546,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** Press Enter on Enable.
 
-**Response** The dialog lists permissions and explains any unavailable functions. Cancel has focus.
+**Response** Check the data sent to the plugin under Background notifications, if listed. The dialog also explains unavailable functions. Cancel has focus.
 
 **Check** Esc returns to Enable. A revoked or disconnected package offers Find plugins or Catalogs to help you update or reconnect.
 
@@ -652,7 +652,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** In Settings → Plugins, select the update in Find plugins. For a local file, choose Install from file…
 
-**Response** Review the permissions. A checkmark keeps the plugin enabled and signed in. New event subscriptions need fresh approval. For a file, check the box if available.
+**Response** New access lists added notifications. A catalog update that adds them has no checkbox. For file updates, a checkbox may let you grant all access and keep your sign-in.
 
 **Check** If the box is missing or unchecked, Update disables the plugin and clears its saved sign-in. Enabling it again does not restore the sign-in. File updates have no checkbox if you enter sign-in details in honeyamp's own form.
 
@@ -670,7 +670,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** Sandboxed plugins only have the access you grant in honeyamp. A switch to External adds a red warning. The program can then use your computer permissions, including access to your files.
 
-**Check** Esc keeps the old version. After updating, check the version. If the plugin is off, Enable has focus. You can enable it as a guest.
+**Check** Esc keeps the old version and its permissions. Check the version after updating. If Enable has focus, approve access there to resume notifications, even as a guest.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L564)
 

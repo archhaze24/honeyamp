@@ -425,7 +425,7 @@
       "title": "Read package permissions",
       "trigger": "Scroll through the requested permissions with `j`.",
       "state": "Package review.",
-      "response": "Each step scrolls 44 px. External plugins show a red warning about running with your permissions on this computer. Check for background POST requests and unavailable functions.",
+      "response": "Each step scrolls 44 px. External plugins show a red warning about your computer permissions. Check Background notifications, any sites the plugin can send data to and unavailable functions.",
       "check": "Check which sites receive sign-in details, whether the plugin can read them and where it can redirect playback. Try a lyrics plugin with extra permissions. Any approval checkbox stays visible as you scroll. Tab reaches the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#check-a-plugin-before-installing",
@@ -458,7 +458,7 @@
       "check": "Space or Enter toggles the checkbox. Press Tab for Cancel and Tab again for Install. Clearing the box keeps the countdown. Esc discards the choice.",
       "keys": "← then Space or Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L423",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L463",
       "clips": [
         "settings-package.gif"
       ]
@@ -522,11 +522,11 @@
       "title": "Inspect permissions",
       "trigger": "In Settings, open Plugins and select the plugin. Choose Permissions and details or press `p` outside file and folder pickers.",
       "state": "Installed from a catalog or file.",
-      "response": "The dialog lists requested permissions by category. Press Shift+Tab to move from Close to Technical details. The outline stays visible while scrolling.",
+      "response": "Check which changes the plugin receives under Background notifications. Read access appears separately. Shift+Tab goes from Close to Technical details. Scroll to check the outline.",
       "check": "Press Enter or Space for the ID, license and links. Esc returns to the same row without changing access. Even mid-expansion, the text fades in place.",
       "keys": "p · Shift+Tab · Enter or Space · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L450",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L490",
       "clips": [
         "settings-install.gif",
         "settings-technical.gif",
@@ -540,7 +540,7 @@
       "title": "Review permissions before enabling",
       "trigger": "Press Enter on Enable.",
       "state": "A disabled plugin's page.",
-      "response": "The dialog lists permissions and explains any unavailable functions. Cancel has focus.",
+      "response": "Check the data sent to the plugin under Background notifications, if listed. The dialog also explains unavailable functions. Cancel has focus.",
       "check": "Esc returns to Enable. A revoked or disconnected package offers Find plugins or Catalogs to help you update or reconnect.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
@@ -633,7 +633,7 @@
       "title": "Keep a plugin enabled",
       "trigger": "In Settings → Plugins, select the update in Find plugins. For a local file, choose Install from file…",
       "state": "An enabled plugin has an update.",
-      "response": "Review the permissions. A checkmark keeps the plugin enabled and signed in. New event subscriptions need fresh approval. For a file, check the box if available.",
+      "response": "New access lists added notifications. A catalog update that adds them has no checkbox. For file updates, a checkbox may let you grant all access and keep your sign-in.",
       "check": "If the box is missing or unchecked, Update disables the plugin and clears its saved sign-in. Enabling it again does not restore the sign-in. File updates have no checkbox if you enter sign-in details in honeyamp's own form.",
       "keys": "Shift+Tab from Cancel · Space to toggle · Tab back to Cancel",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
@@ -647,7 +647,7 @@
       "trigger": "Choose Update after five seconds for Sandboxed or ten for External.",
       "state": "A newer package from the original catalog or a local file from the same source.",
       "response": "Sandboxed plugins only have the access you grant in honeyamp. A switch to External adds a red warning. The program can then use your computer permissions, including access to your files.",
-      "check": "Esc keeps the old version. After updating, check the version. If the plugin is off, Enable has focus. You can enable it as a guest.",
+      "check": "Esc keeps the old version and its permissions. Check the version after updating. If Enable has focus, approve access there to resume notifications, even as a guest.",
       "keys": "Tab from Cancel then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
       "clips": [

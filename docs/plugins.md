@@ -15,6 +15,21 @@ Look for the plugin type next to the version. Check the author and the requested
   They can change files and use the network even when network access is off in honeyamp.
   Only run plugins you trust. Check the red warning before you confirm. The wait is ten seconds.
 
+**Background notifications** shows which changes honeyamp sends to the plugin.
+For example, renaming a playlist in **Local library** sends the plugin a count of
+playlist changes since honeyamp started. The count doesn't identify the playlist.
+The permission **Read all local playlists and their tracks** lets the plugin compare
+your playlists to find the change. Playlists in music services don't trigger these
+notifications, even if you save them offline.
+
+Check **New access** before updating. A catalog update that adds notifications
+has no checkbox. **Update** disables the plugin and clears its saved sign-in.
+Choose **Enable** on the plugin page to review the permissions, then **Allow and enable** to approve them.
+Some [file updates](#updating-a-plugin-with-a-saved-account) offer a checkbox
+below the permissions. Check it before **Update** to grant all listed permissions
+and keep your sign-in. Press Esc to keep the current version and its permissions.
+To stop notifications later, [disable the plugin](#open-a-plugin).
+
 You approve all listed permissions together. Clear **Allow and enable** to install a new plugin
 without giving it access, or press Esc to cancel. You can check the type again under
 **Permissions and details** on the plugin page.
