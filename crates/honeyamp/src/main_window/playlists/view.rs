@@ -4,8 +4,8 @@ use crate::backend::keys::grid_key;
 use honeyamp_core::library::{Album, Track};
 use honeyamp_ui::{
     album_grid::{
-        AlbumDetails, AlbumTrack, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PanelLayout, PlaylistEvent,
-        TrackSource, VisualChanged, fallback_colors,
+        AlbumDetails, AlbumTrack, CoverChange, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PanelLayout,
+        PlaylistEvent, TrackSource, VisualChanged, fallback_colors,
     },
     format::duration,
     motion::{Clock, Spring},
@@ -164,6 +164,23 @@ impl Board {
 
     pub(in crate::main_window) fn track_art(&self, index: usize) -> Option<AlbumKey> {
         self.key(&self.editor.as_ref()?.playlist.entries.get(index)?.track)
+    }
+
+    /// A playlist collage can still show an album the library grid evicted.
+    /// Custom covers belong to the playlist and follow its own revision.
+    pub(in crate::main_window) fn retain_album_covers(&self, change: impl Fn(AlbumKey) -> CoverChange, cx: &mut App) {
+        let Some(grid) = &self.grid else { return };
+        let refresh = |key: AlbumKey| {
+            if self.art.layers.contains_key(&(key.0 as i64)) || change(key) == CoverChange::Keep {
+                CoverChange::Keep
+            } else {
+                // A failed load never reaches a collage, so don't leave an
+                // obsolete image waiting indefinitely for a replacement.
+                CoverChange::Remove
+            }
+        };
+        self.images.borrow_mut().retain(|&key, _| refresh(key) == CoverChange::Keep);
+        grid.update(cx, |grid, cx| grid.retain_covers(refresh, cx));
     }
 
     pub(in crate::main_window) fn sync_covers(&self, rows: std::ops::Range<usize>, cx: &mut App) {

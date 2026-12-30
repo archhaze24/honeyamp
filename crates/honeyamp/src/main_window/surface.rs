@@ -336,9 +336,10 @@ impl MainWindow {
             self.dismiss_menu(cx);
         }
         self.grid.update(cx, |grid, cx| {
-            grid.retain_covers(change, cx);
+            grid.retain_covers(&change, cx);
             grid.retain_visual_albums(present, cx);
         });
+        self.playlists.retain_album_covers(change, cx);
     }
 
     pub(crate) fn grid_cover_failed(&mut self, albums: &[AlbumKey], cx: &mut Context<Self>) {
