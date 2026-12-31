@@ -24,8 +24,8 @@
 //! # Threads
 //!
 //! - The **player thread** owns the queue, the user data and the audio engine, and is the
-//!   only one that changes them. It wakes on requests and engine events, and 30 times a
-//!   second while playing to publish the position. A panic on it is reported as
+//!   only one that changes them. It wakes on requests and engine events, and while playing
+//!   to publish the position at the interface's cadence. A panic on it is reported as
 //!   [`PlayerEvent::Error`] and ends the other threads.
 //! - The **user data thread** writes plays, lyric offsets, settings and the session, and
 //!   keeps trying while another program holds the database.
@@ -101,7 +101,7 @@ mod waveform;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -440,7 +440,7 @@ pub struct ExternalLyrics {
 pub enum Update {
     /// The state changed.
     State(Arc<PlayerState>),
-    /// The position while playing, about 30 times a second.
+    /// The position while playing, about 30 times a second with a visible window.
     Position {
         /// The entry playing.
         entry: EntryId,
@@ -536,7 +536,7 @@ pub struct PlayerOptions {
     /// How long a start may take before it counts as failed: the player then reports it
     /// and stops instead of showing "playing" without sound.
     pub start_timeout: Duration,
-    /// Whether [`Update::Position`] is published about 30 times a second while playing.
+    /// Whether to publish [`Update::Position`] while playing. See [`Player::set_position_visible`].
     /// An interface that reads [`Player::position`] when it draws can switch it off, so
     /// that nothing piles up while it does not take in updates.
     pub position_updates: bool,
@@ -676,6 +676,7 @@ pub fn is_player_command(command: &Command) -> bool {
 
 /// What reaches the player thread.
 pub(crate) enum Input {
+    PositionVisible(bool),
     Request(Request),
     SeekFor(EntryId, Change),
     Engine(honeyamp_audio::Event),
@@ -773,7 +774,7 @@ impl Player {
         })?;
         let spectrum = engine.spectrum_tap();
         let engine_stats = engine.stats();
-        let position: core::PositionSlot = Arc::new(Mutex::new(None));
+        let position: core::PositionSlot = Arc::default();
         let search_shared = Arc::new(search::SearchShared::new(options.search_threads)?);
         let search = search::SearchClient::start(search_shared.clone(), publish.clone())?;
         let waveform_dir = options.cache_dir.join("waveforms");
@@ -951,16 +952,21 @@ impl Player {
         self.search.handle().albums()
     }
 
-    /// The track shown as playing and the position in it, as of the player's last look
-    /// (about 30 times a second while playing): cheap enough to call whenever the
-    /// interface draws. `None` when nothing plays.
+    /// Use the normal 30 Hz clock for the visible player (the default).
+    /// When hidden, publish only as often as the system media controls need.
+    pub fn set_position_visible(&self, visible: bool) {
+        let _ = self.input.send(Input::PositionVisible(visible));
+    }
+
+    /// The track shown as playing and the position in it. Cheap enough to
+    /// call whenever the interface draws. `None` when nothing plays.
     pub fn position(&self) -> Option<(EntryId, Duration)> {
         self.progress().map(|p| (p.entry, p.position))
     }
 
     /// Return position and listening time from the same engine update.
     pub fn progress(&self) -> Option<PlaybackProgress> {
-        *self.position.lock().unwrap_or_else(PoisonError::into_inner)
+        self.position.lock().unwrap_or_else(PoisonError::into_inner).read(&self.engine_stats)
     }
 
     /// The tap for a spectrum visualiser: a handle to read the samples being heard from

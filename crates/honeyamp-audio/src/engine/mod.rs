@@ -262,6 +262,7 @@ pub(crate) enum Command {
 #[derive(Clone)]
 pub struct EngineStats {
     controls: Arc<Controls>,
+    engine: std::sync::Weak<Shared>,
 }
 
 /// A reading of [`EngineStats`].
@@ -280,6 +281,12 @@ pub struct EngineReading {
 }
 
 impl EngineStats {
+    /// Read the audible position under the same short lock as [`Engine::position`].
+    /// The handle does not keep the engine or its audio output alive.
+    pub fn position(&self) -> Option<Position> {
+        self.engine.upgrade()?.timeline().position()
+    }
+
     /// The counters now. A few relaxed loads: cheap enough for every frame.
     pub fn read(&self) -> EngineReading {
         let controls = &self.controls;
@@ -640,10 +647,10 @@ impl Engine {
         self.shared.controls.underruns.load(Ordering::Relaxed)
     }
 
-    /// A handle that reads how the engine is doing from any thread, for a debug overlay;
-    /// it outlives nothing it should not, holding only the engine's shared counters.
+    /// Read counters and the audible position from any thread without
+    /// keeping the engine alive.
     pub fn stats(&self) -> EngineStats {
-        EngineStats { controls: Arc::clone(&self.shared.controls) }
+        EngineStats { controls: Arc::clone(&self.shared.controls), engine: Arc::downgrade(&self.shared) }
     }
 
     /// Wait until the engine thread has worked through every command sent before this call.

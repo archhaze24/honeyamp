@@ -35,7 +35,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext, RenderImage, WeakEntity};
@@ -122,21 +122,13 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     let cover_options = player_options.covers.clone();
     let cache_dir = player_options.cache_dir.clone();
     let to_main = events.clone();
-    let positions = Arc::new(Mutex::new(PositionFeed::default()));
-    let feed = positions.clone();
     let core = CorePlayer::start(player_options, move |update| {
-        if let Update::Position { entry, position } = &update
-            && !feed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).forward(
-                *entry,
-                *position,
-                Instant::now(),
-            )
-        {
-            return;
-        }
         // The app is gone when nobody listens: nothing to do.
         let _ = to_main.try_send(Event::Update(update));
     })?;
+
+    // A background launch may never open a main window.
+    core.set_position_visible(false);
 
     // The same cover cache as the player's, which `cache-build` fills.
     let cache = CoverCache::new(cover_options);
@@ -190,34 +182,9 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     })
     .detach();
     Ok(Backend {
-        player: Box::new(LivePlayer { shared: shared.clone(), positions }),
+        player: Box::new(LivePlayer { shared: shared.clone() }),
         covers: Box::new(LiveCovers { shared, cache_dir }),
     })
-}
-
-/// The core still tracks every tick. With the window hidden, keep the media
-/// clock within a tenth of a second and send jumps and new seconds immediately.
-#[derive(Default)]
-struct PositionFeed {
-    visible: bool,
-    sent: Option<(EntryId, Duration, Instant)>,
-}
-
-impl PositionFeed {
-    fn forward(&mut self, entry: EntryId, position: Duration, now: Instant) -> bool {
-        const INTERVAL: Duration = Duration::from_millis(90);
-        if !self.visible
-            && let Some((previous, last, at)) = self.sent
-            && previous == entry
-            && position.as_secs() == last.as_secs()
-            && position.checked_sub(last).is_some_and(|step| step < INTERVAL)
-            && now.saturating_duration_since(at) < INTERVAL
-        {
-            return false;
-        }
-        self.sent = Some((entry, position, now));
-        true
-    }
 }
 
 /// Consecutive position ticks can accumulate while a window is hidden. Keep just
@@ -1295,7 +1262,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     }
 }
 
-// The core already sends positions at about 30 Hz. Polling its latest
+// The core already sends positions while playing. Polling its latest
 // position on another timer can advance the clock before the matching
 // event reaches the queue, making the remaining time skip a second.
 fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duration, cx: &mut App) {
@@ -1681,7 +1648,6 @@ fn link_views(cx: &App) -> Vec<GroupBy> {
 /// The core player behind the [`Player`] seam.
 struct LivePlayer {
     shared: Rc<RefCell<Shared>>,
-    positions: Arc<Mutex<PositionFeed>>,
 }
 
 fn playlist_hit(pick: Pick) -> Option<i64> {
@@ -1714,12 +1680,13 @@ impl Player for LivePlayer {
     }
 
     fn main_visibility(&mut self, visible: bool) -> Option<(f32, gpui::SharedString)> {
-        self.positions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).visible = visible;
+        let mut shared = self.shared.borrow_mut();
+        let core = shared.core.as_ref()?;
+        core.set_position_visible(visible);
         if !visible {
             return None;
         }
-        let mut shared = self.shared.borrow_mut();
-        let (entry, position) = shared.core.as_ref()?.position()?;
+        let (entry, position) = core.position()?;
         if shared.shown_entry != Some(entry) {
             return None;
         }
@@ -2619,7 +2586,7 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
 
 #[cfg(test)]
 mod tests {
-    use super::{Duration, EntryId, Event, Instant, PositionFeed, Update, push_event, seed_window};
+    use super::{Duration, EntryId, Event, Update, push_event, seed_window};
 
     #[test]
     fn recent_listening_is_pending_until_the_empty_query_returns() {
@@ -2679,25 +2646,6 @@ mod tests {
         next.view_generation += 1;
         assert!(!same_tiles(&old, &next));
         assert!(!same_tiles(&old, &ViewFilter { active: false, ..old.clone() }));
-    }
-
-    #[test]
-    fn hidden_position_feed_preserves_new_tracks_seeks_seconds_and_elapsed_time() {
-        let start = Instant::now();
-        let mut feed = PositionFeed::default();
-        let mut tick = |entry, ms, after| {
-            feed.forward(EntryId(entry), Duration::from_millis(ms), start + Duration::from_millis(after))
-        };
-        assert!(tick(1, 960, 0));
-        assert!(!tick(1, 993, 33));
-        assert!(tick(1, 1026, 66));
-        assert!(tick(2, 1059, 99));
-        assert!(tick(2, 1030, 132));
-        assert!(tick(2, 1310, 165));
-        assert!(!tick(2, 1343, 198));
-        assert!(tick(2, 1376, 350));
-        feed.visible = true;
-        assert!(feed.forward(EntryId(2), Duration::from_millis(1399), start + Duration::from_millis(383)));
     }
 
     #[test]

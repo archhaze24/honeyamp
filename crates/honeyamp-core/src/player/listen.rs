@@ -17,6 +17,20 @@ fn next_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
+/// The uninterrupted stretch of audio since a position was sampled.
+#[derive(Clone, Copy)]
+pub(super) struct Stretch {
+    mark: Duration,
+    pub(super) tempo: f64,
+}
+
+impl Stretch {
+    pub(super) fn elapsed(self, position: Duration) -> Duration {
+        let elapsed = position.saturating_sub(self.mark);
+        if self.tempo == 1.0 { elapsed } else { elapsed.div_f64(self.tempo) }
+    }
+}
+
 /// The listening of one queue entry, from its start to its end.
 #[derive(Debug)]
 pub(crate) struct Listen {
@@ -87,12 +101,15 @@ impl Listen {
         self.tempo = tempo;
     }
 
+    pub(super) fn stretch(&self) -> Option<Stretch> {
+        self.mark.map(|mark| Stretch { mark, tempo: self.tempo })
+    }
+
     /// Playback has reached `position` without a seek in between.
     pub(crate) fn reached(&mut self, position: Duration) {
-        if let Some(mark) = self.mark {
-            let elapsed = position.saturating_sub(mark);
-            self.heard += if self.tempo == 1.0 { elapsed } else { elapsed.div_f64(self.tempo) };
-            self.mark = Some(position.max(mark));
+        if let Some(stretch) = self.stretch() {
+            self.heard += stretch.elapsed(position);
+            self.mark = Some(position.max(stretch.mark));
         }
     }
 

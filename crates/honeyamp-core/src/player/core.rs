@@ -54,6 +54,7 @@ use super::waveform::WaveformWorker;
 use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
 use honeyamp_library::covers::{CoverCache, CoverOptions};
 
+mod position;
 mod preferences;
 mod restore;
 #[cfg(test)]
@@ -116,7 +117,7 @@ const ARTIST_PICTURES_SETTING: &str = "ui.artist_pictures";
 const FPS_SETTING: &str = "ui.fps";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
-pub(crate) type PositionSlot = Arc<Mutex<Option<super::PlaybackProgress>>>;
+pub(crate) type PositionSlot = Arc<Mutex<position::Latest>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
@@ -206,6 +207,12 @@ struct Listening {
 impl Listening {
     fn entry(&self) -> EntryId {
         entry_of(&self.id)
+    }
+
+    fn stream_update(&mut self, phase: StreamPhase) -> Option<Update> {
+        let entry = self.entry();
+        let event = self.stream.as_mut()?.event(entry, &self.listen, phase)?;
+        Some(Update::Event(PlayerEvent::Stream(event)))
     }
 }
 
@@ -406,6 +413,7 @@ struct Core {
     publish: Publish,
     position_slot: PositionSlot,
     position_updates: bool,
+    position_visible: bool,
 
     next_settings_try: Option<Instant>,
     restore: Option<Restore>,
@@ -603,6 +611,7 @@ impl Core {
             publish,
             position_slot: setup.position,
             position_updates: setup.position_updates,
+            position_visible: true,
             next_settings_try: waiting.then_some(now + Duration::from_secs(1)),
             restore: setup.restore_session.then(Restore::default),
             session_dirty: false,
@@ -711,6 +720,12 @@ impl Core {
             for input in batch {
                 match input {
                     Input::Shutdown => quit = true,
+                    Input::PositionVisible(visible) => {
+                        if visible && !self.position_visible {
+                            self.next_tick = Instant::now();
+                        }
+                        self.position_visible = visible;
+                    }
                     Input::Request(request) => self.request(request),
                     Input::SeekFor(entry, change) => {
                         if self.shown_entry() == Some(entry) && self.external_session.is_none() {
@@ -967,7 +982,7 @@ impl Core {
             self.next_lyrics_dirty = false;
             self.want_next_lyrics();
         }
-        *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = self.current_progress();
+        self.store_progress(self.current_progress());
         if !self.state_dirty {
             return;
         }
@@ -1544,7 +1559,6 @@ impl Core {
         }
         let now = Instant::now();
         if now >= self.next_tick {
-            self.next_tick = now + TICK;
             if self.engine_active && self.engine.state() == PlaybackState::Playing {
                 self.follow_position();
                 self.follow_output_latency();
@@ -1558,6 +1572,7 @@ impl Core {
                     self.send(Update::Waveform(Arc::new(waveform)));
                 }
             }
+            self.next_tick = now + self.position_interval();
         }
         if let Some(deadline) = self.start_deadline
             && now >= deadline
@@ -1610,7 +1625,7 @@ impl Core {
         if self.shown_entry() == Some(entry) && self.last_position != Some((entry, time)) {
             self.last_position = Some((entry, time));
             self.session_dirty = true;
-            *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.progress(position.id, time));
+            self.store_progress(Some(self.progress(position.id, time)));
             if self.position_updates {
                 self.send(Update::Position { entry, position: time });
             }
@@ -1959,6 +1974,16 @@ impl Core {
             return;
         }
         self.state_dirty = true;
+        // A background timer must not delay a seek or the first audible
+        // samples of a track. The normal tick resumes during a handoff.
+        if !self.position_visible
+            && matches!(
+                event,
+                Event::TrackStarted { .. } | Event::Seeked { .. } | Event::SeekFailed { .. } | Event::Resumed
+            )
+        {
+            self.next_tick = Instant::now();
+        }
         // Anything more about tracks means the pending one has been reached (or left).
         if matches!(
             event,
@@ -1988,7 +2013,13 @@ impl Core {
                 let key = if retrying { "plugins-stream-retry" } else { "plugins-stream-throttled" };
                 self.notice(honeyamp_i18n::format(key, &[("seconds", delay.as_secs().max(1).to_string().into())]));
             }
-            Event::Paused => self.start_deadline = None,
+            Event::Paused => {
+                self.start_deadline = None;
+                // Losing the device can pause without a final render callback.
+                if self.engine_active && self.engine.state() == PlaybackState::Paused {
+                    self.follow_position();
+                }
+            }
             Event::PauseFaded if self.engine_active && self.engine.state() == PlaybackState::Paused => {
                 self.follow_position();
             }
@@ -2239,11 +2270,8 @@ impl Core {
     }
 
     fn report_stream(&mut self, phase: StreamPhase) {
-        let Some(listening) = self.listening.as_mut() else { return };
-        let entry = listening.entry();
-        let Some(run) = listening.stream.as_mut() else { return };
-        if let Some(event) = run.event(entry, &listening.listen, phase) {
-            self.send(Update::Event(PlayerEvent::Stream(event)));
+        if let Some(update) = self.listening.as_mut().and_then(|l| l.stream_update(phase)) {
+            self.send(update);
         }
     }
 
@@ -2732,6 +2760,7 @@ impl Core {
                 let changed = self.engine.speed() != speed;
                 if changed {
                     self.follow_position();
+                    self.split_progress();
                 }
                 let result = speed
                     .validate()
@@ -2741,6 +2770,9 @@ impl Core {
                     self.error(message.to_owned());
                 } else if changed && let Some(listening) = self.listening.as_mut() {
                     listening.listen.set_tempo(speed.tempo_factor());
+                    if !self.position_visible {
+                        self.next_tick = Instant::now();
+                    }
                 }
             }
             Request::EstimateCaches => self.estimate_caches(),
@@ -3365,9 +3397,18 @@ impl Core {
         self.reach_pending();
         let Some(id) = self.current_engine_id() else { return };
         if let Some(listening) = self.listening.as_mut().filter(|l| l.id == id) {
-            let now = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
-            listening.listen.seek_from(now);
+            // The first timer tick may still be pending. Report the audio
+            // already heard before clearing the mark for the seek.
+            if let Some(now) = self.engine.position().filter(|p| p.id == id) {
+                listening.listen.reached(now.time());
+            }
+            let started = listening.stream_update(StreamPhase::Started);
+            listening.listen.seek_from(None);
+            if let Some(update) = started {
+                self.send(update);
+            }
         }
+        self.split_progress();
         // Once started, let the engine apply relative seeks in command order.
         // Its previous seek may not have been reported to the player yet.
         if self.awaiting_start.is_none() {

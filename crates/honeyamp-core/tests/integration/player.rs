@@ -617,6 +617,84 @@ fn quick_device_controls_are_applied_in_order() {
 }
 
 #[test]
+fn correcting_output_latency_does_not_take_back_heard_time() {
+    require_encoders!();
+    let fixture = Fixture::new(3000);
+    let mut config = fixture.config();
+    config.playback.output_delay = OutputDelaySetting::Auto;
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    h.player.set_position_visible(false);
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.sync_playback();
+    let frames = 40 * common::FRAMES_PER_MS;
+    assert_eq!(audio.pull_without_sync(frames).frames, frames);
+    let first = h.player.progress().unwrap();
+    assert_eq!(first.position, Duration::from_millis(40));
+    h.player.set_output_delay_correction(Change::To(100));
+    h.sync_playback();
+    let corrected = h.player.progress().unwrap();
+    assert_eq!(corrected.position, Duration::ZERO);
+    assert_eq!(corrected.listen, first.listen);
+
+    h.player.set_position_visible(true);
+    h.sync_playback();
+    assert_eq!(h.player.progress().unwrap().listen, first.listen);
+}
+
+#[test]
+fn background_progress_reads_the_output_without_counting_a_seek_as_music() {
+    require_encoders!();
+    let fixture = Fixture::new(3000);
+    let mut config = fixture.config();
+    config.playback.output_delay = OutputDelaySetting::Fixed(0);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    h.player.set_position_visible(false);
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.sync_playback();
+    let id = h.player.progress().unwrap().listen.unwrap().0;
+
+    // Read without a command or a timer giving the player a chance to refresh.
+    let advance = |audio: &mut common::ManualPlayback| {
+        let frames = 40 * common::FRAMES_PER_MS;
+        assert_eq!(audio.pull_without_sync(frames).frames, frames);
+    };
+    advance(&mut audio);
+    let first = h.player.progress().unwrap();
+    assert_eq!(first.position, Duration::from_millis(40));
+    assert_eq!(first.listen, Some((id, first.position)));
+
+    h.player.command(Command::Seek(Change::To(1200))).unwrap();
+    h.sync_playback();
+    let speed = honeyamp_audio::PlaybackSpeed { tempo: 1.5, pitch_semitones: 0.0 };
+    h.player.send(Request::Sound { profiles: Default::default(), speed });
+    h.sync_playback();
+    advance(&mut audio);
+    let after = h.player.progress().unwrap();
+    assert_eq!(after.position, Duration::from_millis(1260));
+    assert_eq!(after.listen, Some((id, Duration::from_millis(80))));
+    assert_eq!(h.player.progress().unwrap().listen, after.listen);
+
+    h.player.set_position_visible(true);
+    h.sync_playback();
+    assert_eq!(h.player.progress().unwrap().listen, after.listen);
+    assert_eq!(h.position, Some((after.entry, after.position)));
+
+    h.player.set_position_visible(false);
+    h.sync_playback();
+    advance(&mut audio);
+    let at_loss = h.player.progress().unwrap();
+    audio.set_unavailable(true);
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    h.player.set_position_visible(true);
+    h.sync_playback();
+    assert_eq!(h.player.progress().unwrap().listen, at_loss.listen);
+    assert_eq!(h.player.progress().unwrap().position, at_loss.position);
+}
+
+#[test]
 fn output_delay_never_credits_the_end_of_the_previous_repeat() {
     use honeyamp_audio::PlaybackSpeed;
     use honeyamp_core::queue::Repeat;
