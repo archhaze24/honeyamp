@@ -139,17 +139,20 @@ impl Rect {
     }
 }
 
+const MAX_REGIONS: usize = 12;
+
 /// Scissors cannot overlap, including where two moving objects cross.
 pub struct Damage {
     screen: Rect,
     pub changed: Vec<Rect>,
     unchanged: Vec<Rect>,
+    packed: u8,
     fragmented: bool,
 }
 
 impl Damage {
     fn new(screen: Rect) -> Self {
-        Self { screen, changed: Vec::new(), unchanged: Vec::new(), fragmented: false }
+        Self { screen, changed: Vec::new(), unchanged: Vec::new(), packed: 0, fragmented: false }
     }
 
     fn is_full(&self) -> bool {
@@ -160,12 +163,29 @@ impl Damage {
         if self.is_full() {
             return;
         }
-        let Some(mut region) = self.screen.clip(bounds) else { return };
+        let Some(region) = self.screen.clip(bounds) else { return };
+        self.include(region);
+        // A line of moving text can span many small, disjoint glyph bounds.
+        // Keep the number of GPU passes bounded even when the text is large.
+        if self.changed.len() > MAX_REGIONS && !self.pack_pair() {
+            self.fragmented = true;
+            self.changed.clear();
+            self.changed.push(self.screen);
+        }
+    }
+
+    fn include(&mut self, mut region: Rect) {
+        // Physical glyph gaps grow with display scale. Joining nearby marks
+        // costs less than submitting a complete batch for each small gap.
+        let gap = (self.screen.area() / 2048).clamp(1024, 4096);
         let mut i = 0;
         while i < self.changed.len() {
             let other = self.changed[i];
             let joined = other.union(region);
-            if region.overlaps(other) || joined.area() <= region.area() + other.area() + 1024 {
+            if joined == other {
+                return;
+            }
+            if region.overlaps(other) || joined.area() <= region.area() + other.area() + gap {
                 self.changed.swap_remove(i);
                 region = joined;
                 i = 0;
@@ -174,11 +194,34 @@ impl Damage {
             }
         }
         self.changed.push(region);
-        if self.changed.len() > 12 {
-            self.fragmented = true;
-            self.changed.clear();
-            self.changed.push(self.screen);
+    }
+
+    // Only spend time finding a pair for small, local changes. A full scroll
+    // must not run a quadratic search for each successive glyph.
+    fn pack_pair(&mut self) -> bool {
+        if self.packed == 32 {
+            return false;
         }
+        let mut best = None;
+        let mut cost = self.screen.area() / 96;
+        for (i, &a) in self.changed.iter().enumerate() {
+            for (j, &b) in self.changed[..i].iter().enumerate() {
+                let merged = a.union(b);
+                // The input rectangles are disjoint.
+                let extra = merged.area() - a.area() - b.area();
+                if extra <= cost {
+                    best = Some((i, j, merged));
+                    cost = extra;
+                }
+            }
+        }
+        let Some((i, j, merged)) = best else { return false };
+        self.packed += 1;
+        self.changed.swap_remove(i);
+        self.changed.swap_remove(j);
+        // The gap between the pair can contain another changed rectangle.
+        self.include(merged);
+        true
     }
 
     fn limit(&self) -> Option<&'static str> {
@@ -266,6 +309,46 @@ compare!(PolychromeSprite, |_| TransformationMatrix::unit(), tile, grayscale, op
 compare!(MonochromeSprite, |s: &MonochromeSprite| s.transformation, tile, color, transformation);
 compare!(SubpixelSprite, |s: &SubpixelSprite| s.transformation, tile, color, transformation);
 
+// Match an unchanged run again after an insertion or deletion. Consuming
+// both lists in order also handles identical overlapping glyphs correctly.
+// An unrecognised edit can only add extra work, never hide changed pixels.
+fn skip_to_match<T: Paint>(longer: &[T], other: &[T]) -> Option<usize> {
+    let extra = longer.len().saturating_sub(other.len());
+    if extra > 0 && longer[extra].same(&other[0]) {
+        return Some(extra);
+    }
+    (1..longer.len().min(9)).find(|&n| longer[n].same(&other[0]))
+}
+
+fn mark_edits<T: Paint>(mut a: &[T], mut b: &[T], dirty: &mut Damage) {
+    while !a.is_empty() && !b.is_empty() && !dirty.is_full() {
+        if !a[0].same(&b[0]) {
+            if let Some(n) = skip_to_match(a, b) {
+                for item in &a[..n] {
+                    dirty.add(item.footprint());
+                }
+                a = &a[n..];
+            } else if let Some(n) = skip_to_match(b, a) {
+                for item in &b[..n] {
+                    dirty.add(item.footprint());
+                }
+                b = &b[n..];
+            } else {
+                dirty.add(a[0].footprint());
+                dirty.add(b[0].footprint());
+            }
+        }
+        a = &a[1..];
+        b = &b[1..];
+    }
+    for item in a.iter().chain(b) {
+        if dirty.is_full() {
+            break;
+        }
+        dirty.add(item.footprint());
+    }
+}
+
 fn update<T: Paint>(old: &mut Vec<T>, new: &[T], dirty: &mut Damage) {
     if dirty.is_full() {
         old.clear();
@@ -273,21 +356,30 @@ fn update<T: Paint>(old: &mut Vec<T>, new: &[T], dirty: &mut Damage) {
         return;
     }
     if old.len() == new.len() {
-        for (prev, next) in old.iter_mut().zip(new) {
-            if !prev.same(next) {
-                dirty.add(prev.footprint());
-                dirty.add(next.footprint());
-                *prev = *next;
+        for i in 0..old.len() {
+            if old[i].same(&new[i]) {
+                continue;
             }
+            // Two independent edits can cancel out in the total length.
+            // Keep the common case of stationary, changing values in place.
+            if i + 1 < old.len()
+                && !old[i + 1].same(&new[i + 1])
+                && (skip_to_match(&old[i..], &new[i..]).is_some() || skip_to_match(&new[i..], &old[i..]).is_some())
+            {
+                mark_edits(&old[i..], &new[i..], dirty);
+                old[i..].copy_from_slice(&new[i..]);
+                break;
+            }
+            dirty.add(old[i].footprint());
+            dirty.add(new[i].footprint());
+            old[i] = new[i];
         }
         return;
     }
     // An insertion can shift the rest of the draw list without changing its pixels.
     let prefix = old.iter().zip(new).take_while(|(a, b)| a.same(b)).count();
     let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a.same(b)).count();
-    for primitive in old[prefix..old.len() - suffix].iter().chain(&new[prefix..new.len() - suffix]) {
-        dirty.add(primitive.footprint());
-    }
+    mark_edits(&old[prefix..old.len() - suffix], &new[prefix..new.len() - suffix], dirty);
     old.truncate(prefix);
     old.extend_from_slice(&new[prefix..]);
 }
@@ -331,7 +423,7 @@ impl Tracker {
         &mut self,
         screen: Rect,
         scene: &Scene,
-        uploads: Option<&[Option<gpui::AtlasTile>]>,
+        uploads: Option<&[gpui::AtlasTile]>,
         mut probe: Option<&mut measure::Probe>,
     ) -> Result<Damage, &'static str> {
         if !self.policy.enabled() {

@@ -62,7 +62,7 @@ struct DirectXAtlasTexture {
 
 impl DirectXAtlas {
     pub(crate) fn changes(&self) -> honeyamp_damage::AtlasChanges {
-        self.state.lock().backend.changes
+        self.state.lock().backend.changes.clone()
     }
 
     pub(crate) fn new(device: &ID3D11Device, device_context: &ID3D11DeviceContext) -> Self {

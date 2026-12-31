@@ -48,7 +48,7 @@ pub struct MetalAtlas {
 
 impl MetalAtlas {
     pub(crate) fn changes(&self) -> honeyamp_damage::AtlasChanges {
-        self.state.lock().backend.changes
+        self.state.lock().backend.changes.clone()
     }
 
     pub(crate) fn new(

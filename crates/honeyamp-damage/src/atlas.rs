@@ -2,20 +2,27 @@
 //! remembers the revision of its own last frame, even when it shares the atlas.
 use super::{Damage, Paint};
 use gpui::{AtlasTile, Scene};
+use std::sync::Arc;
 
-const UPLOADS: usize = 8;
+// One line of lyrics can populate several font sizes in a single frame.
+pub(super) const UPLOADS: usize = 128;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct AtlasChanges {
     pub(super) revision: u64,
-    recent: [Option<AtlasTile>; UPLOADS],
+    recent: Arc<Vec<AtlasTile>>,
 }
 
 impl AtlasChanges {
     /// Record the physical texels written by a successful upload.
     pub fn inserted(&mut self, tile: AtlasTile) {
-        self.recent.rotate_right(1);
-        self.recent[0] = Some(tile);
+        let recent = Arc::make_mut(&mut self.recent);
+        // Keep a contiguous slice for readers. Compact only after another
+        // full history of writes, so insertion is amortized constant time.
+        if recent.len() == 2 * UPLOADS {
+            recent.drain(..UPLOADS);
+        }
+        recent.push(tile);
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -24,9 +31,12 @@ impl AtlasChanges {
         self.revision = self.revision.wrapping_add(UPLOADS as u64 + 1);
     }
 
-    pub(super) fn since(&self, previous: u64) -> Option<&[Option<AtlasTile>]> {
+    pub(super) fn since(&self, previous: u64) -> Option<&[AtlasTile]> {
         let count = usize::try_from(self.revision.wrapping_sub(previous)).ok()?;
-        self.recent.get(..count)
+        if count > UPLOADS {
+            return None;
+        }
+        self.recent.get(self.recent.len().checked_sub(count)?..)
     }
 }
 
@@ -40,7 +50,7 @@ fn touches(sprite: &AtlasTile, upload: &AtlasTile) -> bool {
         && b.top() <= a.bottom()
 }
 
-pub(super) fn mark_uploads(dirty: &mut Damage, scene: &Scene, uploads: &[Option<AtlasTile>]) {
+pub(super) fn mark_uploads(dirty: &mut Damage, scene: &Scene, uploads: &[AtlasTile]) {
     if uploads.is_empty() || dirty.is_full() {
         return;
     }
@@ -49,7 +59,7 @@ pub(super) fn mark_uploads(dirty: &mut Damage, scene: &Scene, uploads: &[Option<
     macro_rules! sprites {
         ($($list:ident),*) => { $(
             for sprite in &scene.$list {
-                if uploads.iter().flatten().any(|tile| touches(&sprite.tile, tile)) {
+                if uploads.iter().any(|tile| touches(&sprite.tile, tile)) {
                     dirty.add(sprite.footprint());
                 }
             }

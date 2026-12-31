@@ -122,7 +122,7 @@ impl WgpuAtlas {
     }
 
     pub(crate) fn changes(&self) -> honeyamp_damage::AtlasChanges {
-        self.state.lock().backend.changes
+        self.state.lock().backend.changes.clone()
     }
 
     pub fn before_frame(&self) {

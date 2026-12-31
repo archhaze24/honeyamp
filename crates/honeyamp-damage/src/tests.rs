@@ -268,11 +268,117 @@ fn large_or_fragmented_updates_use_the_full_scene() {
     assert_eq!(big.finish().err(), Some("area_limit"));
     let mut tiny = Damage::new(screen);
     for n in 0..13 {
-        tiny.add(bounds(2. + 96. * n as f32, 52., 4., 25.));
+        tiny.add(bounds(20. + 320. * (n % 4) as f32, 10. + 180. * (n / 4) as f32, 105., 70.));
     }
     assert_eq!(tiny.finish().err(), Some("region_limit"));
     assert_eq!(screen.clip(bounds(f32::NAN, 0., 20., 20.)), Some(screen));
     assert_eq!(screen.clip(bounds(1279.9, 719.9, 20., 20.)), Some(rect(1278, 718, 2, 2)));
+}
+
+#[test]
+fn scattered_letters_on_a_dense_display_stay_in_their_line() {
+    let screen = Rect::screen(4096, 2244);
+    let mut dirty = Damage::new(screen);
+    let mut glyphs = Vec::new();
+    for i in 0..28 {
+        let b = bounds(924. + i as f32 * 52., 106. + (i % 3) as f32 * 5., 12., 32.);
+        glyphs.push(screen.clip(b).unwrap());
+        dirty.add(b);
+    }
+    let Ok(d) = dirty.finish() else { panic!("a moving title redrew the window") };
+    assert!(d.changed.len() <= MAX_REGIONS);
+    assert!(d.changed.iter().map(|r| r.area()).sum::<u64>() < screen.area() / 100);
+    for clipped in glyphs {
+        assert!(d.changed.iter().any(|r| r.union(clipped) == *r));
+    }
+}
+
+#[test]
+fn an_inserted_glyph_and_a_second_animation_leave_the_grid_untouched() {
+    let screen = Rect::screen(4096, 2244);
+    let sprite = |x: f32, y: f32| gpui::MonochromeSprite {
+        bounds: bounds(x, y, 16., 28.),
+        content_mask: ContentMask { bounds: bounds(0., 0., 4096., 2244.) },
+        transformation: TransformationMatrix::unit(),
+        order: 0,
+        animation: Default::default(),
+        color: rgb(0xffffff).into(),
+        tile: tile(0, 0, 0),
+    };
+    let mut old = vec![sprite(24., 65.)];
+    for i in 0..96 {
+        old.push(sprite(180. + (i % 12) as f32 * 320., 200. + (i / 12) as f32 * 212.));
+    }
+    old.push(sprite(3000., 2060.));
+    let mut new = old.clone();
+    new[0] = sprite(22., 65.);
+    new.insert(1, sprite(39., 65.));
+    *new.last_mut().unwrap() = sprite(3005., 2060.);
+    let mut shifted = new.clone();
+    shifted.pop();
+    for (before, after) in [(&old, &new), (&new, &old), (&old, &shifted), (&shifted, &old)] {
+        let mut previous = before.clone();
+        let mut dirty = Damage::new(screen);
+        update(&mut previous, after, &mut dirty);
+        assert!(previous.iter().zip(after).all(|(p, q)| p.same(q)));
+        assert_eq!(previous.len(), after.len());
+        let Ok(d) = dirty.finish() else { panic!("static grid was repainted") };
+        assert_eq!(d.changed.len(), 2);
+        assert!(d.changed.iter().all(|r| r.bottom < 150 || r.y > 2000));
+    }
+}
+
+#[test]
+fn edits_keep_the_same_draws_in_the_same_order_outside_the_damage() {
+    // Include repeated, overlapping draws. Two identical glyphs on either
+    // side of an edit are not interchangeable if it changes the layering.
+    let screen = Rect::screen(800, 600);
+    let mut seed = 539u32;
+    let mut next = |limit: usize| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as usize % limit
+    };
+    let palette: Vec<_> =
+        (0..20).map(|i| sample(20. + (i % 5) as f32 * 61., 80. + (i / 10) as f32 * 220., i)).collect();
+    let mut checked = 0;
+    for _ in 0..500 {
+        let before: Vec<_> = (0..48).map(|_| palette[next(palette.len())]).collect();
+        let mut after = before.clone();
+        for _ in 0..1 + next(9) {
+            let at = next(after.len());
+            match next(4) {
+                0 => after.insert(at, palette[next(palette.len())]),
+                1 => {
+                    after.remove(at);
+                }
+                2 => {
+                    let to = next(after.len());
+                    after.swap(at, to);
+                }
+                _ => after[at].order += 1,
+            }
+        }
+        let mut previous = before.clone();
+        let mut dirty = Damage::new(screen);
+        update(&mut previous, &after, &mut dirty);
+        assert_eq!(previous.len(), after.len());
+        assert!(previous.iter().zip(&after).all(|(a, b)| a.same(b)));
+        let Ok(d) = dirty.finish() else { continue };
+        assert!(d.changed.len() <= MAX_REGIONS);
+        for (i, &r) in d.changed.iter().enumerate() {
+            assert!(d.changed[..i].iter().all(|other| !other.overlaps(r)));
+        }
+        for r in d.unchanged {
+            let visible = |q: &&Quad| r.overlaps(screen.clip(q.footprint()).unwrap());
+            let mut original = before.iter().filter(visible);
+            for item in after.iter().filter(visible) {
+                assert!(original.next().is_some_and(|p| p.same(item)));
+            }
+            assert!(original.next().is_none());
+        }
+        checked += 1;
+    }
+    assert!(checked > 450);
 }
 
 fn tile(texture: u32, x: i32, y: i32) -> gpui::AtlasTile {
@@ -327,14 +433,40 @@ fn windows_that_miss_atlas_updates_rebuild_their_own_baseline() {
     let old = atlas.revision;
     atlas.inserted(tile(0, 10, 10));
     let recent = atlas.revision;
-    for i in 0..8 {
+    for i in 0..atlas::UPLOADS as i32 {
         atlas.inserted(tile(0, 20 * i, 50));
     }
     assert!(atlas.since(old).is_none());
-    assert_eq!(atlas.since(recent).unwrap().len(), 8);
+    assert_eq!(atlas.since(recent).unwrap().len(), atlas::UPLOADS);
     assert!(atlas.since(atlas.revision).unwrap().is_empty());
     atlas.invalidate();
     assert!(atlas.since(recent).is_none());
+}
+
+#[test]
+fn atlas_readers_keep_their_own_snapshot_across_compaction_and_reset() {
+    let mut atlas = AtlasChanges::default();
+    atlas.revision = u64::MAX - 2;
+    let original = atlas.revision;
+    for i in 0..4 {
+        atlas.inserted(tile(1, i, 0));
+    }
+    let paused = atlas.clone();
+    for i in 4..(atlas::UPLOADS as i32 * 4 + 5) {
+        let start = atlas.revision.wrapping_sub((i as usize).min(atlas::UPLOADS - 1) as u64);
+        atlas.inserted(tile(1, i, 0));
+        let updates = atlas.since(start).unwrap();
+        assert_eq!(updates.len(), (i as usize + 1).min(atlas::UPLOADS));
+        for (j, item) in updates.iter().rev().enumerate() {
+            assert_eq!(item.bounds, tile(1, i - j as i32, 0).bounds);
+        }
+    }
+    let loaded = atlas.revision;
+    atlas.invalidate();
+    atlas.inserted(tile(2, 0, 0));
+    assert!(atlas.since(loaded).is_none());
+    assert_eq!(paused.since(original).unwrap().len(), 4);
+    assert_eq!(paused.since(original).unwrap()[3].bounds, tile(1, 3, 0).bounds);
 }
 
 #[test]
