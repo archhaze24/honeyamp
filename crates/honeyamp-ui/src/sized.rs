@@ -58,9 +58,9 @@ impl<T: Copy + 'static> LiveSlot<T> {
         )
     }
 
-    /// Paint behind a cached sibling. Its placeholder may be laid out later
+    /// Paint beside a cached sibling. Its placeholder may be laid out later
     /// in this frame, so read the placement only once painting starts.
-    pub(crate) fn underlay(
+    pub(crate) fn paint_at(
         &self,
         paint: impl FnOnce(Bounds<Pixels>, T, &mut Window, &mut App) + 'static,
     ) -> AnyElement {

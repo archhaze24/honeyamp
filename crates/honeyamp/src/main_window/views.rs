@@ -933,6 +933,9 @@ impl CenterView {
 
 impl Render for CenterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.source.is_some() || self.playlists.is_some() {
+            self.grid.update(cx, |grid, _| grid.prepare_ring_overlay(false));
+        }
         if let Some(owner) = self.source.as_ref().and_then(|owner| owner.upgrade()) {
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -1083,6 +1086,8 @@ impl Render for CenterView {
                 .child(strip)
         });
 
+        let opacity = self.view_shown.value(frame.now).min(self.empty_shown.value(frame.now));
+        self.grid.update(cx, |grid, _| grid.prepare_ring_overlay(opacity == 1. && !empty));
         let selection = self.selection.render(&self.grid, &frame, window, cx);
         div()
             .size_full()
@@ -1102,7 +1107,7 @@ impl Render for CenterView {
                             .flex_1()
                             .min_h_0()
                             .w_full()
-                            .opacity(self.view_shown.value(frame.now).min(self.empty_shown.value(frame.now)))
+                            .opacity(opacity)
                             .child(self.grid.clone().cached(StyleRefinement::default().size_full())),
                     )
                     .children(selection),

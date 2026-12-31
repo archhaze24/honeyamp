@@ -657,6 +657,7 @@ pub struct Shell {
     title_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     left_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     right_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
+    center_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     bottom_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     bottom_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     action_height: f32,
@@ -729,6 +730,7 @@ impl Shell {
             title_underlay: None,
             left_overlay: None,
             right_overlay: None,
+            center_overlay: None,
             bottom_overlay: None,
             bottom_underlay: None,
             notch: None,
@@ -857,6 +859,11 @@ impl Shell {
     /// the panel's layout on each animation tick.
     pub fn set_right_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
         self.right_overlay = Some(Box::new(overlay));
+    }
+
+    /// Draw a moving cursor above the cached library.
+    pub fn set_center_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
+        self.center_overlay = Some(Box::new(overlay));
     }
 
     /// Draw the tab highlight below the title text while it moves.
@@ -1456,7 +1463,8 @@ impl Render for Shell {
                 None => div()
                     .h_full()
                     .pb(px(sizes::GAP))
-                    .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
+                    .child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
+                    .children(self.center_overlay.as_ref().map(|build| build())),
             })
             .when_some(takeover_slide, |middle, (side, exposure)| {
                 let x = sizes::GAP + left_width;

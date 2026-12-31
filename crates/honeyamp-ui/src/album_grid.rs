@@ -52,9 +52,9 @@ use crate::{
     icon::{Icon, icon},
     images::{ImageStore, cover_canvas, strip_boundary},
     marquee,
-    motion::{Clock, Motion, SwipeFeedback, Time, Tween},
+    motion::{Clock, Motion, Spring, SwipeFeedback, Time, Tween},
     playing_bars::{self, PlayingBars},
-    sized::{WidthHint, sized_rows},
+    sized::{LiveSlot, WidthHint, sized_rows},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette, PanelColors, Rgb, mix, placeholder},
 };
@@ -635,6 +635,125 @@ fn ring_pulse_size(side: f32, clearance: f32, pulse: f32) -> (f32, f32) {
     (pulse * growth, RING_WIDTH + pulse * (peak - growth).min(1.5))
 }
 
+/// Keep the same rounding while the grid moves, when the ring travels
+/// alone and on the frame where a new key interrupts it.
+#[derive(Clone, Copy)]
+struct RingAnchor {
+    place: Place,
+    scroll_target: Option<(f32, f32)>,
+}
+
+impl RingAnchor {
+    fn position(self, origin: Point<Pixels>, scale: f32, dx: f32, dy: f32) -> (f32, f32) {
+        let x = f32::from(origin.x);
+        let y = f32::from(origin.y);
+        let left = ((x + (self.place.left + dx)) * scale).round() / scale - x;
+        // Round once after subtracting the scroll. A reversal can leave
+        // the cursor within a fraction of a pixel of the row boundary.
+        let top = if let Some((target, remaining)) = self.scroll_target
+            && dy != 0.
+        {
+            let remaining = remaining + dy;
+            if remaining.abs() * scale < 0.25 { target } else { target + remaining }
+        } else {
+            self.place.top + dy
+        };
+        let outset = RING_GAP + RING_WIDTH;
+        (left - outset, snap_row(y + top, scale) - y - outset)
+    }
+}
+
+/// Keep a glow that could reach the letter index underneath it. For the
+/// critically damped spring, extra travel from positive velocity v is
+/// v*t*exp(-k*t), bounded by v/k even on a sudden reversal.
+fn clear_of_index(width: f32, place: Place, spring: Spring, now: Time, pulsing: bool) -> bool {
+    let extra = spring.value(now).max(0.) + spring.velocity(now).max(0.) / Spring::RING;
+    let outset = RING_GAP + RING_WIDTH;
+    let edge = place.left + place.side + outset + extra;
+    let bloom = if pulsing { 12. * 3. + PULSE_GROWTH * (place.side + 2. * outset) * 0.5 } else { 0. };
+    edge + 3. * RING_BLUR + bloom + 2. <= width
+}
+
+/// A steady grid can keep its cached rows while the cursor travels or
+/// pulses. Use the entire grid's mask even when the target
+/// cover moves offscreen before the ring reaches it.
+#[derive(Clone, Copy)]
+struct MovingRing {
+    offset: (Spring, Spring),
+    pulse: Option<Time>,
+    anchor: RingAnchor,
+    side: f32,
+    radius: f32,
+    color: Rgba,
+}
+
+impl MovingRing {
+    fn paint(
+        mut self,
+        grid: Bounds<Pixels>,
+        mark: &cursor::Mark,
+        shadow: &theme::SoftShadow,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let moving = self.offset.0.settle(now) | self.offset.1.settle(now);
+        let (left, top) = self.anchor.position(
+            grid.origin,
+            window.scale_factor(),
+            self.offset.0.value(now),
+            self.offset.1.value(now),
+        );
+        let ring = Bounds::new(grid.origin + point(px(left), px(top)), gpui::size(px(self.side), px(self.side)));
+        mark.set(Some(cover_ring(ring, self.radius, self.color, 1.)));
+        let pulse = self.pulse.map_or(0., |start| model::pulse_level(start, now));
+        let motion = if clock.reduce_motion() { 0.0 } else { pulse };
+        let (width, height) = (f32::from(grid.size.width), f32::from(grid.size.height));
+        if moving || self.pulse.is_some_and(|start| model::pulse_running(start, now)) {
+            crate::debug::animate(window, cx, "grid");
+        }
+        // The title can remain visible after the cover scrolls out. Keep
+        // tracking the cursor for the next move but hide its glow too.
+        if !ring_in_view(top, self.side, height) {
+            return;
+        }
+        let clearance = top.min(height - top - self.side).min(left).min(width - left - self.side);
+        let (grow, stroke) = ring_pulse_size(self.side, clearance, motion);
+        let origin = grid.origin + point(window.pixel_snap(px(left - grow)), window.pixel_snap(px(top - grow)));
+        let side = window.pixel_snap(px(self.side + 2. * grow));
+        let bounds = Bounds::new(origin, gpui::size(side, side));
+        let border = Rgba { a: 1., ..self.color };
+        paint_cover_ring(
+            bounds,
+            self.radius + grow,
+            stroke,
+            border,
+            pulse,
+            window,
+            (pulse == 0.).then_some((shadow, &*cx)),
+        );
+    }
+}
+
+fn ring_in_view(top: f32, side: f32, height: f32) -> bool {
+    top + side > 0. && top < height
+}
+
+fn paint_cover_ring(
+    bounds: Bounds<Pixels>,
+    radius: f32,
+    stroke: f32,
+    border: Rgba,
+    pulse: f32,
+    window: &mut Window,
+    cached: Option<(&theme::SoftShadow, &App)>,
+) {
+    let glow = (0.3 + 0.35 * pulse) * border.a;
+    let ring = cursor::Shape::ring(bounds, radius, stroke, border.a, glow);
+    ring.paint_with_border(window, border, RING_BLUR + 12. * pulse, cached);
+}
+
 fn cover_ring(bounds: Bounds<Pixels>, radius: f32, color: Rgba, opacity: f32) -> cursor::Shape {
     let mut shape = cursor::Shape::ring(bounds, radius, RING_WIDTH, opacity, 0.3 * opacity);
     shape.border_color = color;
@@ -731,6 +850,8 @@ pub struct AlbumGrid {
     shadow: shadow::Shadow,
     panel_shadow: theme::SoftShadow,
     ring_shadow: theme::SoftShadow,
+    ring_slot: Option<LiveSlot<MovingRing>>,
+    ring_separate: bool,
     album_play: bool,
     album_queue_actions: bool,
     cursor_enabled: bool,
@@ -865,6 +986,8 @@ impl AlbumGrid {
             shadow: Default::default(),
             panel_shadow: Default::default(),
             ring_shadow: Default::default(),
+            ring_slot: None,
+            ring_separate: false,
             album_play: true,
             album_queue_actions: true,
             loading: Default::default(),
@@ -1812,8 +1935,35 @@ impl AlbumGrid {
 
     // ---- per-frame work ------------------------------------------------------------
 
+    /// Animate the cursor without rebuilding the grid on every frame.
+    /// Mount outside the cached center. A refresh there rebuilds all
+    /// nested views, including the grid.
+    pub fn ring_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
+        let slot = LiveSlot::<MovingRing>::default();
+        self.ring_slot = Some(slot.clone());
+        let mark = self.cursor_mark.clone();
+        let shadow = self.ring_shadow.clone();
+        move || {
+            let shadow = shadow.clone();
+            let mark = mark.clone();
+            slot.paint_at(move |bounds, ring, window, cx| ring.paint(bounds, &mark, &shadow, window, cx))
+        }
+    }
+
+    /// A page switch can hide the grid without rendering it again. Invalidate
+    /// the old placement and keep the cursor with the grid during a crossfade.
+    pub fn prepare_ring_overlay(&mut self, visible: bool) {
+        if let Some(slot) = &self.ring_slot {
+            slot.clear();
+        }
+        self.ring_separate = visible;
+    }
+
     /// Builds the elements of one frame for the given bounds.
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(slot) = &self.ring_slot {
+            slot.clear();
+        }
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
@@ -2095,6 +2245,7 @@ impl AlbumGrid {
         // leaves its cell or blinks.
         let model = &self.model;
         let mut tile_ring = None;
+        let mut inline_ring = prepared.pulse.is_some() || prepared.ring_moving;
         if let Some(tile @ model::TileRing { album, opacity, pulse }) = ring {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
@@ -2103,23 +2254,17 @@ impl AlbumGrid {
                 top: layout.row_top(layout.row_of(album), false) - scroll,
                 side: layout.cover,
             });
-            let left = snap_x(place.left + offset_x) - outset;
-            // Round once after subtracting the scroll. Rounding both positions
-            // independently makes a stationary outline flicker by a pixel.
-            let top = if offset_y != 0. && model.reflow.done(now) {
-                let goal = model.scroll.target();
-                let remaining = (goal - prepared.scroll) + offset_y;
-                let target = layout.row_top(layout.row_of(album), false) - goal;
-                // Once the grid catches up, roundoff can still alternate
-                // sides of a half pixel on every frame.
-                if remaining.abs() * scale < 0.25 { target } else { target + remaining }
-            } else {
-                place.top + offset_y
+            let anchor = RingAnchor {
+                place,
+                scroll_target: model.reflow.done(now).then(|| {
+                    let goal = model.scroll.target();
+                    (layout.row_top(layout.row_of(album), false) - goal, goal - prepared.scroll)
+                }),
             };
-            let top = snap_y(top) - outset;
+            let (left, top) = anchor.position(bounds.origin, scale, offset_x, offset_y);
             let side = place.side + 2.0 * outset;
             let ring_radius = if self.portraits { side / 2.0 } else { radius::COVER + outset };
-            let in_view = top + side > 0.0 && top < height;
+            let in_view = ring_in_view(top, side, height);
             if target == Some(cursor::Target::Tiles) && (keyboard_visible || in_view) {
                 let ring = Bounds::new(
                     point(bounds.origin.x + px(left) + swipe, bounds.origin.y + px(top)),
@@ -2134,33 +2279,63 @@ impl AlbumGrid {
             if in_view && opacity > 0.0 && !(focus == Some(GridFocus::Tiles) && (morphing || self.page_morph)) {
                 // After a jump the ring swells a little and glows once, where the
                 // cursor landed; with reduced motion it only brightens.
-                let clearance = top.min(height - top - side).min(left).min(width - left - side);
-                let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
-                let (grow, stroke) = ring_pulse_size(side, clearance, motion);
-                let shadow = (!resizing && !reflow && tile.steady()).then(|| self.ring_shadow.clone());
-                tile_ring = clip_tile(
-                    album,
-                    top - grow..top + side + grow,
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, _, window, cx| {
-                            let glow = (0.3 + 0.35 * pulse) * opacity;
-                            let ring = cursor::Shape::ring(bounds, ring_radius + grow, stroke, opacity, glow);
-                            let border = Rgba { a: opacity, ..palette.text };
-                            ring.paint_with_border(
-                                window,
-                                border,
-                                RING_BLUR + 12. * pulse,
-                                shadow.as_ref().map(|s| (s, &*cx)),
-                            );
-                        },
-                    )
-                    .absolute()
-                    .left(px(left - grow))
-                    .top(px(top - grow))
-                    .size(px(side + 2.0 * grow))
-                    .into_any_element(),
-                );
+                if let Some(slot) = &self.ring_slot
+                    && self.ring_separate
+                    && inline_ring
+                    && !animating
+                    && !resizing
+                    && ring_place.is_some()
+                    && swipe == px(0.)
+                    && focus == Some(GridFocus::Tiles)
+                    && opacity == 1.
+                    && self.tag_notes.is_none()
+                    && model.notes_open().is_none()
+                    && clear_of_index(width, place, model.ring.0, now, prepared.pulse.is_some())
+                {
+                    tile_ring = Some(
+                        slot.placeholder(MovingRing {
+                            offset: model.ring,
+                            pulse: prepared.pulse,
+                            anchor,
+                            side,
+                            radius: ring_radius,
+                            color: palette.text,
+                        })
+                        .absolute()
+                        .inset_0()
+                        .into_any_element(),
+                    );
+                    inline_ring = false;
+                } else {
+                    let clearance = top.min(height - top - side).min(left).min(width - left - side);
+                    let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
+                    let (grow, stroke) = ring_pulse_size(side, clearance, motion);
+                    let shadow = (!resizing && !reflow && tile.steady()).then(|| self.ring_shadow.clone());
+                    tile_ring = clip_tile(
+                        album,
+                        top - grow..top + side + grow,
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, _, window, cx| {
+                                let border = Rgba { a: opacity, ..palette.text };
+                                paint_cover_ring(
+                                    bounds,
+                                    ring_radius + grow,
+                                    stroke,
+                                    border,
+                                    pulse,
+                                    window,
+                                    shadow.as_ref().map(|s| (s, &*cx)),
+                                );
+                            },
+                        )
+                        .absolute()
+                        .left(px(left - grow))
+                        .top(px(top - grow))
+                        .size(px(side + 2.0 * grow))
+                        .into_any_element(),
+                    );
+                }
             }
         }
 
@@ -2274,7 +2449,7 @@ impl AlbumGrid {
             ));
         }
 
-        if animating {
+        if animating || inline_ring {
             crate::debug::animate(window, cx, "grid");
         }
         self.bars.finish(window, cx);
@@ -3887,6 +4062,41 @@ mod tests {
         AlbumKey, Clock, LINES_DELAY, PlaylistDrag, PlaylistPress, RING_GAP, RING_WIDTH, TagNotes, Time, Tween,
         panel_opacity, playlist_drag_offset, ring_pulse_size, snap_row,
     };
+
+    #[test]
+    fn a_glow_leaves_with_the_cover_even_when_its_caption_is_visible() {
+        assert!(super::ring_in_view(-159., 160., 680.));
+        assert!(!super::ring_in_view(-160., 160., 680.));
+        assert!(!super::ring_in_view(-161., 160., 680.));
+        assert!(super::ring_in_view(679., 160., 680.));
+        assert!(!super::ring_in_view(680., 160., 680.));
+    }
+
+    #[test]
+    fn ring_reversal_does_not_cross_a_half_pixel_at_the_end_of_a_scroll() {
+        let inset = RING_GAP + RING_WIDTH;
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            let anchor = super::RingAnchor {
+                place: super::Place { left: 28., top: 11. / scale, side: 144. },
+                scroll_target: Some((10.5 / scale, 0.)),
+            };
+            for dy in [-0.13 / scale, 0., 0.13 / scale] {
+                let (_, top) = anchor.position(gpui::Point::default(), scale, 0., dy);
+                assert!(((top + inset) * scale - 11.).abs() < 1e-4);
+            }
+        }
+    }
+
+    #[test]
+    fn the_glow_stays_below_the_letter_index_until_the_ring_clears_it() {
+        let place = super::Place { left: 32., top: 20., side: 144. };
+        let mut x = super::Spring::rest(0.);
+        x.displace(Time(0.), 160., super::Spring::RING);
+        assert!(!super::clear_of_index(364., place, x, Time(0.), false));
+        assert!(super::clear_of_index(364., place, x, Time(0.35), true));
+        assert!(super::clear_of_index(266., place, x, Time(0.35), false));
+        assert!(!super::clear_of_index(266., place, x, Time(0.35), true));
+    }
 
     #[test]
     fn snapping_a_panel_above_the_viewport_keeps_the_same_row_spacing() {

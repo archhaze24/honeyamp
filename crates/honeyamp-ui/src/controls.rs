@@ -546,7 +546,7 @@ impl TabHighlight {
     pub fn underlay(&self) -> impl Fn() -> AnyElement + use<> {
         let slot = self.0.clone();
         move || {
-            slot.underlay(|mut bounds, slide, window, cx| {
+            slot.paint_at(|mut bounds, slide, window, cx| {
                 let now = Clock::global(cx).now();
                 // Match layout's rounding of the left inset and width separately.
                 // Otherwise moving a tab can take a pixel off its width.

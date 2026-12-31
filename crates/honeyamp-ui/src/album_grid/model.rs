@@ -705,13 +705,26 @@ const PULSE: f32 = 0.5;
 const OPEN_COVER_ALPHA: f32 = 0.55;
 const COVER_FADE: Motion = Motion { moves: true, ..Motion::FADE };
 
+/// Pulse after the destination settles. The same timing drives inline
+/// cursors and the highlight over a cached grid.
+pub(super) fn pulse_level(start: Time, now: Time) -> f32 {
+    let t = (now.since(start) / PULSE).clamp(0.0, 1.0);
+    (std::f32::consts::PI * Easing::OutCubic.apply(t)).sin().max(0.0)
+}
+
+pub(super) fn pulse_running(start: Time, now: Time) -> bool {
+    now.since(start) < PULSE
+}
+
 pub(super) struct Prepared {
     ranges: Ranges,
     pub layout: GridLayout,
     pub scroll: f32,
     pub visible: Range<usize>,
-    /// Whether scrolling, the ring, a reflow or a panel is still moving.
+    /// Motion that needs another grid layout, even with the cursor drawn separately.
     pub moving: bool,
+    pub ring_moving: bool,
+    pub pulse: Option<Time>,
 }
 
 pub(super) struct Model {
@@ -1689,6 +1702,10 @@ impl Model {
                 self.ring.0.snap(0.0);
                 self.ring.1.snap(0.0);
             } else {
+                // The cursor can settle without another grid layout.
+                // Resume from the displayed endpoint on a reversal.
+                self.ring.0.settle(now);
+                self.ring.1.settle(now);
                 self.ring.0.displace(now, old_x - new_x, Spring::RING);
                 self.ring.1.displace(now, old_y - new_y, Spring::RING);
             }
@@ -2172,32 +2189,25 @@ impl Model {
     /// How far the ring's pulse after a jump is, from 0 (at rest) up to 1 and back.
     pub fn ring_pulse(&self, now: Time) -> f32 {
         match self.pulse {
-            Pulse::Since(start) => {
-                let t = (now.since(start) / PULSE).clamp(0.0, 1.0);
-                // Up quickly, down softly.
-                (std::f32::consts::PI * Easing::OutCubic.apply(t)).sin().max(0.0)
-            }
+            Pulse::Since(start) => pulse_level(start, now),
             _ => 0.0,
         }
     }
 
-    /// Starts the ring's pulse once the view is at rest, and ends it when it is over.
-    /// Returns whether it is still to come or running.
-    fn follow_pulse(&mut self, now: Time) -> bool {
-        match self.pulse {
-            Pulse::None => false,
-            Pulse::AfterScroll => {
-                let resting = !self.scroll.moving(now) && self.panels.iter().all(|panel| panel.progress.done(now));
-                if resting {
-                    self.pulse = Pulse::Since(now);
-                }
-                true
-            }
-            Pulse::Since(start) if now.since(start) >= PULSE => {
-                self.pulse = Pulse::None;
-                false
-            }
-            Pulse::Since(_) => true,
+    /// Start the pulse only after both scrolling and the panels settle.
+    fn follow_pulse(&mut self, now: Time) -> Option<Time> {
+        if self.pulse == Pulse::AfterScroll
+            && !self.scroll.moving(now)
+            && self.panels.iter().all(|panel| panel.progress.done(now))
+        {
+            self.pulse = Pulse::Since(now);
+        }
+        let Pulse::Since(start) = self.pulse else { return None };
+        if pulse_running(start, now) {
+            Some(start)
+        } else {
+            self.pulse = Pulse::None;
+            None
         }
     }
 
@@ -3735,16 +3745,14 @@ impl Model {
             |(top, height)| top + height > self.scroll.target() && top < self.scroll.target() + layout.clear_height(),
         );
 
-        let pulsing = self.follow_pulse(now);
+        let pulse = self.follow_pulse(now);
         let moving = self.scroll.moving(now)
-            || pulsing
             || !self.reflow.done(now)
-            || ring_moving
             || strip_moving
             || ring_fading
             || tint_moving
             || self.panels.iter().any(|panel| !panel.progress.done(now));
-        Prepared { ranges, layout, scroll, visible, moving }
+        Prepared { ranges, layout, scroll, visible, moving, ring_moving, pulse }
     }
 
     /// Visibility when changing focus. The view moves the cursor between the laid-out
@@ -4853,6 +4861,40 @@ mod tests {
     }
 
     #[test]
+    fn returning_from_a_cached_tile_starts_exactly_at_the_settled_endpoint() {
+        for destination in [1, 5] {
+            let (mut cached, clock) = grid();
+            let (mut laid_out, _) = grid();
+            for model in [&mut cached, &mut laid_out] {
+                model.select(destination, &clock, Time(0.));
+            }
+            laid_out.prepare(Time(0.31), WIDTH, HEIGHT, 0., &clock);
+            for model in [&mut cached, &mut laid_out] {
+                model.select(0, &clock, Time(0.312));
+            }
+            for at in [Time(0.312), Time(0.329), Time(0.35)] {
+                assert_eq!(cached.ring.0.value(at), laid_out.ring.0.value(at));
+                assert_eq!(cached.ring.1.value(at), laid_out.ring.1.value(at));
+            }
+        }
+    }
+
+    #[test]
+    fn a_step_in_one_row_moves_only_the_ring_until_another_step_or_scroll() {
+        let (mut model, clock) = grid();
+        model.select(1, &clock, Time(1.));
+        let travel = model.prepare(Time(1.05), WIDTH, HEIGHT, 0., &clock);
+        assert!(travel.ring_moving);
+        assert!(!travel.moving);
+        assert!(travel.pulse.is_none());
+        model.select(0, &clock, Time(1.06));
+        assert!(model.prepare(Time(1.10), WIDTH, HEIGHT, 0., &clock).ring_moving);
+        assert!(!model.prepare(Time(2.), WIDTH, HEIGHT, 0., &clock).ring_moving);
+        model.select(32, &clock, Time(2.1));
+        assert!(model.prepare(Time(2.15), WIDTH, HEIGHT, 0., &clock).moving);
+    }
+
+    #[test]
     fn a_landing_places_the_view_and_pulses_the_ring_once_at_rest() {
         let (mut model, clock) = grid();
         // `gp` to a tile far down: selected, then landed on.
@@ -4865,9 +4907,10 @@ mod tests {
         // No pulse while the view travels; one when it rests, then none.
         model.prepare(Time(0.05), WIDTH, HEIGHT, 0.0, &clock);
         assert_eq!(model.ring_pulse(Time(0.05)), 0.0);
-        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        let landed = model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(landed.pulse, Some(Time(3.0)));
         assert!(model.ring_pulse(Time(3.0 + f64::from(PULSE) * 0.3)) > 0.5);
-        model.prepare(Time(3.0 + f64::from(PULSE) + 0.01), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.prepare(Time(3.0 + f64::from(PULSE) + 0.01), WIDTH, HEIGHT, 0.0, &clock).pulse.is_none());
         assert_eq!(model.ring_pulse(Time(3.6)), 0.0);
         // A step of the cursor neither centres nor pulses.
         model.land(false, &clock, Time(4.0));
