@@ -107,7 +107,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Quoted artist names can include escaped quotes and backslashes. Removing a condition broadens results. Search ignores case and diacritics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L547) · [Route 03](routes.md#route-03)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L561) · [Route 03](routes.md#route-03)
 
 ### F07
 

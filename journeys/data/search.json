@@ -144,7 +144,7 @@
       "check": "Quoted artist names can include escaped quotes and backslashes. Removing a condition broadens results. Search ignores case and diacritics.",
       "keys": "year: · genre: · artist: · album:",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L547"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L561"
     },
     {
       "id": "F07",
