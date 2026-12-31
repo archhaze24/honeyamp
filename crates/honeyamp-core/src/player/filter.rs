@@ -582,6 +582,10 @@ mod tests {
         let corrected = last("embre");
         assert_eq!(names(&view, &corrected), ["Loud Fire"]);
         assert!(corrected.correction.is_some(), "a typo corrected");
+        let short = filter_now(&shared, view.clone(), "wa");
+        assert_eq!(short.len(), 1, "a short query needs only the name result");
+        assert!(short[0].complete);
+        assert!(names(&view, &short[0]).contains(&"Quiet Water".to_string()));
         let years = filter_now(&shared, view.clone(), "year:1997");
         assert_eq!(years.len(), 1, "no text: no lyrics to wait for");
         assert_eq!(names(&view, &years[0]), ["Night Drive"]);

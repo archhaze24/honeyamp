@@ -311,7 +311,7 @@ impl SearchEngine {
     /// filters, only tracks that pass them.
     pub fn match_lyric_tracks(&self, query: &Query, cancel: &Cancel) -> Result<LyricMatches, Cancelled> {
         let snapshot = self.snapshot();
-        let found = if !query.has_text() || snapshot.lyrics.is_empty() {
+        let found = if !query.can_match_lyrics() || snapshot.lyrics.is_empty() {
             if cancel.is_cancelled() {
                 return Err(Cancelled);
             }
@@ -345,7 +345,7 @@ impl SearchEngine {
         options: &SearchOptions,
         cancel: &Cancel,
     ) -> Result<LyricResults, Cancelled> {
-        let mut results = if !query.has_text() || snapshot.lyrics.is_empty() {
+        let mut results = if !query.can_match_lyrics() || snapshot.lyrics.is_empty() {
             if cancel.is_cancelled() {
                 return Err(Cancelled);
             }

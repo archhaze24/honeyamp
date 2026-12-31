@@ -5,6 +5,7 @@ use crate::layout::{RussianLayout, to_russian, to_us};
 use crate::matching::Form;
 use crate::names::Kind;
 use crate::rank::{PER_MILLE, Tier};
+use crate::text::is_solo;
 use crate::translit::{keeps_every_sound, key, romanize};
 
 fn other_layouts(text: &str) -> [Option<String>; 3] {
@@ -329,6 +330,13 @@ impl Filters {
     }
 }
 
+/// Two characters suffice for scripts written without spaces.
+/// Shorter readings in other scripts match nearly every song.
+fn lyric_reading(text: &str) -> bool {
+    let count = text.chars().take(3).count();
+    (count == 3 || (count == 2 && text.chars().any(is_solo))) && !text.contains('\n')
+}
+
 /// A reading of the free text as one string, for the substring search over lyrics.
 #[derive(Clone, Debug)]
 pub(crate) struct Needle {
@@ -453,6 +461,7 @@ impl Query {
         }
         let needles = readings
             .iter()
+            .filter(|(text, _, _)| lyric_reading(text))
             .map(|(text, interpretation, weight)| Needle {
                 text: text.clone(),
                 interpretation: *interpretation,
@@ -496,6 +505,11 @@ impl Query {
     /// True when the query has free text; a query of filters alone lists what they select.
     pub fn has_text(&self) -> bool {
         !self.main.is_empty()
+    }
+
+    /// Whether any reading is long enough to search for in a lyric line.
+    pub fn can_match_lyrics(&self) -> bool {
+        self.has_text() && !self.needles.is_empty()
     }
 
     /// The readings whose words may match the fields of an item. A reading in the other
@@ -717,6 +731,16 @@ mod tests {
                 (words.join(" "), variant.interpretation)
             })
             .collect()
+    }
+
+    #[test]
+    fn short_lyric_queries_use_folded_characters() {
+        for text in ["", "year:2021", "ab", "ау", "夜", "é ", "ab   "] {
+            assert!(!Query::parse(text).can_match_lyrics(), "{text}");
+        }
+        for text in ["abc", "мир", "夜空", "album:autumn 夜空"] {
+            assert!(Query::parse(text).can_match_lyrics(), "{text}");
+        }
     }
 
     #[test]

@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -121,10 +121,6 @@ const TRACKS_PER_BLOCK: usize = 128;
 /// merging the best hits for common queries.
 const SCAN_CHUNK: usize = 16 * 1024;
 const CHUNKS_PER_TASK: usize = 16;
-/// Shortest query that is searched in lyrics; shorter ones match nearly every line.
-const MIN_NEEDLE_CHARS: usize = 3;
-/// Shortest query in a script written without spaces.
-const MIN_SOLO_NEEDLE_CHARS: usize = 2;
 /// Shortest query that may match in the middle of a word.
 const MIN_INSIDE_WORD_CHARS: usize = 4;
 /// Longer lines are not lyrics and are left out.
@@ -132,97 +128,81 @@ const MAX_LINE_BYTES: usize = 64 * 1024;
 /// Most readings of one query that are searched; a query has four at most.
 const MAX_SCANS: usize = 8;
 
-/// One bit per hash of four consecutive bytes in a chunk. A collision only
-/// makes us scan an extra chunk. Shorter needles always go to the matcher.
-struct Grams([u64; SCAN_CHUNK / 64]);
+const GRAM_BUCKETS: usize = 1024;
+
+/// Each bit covers a group of consecutive lines. A matching line must
+/// contain every three-byte sequence of the needle in the same group.
+/// Hash collisions only send more groups to the substring matcher.
+struct Grams([u64; GRAM_BUCKETS]);
 
 impl Grams {
     fn hashes(text: &[u8]) -> impl Iterator<Item = usize> + '_ {
-        text.array_windows::<4>().map(|&bytes| {
-            let value = u32::from_le_bytes(bytes);
-            (value.wrapping_mul(0x9e37_79b9) >> (32 - SCAN_CHUNK.ilog2())) as usize
+        text.array_windows::<3>().map(|&[a, b, c]| {
+            let value = u32::from_le_bytes([a, b, c, 0]);
+            (value.wrapping_mul(0x9e37_79b9) >> 16) as usize
         })
     }
 
-    fn new(text: &[u8]) -> Self {
-        let mut bits = [0; SCAN_CHUNK / 64];
-        for hash in Self::hashes(text) {
-            bits[hash / 64] |= 1 << (hash % 64);
+    fn new(text: &[u8], lines: &[u32], present: &mut Presence) -> Self {
+        let mut bits = [0; GRAM_BUCKETS];
+        let width = (lines.len() - 1).div_ceil(u64::BITS as usize);
+        for (group, start) in (0..lines.len() - 1).step_by(width).enumerate() {
+            let end = (start + width).min(lines.len() - 1);
+            let group_text = &text[lines[start] as usize..lines[end] as usize];
+            for hash in Self::hashes(group_text) {
+                present.0[hash / 64] |= 1 << (hash % 64);
+                bits[hash % GRAM_BUCKETS] |= 1 << group;
+            }
         }
         Self(bits)
     }
 
+    fn groups(&self, needle: &[u8]) -> u64 {
+        let mut mask = u64::MAX;
+        for hash in Self::hashes(needle) {
+            mask &= self.0[hash % GRAM_BUCKETS];
+            if mask == 0 {
+                break;
+            }
+        }
+        mask
+    }
+
+    // Adjacent groups share one substring search. If over a third of
+    // them survive, scanning the whole chunk costs less than many
+    // short scans and repeated lookups of line offsets.
+    fn ranges(mut mask: u64, lines: Range<usize>) -> impl Iterator<Item = Range<usize>> {
+        let width = lines.len().div_ceil(u64::BITS as usize);
+        if mask.count_ones() > u64::BITS / 3 {
+            mask = u64::MAX;
+        }
+        std::iter::from_fn(move || {
+            if mask == 0 {
+                return None;
+            }
+            let low = mask.trailing_zeros();
+            let high = low + (mask >> low).trailing_ones();
+            mask &= !(u64::MAX >> (u64::BITS - high));
+            let start = lines.start + low as usize * width;
+            let end = (lines.start + high as usize * width).min(lines.end);
+            Some(start..end)
+        })
+    }
+}
+
+const PRESENCE_WORDS: usize = (1 << 16) / 64;
+
+/// One bit per 16-bit hash for the whole block. Usually rejects guesses
+/// for another keyboard layout without visiting the individual chunks.
+struct Presence(Box<[u64; PRESENCE_WORDS]>);
+
+impl Presence {
+    fn new() -> Self {
+        Self(Box::new([0; PRESENCE_WORDS]))
+    }
+
     fn may_contain(&self, needle: &[u8]) -> bool {
-        Self::hashes(needle).all(|hash| self.0[hash / 64] & (1 << (hash % 64)) != 0)
-    }
-}
-
-/// Which two-character sequences occur anywhere in the lyrics. A query containing a pair
-/// that never occurs cannot match, which rules out most wrong-layout readings for free.
-struct Pairs {
-    /// One bit per pair of common characters, see [`Pairs::common`].
-    common: Box<[u64; 1024]>,
-    other: HashSet<(char, char)>,
-}
-
-impl Pairs {
-    fn new() -> Pairs {
-        Pairs { common: Box::new([0; 1024]), other: HashSet::new() }
-    }
-
-    /// ASCII and the main Cyrillic block as a number below 256: their pairs fit a bit table.
-    #[inline]
-    fn common(c: char) -> Option<usize> {
-        match c as u32 {
-            code @ 0..0x80 => Some(code as usize),
-            code @ 0x400..0x480 => Some((code - 0x400 + 0x80) as usize),
-            _ => None,
-        }
-    }
-
-    fn add_line(&mut self, line: &str) {
-        let mut previous: Option<char> = None;
-        for c in line.chars() {
-            if let Some(p) = previous {
-                match (Self::common(p), Self::common(c)) {
-                    (Some(first), Some(second)) => {
-                        let bit = first * 256 + second;
-                        self.common[bit / 64] |= 1 << (bit % 64);
-                    }
-                    _ => {
-                        self.other.insert((p, c));
-                    }
-                }
-            }
-            previous = Some(c);
-        }
-    }
-
-    fn merge(&mut self, other: Pairs) {
-        for (mine, theirs) in self.common.iter_mut().zip(other.common.iter()) {
-            *mine |= *theirs;
-        }
-        self.other.extend(other.other);
-    }
-
-    fn may_contain(&self, needle: &str) -> bool {
-        let mut previous: Option<char> = None;
-        for c in needle.chars() {
-            if let Some(p) = previous {
-                let present = match (Self::common(p), Self::common(c)) {
-                    (Some(first), Some(second)) => {
-                        let bit = first * 256 + second;
-                        self.common[bit / 64] & (1 << (bit % 64)) != 0
-                    }
-                    _ => self.other.contains(&(p, c)),
-                };
-                if !present {
-                    return false;
-                }
-            }
-            previous = Some(c);
-        }
-        true
+        Grams::hashes(needle).all(|hash| self.0[hash / 64] & (1 << (hash % 64)) != 0)
     }
 }
 
@@ -234,17 +214,10 @@ struct Part {
     lines: Vec<(u32, u32, u32)>,
     /// Identifier, popularity in thousandths, line count and timing for each track.
     tracks: Vec<(u64, u16, u32, bool)>,
-    pairs: Pairs,
 }
 
 fn build_part<T: LyricSource>(sources: &[T]) -> Part {
-    let mut part = Part {
-        folded: String::new(),
-        original: String::new(),
-        lines: Vec::new(),
-        tracks: Vec::new(),
-        pairs: Pairs::new(),
-    };
+    let mut part = Part { folded: String::new(), original: String::new(), lines: Vec::new(), tracks: Vec::new() };
     let mut seen: Vec<(usize, usize)> = Vec::new();
     for source in sources {
         seen.clear();
@@ -264,7 +237,6 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
                 continue;
             }
             seen.push((start, end));
-            part.pairs.add_line(&part.folded[start..end]);
             part.folded.push('\n');
             part.lines.push(((end - start + 1) as u32, text.len() as u32, time));
             part.original.push_str(text);
@@ -306,7 +278,7 @@ struct Block {
     /// Line where each parallel chunk starts, plus one final entry.
     chunks: Vec<u32>,
     grams: Vec<Grams>,
-    pairs: Pairs,
+    present: Presence,
 }
 
 impl std::fmt::Debug for LyricIndex {
@@ -401,6 +373,35 @@ fn better_first(a: &Hit, b: &Hit) -> std::cmp::Ordering {
 /// Tracks that can match. A query without tag filters can borrow the index's timing flags.
 type TrackMask<'i> = Option<Cow<'i, [bool]>>;
 
+/// Build the substring finders once per query. Each block still checks
+/// its own trigrams and filters before looking at individual lines.
+struct Search<'q> {
+    scans: Vec<Scan<'q>>,
+    synced_only: bool,
+    allowed: Option<&'q [u64]>,
+}
+
+impl<'q> Search<'q> {
+    fn new(query: &'q Query, allowed: Option<&'q [u64]>) -> Self {
+        let scans = query.needles.iter().enumerate().filter_map(|(i, needle)| Scan::new(i, needle)).collect();
+        Self { scans, synced_only: query.synced_lyrics_only, allowed }
+    }
+}
+
+/// A block can rule out a reading even when its neighbor contains it.
+/// Keep the few remaining references on the stack.
+struct BlockSearch<'q, 'i> {
+    scans: [&'q Scan<'q>; MAX_SCANS],
+    count: usize,
+    allowed: TrackMask<'i>,
+}
+
+impl BlockSearch<'_, '_> {
+    fn scans(&self) -> &[&Scan<'_>] {
+        &self.scans[..self.count]
+    }
+}
+
 /// One reading of the query, ready to scan for.
 struct Scan<'q> {
     finder: memmem::Finder<'q>,
@@ -416,14 +417,8 @@ struct Scan<'q> {
 }
 
 impl<'q> Scan<'q> {
-    /// `None` when the reading is too short to search or cannot occur in `pairs`.
-    fn new(number: usize, needle: &'q Needle, pairs: &Pairs) -> Option<Scan<'q>> {
+    fn new(number: usize, needle: &'q Needle) -> Option<Scan<'q>> {
         let text = &needle.text;
-        let chars = text.chars().count();
-        let long_enough = chars >= MIN_NEEDLE_CHARS || (chars >= MIN_SOLO_NEEDLE_CHARS && text.chars().any(is_solo));
-        if !long_enough || text.contains('\n') || !pairs.may_contain(text) {
-            return None;
-        }
         let solo = |c: Option<char>| c.is_some_and(is_solo);
         Some(Scan {
             finder: memmem::Finder::new(text.as_bytes()),
@@ -433,7 +428,8 @@ impl<'q> Scan<'q> {
             solo_end: solo(text.chars().next_back()),
             // A short text, or one that is only a guess at the layout, must begin a word:
             // inside words it matches by accident.
-            inside_words: needle.interpretation == Interpretation::AsTyped && chars >= MIN_INSIDE_WORD_CHARS,
+            inside_words: needle.interpretation == Interpretation::AsTyped
+                && text.chars().nth(MIN_INSIDE_WORD_CHARS - 1).is_some(),
         })
     }
 }
@@ -515,18 +511,16 @@ impl LyricIndex {
         if cancel.is_cancelled() {
             return Err(Cancelled);
         }
+        let search = Search::new(query, allowed);
+        if search.scans.is_empty() {
+            return Ok(LyricResults::default());
+        }
         let limit = options.limit;
         let Candidates { total, hits: mut best, .. } = self
             .blocks
             .par_iter()
             .enumerate()
-            .map(|(number, block)| {
-                let mut found = block.candidates(query, limit, allowed, cancel);
-                for hit in &mut found.hits {
-                    hit.block = number;
-                }
-                found
-            })
+            .fold(Candidates::default, |found, (number, block)| block.candidates(number, &search, limit, cancel, found))
             .reduce(Candidates::default, |a, b| a.merge(b, limit));
         if cancel.is_cancelled() {
             return Err(Cancelled);
@@ -550,10 +544,14 @@ impl LyricIndex {
         if cancel.is_cancelled() {
             return Err(Cancelled);
         }
+        let search = Search::new(query, allowed);
+        if search.scans.is_empty() {
+            return Ok(Vec::new());
+        }
         let mut matches: Vec<_> = self
             .blocks
             .par_iter()
-            .map(|block| block.matching_tracks(query, allowed, cancel))
+            .map(|block| block.matching_tracks(&search, cancel))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .flatten()
@@ -623,7 +621,7 @@ impl Block {
             track_popularity: Vec::with_capacity(track_count),
             chunks: vec![0],
             grams: Vec::new(),
-            pairs: Pairs::new(),
+            present: Presence::new(),
         };
         let (mut folded_at, mut original_at, mut line, mut chunk_start) = (0u32, 0u32, 0u32, 0u32);
         for part in parts {
@@ -648,7 +646,6 @@ impl Block {
                     line += 1;
                 }
             }
-            index.pairs.merge(part.pairs);
         }
         index.line_start.push(folded_at);
         index.original_start.push(original_at);
@@ -658,11 +655,10 @@ impl Block {
         }
         index.grams = index
             .chunks
-            .par_windows(2)
+            .windows(2)
             .map(|chunk| {
-                let start = index.line_start[chunk[0] as usize] as usize;
-                let end = index.line_start[chunk[1] as usize] as usize;
-                Grams::new(&index.folded.as_bytes()[start..end])
+                let lines = &index.line_start[chunk[0] as usize..=chunk[1] as usize];
+                Grams::new(index.folded.as_bytes(), lines, &mut index.present)
             })
             .collect();
         Ok(index)
@@ -677,8 +673,7 @@ impl Block {
             + self.track_synced.capacity()
             + self.track_popularity.capacity() * 2
             + self.grams.capacity() * size_of::<Grams>()
-            + 1024 * 8
-            + self.pairs.other.capacity() * 12
+            + size_of_val(self.present.0.as_ref())
     }
 
     /// The best place where `scan` matches in the line `start..end` (without its `\n`),
@@ -732,49 +727,54 @@ impl Block {
         per_track: bool,
         mut found: impl FnMut(Accepted),
     ) {
-        if !self.grams[chunk].may_contain(scan.finder.needle()) {
+        let groups = self.grams[chunk].groups(scan.finder.needle());
+        if groups == 0 {
             return;
         }
-        let first_line = self.chunks[chunk] as usize;
-        let end_line = self.chunks[chunk + 1] as usize;
-        let end = self.line_start[end_line] as usize;
-        let mut at = self.line_start[first_line] as usize;
-        let mut line = first_line;
-        let mut track = self.track_first.partition_point(|first| *first as usize <= first_line).saturating_sub(1);
-        while at < end {
-            let Some(first) = scan.finder.find(&self.folded.as_bytes()[at..end]) else { break };
-            let first = at + first;
-            // The line containing the match: the last one starting at or before it. Matches
-            // of a common word are a few lines apart, so look nearby first.
-            let mut step = 1;
-            while line + step <= end_line && self.line_start[line + step] as usize <= first {
-                line += step;
-                step *= 2;
-            }
-            let nearby = &self.line_start[line..(line + step).min(end_line + 1)];
-            line += nearby.partition_point(|start| *start as usize <= first) - 1;
-            let (start, next) = (self.line_start[line] as usize, self.line_start[line + 1] as usize);
-            // The rest of the line is looked at by `best_in_line`; continue with the next.
-            at = next;
-            while self.track_first[track + 1] as usize <= line {
-                track += 1;
-            }
-            // `next - 1` is the line's `\n`.
-            if allowed.is_none_or(|allowed| allowed[track]) {
-                let Some((quality, place)) = self.best_in_line(scan, start, next - 1, first) else { continue };
-                found(Accepted {
-                    line: line as u32,
-                    at: place as u32,
-                    score: quality * scan.weight / 1000,
-                    track: track as u32,
-                });
-                if !per_track {
-                    continue;
+        let first = self.chunks[chunk] as usize;
+        let last = self.chunks[chunk + 1] as usize;
+        let mut track = self.track_first.partition_point(|start| *start as usize <= first).saturating_sub(1);
+        let mut line = first;
+        for range in Grams::ranges(groups, first..last) {
+            line = line.max(range.start);
+            let end_line = range.end;
+            let end = self.line_start[end_line] as usize;
+            let mut at = self.line_start[line] as usize;
+            while at < end {
+                let Some(first) = scan.finder.find(&self.folded.as_bytes()[at..end]) else { break };
+                let first = at + first;
+                // The line containing the match: the last one starting at or before it. Matches
+                // of a common word are a few lines apart, so look nearby first.
+                let mut step = 1;
+                while line + step <= end_line && self.line_start[line + step] as usize <= first {
+                    line += step;
+                    step *= 2;
                 }
+                let nearby = &self.line_start[line..(line + step).min(end_line + 1)];
+                line += nearby.partition_point(|start| *start as usize <= first) - 1;
+                let (start, next) = (self.line_start[line] as usize, self.line_start[line + 1] as usize);
+                // The rest of the line is looked at by `best_in_line`; continue with the next.
+                at = next;
+                while self.track_first[track + 1] as usize <= line {
+                    track += 1;
+                }
+                // `next - 1` is the line's `\n`.
+                if allowed.is_none_or(|allowed| allowed[track]) {
+                    let Some((quality, place)) = self.best_in_line(scan, start, next - 1, first) else { continue };
+                    found(Accepted {
+                        line: line as u32,
+                        at: place as u32,
+                        score: quality * scan.weight / 1000,
+                        track: track as u32,
+                    });
+                    if !per_track {
+                        continue;
+                    }
+                }
+                // An excluded track, or one already reported, needs no further scanning.
+                line = self.track_first[track + 1] as usize;
+                at = self.line_start[line] as usize;
             }
-            // An excluded track, or one already reported, needs no further scanning.
-            line = (self.track_first[track + 1] as usize).min(end_line);
-            at = self.line_start[line] as usize;
         }
     }
 
@@ -782,15 +782,17 @@ impl Block {
     /// that several readings match counts once, with its best match.
     fn scan_chunk(
         &self,
+        number: usize,
         chunk: usize,
-        scans: &[Scan<'_>],
-        allowed: Option<&[bool]>,
+        block: &BlockSearch<'_, '_>,
         limit: usize,
         candidates: &mut Candidates,
     ) {
-        let hit_of = |found: Accepted, number: u8| {
+        let scans = block.scans();
+        let allowed = block.allowed.as_deref();
+        let hit_of = |found: Accepted, needle: u8| {
             let rank = (found.score as u64) << 16 | self.track_popularity[found.track as usize] as u64;
-            Hit { rank, block: 0, line: found.line, at: found.at, needle: number }
+            Hit { rank, block: number, line: found.line, at: found.at, needle }
         };
         if let [scan] = scans {
             self.matching_lines(chunk, scan, allowed, false, |found| candidates.add(hit_of(found, scan.number), limit));
@@ -831,78 +833,84 @@ impl Block {
         });
     }
 
-    /// Finds the lines that contain the query's text. Runs on the current thread pool.
-    /// With `allowed`, a sorted list of track identifiers, only lines of those tracks are
-    /// reported.
-    fn candidates(&self, query: &Query, limit: usize, allowed: Option<&[u64]>, cancel: &Cancel) -> Candidates {
+    /// Keep a worker's best hits across blocks, including the block number
+    /// when breaking ties. Most blocks fit in a single parallel task.
+    fn candidates(
+        &self,
+        number: usize,
+        search: &Search<'_>,
+        limit: usize,
+        cancel: &Cancel,
+        found: Candidates,
+    ) -> Candidates {
         if cancel.is_cancelled() {
-            return Candidates::default();
+            return found;
         }
-        let Some((scans, allowed)) = self.prepare(query, allowed) else { return Candidates::default() };
-        (0..self.chunks.len() - 1)
+        let Some(block) = self.prepare(search) else { return found };
+        let chunks = 0..self.chunks.len() - 1;
+        let scan = |mut candidates: Candidates, chunk| {
+            if !cancel.is_cancelled() {
+                self.scan_chunk(number, chunk, &block, limit, &mut candidates);
+            }
+            candidates
+        };
+        if chunks.len() < 2 * CHUNKS_PER_TASK {
+            return chunks.fold(found, scan);
+        }
+        let extra = chunks
             .into_par_iter()
             .with_min_len(CHUNKS_PER_TASK)
-            .fold(Candidates::default, |mut candidates, chunk| {
-                if !cancel.is_cancelled() {
-                    self.scan_chunk(chunk, &scans, allowed.as_deref(), limit, &mut candidates);
-                }
-                candidates
-            })
-            .reduce(Candidates::default, |a, b| a.merge(b, limit))
+            .fold(Candidates::default, scan)
+            .reduce(Candidates::default, |a, b| a.merge(b, limit));
+        found.merge(extra, limit)
     }
 
-    /// The readings of the query to scan for and, with `allowed`, which tracks of this
-    /// index the filters let through. `None` when nothing can match.
-    fn prepare<'q>(&self, query: &'q Query, allowed: Option<&[u64]>) -> Option<(Vec<Scan<'q>>, TrackMask<'_>)> {
-        let scans: Vec<Scan<'_>> = query
-            .needles
-            .iter()
-            .enumerate()
-            .filter_map(|(number, needle)| Scan::new(number, needle, &self.pairs))
-            .take(MAX_SCANS)
-            .collect();
-        if self.line_time.is_empty() || scans.is_empty() {
+    /// Only keep readings and tracks that can match this block.
+    fn prepare<'q>(&self, search: &'q Search<'_>) -> Option<BlockSearch<'q, '_>> {
+        if self.line_time.is_empty() {
             return None;
         }
-        let allowed: TrackMask<'_> = match allowed {
+        let mut possible = search.scans.iter().filter(|scan| self.present.may_contain(scan.finder.needle()));
+        let mut scans = [possible.next()?; MAX_SCANS];
+        let mut count = 1;
+        for (slot, scan) in scans[1..].iter_mut().zip(possible) {
+            *slot = scan;
+            count += 1;
+        }
+        let allowed: TrackMask<'_> = match search.allowed {
             Some(ids) => Some(Cow::Owned(
                 self.track_ids
-                    .par_iter()
+                    .iter()
                     .enumerate()
-                    .map(|(i, id)| (!query.synced_lyrics_only || self.track_synced[i]) && ids.binary_search(id).is_ok())
+                    .map(|(i, id)| (!search.synced_only || self.track_synced[i]) && ids.binary_search(id).is_ok())
                     .collect(),
             )),
-            None if query.synced_lyrics_only => Some(Cow::Borrowed(&self.track_synced)),
+            None if search.synced_only => Some(Cow::Borrowed(&self.track_synced)),
             None => None,
         };
         if allowed.as_ref().is_some_and(|allowed| !allowed.contains(&true)) {
             return None;
         }
-        Some((scans, allowed))
+        Some(BlockSearch { scans, count, allowed })
     }
 
     /// The identifiers of every track with a line that contains the query's text,
     /// ascending, each with the time of its first matching line: the lines
     /// [`LyricIndex::search`] would count, by track. Runs on the current thread pool.
-    pub(crate) fn matching_tracks(
-        &self,
-        query: &Query,
-        allowed: Option<&[u64]>,
-        cancel: &Cancel,
-    ) -> Result<Vec<(u64, u32)>, Cancelled> {
+    fn matching_tracks(&self, search: &Search<'_>, cancel: &Cancel) -> Result<Vec<(u64, u32)>, Cancelled> {
         if cancel.is_cancelled() {
             return Err(Cancelled);
         }
-        let Some((scans, allowed)) = self.prepare(query, allowed) else { return Ok(Vec::new()) };
+        let Some(block) = self.prepare(search) else { return Ok(Vec::new()) };
         let found = (0..self.chunks.len() - 1)
             .into_par_iter()
             .with_min_len(CHUNKS_PER_TASK)
             .fold(Vec::new, |mut found: Vec<(u32, u32)>, chunk| {
-                for scan in &scans {
+                for scan in block.scans() {
                     if cancel.is_cancelled() {
                         break;
                     }
-                    self.matching_lines(chunk, scan, allowed.as_deref(), true, |line| {
+                    self.matching_lines(chunk, scan, block.allowed.as_deref(), true, |line| {
                         found.push((line.track, line.line));
                     });
                 }
@@ -950,33 +958,75 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pairs_rule_out_what_never_occurs() {
-        let mut pairs = Pairs::new();
-        pairs.add_line("paper boats");
-        pairs.add_line("тихий свет");
-        assert!(pairs.may_contain("pape"));
-        assert!(pairs.may_contain("r b"));
-        assert!(pairs.may_contain("свет"));
-        assert!(!pairs.may_contain("pb"));
-        assert!(!pairs.may_contain("сх"));
-        assert!(pairs.may_contain("x"), "a single character has no pair to miss");
-        let mut other = Pairs::new();
-        other.add_line("pb сх");
-        pairs.merge(other);
-        assert!(pairs.may_contain("pb") && pairs.may_contain("сх"));
+    fn chunk_filter_keeps_every_substring() {
+        let text = "quiet water\nтихий свет\n静かな夜".as_bytes();
+        let grams = Grams::new(text, &[0, text.len() as u32], &mut Presence::new());
+        for start in 0..text.len() {
+            for end in start..=text.len() {
+                assert_ne!(grams.groups(&text[start..end]) & 1, 0);
+            }
+        }
+        assert_ne!(grams.groups(b"xy"), 0);
+        assert_eq!(grams.groups(b"quiet light"), 0);
     }
 
     #[test]
-    fn chunk_filter_keeps_every_substring() {
-        let text = "quiet water\nтихий свет\n静かな夜".as_bytes();
-        let grams = Grams::new(text);
-        for start in 0..text.len() {
-            for end in start..=text.len() {
-                assert!(grams.may_contain(&text[start..end]));
+    fn group_runs_include_the_last_bit_and_stop_at_the_last_line() {
+        let spans = |mask, lines| Grams::ranges(mask, lines).collect::<Vec<_>>();
+        assert_eq!(spans(0b1101 | (1 << 63), 100..228), [100..102, 104..108, 226..228]);
+        assert!(Grams::ranges(1 << 32, 500..565).eq(std::iter::once(564..565)));
+        assert!(Grams::ranges(u64::MAX, 7..24).eq(std::iter::once(7..24)));
+        assert!(spans(0, 0..123).is_empty());
+    }
+
+    #[test]
+    fn every_matching_line_survives_both_trigram_filters() {
+        let mut text = String::new();
+        let mut starts = vec![0];
+        for i in 0..127 {
+            text.push_str(&format!("{i} quiet тихий 夜空 {i}\n"));
+            starts.push(text.len() as u32);
+        }
+        let mut present = Presence::new();
+        let grams = Grams::new(text.as_bytes(), &starts, &mut present);
+        for (i, line) in text.lines().enumerate() {
+            for needle in [line, &line[..line.find(' ').unwrap()], "тихий 夜", "空"] {
+                assert!(present.may_contain(needle.as_bytes()));
+                let mask = grams.groups(needle.as_bytes());
+                assert!(Grams::ranges(mask, 0..127).any(|lines| lines.contains(&i)));
             }
         }
-        assert!(grams.may_contain(b"xyz"));
-        assert!(!grams.may_contain(b"quiet light"));
+    }
+
+    #[test]
+    fn ties_across_blocks_keep_input_order_and_the_first_matching_line() {
+        let lines = [(90, "Quiet night"), (20, "Quiet day")];
+        let count = TRACKS_PER_BLOCK * 9 + 1;
+        let tracks: Vec<_> =
+            (1..=count as u64).rev().map(|track| TrackLyrics { track, lines: &lines[..], popularity: 0.0 }).collect();
+        let index = LyricIndex::build(&tracks).unwrap();
+        let cancel = Cancel::new();
+        let included = [1, 128, 129, 512, count as u64];
+        for allowed in [None, Some(included.as_slice())] {
+            let ids: Vec<_> = tracks
+                .iter()
+                .map(|song| song.track)
+                .filter(|id| allowed.is_none_or(|selected| selected.contains(id)))
+                .collect();
+            let expected: Vec<_> = ids.iter().flat_map(|&id| [(id, 90), (id, 20)]).collect();
+            let by_track: Vec<_> = ids.iter().rev().map(|&id| (id, 90)).collect();
+            for text in ["quiet", "йгшуе"] {
+                let query = Query::parse(text).with_synced_lyrics_only(true);
+                for limit in [0, 1, 13, 257] {
+                    let options = SearchOptions { limit, ..SearchOptions::default() };
+                    let result = index.search(&query, &options, allowed, &cancel).unwrap();
+                    assert_eq!(result.total, expected.len());
+                    let actual: Vec<_> = result.hits.iter().map(|hit| (hit.track, hit.time_ms)).collect();
+                    assert_eq!(actual, expected[..limit.min(expected.len())]);
+                }
+                assert_eq!(index.matching_tracks(&query, allowed, &cancel).unwrap(), by_track);
+            }
+        }
     }
 
     #[test]

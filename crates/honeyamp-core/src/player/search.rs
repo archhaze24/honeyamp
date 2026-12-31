@@ -829,7 +829,7 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
     if cancel.is_cancelled() {
         return;
     }
-    let lyrics_to_search = query.has_text() && !shared.engine.lyrics().is_empty();
+    let lyrics_to_search = query.can_match_lyrics() && !shared.engine.lyrics().is_empty();
     deliver(matched.filter(!lyrics_to_search));
     if !lyrics_to_search {
         return;
