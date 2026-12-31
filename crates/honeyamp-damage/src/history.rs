@@ -25,7 +25,7 @@ impl<T: Clone> History<T> {
     /// Keep a full draw in the trace when the platform cannot copy its drawable.
     pub fn full_draw(&mut self, screen: Rect) {
         self.clear();
-        if self.tracker.policy.mode() != 0 {
+        if self.tracker.policy.traced() {
             super::measure::record(
                 super::measure::begin(),
                 screen,
@@ -51,7 +51,7 @@ impl<T: Clone> History<T> {
         atlas: &AtlasChanges,
         allocate: impl FnOnce() -> Option<T>,
     ) -> Option<Repaint<T>> {
-        let mut probe = super::measure::begin();
+        let mut probe = self.tracker.policy.traced().then(super::measure::begin).flatten();
         let uploads = atlas.since(std::mem::replace(&mut self.atlas_revision, atlas.revision));
         if self.tracker.screen != Some(screen) {
             self.clear();
@@ -76,9 +76,7 @@ impl<T: Clone> History<T> {
             None
         };
         self.ready = previous.is_some();
-        if self.tracker.policy.mode() != 0 {
-            super::measure::record(probe, screen, damage.as_ref().map_err(|&why| why));
-        }
+        super::measure::record(probe, screen, damage.as_ref().map_err(|&why| why));
         Some(Repaint { previous: previous?, screen, damage: damage.ok() })
     }
 }

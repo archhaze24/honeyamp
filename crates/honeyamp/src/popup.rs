@@ -1359,6 +1359,7 @@ pub(crate) async fn open(
         cx.update(|cx| crate::platform::power::limit_frames(&mut options, cx));
         match cx
             .open_window(options, move |window, cx| {
+                honeyamp_ui::shell::enable_auxiliary_paint(window);
                 cx.new(|cx| PopupWindow::new(autohide, gnome_overlay, false, window, cx))
             })
             .await

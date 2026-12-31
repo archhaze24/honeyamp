@@ -10,7 +10,14 @@
 //! first, [`prepare_window`] finishes it once open, and [`window_content`] lays the
 //! popup out inside it.
 
-use std::{cell::Cell, collections::HashMap, ops::Range, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, OnceCell},
+    collections::HashMap,
+    ops::Range,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
@@ -1602,7 +1609,11 @@ impl Render for SearchPopup {
                 let picked = cx.entity();
                 popup.child(
                     CommandPalette::new(self.input.clone(), content)
-                        .equalizer(footer_equalizer(window, cx))
+                        .when_else(
+                            self.mode_shown.done(frame.now) && window.animation_paint_enabled(),
+                            |palette| palette.meter(self.meter.clone()),
+                            |palette| palette.equalizer(footer_equalizer(window, cx)),
+                        )
                         .reveal(mode_shown)
                         .on_pick(move |pick, _, cx| {
                             picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(pick)))
@@ -1613,7 +1624,7 @@ impl Render for SearchPopup {
                 let bars = if self.mode_shown.done(frame.now) {
                     self.meter.placeholder(palette.accent)
                 } else {
-                    footer_bars(footer_equalizer(window, cx), palette.accent)
+                    self.meter.live(palette.accent, window, cx)
                 };
                 popup
                     .child(
@@ -1672,7 +1683,10 @@ impl Render for SearchPopup {
 
 /// Mount the bars beside a cached card so a spectrum tick can reuse the card.
 #[derive(Clone, Default)]
-pub struct FooterMeter(crate::sized::LiveSlot<Rgba>);
+pub struct FooterMeter {
+    slot: crate::sized::LiveSlot<Rgba>,
+    tick: Rc<OnceCell<Entity<()>>>,
+}
 
 impl Render for FooterMeter {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -1683,16 +1697,61 @@ impl Render for FooterMeter {
 impl FooterMeter {
     /// Forget the previous location when rebuilding the card.
     pub fn clear(&self) {
-        self.0.clear();
+        self.slot.clear();
     }
 
     pub(crate) fn placeholder(&self, accent: Rgba) -> AnyElement {
-        self.0.placeholder(accent).w(px(EQUALIZER_WIDTH)).h(px(EQUALIZER_HEIGHT)).flex_none().into_any_element()
+        self.slot.placeholder(accent).w(px(EQUALIZER_WIDTH)).h(px(EQUALIZER_HEIGHT)).flex_none().into_any_element()
     }
 
     /// Draw after the cached card, with the clip and colour of its footer.
     pub fn overlay(&self) -> AnyElement {
-        self.0.overlay(|accent, window, cx| footer_bars(footer_equalizer(window, cx), accent))
+        let meter = self.clone();
+        self.slot.overlay(move |accent, window, cx| meter.live(accent, window, cx))
+    }
+
+    // Under a modal or during a fade, draw at the original depth and opacity.
+    fn live(&self, accent: Rgba, window: &Window, cx: &App) -> AnyElement {
+        if !window.animation_paint_enabled() {
+            return footer_bars(footer_equalizer(window, cx), accent);
+        }
+        let signal = self.tick.clone();
+        gpui::canvas(
+            move |_, window, cx| {
+                let tick = signal.get_or_init(|| cx.new(|_| ())).clone();
+                let first = window.with_animation_signal(&tick, |window| footer_equalizer(window, cx));
+                (tick, first)
+            },
+            move |bounds, (tick, first), window, cx| {
+                let paint = move |levels, window: &mut Window| paint_footer_bars(bounds, levels, accent, window);
+                window.paint_animation_for(
+                    Some(&tick),
+                    cx,
+                    |window, _| paint(first, window),
+                    move |window, cx| paint(footer_equalizer(window, cx), window),
+                );
+            },
+        )
+        .w(px(EQUALIZER_WIDTH))
+        .h(px(EQUALIZER_HEIGHT))
+        .flex_none()
+        .into_any_element()
+    }
+}
+
+// Match the footer's flex row. GPUI rounds absolute lengths to device
+// pixels before placing the five bars along the bottom of the slot.
+fn paint_footer_bars(bounds: Bounds<Pixels>, levels: [f32; EQUALIZER_BARS], accent: Rgba, window: &mut Window) {
+    let width = window.pixel_snap(px(EQUALIZER_BAR));
+    let stride = width + window.pixel_snap(px(EQUALIZER_BAR_GAP));
+    let radius = px(EQUALIZER_BAR / 2.).min(width / 2.);
+    let edge = gpui::Hsla { a: 0., ..accent.into() };
+    let mut x = bounds.left();
+    for share in levels {
+        let height = window.pixel_snap(px((share * EQUALIZER_HEIGHT).max(EQUALIZER_BAR)));
+        let bar = Bounds::new(gpui::point(x, bounds.bottom() - height), gpui::size(width, height));
+        window.paint_quad(gpui::fill(bar, accent).corner_radii(radius).border_color(edge));
+        x += stride;
     }
 }
 
@@ -1723,7 +1782,8 @@ pub(crate) fn footer_bars(equalizer: [f32; EQUALIZER_BARS], accent: Rgba) -> Any
 pub fn shortcut_footer(
     shortcuts: &[(u8, &str, &'static str)],
     alternate: Option<(&str, &'static str)>,
-    meter: Option<&FooterMeter>,
+    meter: &FooterMeter,
+    overlay: bool,
     palette: crate::tint::Palette,
     window: &Window,
     cx: &App,
@@ -1737,10 +1797,7 @@ pub fn shortcut_footer(
             hint
         })
         .collect();
-    let bars = match meter {
-        Some(meter) => meter.placeholder(palette.accent),
-        None => footer_bars(footer_equalizer(window, cx), palette.accent),
-    };
+    let bars = if overlay { meter.placeholder(palette.accent) } else { meter.live(palette.accent, window, cx) };
     footer(FooterHints { hints, name_rank: 3 }, bars, palette)
 }
 

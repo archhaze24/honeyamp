@@ -25,7 +25,7 @@ fn player() -> Tracker {
 }
 
 #[test]
-fn only_the_claimed_player_can_keep_frames() {
+fn only_claimed_windows_can_keep_frames() {
     let mut other = Tracker::default();
     let mut tracker = Tracker::default();
     let policy = WindowPolicy::claim();
@@ -257,6 +257,15 @@ fn traces_ignore_auxiliary_windows_and_count_fullscreen_as_full_draws() {
     let stop = Instant::now() + Duration::from_secs(30);
     measure::start_trace(stop);
     assert!(auxiliary.plan(&scene, screen, &atlas, || Some(1)).is_none());
+    WindowPolicy::claim_auxiliary();
+    assert!(auxiliary.enabled());
+    assert!(!history.enabled());
+    assert!(!WindowPolicy::claim().enabled());
+    assert!(auxiliary.plan(&scene, screen, &atlas, || Some(1)).is_none());
+    assert!(auxiliary.plan(&scene, screen, &atlas, || Some(1)).unwrap().damage().is_none());
+    let retained = auxiliary.plan(&scene, screen, &atlas, || panic!("already allocated")).unwrap();
+    assert!(retained.damage().unwrap().changed.is_empty());
+    auxiliary.full_draw(screen);
     assert!(measure::finish_trace().is_none());
     measure::start_trace(stop);
     assert!(history.plan(&scene, screen, &atlas, || Some(1)).is_none());

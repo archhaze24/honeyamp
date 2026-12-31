@@ -61,7 +61,12 @@ impl Render for SoundRoot {
             // A second layout root snaps fractional viewport edges twice.
             self.0.clone().into_any_element()
         };
-        div().size_full().child(card).child(self.0.read(cx).meter.overlay())
+        div()
+            .size_full()
+            .child(crate::profile::phase_marks())
+            .child(card)
+            .child(self.0.read(cx).meter.overlay())
+            .child(crate::profile::painted())
     }
 }
 
@@ -124,8 +129,10 @@ pub(super) fn show(request: Show, cx: &mut App) {
         };
         super::placement::place(&mut options, cx);
         crate::platform::power::limit_frames(&mut options, cx);
-        let opening =
-            cx.open_window(options, |window, cx| cx.new(|cx| SoundRoot(cx.new(|cx| SoundWindow::new(window, cx)))));
+        let opening = cx.open_window(options, |window, cx| {
+            shell::enable_auxiliary_paint(window);
+            cx.new(|cx| SoundRoot(cx.new(|cx| SoundWindow::new(window, cx))))
+        });
         cx.spawn(async move |cx| {
             let opened = opening.await;
             cx.update(|cx| {
@@ -807,8 +814,9 @@ impl SoundWindow {
         };
         // Draw inline while the sheet shades the card or the footer fades.
         let now = Clock::global(cx).now();
-        let meter = (!self.has_sheet() && self.fade.value(now) == 1. && opacity == 1.).then_some(&self.meter);
-        honeyamp_ui::search_popup::shortcut_footer(&hints, alternate, meter, p, window, cx).opacity(opacity)
+        let overlay = !self.has_sheet() && self.fade.value(now) == 1. && opacity == 1.;
+        honeyamp_ui::search_popup::shortcut_footer(&hints, alternate, &self.meter, overlay, p, window, cx)
+            .opacity(opacity)
     }
 }
 

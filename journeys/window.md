@@ -242,7 +242,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Halve the width, then widen the window again. Albums stay visible as the panels close and reopen. An empty library keeps its Add music folder button.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L396)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L411)
 
 - GIF · [The empty library stays readable as the window shrinks and the panels slide back into view when it widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-resize-empty.gif)
 

@@ -444,7 +444,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Open Sound\n\n`ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W`\n\nPress ge, choose ⋯ → Sound or run :eq.\n\n**Response** Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.\n\n◌ Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L100) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
+      "text": "### Open Sound\n\n`ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W`\n\nPress ge, choose ⋯ → Sound or run :eq.\n\n**Response** Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.\n\n◌ Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L105) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
     },
     {
       "id": "R30",
@@ -516,7 +516,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`i · j k · Home · End · Esc`\n\nPress ge in the player. Press i or click the output name in Sound.\n\n**Response** Check the format, effects, automatic limiter, output rate, channels and delay. Press Esc to return to the last tab.\n\n◌ Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path. · [[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L669)"
+      "text": "### Check the signal path\n\n`i · j k · Home · End · Esc`\n\nPress ge in the player. Press i or click the output name in Sound.\n\n**Response** Check the format, effects, automatic limiter, output rate, channels and delay. Press Esc to return to the last tab.\n\n◌ Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path. · [[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L676)"
     },
     {
       "id": "R38",
@@ -553,7 +553,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L733) · [[settings.canvas|Settings]]"
+      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L740) · [[settings.canvas|Settings]]"
     }
   ],
   "edges": [

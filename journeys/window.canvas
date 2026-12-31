@@ -191,7 +191,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Window size and position\n\nDrag the title bar or a window edge. Try a double click on the title bar.\n\n**Response** The window moves or resizes and the grid reflows. The desktop controls what a double click does.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-resize-empty.gif) · [[window#W13|W13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L396)"
+      "text": "### Window size and position\n\nDrag the title bar or a window edge. Try a double click on the title bar.\n\n**Response** The window moves or resizes and the grid reflows. The desktop controls what a double click does.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f1714ed4485d19f0b858bfbfd860fef1e0e82303/clips/window-resize-empty.gif) · [[window#W13|W13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L411)"
     },
     {
       "id": "W14",

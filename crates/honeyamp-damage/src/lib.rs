@@ -29,13 +29,14 @@ thread_local! {
 }
 
 /// GPUI creates the platform renderer and then builds the root view in one
-/// synchronous window update. Only the main view claims its renderer.
+/// synchronous window update. Each root can opt its own renderer in.
 #[derive(Clone, Default)]
 pub struct WindowPolicy(Option<Arc<AtomicU8>>);
 
 impl WindowPolicy {
     const FULL: u8 = 1;
     const PARTIAL: u8 = 2;
+    const AUXILIARY: u8 = 3;
 
     fn register() -> Self {
         let policy = Self(Some(Arc::default()));
@@ -45,6 +46,14 @@ impl WindowPolicy {
 
     pub fn claim() -> Self {
         CREATED.take()
+    }
+
+    /// A separate window can keep its own frame without contributing to
+    /// the main window's redraw counts.
+    pub fn claim_auxiliary() {
+        if let Some(flag) = Self::claim().0 {
+            flag.store(Self::AUXILIARY, Ordering::Relaxed);
+        }
     }
 
     pub fn enable(&self, active: bool) {
@@ -58,7 +67,11 @@ impl WindowPolicy {
     }
 
     fn enabled(&self) -> bool {
-        self.mode() == Self::PARTIAL
+        matches!(self.mode(), Self::PARTIAL | Self::AUXILIARY)
+    }
+
+    fn traced(&self) -> bool {
+        matches!(self.mode(), Self::FULL | Self::PARTIAL)
     }
 }
 

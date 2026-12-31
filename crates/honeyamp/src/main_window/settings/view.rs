@@ -1753,7 +1753,8 @@ impl MainWindow {
             .child(honeyamp_ui::search_popup::shortcut_footer(
                 if view.controller { &mapped } else { &shortcuts },
                 None,
-                (fade.content == 1.0 && menu_opacity == 0. && dialog_opacity == 0.).then_some(meter),
+                meter,
+                fade.content == 1.0 && menu_opacity == 0. && dialog_opacity == 0.,
                 frame.palette,
                 window,
                 cx,

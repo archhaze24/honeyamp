@@ -308,7 +308,7 @@
       "response": "The window moves or resizes and the grid reflows. The desktop controls what a double click does.",
       "check": "Halve the width, then widen the window again. Albums stay visible as the panels close and reopen. An empty library keeps its Add music folder button.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L396",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/shell.rs#L411",
       "clips": [
         "window-resize-empty.gif"
       ]

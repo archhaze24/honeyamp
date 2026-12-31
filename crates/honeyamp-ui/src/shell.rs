@@ -203,6 +203,21 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> imp
         ))
 }
 
+/// Call once while building the root of a separate Sound or search window.
+pub fn enable_auxiliary_paint(window: &mut Window) {
+    honeyamp_damage::WindowPolicy::claim_auxiliary();
+    window.set_animation_paint_hook(Some(animation_frame));
+}
+
+fn animation_frame(window: &mut Window, cx: &mut App, start: bool) {
+    if start {
+        crate::debug::frame_for(window.window_handle().window_id(), cx, "animation paint");
+        crate::debug::frame_begins(window, cx);
+    } else {
+        crate::debug::frame_painted(window, cx);
+    }
+}
+
 /// A full-size view containing native title-bar hitboxes. GPUI 0.3 replays
 /// the visuals of a cached view without re-registering Windows drag regions.
 pub fn title_view(view: AnyView) -> gpui::AnyElement {
@@ -1317,14 +1332,7 @@ impl Render for Shell {
             self.overlay = None;
         }
         self.damage.enable(self.can_share_meter_frame());
-        window.set_animation_paint_hook(self.can_share_meter_frame().then_some(|window, cx, start| {
-            if start {
-                crate::debug::frame_for(window.window_handle().window_id(), cx, "animation paint");
-                crate::debug::frame_begins(window, cx);
-            } else {
-                crate::debug::frame_painted(window, cx);
-            }
-        }));
+        window.set_animation_paint_hook(self.can_share_meter_frame().then_some(animation_frame));
         // Once the overlay covers the window, the UI underneath can stop drawing.
         let obscured = lyrics_swipe.is_none()
             && self.overlay.is_some()
