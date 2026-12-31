@@ -669,7 +669,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Page through results\n\n`Page Down · Page Up`\n\nThe user presses Page Down or Page Up in grouped results.\n\n**Response** Selection and scrolling move together and stop at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [[service#U40|U40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1122)"
+      "text": "### Page through results\n\n`Page Down · Page Up`\n\nThe user presses Page Down or Page Up in grouped results.\n\n**Response** Selection and scrolling move together and stop at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [[service#U40|U40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1126)"
     },
     {
       "id": "U41",
