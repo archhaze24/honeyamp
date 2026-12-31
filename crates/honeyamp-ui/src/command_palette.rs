@@ -26,10 +26,10 @@ use crate::{
     highlight::highlighted,
     icon::Icon,
     motion::{Clock, Motion, Time, Tween},
-    search_popup::{self, EQUALIZER_BARS, FooterHint, FooterHints, HintKey},
+    search_popup::{self, EQUALIZER_BARS, FooterHint, FooterHints, FooterMeter, HintKey},
     sized::sized,
     text_input::TextInput,
-    theme::{Frame, TextSize, radius, tabular, text},
+    theme::{Frame, SoftShadow, TextSize, radius, tabular, text},
 };
 
 /// Artwork shared by frames of an album suggestion.
@@ -432,6 +432,7 @@ pub struct CommandPalette {
     input: Entity<TextInput>,
     content: PaletteContent,
     equalizer: [f32; EQUALIZER_BARS],
+    meter: Option<FooterMeter>,
     on_pick: Option<PickHandler>,
     shown: f32,
 }
@@ -445,13 +446,19 @@ impl CommandPalette {
 
     /// A palette around `input` showing `content`.
     pub fn new(input: Entity<TextInput>, content: PaletteContent) -> Self {
-        Self { input, content, equalizer: search_popup::EQUALIZER_REST, on_pick: None, shown: 1.0 }
+        Self { input, content, equalizer: search_popup::EQUALIZER_REST, meter: None, on_pick: None, shown: 1.0 }
     }
 
     /// The heights of the footer's equalizer bars, as shares of its height: the popup's
     /// follow the music; elsewhere they rest as the bars icon.
     pub fn equalizer(mut self, equalizer: [f32; EQUALIZER_BARS]) -> Self {
         self.equalizer = equalizer;
+        self
+    }
+
+    /// Leave space for a moving meter drawn beside the cached suggestions.
+    pub fn meter(mut self, meter: FooterMeter) -> Self {
+        self.meter = Some(meter);
         self
     }
 
@@ -946,6 +953,7 @@ impl RenderOnce for CommandPalette {
         };
         hints.hints.extend(keys_escape);
         let equalizer = self.equalizer;
+        let meter = self.meter;
         let (accent, dim) = (palette.accent, palette.text_4);
         let footer = div()
             .h(px(FOOTER))
@@ -966,7 +974,9 @@ impl RenderOnce for CommandPalette {
                 search_popup::footer_row(
                     f32::from(bounds.size.width),
                     &hints,
-                    search_popup::footer_bars(equalizer, accent),
+                    meter
+                        .as_ref()
+                        .map_or_else(|| search_popup::footer_bars(equalizer, accent), |m| m.placeholder(accent)),
                     dim,
                     window,
                     cx,
@@ -997,7 +1007,7 @@ impl RenderOnce for CommandPalette {
 /// into place as `shown` goes from 0 to 1, and back; a click inside stays inside.
 #[derive(IntoElement)]
 pub struct PaletteCard {
-    palette: CommandPalette,
+    palette: gpui::AnyElement,
     shown: f32,
     height: f32,
     reduce_motion: bool,
@@ -1005,8 +1015,8 @@ pub struct PaletteCard {
 
 impl PaletteCard {
     /// A card around `palette`, `height` tall, `shown` from 0 to 1.
-    pub fn new(palette: CommandPalette, height: f32, shown: f32) -> Self {
-        Self { palette, shown, height, reduce_motion: false }
+    pub fn new(palette: impl IntoElement, height: f32, shown: f32) -> Self {
+        Self { palette: palette.into_any_element(), shown, height, reduce_motion: false }
     }
 
     /// Leaves out the rise, keeping only the fade.
@@ -1022,14 +1032,21 @@ impl RenderOnce for PaletteCard {
         let shown = self.shown.clamp(0.0, 1.0);
         let rise = search_popup::popup_rise(shown, self.reduce_motion);
         let fade = crate::fades::CardFade::new(shown);
+        let height = self.height.round();
+        let state = window.use_keyed_state("palette-shadow", cx, |_, _| (height, SoftShadow::default()));
+        let shadow = state.update(cx, |(previous, tile), _| {
+            let settled = *previous == height;
+            *previous = height;
+            settled.then(|| tile.clone())
+        });
         div().pt(px(rise)).w_full().child(
             div()
                 .occlude()
                 .w_full()
-                .h(px(self.height.round()))
+                .h(px(height))
                 .opacity(fade.surface)
                 .rounded(px(radius::BAR))
-                .shadow(search_popup::popup_shadow())
+                .map(|card| search_popup::shade_popup(card, shadow.as_ref()))
                 .child(search_popup::popup_surface(self.palette, fade, &palette)),
         )
     }

@@ -1674,13 +1674,19 @@ impl Render for SearchPopup {
 #[derive(Clone, Default)]
 pub struct FooterMeter(crate::sized::LiveSlot<Rgba>);
 
+impl Render for FooterMeter {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.overlay()
+    }
+}
+
 impl FooterMeter {
     /// Forget the previous location when rebuilding the card.
     pub fn clear(&self) {
         self.0.clear();
     }
 
-    fn placeholder(&self, accent: Rgba) -> AnyElement {
+    pub(crate) fn placeholder(&self, accent: Rgba) -> AnyElement {
         self.0.placeholder(accent).w(px(EQUALIZER_WIDTH)).h(px(EQUALIZER_HEIGHT)).flex_none().into_any_element()
     }
 
@@ -2346,6 +2352,14 @@ pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
     theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)
 }
 
+// Use a native shadow during a resize so each new height doesn't need its own texture.
+pub(crate) fn shade_popup(card: gpui::Div, shadow: Option<&theme::SoftShadow>) -> gpui::Div {
+    match shadow {
+        Some(shadow) => card.child(shadow.drop_layer(radius::BAR, SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)),
+        None => card.shadow(popup_shadow()),
+    }
+}
+
 /// The search popup and command palette share the same frame and clipping.
 pub(crate) fn popup_surface(
     content: impl IntoElement,
@@ -2468,12 +2482,7 @@ fn popup_content(
                 .h(px(height.value(now).round()))
                 .opacity(fade.surface)
                 .rounded(px(radius::BAR))
-                // The card changes height while typing. Reuse the shadow once
-                // the height settles, including during the closing fade.
-                .when(growing, |card| card.shadow(popup_shadow()))
-                .when(!growing, |card| {
-                    card.child(view.shadow.drop_layer(radius::BAR, SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA))
-                })
+                .map(|card| shade_popup(card, (!growing).then_some(&view.shadow)))
                 .child(popup_surface(div().size_full().child(contents).child(view.meter.overlay()), fade, &palette))
                 .when_some(toast, |card, toast| {
                     card.child(

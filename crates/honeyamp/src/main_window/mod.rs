@@ -80,6 +80,7 @@ use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
 use honeyamp_ui::now_playing::TrackLink;
 use honeyamp_ui::player_bar::{LikePlaying, PlayerBar, PlayerBarEvent};
 use honeyamp_ui::queue::{QueueEvent, QueueLink, QueueView};
+use honeyamp_ui::search_popup::FooterMeter;
 use honeyamp_ui::shell::{self, Shell, ShellEvent, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 use honeyamp_ui::theme::size as sizes;
@@ -223,6 +224,28 @@ impl PendingKeys {
     }
 }
 
+// Keep the results and text field independent of the footer spectrum. Each
+// new palette owns a fresh scroll position, also used by keyboard navigation.
+struct PaletteBody {
+    owner: gpui::WeakEntity<MainWindow>,
+    meter: Entity<FooterMeter>,
+}
+
+impl Render for PaletteBody {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let meter = self.meter.read(cx).clone();
+        meter.clear();
+        let Some(owner) = self.owner.upgrade() else { return div().into_any_element() };
+        let window = owner.read(cx);
+        CommandPalette::new(window.command.clone(), window.palette_content.clone())
+            .meter(meter)
+            .on_pick(move |pick, window, cx| {
+                owner.update(cx, |this, cx| this.pick_suggestion(pick, window, cx));
+            })
+            .into_any_element()
+    }
+}
+
 /// The root view of the main window.
 pub struct MainWindow {
     shell: Entity<Shell>,
@@ -292,6 +315,7 @@ pub struct MainWindow {
     palette_height: Option<Spring>,
     /// What the palette shows, made when something changes.
     palette_content: PaletteContent,
+    palette_body: Option<Entity<PaletteBody>>,
     /// Whether the About card lies over the window, and its fade; which card shows and
     /// what its keys chose.
     about: bool,
@@ -665,6 +689,7 @@ impl MainWindow {
             palette_shown: Tween::fixed(0.0),
             palette_height: None,
             palette_content: PaletteContent::default(),
+            palette_body: None,
             about: false,
             welcome: Self::initial_setup(cx),
             pending_package: None,
@@ -3618,6 +3643,15 @@ impl MainWindow {
         window.focus(&self.command.read(cx).focus_handle(cx), cx);
         // The toast gives way.
         self.show_palette(cx);
+        let owner = cx.entity();
+        self.palette_body = Some(cx.new(|cx| {
+            cx.observe(&owner, |_, _, cx| cx.notify()).detach();
+            cx.observe_global::<honeyamp_ui::theme::Theme>(|_, cx| cx.notify()).detach();
+            if let Some(scroll) = &self.palette_content.scroll {
+                cx.observe(scroll, |_, _, cx| cx.notify()).detach();
+            }
+            PaletteBody { owner: owner.downgrade(), meter: cx.new(|_| FooterMeter::default()) }
+        }));
     }
 
     fn close_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -3853,11 +3887,12 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "palette fade");
         }
         if shown <= 0.0 && !self.command_open {
+            self.palette_body = None;
             return None;
         }
-        let content = self.palette_content.clone();
+        let body = self.palette_body.as_ref()?;
         let (top, card_width, maximum) = command_palette::overlay_layout(window);
-        let wanted = content.fitted_height(maximum);
+        let wanted = self.palette_content.fitted_height(maximum);
         let clock = Clock::global(cx);
         let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
         if shown < 0.1 && self.command_open {
@@ -3866,16 +3901,18 @@ impl MainWindow {
         } else if height.target() != wanted {
             clock.spring_to_at(now, &mut height, wanted, Spring::RING);
         }
-        if height.settle(now) {
+        let growing = height.settle(now);
+        if growing {
             honeyamp_ui::debug::animate(window, cx, "palette size");
         }
         self.palette_height = Some(height);
-        let entity = cx.entity();
-        let palette = CommandPalette::new(self.command.clone(), content)
-            .equalizer(honeyamp_ui::search_popup::footer_equalizer(window, cx))
-            .on_pick(move |pick, window, cx| {
-                entity.update(cx, |this, cx| this.pick_suggestion(pick, window, cx));
-            });
+        let meter = body.read(cx).meter.clone();
+        let contents = if !growing && shown == 1. && window.scale_factor().fract() == 0. {
+            body.clone().cached(gpui::StyleRefinement::default().size_full()).into_any_element()
+        } else {
+            body.clone().into_any_element()
+        };
+        let palette = div().size_full().child(contents).child(meter);
         // Consume the dismissing click. Once the palette closes, the bar
         // can already show a new device and must accept its first click.
         let backdrop = div()

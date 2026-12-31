@@ -1425,15 +1425,7 @@ impl View<'_> {
 // Keep edits on the main window and invalidate the card on its notifications.
 pub(super) struct SettingsCard {
     owner: gpui::WeakEntity<MainWindow>,
-    meter: Entity<Meter>,
-}
-
-struct Meter(FooterMeter);
-
-impl Render for Meter {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.0.overlay()
-    }
+    meter: Entity<FooterMeter>,
 }
 
 impl SettingsCard {
@@ -1442,14 +1434,14 @@ impl SettingsCard {
         cx.new(|cx| {
             cx.observe(&owner, |_, _, cx| cx.notify()).detach();
             cx.observe_global::<theme::Theme>(|_, cx| cx.notify()).detach();
-            Self { owner: owner.downgrade(), meter: cx.new(|_| Meter(FooterMeter::default())) }
+            Self { owner: owner.downgrade(), meter: cx.new(|_| FooterMeter::default()) }
         })
     }
 }
 
 impl Render for SettingsCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let meter = self.meter.read(cx).0.clone();
+        let meter = self.meter.read(cx).clone();
         meter.clear();
         self.owner.update(cx, |owner, cx| owner.settings_card(window, cx, &meter)).unwrap_or_else(|_| div())
     }
