@@ -268,7 +268,7 @@
       "motion": "During a loud passage, scroll down in Thanks. The glow around the logo should have no sharp edge above the list. With Reduce motion on in Settings, the icon beside the author's name and the word \"you\" stay still. Thanks opens without a size animation.",
       "check": "Open Thanks during a check. Scroll to the bottom. The thank-you message stays below the list. Press Esc. About returns with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.",
       "keys": ":about · Enter · h · Enter · Esc · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L794",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L796",
       "commands": [
         "about"
       ],

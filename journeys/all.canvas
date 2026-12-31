@@ -4075,7 +4075,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc · Esc`\n\nRun `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.\n\n**Response** In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L794) · [[settings.canvas|Settings]]"
+      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc · Esc`\n\nRun `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.\n\n**Response** In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L796) · [[settings.canvas|Settings]]"
     },
     {
       "id": "W12",
