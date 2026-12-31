@@ -218,18 +218,19 @@ fn probe_powers(
         windowed.clear();
         windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
 
-        // Interleave up to four bands so the CPU can advance other filters while
+        // Interleave up to eight bands so the CPU can advance other filters while
         // each recurrence waits for the previous sample. Keep the loop width static.
         let end = first + group.len();
-        for (index, bands) in result[first..end].chunks_mut(4).enumerate() {
-            let start = (first + index * 4) * PROBES;
+        const BATCH: usize = 8;
+        for (index, bands) in result[first..end].chunks_mut(BATCH).enumerate() {
+            let start = (first + index * BATCH) * PROBES;
             let count = bands.len();
             let powers = bands.as_flattened_mut();
             match count {
-                1 => goertzel::<PROBES>(windowed, start, rate, powers),
-                2 => goertzel::<{ 2 * PROBES }>(windowed, start, rate, powers),
-                3 => goertzel::<{ 3 * PROBES }>(windowed, start, rate, powers),
-                4 => goertzel::<{ 4 * PROBES }>(windowed, start, rate, powers),
+                1 | 2 => goertzel::<{ 2 * PROBES }>(windowed, start, rate, powers),
+                3 | 4 => goertzel::<{ 4 * PROBES }>(windowed, start, rate, powers),
+                5 | 6 => goertzel::<{ 6 * PROBES }>(windowed, start, rate, powers),
+                7 | 8 => goertzel::<{ 8 * PROBES }>(windowed, start, rate, powers),
                 _ => unreachable!(),
             }
         }
@@ -239,17 +240,22 @@ fn probe_powers(
 }
 
 fn goertzel<const N: usize>(samples: &[f32], start: usize, rate: f32, powers: &mut [f32]) {
-    let probes = &PROBE_WEIGHTS[start..];
-    let coefficients: [f32; N] = std::array::from_fn(|i| 2.0 * (std::f32::consts::TAU * (probes[i].0 / rate)).cos());
+    // Round each batch up to an even number of bands for the vectorized loop.
+    // Leave unused coefficients at zero and return only the requested powers.
+    let probes = &PROBE_WEIGHTS[start..start + powers.len()];
+    let mut coefficients = [0.0; N];
+    for (out, probe) in coefficients.iter_mut().zip(probes) {
+        *out = 2.0 * (std::f32::consts::TAU * (probe.0 / rate)).cos();
+    }
     let (mut previous, mut before) = ([0.0; N], [0.0; N]);
     for &sample in samples {
         let current = std::array::from_fn(|i| sample + coefficients[i] * previous[i] - before[i]);
         before = previous;
         previous = current;
     }
-    for i in 0..N {
+    for (i, power) in powers.iter_mut().enumerate() {
         let (p, b) = (previous[i], before[i]);
-        powers[i] = (p * p + b * b - coefficients[i] * p * b).max(0.0);
+        *power = (p * p + b * b - coefficients[i] * p * b).max(0.0);
     }
 }
 
@@ -384,7 +390,7 @@ mod tests {
     fn grouped_filters_match_individual_bands() {
         let windows = hann_windows();
         let mut windowed = Vec::new();
-        for rate in [22_050.0, 44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+        for rate in [8_000.0, 16_000.0, 22_050.0, 44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
             let samples = tone(750.0, rate, 380);
             let indices = window_indices(rate);
             let grouped = probe_powers(&samples, &windows, &mut windowed, rate, &indices);
