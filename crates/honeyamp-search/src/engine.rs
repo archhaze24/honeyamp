@@ -275,9 +275,13 @@ impl SearchEngine {
     /// themselves and compare the generations.
     pub fn search(&self, query: &Query, options: &SearchOptions, cancel: &Cancel) -> Result<SearchResults, Cancelled> {
         let snapshot = self.snapshot();
-        let names = self.names_in(&snapshot, query, options, cancel)?;
-        let lyrics = self.lyrics_in(&snapshot, query, options, cancel)?;
-        Ok(SearchResults { names, lyrics })
+        // Submit one job so the calling thread only wakes once. Each scan
+        // can still split its work across the pool.
+        self.pool.install(|| {
+            let names = self.names_in(&snapshot, query, options, cancel)?;
+            let lyrics = self.lyrics_in(&snapshot, query, options, cancel)?;
+            Ok(SearchResults { names, lyrics })
+        })
     }
 
     /// Every album, artist and track that matches the query, as identifiers without
