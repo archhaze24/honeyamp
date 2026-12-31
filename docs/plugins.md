@@ -898,10 +898,6 @@ Starting with `1.1.0`, the player supplies the interface language in
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
 
 Use `honeyamp_plugin_sdk::source::Navigation::apply` with the request parameters and your `describe` reply to add roles, playlist links, the collection query and release separator when supported.
-To offer copying and saving MP3s, declare both music source and playback interfaces and add `"mp3_export_folder":"Orbit Music"` to the manifest. Use one folder name of up to 80 ASCII letters, digits, spaces, underscores or hyphens. Avoid leading or trailing spaces and reserved names such as `AUX`, `CON`, `NUL`, `PRN`, `COM1` through `COM9` and `LPT1` through `LPT9`.
-
-Export sends the same `resolve` request and flags as playback. Enable export only if you return a complete, seekable MP3 for playback too. Other formats stop the export. The player does not transcode. For albums and playlists, the player follows every `detail` page and resolves playable tracks in order. It skips nonplayable tracks and needs no `queue_ids` list.
-
 For translated plugin names, actions and settings, add a top-level `translations` object to the manifest.
 For example, `"translations":{"fr":{"name":"Orbite","actions":{"login":"Connexion"},"settings":{"start":{"label":"Accueil","options":{"recent":"Récents"}}}}}` uses the existing action ID, setting ID and option value. Missing translations use the original text.
 
@@ -930,7 +926,7 @@ Version `1.3.0` enables navigation and the `collection_query` and `collection_tr
 - Every initial `browse` gets `params.queue_ids: true` regardless of tab role. For a list of liked tracks you can return `"liked_collection":true,"queue_ids":["t1","t2","t3"]`. List every track ID in playback order, including repeats, even if only the first page has metadata. Omit the list on later pages, when incomplete or above 10,000 entries. Keep IDs stable across requests and distinct for different editions.
 - With `params.release_metadata: true`, you can include positive integers `year`, `disc` and `number` in a track's `queue_metadata` or playback `stream`. Keep the selected edition when resolving its ID.
 - When `params.buffered_audio` is true, you can [buffer a finite track](#tracks-without-byte-ranges) that the service delivers in one response.
-- With `params.download_metadata: true` (source 1.3 or playback 1.2 and later, including `resolve`), you can add `album_artist` and `genre` to the same objects. Each accepts one line of up to 512 characters. Honeyamp writes these MP3 tags and groups downloads by album artist, falling back to the track artist.
+- With `params.download_metadata: true` (source 1.3 or playback 1.2 and later, including `resolve`), you can add `album_artist` and `genre` to `queue_metadata` or `stream`. Each accepts one line of up to 512 characters. Honeyamp writes these MP3 tags and groups downloads by album artist, falling back to the track artist.
 
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 
@@ -1127,7 +1123,7 @@ For example, return this from `resolve` on a player that supports buffering.
 {"stream":{"url":"https://audio.example.org/42.mp3","title":"Rain","artist":"Cloud","album":"Sky","duration_ms":182000,"extension":"mp3","buffered":true}}
 ```
 
-Honeyamp 0.5.0 is the first release with music sources. In the manifest's `provides`, set
+In the manifest's `provides`, set
 `"honeyamp.playback":"1.2.0"` for `metadata` and `resolve`. Add `"honeyamp.music-source":"1.3.0"`
 for inline queue metadata. If you also offer radio, use `"honeyamp.radio":"1.1.0"` for `next`.
 The player sends `params.buffered_audio: true` on those calls.
@@ -1154,7 +1150,37 @@ rewind the current track in memory.
 On replay the player calls `resolve` again. It can reuse a complete cached response for the same
 plugin build, account session, track, format and URL while access is still granted.
 A new temporary URL starts a fresh GET. Only range requests retry HTTP 403 or 410. The cache respects the server's restrictions and expires
-within 24 hours. Neither single GET mode supports saving a track to the local library.
+within 24 hours.
+
+### Export MP3 files
+
+To let listeners copy MP3s and save them in their music folder, declare both the music source and
+playback interfaces. Add `"mp3_export_folder":"Orbit Music"` at the top level of the manifest,
+alongside `provides`. For a music folder named `Music`, this puts downloads under `Music/Orbit Music/Artist/Album/`.
+
+Use one folder name of up to 80 ASCII letters, digits, spaces, underscores or hyphens.
+Avoid leading or trailing spaces and reserved names such as `AUX`, `CON`, `NUL`, `PRN`,
+`COM1` through `COM9` and `LPT1` through `LPT9`.
+
+The manifest enables export for the whole source. Playback and export use the same `resolve`
+request. There is no flag to distinguish an export or restrict it to specific tracks.
+Omit `mp3_export_folder` if listeners cannot copy every playable MP3 you offer.
+
+* For [byte ranges](#stream-a-track), return the same stream as for playback.
+* Starting with honeyamp 0.6.0, you can also export a track with a [single GET](#tracks-without-byte-ranges).
+  Return `"buffered":true`. The server must allow storage and send HTTP 200 with a positive
+  `Content-Length` of at most 256 MiB. Neither `ETag` nor `Cache-Control` is required.
+  A response with `no-store`, `no-cache`, `must-revalidate` or an expired lifetime allows playback only.
+  If the server sends `Vary`, it may list only `Accept-Encoding`.
+  The `params.buffered_audio` flag indicates playback support.
+  Honeyamp 0.5.0 also sends it but requires byte ranges for export.
+
+A `"sequential":true` stream, a different format or an incomplete download stops the export.
+Honeyamp does not transcode. For service albums and playlists, it follows every `detail` page and
+resolves playable tracks in order. It skips nonplayable tracks and needs no `queue_ids` list.
+For a local playlist it already has the track order, so it calls `resolve` for service tracks
+without requesting `detail`. A saved stream identifies the plugin by the SHA-256 hash of the
+whole package. Rebuilding with different bytes changes that hash even at the same version.
 
 ### Allow offline playback
 
