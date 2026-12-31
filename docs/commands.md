@@ -385,6 +385,7 @@ and the CPU should be near zero; an animation name that keeps drawing then, or a
 culprit worth reporting. During playback, position updates are normal.
 
 In the main window press `:`, type `debug trace 10` and press Enter. The overlay can stay closed.
+To isolate redraws, record playback without input and scrolling while paused in separate traces.
 Reproduce the slowdown during the next ten seconds. For a longer recording, replace `10` with a number up to
 `120`. When the recording ends, a message shows the file path. The file is in the `traces` folder of
 [honeyamp's cache](getting-started.md#where-honeyamp-keeps-its-files). Look for the newest JSON file there.
@@ -406,11 +407,12 @@ between frames. Search for these three summaries near the end of the JSON file i
   copied from the previous frame (`copied_frames`). Divide `redrawn_pixels` by `window_pixels` to get the
   share painted across the recording. For example, 0.04 means 4% of the window on average. Copying the rest
   of the window also takes GPU time. If the summary is `null`, try scrolling during the trace. If it stays
-  `null`, use `frame_intervals` instead. The renderer didn't report redraws.
-  `full_reasons` groups full frames by cause. The player draws everything when it would repaint more than
-  half the window (`area_limit`) or more than 12 separate areas (`region_limit`). It can also need a fresh
-  copy after a resize (`new_frame`) or a change to the shared texture for text and images (`atlas`).
-  After a full redraw, expect one more full frame (`warmup`) to save a copy for the next small update.
+  `null`, the trace has no repaint data. Check `frame_intervals` for stalls instead.
+  `full_reasons` groups full frames by cause. The player redraws the whole window when more than 80% needs
+  repainting (`area_limit`) or it can't group the changes into 12 rectangles or fewer (`region_limit`).
+  A resize (`new_frame`) or a reset of the shared textures for text and images (`atlas`) also requires a full
+  redraw. You'll also see `atlas` if the window missed too many texture updates to track them individually.
+  When small updates resume, one full frame (`warmup`) saves a copy for the next update.
   Fullscreen lyrics and transitions use full frames (`disabled`).
   Windows above 16,777,216 physical pixels or with embedded video or native views need full frames
   (`unsupported`). The GPU may also be unable to copy the frame (`no_copy`).
@@ -425,9 +427,9 @@ rectangles. To find a specific cause, search the JSON for a pair such as `"reaso
 event's `ts` to locate it on the timeline.
 
 On the `main window` row, find the last `frame` that ended before the plan started. Its start markers show
-which animations requested it. Report repeated full redraws while only small indicators or titles move in
-a still grid. If `main_redraw.dropped_plans` is above zero, the totals include plans missing from the
-timeline. Record a shorter trace to see them.
+which animations requested it. Full redraws can be normal while scrolling. Report repeated full redraws
+when only small indicators or titles move. If `main_redraw.dropped_plans` is above zero, the totals include
+plans missing from the timeline. Record a shorter trace to see them.
 
 Under `energy`, `process_cpu_time_ns` adds up CPU time across the player's threads. Divide by 1,000,000 to get
 milliseconds. For example, 500,000,000 nanoseconds of CPU time in a ten-second trace is half a second, or 5% of
