@@ -65,17 +65,22 @@ impl<T: Copy + 'static> LiveSlot<T> {
         paint: impl FnOnce(Bounds<Pixels>, T, &mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let slot = self.clone();
-        canvas(
-            |_, _, _| (),
-            move |_, _, window, cx| {
-                if let Some(Placement { bounds, mask, data }) = slot.0.get() {
-                    window.with_content_mask(Some(mask), |window| paint(bounds, data, window, cx));
-                }
-            },
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
+        canvas(|_, _, _| (), move |_, _, window, cx| slot.paint(window, cx, paint))
+            .absolute()
+            .size_full()
+            .into_any_element()
+    }
+
+    /// Use the same placement inside an independently animated canvas.
+    pub(crate) fn paint(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+        paint: impl FnOnce(Bounds<Pixels>, T, &mut Window, &mut App),
+    ) {
+        if let Some(Placement { bounds, mask, data }) = self.0.get() {
+            window.with_content_mask(Some(mask), |window| paint(bounds, data, window, cx));
+        }
     }
 
     /// Mount after the cached sibling with the placeholder's content mask.

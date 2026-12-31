@@ -1942,6 +1942,7 @@ impl AlbumGrid {
     /// nested views, including the grid.
     pub fn ring_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
         let slot = LiveSlot::<MovingRing>::default();
+        let signal = Rc::new(std::cell::OnceCell::new());
         self.ring_slot = Some(slot.clone());
         let titles = self.titles.clone();
         let mark = self.cursor_mark.clone();
@@ -1949,12 +1950,29 @@ impl AlbumGrid {
         move || {
             let shadow = shadow.clone();
             let mark = mark.clone();
-            div()
-                .absolute()
-                .inset_0()
-                .child(titles.layer())
-                .child(slot.paint_at(move |bounds, ring, window, cx| ring.paint(bounds, &mark, &shadow, window, cx)))
-                .into_any_element()
+            let signal = signal.clone();
+            let slot = slot.clone();
+            // The ring moves in and out of the cached grid. Reserve its
+            // place even while it rests so later controls keep their order.
+            let ring = canvas(
+                |_, _, _| (),
+                move |_, _, window, cx| {
+                    let draw = move |window: &mut Window, cx: &mut App| {
+                        slot.paint(window, cx, |bounds, ring, window, cx| {
+                            ring.paint(bounds, &mark, &shadow, window, cx)
+                        });
+                    };
+                    if window.animation_paint_enabled() {
+                        let signal = signal.get_or_init(|| cx.new(|_| ()));
+                        window.paint_animation_for(Some(signal), cx, draw.clone(), draw);
+                    } else {
+                        draw(window, cx);
+                    }
+                },
+            )
+            .absolute()
+            .size_full();
+            div().absolute().inset_0().child(titles.layer()).child(ring).into_any_element()
         }
     }
 

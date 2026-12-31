@@ -125,6 +125,21 @@ impl Window {
         self.register_animation(Some(signal), cx, first, true, repaint);
     }
 
+    /// Paint an overlay outside a cached view. On a layout change, revisit
+    /// the view that placed it, even when the overlay belongs to an ancestor.
+    pub fn paint_moving_overlay(
+        &mut self,
+        owner: EntityId,
+        signal: &Entity<()>,
+        cx: &mut App,
+        first: impl FnOnce(&mut Window, &mut App),
+        repaint: impl Fn(&mut Window, &mut App) -> bool + 'static,
+    ) {
+        self.with_rendered_view(owner, |window| {
+            window.paint_moving_layout(signal, cx, first, repaint);
+        });
+    }
+
     fn register_animation(
         &mut self,
         signal: Option<&Entity<()>>,

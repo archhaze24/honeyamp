@@ -278,12 +278,17 @@ impl MarqueeState {
         }
     }
 
+    fn revealing(&self, now: Time) -> bool {
+        !self.reveal.done(now) || back_offset(self.back.0, now.since(self.back.1)) > 0.0
+    }
+
+    fn can_repaint_reveal(&self, cursor: bool, now: Time) -> bool {
+        self.looked_at(cursor, now) == self.active && self.revealing(now)
+    }
+
     /// Whether the text is cut off and stays so.
     fn resting(&self, now: Time, active: bool) -> bool {
-        !active
-            && self.reveal.value(now) <= 0.0
-            && self.reveal.done(now)
-            && back_offset(self.back.0, now.since(self.back.1)) <= 0.0
+        !active && self.reveal.value(now) <= 0.0 && !self.revealing(now)
     }
 }
 
@@ -422,8 +427,28 @@ fn edge_alpha(center: f32, clipped: f32, fade: f32) -> f32 {
     1.0 - (clipped / fade).clamp(0.0, 1.0) * (1.0 - t * t * (3.0 - 2.0 * t))
 }
 
+fn shape_dots(ellipsis: f32, size: Pixels, window: &Window, run: impl FnOnce() -> gpui::TextRun) -> Option<ShapedLine> {
+    (ellipsis > 0.0).then(|| {
+        let mut run = run();
+        run.color.fade_out(1.0 - ellipsis);
+        window.text_system().shape_line(ELLIPSIS.into(), size, &[run], None)
+    })
+}
+
 impl MovingLine {
     fn paint(&self, bounds: Bounds<Pixels>, offset: f32, window: &mut Window, cx: &mut App) {
+        self.paint_end(bounds, offset, self.hidden, self.dots.as_ref(), window, cx);
+    }
+
+    fn paint_end(
+        &self,
+        bounds: Bounds<Pixels>,
+        offset: f32,
+        hidden: f32,
+        dots: Option<&ShapedLine>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let width = f32::from(bounds.size.width);
         let fade = f32::from(self.size).min(width * 0.22).max(1.0);
         let baseline = (self.height - self.line.ascent - self.line.descent) / 2.0 + self.line.ascent;
@@ -441,7 +466,7 @@ impl MovingLine {
             let mut color = self.color;
             color.a *= edge_alpha(center, offset, fade) * edge_alpha(width - center, right, fade);
             if glyph.index >= self.cut {
-                color.a *= self.hidden;
+                color.a *= hidden;
             }
             if color.a <= 0.0 {
                 continue;
@@ -453,7 +478,7 @@ impl MovingLine {
                 window.paint_glyph(at, font, glyph.id, self.size, color).ok();
             }
         }
-        if let Some(dots) = &self.dots {
+        if let Some(dots) = dots {
             let at = origin + point(self.line.x_for_index(self.cut), px(0.0));
             dots.paint(at, self.height, TextAlign::Left, None, window, cx).ok();
         }
@@ -526,7 +551,7 @@ enum Start {
     Cell(LiveTitles),
 }
 
-// Leave the hitbox and reveal in the cell. While the title scrolls,
+// Leave the hitbox in the cell. While the title fades or scrolls,
 // give it its own view beside the cached grid. Its clock can then request
 // a frame without measuring every visible album or following a faster meter.
 #[derive(Clone, Default)]
@@ -540,6 +565,7 @@ type DrawAbove = Box<dyn Fn(&mut Window, &mut App)>;
 #[derive(Default)]
 struct Layer {
     entries: Vec<Placement>,
+    reveal_owner: Option<gpui::EntityId>,
     above: Vec<DrawAbove>,
 }
 
@@ -547,6 +573,44 @@ struct Placement {
     bounds: Bounds<Pixels>,
     mask: ContentMask<Pixels>,
     view: Entity<Scrolling>,
+    reveal: Option<Reveal>,
+}
+
+// The grid owns the original truncated label. Revisit the cell when the
+// fade or slide home ends, including on an intervening input frame.
+struct Reveal {
+    offset: f32,
+    cursor: bool,
+    dots: gpui::TextRun,
+}
+
+impl Placement {
+    fn paint(&self, first: bool, window: &mut Window, cx: &mut App) -> bool {
+        if let Some(reveal) = &self.reveal {
+            let view = self.view.read(cx);
+            let line = view.line.clone();
+            if first {
+                line.paint(self.bounds, reveal.offset, window, cx);
+            } else {
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                let state = view.state.read(cx);
+                if clock.reduce_motion() || crate::power::still(cx) || !state.can_repaint_reveal(reveal.cursor, now) {
+                    return false;
+                }
+                let offset = state.place(now, state.active, view.overflow).0;
+                let (ellipsis, hidden) = reveal_looks(state.reveal.value(now));
+                let dots = shape_dots(ellipsis, line.size, window, || reveal.dots.clone());
+                line.paint_end(self.bounds, offset, hidden, dots.as_ref(), window, cx);
+            }
+            crate::debug::animate(window, cx, "marquee reveal");
+        } else {
+            let offset = self.view.update(cx, |scrolling, cx| scrolling.offset(window, cx));
+            let line = self.view.read(cx).line.clone();
+            line.paint(self.bounds, offset, window, cx);
+        }
+        true
+    }
 }
 
 impl LiveTitles {
@@ -581,14 +645,15 @@ impl LiveTitles {
             .collect()
     }
 
-    fn paint_titles(&self, window: &mut Window, cx: &mut App) {
+    fn paint_titles(&self, first: bool, window: &mut Window, cx: &mut App) -> bool {
         if let Some(layer) = self.layer.borrow().as_ref() {
             for entry in &layer.entries {
-                let offset = entry.view.update(cx, |scrolling, cx| scrolling.offset(window, cx));
-                let line = entry.view.read(cx).line.clone();
-                window.with_content_mask(Some(entry.mask), |window| line.paint(entry.bounds, offset, window, cx));
+                if !window.with_content_mask(Some(entry.mask), |window| entry.paint(first, window, cx)) {
+                    return false;
+                }
             }
         }
+        true
     }
 
     pub(crate) fn layer(&self) -> impl IntoElement + use<> {
@@ -618,12 +683,19 @@ impl LiveTitles {
                 if window.animation_paint_enabled() {
                     let signal = front.signal.get_or_init(|| cx.new(|_| ()));
                     let titles = front.clone();
-                    window.paint_animation_for(
-                        Some(signal),
-                        cx,
-                        |window, cx| front.paint_titles(window, cx),
-                        move |window, cx| titles.paint_titles(window, cx),
-                    );
+                    let owner = front.layer.borrow().as_ref().and_then(|layer| layer.reveal_owner);
+                    let first = |window: &mut Window, cx: &mut App| {
+                        front.paint_titles(true, window, cx);
+                    };
+                    if let Some(owner) = owner {
+                        window.paint_moving_overlay(owner, signal, cx, first, move |window, cx| {
+                            titles.paint_titles(false, window, cx)
+                        });
+                    } else {
+                        window.paint_animation_for(Some(signal), cx, first, move |window, cx| {
+                            titles.paint_titles(false, window, cx);
+                        });
+                    }
                 }
                 for (mut element, mask) in elements {
                     window.with_content_mask(Some(mask), |window| element.paint(window, cx));
@@ -741,23 +813,20 @@ fn prepare(
     if turned {
         state.update(cx, |state, cx| state.turn(Clock::global(cx), now, active, cursor, overflow));
     }
-    let (offset, rest, reveal, resting, returning, intent) = {
+    let (offset, rest, reveal, resting, changing, intent) = {
         let state = state.read(cx);
         let (offset, rest) = state.place(now, active, overflow);
-        let returning = back_offset(state.back.0, now.since(state.back.1)) > 0.0;
-        (offset, rest, state.reveal, state.resting(now, active), returning, intent_left(state.hover, now))
+        let changing = state.revealing(now);
+        (offset, rest, state.reveal, state.resting(now, active), changing, intent_left(state.hover, now))
     };
-    if !reveal.done(now) || returning {
-        crate::debug::animate(window, cx, "marquee reveal");
-    }
+    let live = if changing { window.animation_paint_enabled() } else { active && rest.is_none() };
     let layer = match start {
-        Start::Cell(titles)
-            if active && rest.is_none() && !returning && reveal.done(now) && titles.layer.borrow().is_some() =>
-        {
-            Some(titles)
-        }
+        Start::Cell(titles) if live && titles.layer.borrow().is_some() => Some(titles),
         _ => None,
     };
+    if changing && layer.is_none() {
+        crate::debug::animate(window, cx, "marquee reveal");
+    }
     let wake = match (active, rest) {
         (true, None) => {
             if layer.is_none() {
@@ -782,12 +851,11 @@ fn prepare(
     let line_height = style.line_height_in_pixels(window.rem_size());
     let reveal = reveal.value(now);
     let (ellipsis, hidden) = reveal_looks(reveal);
-    let cut = if reveal >= 1.0 { text.len() } else { cut_index(&text, width, style.font(), size, cx) };
-    let dots = (ellipsis > 0.0).then(|| {
-        let mut run = style.to_run(ELLIPSIS.len());
-        run.color.fade_out(1.0 - ellipsis);
-        window.text_system().shape_line(ELLIPSIS.into(), size, &[run], None)
-    });
+    // A title that starts its return fully visible will need the cut again
+    // when it gets home, without another layout in between.
+    let fading = changing && layer.is_some();
+    let cut = if reveal >= 1.0 && !fading { text.len() } else { cut_index(&text, width, style.font(), size, cx) };
+    let dots = shape_dots(ellipsis, size, window, || style.to_run(ELLIPSIS.len()));
     let moving = MovingLine {
         line: shaped,
         size,
@@ -802,7 +870,11 @@ fn prepare(
     {
         let mask = ContentMask { bounds: bounds.intersect(&window.content_mask().bounds) };
         let view = cx.new(|_| Scrolling { state: state.clone(), line: Rc::new(moving), overflow });
-        layer.entries.push(Placement { bounds, mask, view });
+        let reveal = changing.then(|| {
+            layer.reveal_owner = Some(window.current_view());
+            Reveal { offset, cursor, dots: style.to_run(ELLIPSIS.len()) }
+        });
+        layer.entries.push(Placement { bounds, mask, view, reveal });
         Body::InLayer
     } else {
         Body::Moving(Box::new(moving), offset)
@@ -1069,6 +1141,23 @@ mod tests {
     }
 
     #[test]
+    fn a_reveal_reuses_the_cell_until_focus_or_phase_changes() {
+        let clock = Clock::new();
+        let now = Time(100.0);
+        let mut text = state(false);
+        text.turn(&clock, now, true, true, 200.);
+        assert!(text.can_repaint_reveal(true, now.after(0.1)));
+        assert!(!text.can_repaint_reveal(false, now.after(0.1)));
+        assert!(!text.can_repaint_reveal(true, now.after(REVEAL.seconds + 0.01)));
+
+        let left = now.after(REVEAL.seconds + 0.1);
+        text.turn(&clock, left, false, false, 200.);
+        text.hover = Some(left);
+        assert!(text.can_repaint_reveal(false, left.after(HOVER_INTENT - 0.01)));
+        assert!(!text.can_repaint_reveal(false, left.after(HOVER_INTENT + 0.01)));
+    }
+
+    #[test]
     fn a_text_looked_at_by_the_pointer_moves_sooner_than_one_under_the_cursor() {
         let clock = Clock::new();
         let now = Time(200.0);
@@ -1118,6 +1207,7 @@ mod tests {
             assert!(offset < previous, "step {step}: {previous} -> {offset}");
             assert!(text.reveal.value(t) >= 1.0, "the letters stay until it is home");
             assert!(!text.resting(t, false));
+            assert!(text.can_repaint_reveal(false, t));
             previous = offset;
         }
         let home = left.after(RETURN);
@@ -1126,6 +1216,7 @@ mod tests {
         assert!(text.reveal.value(home.after(REVEAL.seconds / 2.0)) < 1.0);
         let settled = home.after(REVEAL.seconds + 0.01);
         assert!(text.resting(settled, false), "a plain cut-off text again");
+        assert!(!text.can_repaint_reveal(false, settled));
     }
 
     #[test]
