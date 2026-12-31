@@ -851,6 +851,7 @@ pub struct AlbumGrid {
     panel_shadow: theme::SoftShadow,
     ring_shadow: theme::SoftShadow,
     ring_slot: Option<LiveSlot<MovingRing>>,
+    titles: marquee::LiveTitles,
     ring_separate: bool,
     album_play: bool,
     album_queue_actions: bool,
@@ -987,6 +988,7 @@ impl AlbumGrid {
             panel_shadow: Default::default(),
             ring_shadow: Default::default(),
             ring_slot: None,
+            titles: marquee::LiveTitles::default(),
             ring_separate: false,
             album_play: true,
             album_queue_actions: true,
@@ -1941,18 +1943,25 @@ impl AlbumGrid {
     pub fn ring_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
         let slot = LiveSlot::<MovingRing>::default();
         self.ring_slot = Some(slot.clone());
+        let titles = self.titles.clone();
         let mark = self.cursor_mark.clone();
         let shadow = self.ring_shadow.clone();
         move || {
             let shadow = shadow.clone();
             let mark = mark.clone();
-            slot.paint_at(move |bounds, ring, window, cx| ring.paint(bounds, &mark, &shadow, window, cx))
+            div()
+                .absolute()
+                .inset_0()
+                .child(titles.layer())
+                .child(slot.paint_at(move |bounds, ring, window, cx| ring.paint(bounds, &mark, &shadow, window, cx)))
+                .into_any_element()
         }
     }
 
     /// A page switch can hide the grid without rendering it again. Invalidate
     /// the old placement and keep the cursor with the grid during a crossfade.
     pub fn prepare_ring_overlay(&mut self, visible: bool) {
+        self.titles.begin(false);
         if let Some(slot) = &self.ring_slot {
             slot.clear();
         }
@@ -1961,6 +1970,7 @@ impl AlbumGrid {
 
     /// Builds the elements of one frame for the given bounds.
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.titles.begin(false);
         if let Some(slot) = &self.ring_slot {
             slot.clear();
         }
@@ -2245,6 +2255,7 @@ impl AlbumGrid {
         // leaves its cell or blinks.
         let model = &self.model;
         let mut tile_ring = None;
+        let mut keep_titles_inline = false;
         let mut inline_ring = prepared.pulse.is_some() || prepared.ring_moving;
         if let Some(tile @ model::TileRing { album, opacity, pulse }) = ring {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
@@ -2311,22 +2322,36 @@ impl AlbumGrid {
                     let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
                     let (grow, stroke) = ring_pulse_size(side, clearance, motion);
                     let shadow = (!resizing && !reflow && tile.steady()).then(|| self.ring_shadow.clone());
+                    keep_titles_inline = !tile.steady()
+                        || focus != Some(GridFocus::Tiles)
+                        || !clear_of_index(width, place, model.ring.0, now, false);
+                    let titles = self.titles.clone();
                     tile_ring = clip_tile(
                         album,
                         top - grow..top + side + grow,
                         canvas(
                             |_, _, _| (),
                             move |bounds, _, window, cx| {
-                                let border = Rgba { a: opacity, ..palette.text };
-                                paint_cover_ring(
-                                    bounds,
-                                    ring_radius + grow,
-                                    stroke,
-                                    border,
-                                    pulse,
-                                    window,
-                                    shadow.as_ref().map(|s| (s, &*cx)),
-                                );
+                                let draw = move |window: &mut Window, cx: &mut App| {
+                                    let border = Rgba { a: opacity, ..palette.text };
+                                    paint_cover_ring(
+                                        bounds,
+                                        ring_radius + grow,
+                                        stroke,
+                                        border,
+                                        pulse,
+                                        window,
+                                        shadow.as_ref().map(|s| (s, &*cx)),
+                                    );
+                                };
+                                if titles.scrolling() {
+                                    let mask = window.content_mask();
+                                    titles.above(move |window, cx| {
+                                        window.with_content_mask(Some(mask), |window| draw(window, cx));
+                                    });
+                                } else {
+                                    draw(window, cx);
+                                }
                             },
                         )
                         .absolute()
@@ -2449,6 +2474,23 @@ impl AlbumGrid {
             ));
         }
 
+        self.titles.begin(
+            self.ring_slot.is_some()
+                && self.shadow.image(layout.cover).is_some()
+                && self.ring_separate
+                && !animating
+                && !inline_ring
+                && !keep_titles_inline
+                && !resizing
+                && !reflow
+                && !model.filtering_tiles
+                && model.panels.is_empty()
+                && !self.page_morph
+                && swipe == px(0.)
+                && model.notes_open().is_none()
+                && self.tag_notes.is_none()
+                && !Clock::global(cx).reduce_motion(),
+        );
         if animating || inline_ring {
             crate::debug::animate(window, cx, "grid");
         }
@@ -2618,13 +2660,17 @@ impl AlbumGrid {
         let native_shadow = if separate { Vec::new() } else { cover_shadow() };
         let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07 + hover * 0.26), native_shadow);
         let shadow = separate.then(|| {
+            let titles = self.titles.clone();
+            let above = titles.clone();
             let radius = gpui::Corners::all(px(if self.portraits { side / 2. } else { radius::COVER }));
             canvas(
-                |_, _, _| (),
-                move |bounds, _, window, _| {
+                move |_, _, _| titles.masks(),
+                move |bounds, masks, window, _| {
                     let shadow = std::cell::LazyCell::new(cover_shadow);
                     let paint = |window: &mut Window, alpha: f32| {
-                        if alpha == 1. && cached.as_ref().is_some_and(|image| shadow::paint(window, bounds, image)) {
+                        if alpha == 1.
+                            && cached.as_ref().is_some_and(|image| shadow::paint(window, bounds, image, &masks, &above))
+                        {
                             return;
                         }
                         let mut layer = shadow[0].clone();
@@ -2740,7 +2786,7 @@ impl AlbumGrid {
                 .text_color(title_color)
                 .map(|line| match title {
                     Title::Marquee { cursor } => {
-                        line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), cursor))
+                        line.child(self.titles.title("cell-title", album.title.clone(), cursor))
                     }
                     Title::Plain => line.truncate().child(crate::format::label(album.title.clone())),
                 })
@@ -2754,7 +2800,7 @@ impl AlbumGrid {
                 .text_color(mix(palette.text_3, palette.text, hover * 0.48))
                 .map(|line| match title {
                     Title::Marquee { cursor } => {
-                        line.child(marquee::marquee_from_rest("cell-artist", album.artist.clone(), cursor))
+                        line.child(self.titles.title("cell-artist", album.artist.clone(), cursor))
                     }
                     Title::Plain if !album.collage.is_empty() => line.truncate().child(crate::fades::LiveLabel::row(
                         "group-caption",

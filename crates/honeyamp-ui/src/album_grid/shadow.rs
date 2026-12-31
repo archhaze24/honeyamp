@@ -7,6 +7,7 @@ use gpui::{App, Bounds, ContentMask, Corners, Pixels, RenderImage, Window, point
 
 use super::{COVER_SHADOW_BLUR as BLUR, COVER_SHADOW_Y, radius};
 use crate::images::{ImageStore, render_image};
+use crate::marquee::LiveTitles;
 use crate::soft_shadow::erf;
 
 pub(super) const INSET: f32 = 12.;
@@ -42,9 +43,65 @@ impl Shadow {
     }
 }
 
+fn sprite(window: &mut Window, area: Bounds<Pixels>, image: &Arc<RenderImage>, clip: ContentMask<Pixels>) -> bool {
+    window.with_content_mask(Some(clip), |window| {
+        window.paint_image(area, area, Corners::default(), image.clone(), 0, false).is_ok()
+    })
+}
+
+// The renderer rounds each mask outwards. Split in whole device pixels,
+// then keep a quarter pixel inside each edge to make the round trip exact.
+fn partition(bounds: Bounds<Pixels>, title: Bounds<Pixels>, scale: f32) -> [Bounds<Pixels>; 5] {
+    let start = |p: Pixels| (f32::from(p) * scale).floor();
+    let end = |p: Pixels| (f32::from(p) * scale).ceil();
+    let (x, y, w, h) = (start(bounds.left()), start(bounds.top()), end(bounds.right()), end(bounds.bottom()));
+    let cut = bounds.intersect(&title);
+    let (l, t, r, b) = (start(cut.left()), start(cut.top()), end(cut.right()), end(cut.bottom()));
+    let low = |v| px((v + 0.25) / scale);
+    let high = |v| px((v - 0.25) / scale);
+    [(l, t, r, b), (x, y, w, t), (x, b, w, h), (x, t, l, b), (r, t, w, b)]
+        .map(|(x, y, r, b)| Bounds::from_corners(point(low(x), low(y)), point(high(r), high(b))))
+}
+
+// A neighbour's shadow can fall across a title drawn earlier in the row.
+// Keep those pixels above the scrolling glyphs. Each piece still samples
+// the full texture. The masks meet on device pixel boundaries.
+fn split(
+    window: &mut Window,
+    area: Bounds<Pixels>,
+    image: &Arc<RenderImage>,
+    clip: ContentMask<Pixels>,
+    titles: &[Bounds<Pixels>],
+    overlays: &LiveTitles,
+) -> bool {
+    let Some((cut, remaining)) = titles.split_first() else {
+        return sprite(window, area, image, clip);
+    };
+    let bounds = clip.bounds;
+    if !bounds.intersects(cut) {
+        return split(window, area, image, clip, remaining, overlays);
+    }
+    let [inside, outside @ ..] = partition(bounds, *cut, window.scale_factor());
+    let mask = ContentMask { bounds: inside };
+    let shadow = image.clone();
+    overlays.above(move |window, _| {
+        sprite(window, area, &shadow, mask);
+    });
+    outside
+        .into_iter()
+        .filter(|b| b.size.width > px(0.) && b.size.height > px(0.))
+        .all(|bounds| split(window, area, image, ContentMask { bounds }, remaining, overlays))
+}
+
 // As in GPUI's drop shadows, snap the inset shape outwards before applying
 // the blur. Scrolling by a fraction of a pixel must not move the shadow alone.
-pub(super) fn paint(window: &mut Window, bounds: Bounds<Pixels>, image: &Arc<RenderImage>) -> bool {
+pub(super) fn paint(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    image: &Arc<RenderImage>,
+    titles: &[Bounds<Pixels>],
+    overlays: &LiveTitles,
+) -> bool {
     let scale = window.scale_factor();
     let shape = (bounds + point(px(0.), px(COVER_SHADOW_Y))).dilate(px(-INSET));
     let start = |p: Pixels| px((f32::from(p) * scale).floor() / scale - TAIL);
@@ -54,9 +111,14 @@ pub(super) fn paint(window: &mut Window, bounds: Bounds<Pixels>, image: &Arc<Ren
         point(end(shape.right()), end(shape.bottom())),
     );
     let clip = ContentMask { bounds: area.dilate(px(-CLIP)) };
-    window.with_content_mask(Some(clip), |window| {
-        window.paint_image(area, area, Corners::default(), image.clone(), 0, false).is_ok()
-    })
+    if titles.is_empty() {
+        return sprite(window, area, image, clip);
+    }
+    let clip = clip.intersect(&window.content_mask());
+    if clip.bounds.size.width <= px(0.) || clip.bounds.size.height <= px(0.) {
+        return true;
+    }
+    split(window, area, image, clip, titles, overlays)
 }
 
 // Raph Levien's blurred rounded rectangle, specialized to a square with
@@ -106,6 +168,43 @@ fn rasterize(side: u32, portrait: bool) -> Option<Arc<RenderImage>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shadow_pieces_cover_each_device_pixel_once() {
+        let rect = |x, y, w, h| Bounds::new(point(px(x), px(y)), gpui::size(px(w), px(h)));
+        let bounds = rect(8.9, 15.1, 41.3, 32.8);
+        for scale in [1.0_f32, 1.1, 1.25, 1.5, 1.75, 2.] {
+            let pixels = |b: Bounds<Pixels>| {
+                let start = |p: Pixels| (f32::from(p) * scale).floor() as i32;
+                let end = |p: Pixels| (f32::from(p) * scale).ceil() as i32;
+                (start(b.left())..end(b.right()), start(b.top())..end(b.bottom()))
+            };
+            for title in [
+                rect(11.25, 20.25, 33.25, 14.5),
+                rect(0., 0., 64., 24.9),
+                rect(39.1, 32.9, 47., 24.),
+                rect(9.05, 16., 40., 31.),
+                rect(0., 0., 72., 64.),
+            ] {
+                let [front, rest @ ..] = partition(bounds, title, scale);
+                assert_eq!(pixels(front), pixels(bounds.intersect(&title)));
+                let (x, y) = pixels(bounds);
+                let mut covered = std::collections::BTreeSet::new();
+                for b in [front].into_iter().chain(rest) {
+                    if b.size.width > px(0.) && b.size.height > px(0.) {
+                        let (cols, rows) = pixels(b);
+                        for row in rows {
+                            for col in cols.clone() {
+                                assert!(x.contains(&col) && y.contains(&row));
+                                assert!(covered.insert((col, row)));
+                            }
+                        }
+                    }
+                }
+                assert_eq!(covered.len(), x.len() * y.len());
+            }
+        }
+    }
 
     #[test]
     fn the_shadow_has_a_transparent_border_and_equal_corners() {

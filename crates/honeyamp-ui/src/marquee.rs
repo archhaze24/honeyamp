@@ -28,8 +28,9 @@
 //! saver tier, the text is cut off with an ellipsis whatever is looked at.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     f32::consts::{PI, TAU},
+    rc::Rc,
 };
 
 use gpui::{
@@ -352,7 +353,7 @@ const REVEAL: Motion = Motion { seconds: 0.36, easing: Easing::Linear, moves: fa
 /// fade out, then the ellipsis fades in. A marquee that is not looked at costs what a
 /// cut-off text does, and a little for finding out whether the text fits.
 pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, cursor: bool) -> impl IntoElement {
-    marquee_from(id.into(), text.into(), cursor, false)
+    marquee_from(id.into(), text.into(), cursor, Start::Current)
 }
 
 /// How long a marquee no longer looked at still moves: back to its start, then the
@@ -363,7 +364,7 @@ pub const SETTLE_SECONDS: f32 = RETURN + REVEAL.seconds;
 /// tile, which shows its title plainly while nothing looks at it): when the cursor
 /// first comes to it, its ellipsis fades out as if it had been cut off before.
 pub fn marquee_from_rest(id: impl Into<ElementId>, text: impl Into<SharedString>, cursor: bool) -> impl IntoElement {
-    marquee_from(id.into(), text.into(), cursor, true)
+    marquee_from(id.into(), text.into(), cursor, Start::Rest)
 }
 
 /// What a marquee draws in a frame.
@@ -372,7 +373,8 @@ enum Body {
     Still(AnyElement),
     /// A single line already shaped to test whether it fits.
     Fits(Box<ShapedLine>, Pixels),
-    Moving(Box<MovingLine>),
+    Moving(Box<MovingLine>, f32),
+    InLayer,
 }
 
 /// What a marquee prepares in a frame and paints.
@@ -388,13 +390,14 @@ impl Drawn {
             track_hover(hitbox, state, window, cx);
         }
         match self.body {
+            Body::InLayer => {}
             Body::Still(mut element) => element.paint(window, cx),
             Body::Fits(line, height) => window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 line.paint_background(bounds.origin, height, TextAlign::Left, None, window, cx).ok();
                 line.paint(bounds.origin, height, TextAlign::Left, None, window, cx).ok();
             }),
-            Body::Moving(line) => window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                line.paint(bounds, window, cx);
+            Body::Moving(line, offset) => window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                line.paint(bounds, offset, window, cx);
             }),
         }
     }
@@ -407,7 +410,6 @@ struct MovingLine {
     size: Pixels,
     height: Pixels,
     color: gpui::Hsla,
-    offset: f32,
     cut: usize,
     hidden: f32,
     dots: Option<ShapedLine>,
@@ -421,23 +423,23 @@ fn edge_alpha(center: f32, clipped: f32, fade: f32) -> f32 {
 }
 
 impl MovingLine {
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    fn paint(&self, bounds: Bounds<Pixels>, offset: f32, window: &mut Window, cx: &mut App) {
         let width = f32::from(bounds.size.width);
         let fade = f32::from(self.size).min(width * 0.22).max(1.0);
         let baseline = (self.height - self.line.ascent - self.line.descent) / 2.0 + self.line.ascent;
-        let origin = point(bounds.left() - px(self.offset), bounds.top());
-        let right = f32::from(self.line.width) - self.offset - width;
+        let origin = point(bounds.left() - px(offset), bounds.top());
+        let right = f32::from(self.line.width) - offset - width;
         let mut glyphs =
             self.line.runs.iter().flat_map(|run| run.glyphs.iter().map(move |glyph| (run.font_id, glyph))).peekable();
         while let Some((font, glyph)) = glyphs.next() {
-            let x = f32::from(glyph.position.x) - self.offset;
+            let x = f32::from(glyph.position.x) - offset;
             if x < -2.0 * f32::from(self.size) || x > width + f32::from(self.size) {
                 continue;
             }
             let end = glyphs.peek().map_or(self.line.width, |(_, next)| next.position.x);
             let center = x + f32::from(end - glyph.position.x) * 0.5;
             let mut color = self.color;
-            color.a *= edge_alpha(center, self.offset, fade) * edge_alpha(width - center, right, fade);
+            color.a *= edge_alpha(center, offset, fade) * edge_alpha(width - center, right, fade);
             if glyph.index >= self.cut {
                 color.a *= self.hidden;
             }
@@ -499,9 +501,143 @@ fn set_hover(state: &Entity<MarqueeState>, hovered: bool, cx: &mut App) {
     });
 }
 
-fn marquee_from(id: ElementId, text: SharedString, cursor: bool, from_rest: bool) -> impl IntoElement {
+fn wake_after(state: &Entity<MarqueeState>, now: Time, seconds: f32, scale: f32, cx: &mut App) {
+    let at = now.after(seconds);
+    state.update(cx, |state, cx: &mut Context<MarqueeState>| {
+        if state.wake.as_ref().is_none_or(|(when, _)| (when.0 - at.0).abs() > 0.01) {
+            let wait = std::time::Duration::from_secs_f32(seconds * scale + 0.005);
+            let task = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                this.update(cx, |state, cx| {
+                    let _work = crate::debug::ui_work(cx, "timer: marquee pause");
+                    state.wake = None;
+                    cx.notify();
+                })
+                .ok();
+            });
+            state.wake = Some((at, task));
+        }
+    });
+}
+
+enum Start {
+    Current,
+    Rest,
+    Cell(LiveTitles),
+}
+
+// Leave the hitbox and reveal in the cell. While the title scrolls,
+// give it its own view beside the cached grid. Its clock can then request
+// a frame without measuring every visible album or following a faster meter.
+#[derive(Clone, Default)]
+pub(crate) struct LiveTitles(Rc<RefCell<Option<Layer>>>);
+
+type DrawAbove = Box<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(Default)]
+struct Layer {
+    entries: Vec<Placement>,
+    above: Vec<DrawAbove>,
+}
+
+struct Placement {
+    bounds: Bounds<Pixels>,
+    mask: ContentMask<Pixels>,
+    view: Entity<Scrolling>,
+}
+
+impl LiveTitles {
+    pub(crate) fn begin(&self, enabled: bool) {
+        *self.0.borrow_mut() = enabled.then(Layer::default);
+    }
+
+    pub(crate) fn title(&self, id: &'static str, text: SharedString, cursor: bool) -> impl IntoElement + use<> {
+        marquee_from(id.into(), text, cursor, Start::Cell(self.clone()))
+    }
+
+    /// Keep a later shadow or cursor above the scrolling glyphs. Reuse
+    /// the draw call while the grid stays cached.
+    pub(crate) fn above(&self, draw: impl Fn(&mut Window, &mut App) + 'static) {
+        if let Some(layer) = self.0.borrow_mut().as_mut() {
+            layer.above.push(Box::new(draw));
+        }
+    }
+
+    pub(crate) fn scrolling(&self) -> bool {
+        self.0.borrow().as_ref().is_some_and(|layer| !layer.entries.is_empty())
+    }
+
+    // A shadow in the next cell can overlap the preceding title and artist.
+    pub(crate) fn masks(&self) -> smallvec::SmallVec<[Bounds<Pixels>; 2]> {
+        self.0
+            .borrow()
+            .iter()
+            .flat_map(|layer| &layer.entries)
+            .map(|entry| entry.mask.bounds)
+            .filter(|b| b.size.width > px(0.) && b.size.height > px(0.))
+            .collect()
+    }
+
+    pub(crate) fn layer(&self) -> impl IntoElement + use<> {
+        let titles = self.clone();
+        let front = self.clone();
+        canvas(
+            move |_, window, cx| {
+                let mut elements = Vec::new();
+                if let Some(layer) = titles.0.borrow().as_ref() {
+                    for entry in &layer.entries {
+                        let mut view =
+                            entry.view.clone().cached(gpui::StyleRefinement::default().size_full()).into_any_element();
+                        window.with_content_mask(Some(entry.mask), |window| {
+                            view.prepaint_as_root(entry.bounds.origin, entry.bounds.size.into(), window, cx);
+                        });
+                        elements.push((view, entry.mask));
+                    }
+                }
+                elements
+            },
+            move |_, elements, window, cx| {
+                for (mut element, mask) in elements {
+                    window.with_content_mask(Some(mask), |window| element.paint(window, cx));
+                }
+                if let Some(layer) = front.0.borrow().as_ref() {
+                    for draw in &layer.above {
+                        draw(window, cx);
+                    }
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+}
+
+struct Scrolling {
+    state: Entity<MarqueeState>,
+    line: Rc<MovingLine>,
+    overflow: f32,
+}
+
+impl gpui::Render for Scrolling {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let clock = Clock::global(cx);
+        let state = self.state.read(cx);
+        let now = clock.now();
+        let (offset, rest) = state.place(now, state.active, self.overflow);
+        if let Some(seconds) = rest {
+            // Waking the keyed state revisits the cell at the end of the pause.
+            wake_after(&self.state, now, seconds, clock.time_scale(), cx);
+        } else if state.active && !clock.reduce_motion() && !crate::power::still(cx) {
+            crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee);
+        }
+        let line = self.line.clone();
+        canvas(|_, _, _| (), move |bounds, _, window, cx| line.paint(bounds, offset, window, cx)).size_full()
+    }
+}
+
+fn marquee_from(id: ElementId, text: SharedString, cursor: bool, start: Start) -> impl IntoElement {
     canvas(
-        move |bounds, window, cx| prepare(id, crate::format::label(text), cursor, from_rest, bounds, window, cx),
+        move |bounds, window, cx| prepare(id, crate::format::label(text), cursor, start, bounds, window, cx),
         |bounds, drawn: Drawn, window, cx| drawn.paint(bounds, window, cx),
     )
     .size_full()
@@ -513,7 +649,7 @@ fn prepare(
     id: ElementId,
     text: SharedString,
     cursor: bool,
-    from_rest: bool,
+    start: Start,
     bounds: Bounds<Pixels>,
     window: &mut Window,
     cx: &mut App,
@@ -526,7 +662,7 @@ fn prepare(
         (clock.now(), clock.reduce_motion() || crate::power::still(cx), clock.time_scale())
     };
     // A text that was plain until now starts as an inactive marquee at rest.
-    let born_active = cursor && !from_rest;
+    let born_active = cursor && matches!(start, Start::Current);
     let state = window.use_keyed_state(id, cx, |_, _| MarqueeState::new(text.clone(), now, born_active));
     if state.read(cx).label.text() != text.as_ref() {
         state.update(cx, |state, cx| state.restart(text.clone(), now, Clock::global(cx)));
@@ -579,9 +715,19 @@ fn prepare(
     if !reveal.done(now) || returning {
         crate::debug::animate(window, cx, "marquee reveal");
     }
+    let layer = match start {
+        Start::Cell(titles)
+            if active && rest.is_none() && !returning && reveal.done(now) && titles.0.borrow().is_some() =>
+        {
+            Some(titles)
+        }
+        _ => None,
+    };
     let wake = match (active, rest) {
         (true, None) => {
-            crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee);
+            if layer.is_none() {
+                crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee);
+            }
             None
         }
         // A timer ends the pause; no frames are drawn meanwhile.
@@ -590,22 +736,7 @@ fn prepare(
         (false, _) => intent,
     };
     if let Some(seconds) = wake {
-        let at = now.after(seconds);
-        state.update(cx, |state, cx: &mut Context<MarqueeState>| {
-            if state.wake.as_ref().is_none_or(|(when, _)| (when.0 - at.0).abs() > 0.01) {
-                let wait = std::time::Duration::from_secs_f32(seconds * scale + 0.005);
-                let task = cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(wait).await;
-                    this.update(cx, |state, cx| {
-                        let _work = crate::debug::ui_work(cx, "timer: marquee pause");
-                        state.wake = None;
-                        cx.notify();
-                    })
-                    .ok();
-                });
-                state.wake = Some((at, task));
-            }
-        });
+        wake_after(&state, now, seconds, scale, cx);
     }
 
     let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
@@ -627,12 +758,21 @@ fn prepare(
         size,
         height: line_height,
         color: style.to_run(text.len()).color,
-        offset,
         cut,
         hidden,
         dots,
     };
-    Drawn { body: Body::Moving(Box::new(moving)), hover: Some((hitbox, state)) }
+    let body = if let Some(layer) = layer
+        && let Some(layer) = layer.0.borrow_mut().as_mut()
+    {
+        let mask = ContentMask { bounds: bounds.intersect(&window.content_mask().bounds) };
+        let view = cx.new(|_| Scrolling { state: state.clone(), line: Rc::new(moving), overflow });
+        layer.entries.push(Placement { bounds, mask, view });
+        Body::InLayer
+    } else {
+        Body::Moving(Box::new(moving), offset)
+    };
+    Drawn { body, hover: Some((hitbox, state)) }
 }
 
 /// `motion` over `share` of its time: the rest of a way that was partly gone.
