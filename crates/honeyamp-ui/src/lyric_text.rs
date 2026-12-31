@@ -15,9 +15,7 @@
 
 use std::rc::Rc;
 
-use gpui::{
-    Canvas, Font, FontId, GlyphId, Hsla, LineLayout, Rgba, SharedString, Styled, TextRun, Window, canvas, point, px,
-};
+use gpui::{Bounds, Font, FontId, GlyphId, Hsla, LineLayout, Pixels, Rgba, SharedString, TextRun, Window, point, px};
 
 /// One glyph, placed in ems of the size it was shaped at, from the start of its row
 /// and from the baseline.
@@ -304,139 +302,131 @@ fn glyph_fill(words: &[WordFill], glyph: &Glyph) -> (f32, f32, f32) {
     })
 }
 
-/// An element filling its parent with `shape` drawn as `look` says: rows of
-/// `look.line_height` from `look.top`.
-pub(crate) fn lyric_text(
+/// Paint one shaped line at the supplied bounds, including any timed word fill.
+pub(crate) fn lyric_painter(
     shape: Rc<LyricShape>,
     look: LyricLook,
     sweep: Option<Sweep>,
     opacity: impl Fn(usize) -> f32 + 'static,
-) -> Canvas<()> {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            let size = look.size.max(1.0);
-            let scale = window.scale_factor();
-            let (low, high, share) = raster_sizes(size, look.rest);
-            let weight = look.weight.clamp(0.0, 1.0);
-            let (light, heavy) = (&shape.light, shape.heavy());
-            // Each face is drawn with its opacity at places taken that far between the
-            // light (0) and the heavy (1) face. Paired faces share the places of the
-            // moment; otherwise the line changes face halfway and each keeps its own.
-            // Split the two inks independently. Dimming the raster layers after
-            // compositing makes an unsung word flash as its font size changes.
-            let alphas = |a| {
-                if shape.paired {
-                    face_alphas(a, weight)
-                } else if weight < 0.5 {
-                    (a, 0.0)
-                } else {
-                    (0.0, a)
-                }
-            };
-            let base = alphas(look.color.a);
-            let ink = sweep.as_ref().map_or(look.color, |s| s.ink);
-            let sung = alphas(ink.a);
-            let faces = [
-                (light, base.0, sung.0, if shape.paired { weight } else { 0.0 }),
-                (heavy, base.1, sung.1, if shape.paired { weight } else { 1.0 }),
-            ];
-            let left = f32::from(bounds.origin.x);
-            let top = f32::from(bounds.origin.y);
-            let box_width = f32::from(bounds.size.width);
-            // Rows outside the view are not drawn; a row's glyphs may reach a little
-            // above and below it.
-            let mask = window.content_mask().bounds;
-            let (shown_top, shown_bottom) = (f32::from(mask.top()), f32::from(mask.bottom()));
-            let row_top = |row: usize| top + look.top + row as f32 * look.line_height;
-            let baseline = top + shape.baseline(&look, 0);
-            for (face, alpha, sung_alpha, between) in faces {
-                if alpha.max(sung_alpha) <= 0.002 {
+) -> impl FnOnce(Bounds<Pixels>, &mut Window) {
+    move |bounds, window| {
+        let size = look.size.max(1.0);
+        let scale = window.scale_factor();
+        let (low, high, share) = raster_sizes(size, look.rest);
+        let weight = look.weight.clamp(0.0, 1.0);
+        let (light, heavy) = (&shape.light, shape.heavy());
+        // Each face is drawn with its opacity at places taken that far between the
+        // light (0) and the heavy (1) face. Paired faces share the places of the
+        // moment; otherwise the line changes face halfway and each keeps its own.
+        // Split the two inks independently. Dimming the raster layers after
+        // compositing makes an unsung word flash as its font size changes.
+        let alphas = |a| {
+            if shape.paired {
+                face_alphas(a, weight)
+            } else if weight < 0.5 {
+                (a, 0.0)
+            } else {
+                (0.0, a)
+            }
+        };
+        let base = alphas(look.color.a);
+        let ink = sweep.as_ref().map_or(look.color, |s| s.ink);
+        let sung = alphas(ink.a);
+        let faces = [
+            (light, base.0, sung.0, if shape.paired { weight } else { 0.0 }),
+            (heavy, base.1, sung.1, if shape.paired { weight } else { 1.0 }),
+        ];
+        let left = f32::from(bounds.origin.x);
+        let top = f32::from(bounds.origin.y);
+        let box_width = f32::from(bounds.size.width);
+        // Rows outside the view are not drawn; a row's glyphs may reach a little
+        // above and below it.
+        let mask = window.content_mask().bounds;
+        let (shown_top, shown_bottom) = (f32::from(mask.top()), f32::from(mask.bottom()));
+        let row_top = |row: usize| top + look.top + row as f32 * look.line_height;
+        let baseline = top + shape.baseline(&look, 0);
+        for (face, alpha, sung_alpha, between) in faces {
+            if alpha.max(sung_alpha) <= 0.002 {
+                continue;
+            }
+            // Face::new emits rows in order. Skip the hidden prefix of long paragraphs.
+            let start = face.glyphs.partition_point(|g| row_top(g.row) + look.line_height + size <= shown_top);
+            let visible = face.glyphs[start..].iter().take_while(|g| row_top(g.row) - size < shown_bottom);
+            // Each face from the two image sizes around the size of the moment, the
+            // larger over the smaller. Emoji take no opacity: they come from the
+            // nearer size alone.
+            let (under, over) = layered(alpha, share);
+            let (first, second) = layered(sung_alpha, share);
+            for (raster, alpha, lit, emoji) in [(low, under, first, share < 0.5), (high, over, second, share >= 0.5)] {
+                if alpha.max(lit) <= 0.002 {
                     continue;
                 }
-                // Face::new emits rows in order. Skip the hidden prefix of long paragraphs.
-                let start = face.glyphs.partition_point(|g| row_top(g.row) + look.line_height + size <= shown_top);
-                let visible = face.glyphs[start..].iter().take_while(|g| row_top(g.row) - size < shown_bottom);
-                // Each face from the two image sizes around the size of the moment, the
-                // larger over the smaller. Emoji take no opacity: they come from the
-                // nearer size alone.
-                let (under, over) = layered(alpha, share);
-                let (first, second) = layered(sung_alpha, share);
-                for (raster, alpha, lit, emoji) in
-                    [(low, under, first, share < 0.5), (high, over, second, share >= 0.5)]
-                {
-                    if alpha.max(lit) <= 0.002 {
+                let raster = px(raster);
+                let mut row = None;
+                let mut color = Hsla::default();
+                let mut accent = Hsla::default();
+                for (offset, glyph) in visible.clone().enumerate() {
+                    if row != Some(glyph.row) {
+                        row = Some(glyph.row);
+                        let fade = opacity(glyph.row);
+                        color = Rgba { a: alpha * fade, ..look.color }.into();
+                        accent = Rgba { a: lit * fade, ..ink }.into();
+                    }
+                    if color.a.max(accent.a) <= 0.002 || (glyph.emoji && !emoji) {
                         continue;
                     }
-                    let raster = px(raster);
-                    let mut row = None;
-                    let mut color = Hsla::default();
-                    let mut accent = Hsla::default();
-                    for (offset, glyph) in visible.clone().enumerate() {
-                        if row != Some(glyph.row) {
-                            row = Some(glyph.row);
-                            let fade = opacity(glyph.row);
-                            color = Rgba { a: alpha * fade, ..look.color }.into();
-                            accent = Rgba { a: lit * fade, ..ink }.into();
+                    let origin = point(
+                        px(left + shape.glyph_left(face, start + offset, &look, between, box_width)),
+                        px(baseline + glyph.row as f32 * look.line_height + glyph.y * size),
+                    );
+                    // A glyph that cannot be drawn is left out; the rest of the line stays.
+                    if glyph.emoji {
+                        let _ = window.paint_emoji(origin, glyph.font, glyph.id, raster);
+                        continue;
+                    }
+                    let Some(sweep) = &sweep else {
+                        let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, color);
+                        continue;
+                    };
+                    let (fill, shine, lift) = glyph_fill(&sweep.words, glyph);
+                    let accent = Hsla { l: accent.l + (1.0 - accent.l) * shine * 0.9, ..accent };
+                    // GPUI snaps glyphs to whole device rows. Blend adjacent
+                    // rows only for the moving word, on both sides of the fill.
+                    let shift = lift * (size * 0.07).min(3.0) * scale;
+                    let paint = |window: &mut Window, tint: Hsla| {
+                        let mut at = origin;
+                        if shift > 0.0 {
+                            at.y -= px(shift.floor() / scale);
                         }
-                        if color.a.max(accent.a) <= 0.002 || (glyph.emoji && !emoji) {
-                            continue;
+                        let part = shift.fract();
+                        let (under, over) = lift_alphas(tint.a, part);
+                        if under > 0.0 {
+                            let _ = window.paint_glyph(at, glyph.font, glyph.id, raster, Hsla { a: under, ..tint });
                         }
-                        let origin = point(
-                            px(left + shape.glyph_left(face, start + offset, &look, between, box_width)),
-                            px(baseline + glyph.row as f32 * look.line_height + glyph.y * size),
-                        );
-                        // A glyph that cannot be drawn is left out; the rest of the line stays.
-                        if glyph.emoji {
-                            let _ = window.paint_emoji(origin, glyph.font, glyph.id, raster);
-                            continue;
+                        if over > 0.0 {
+                            at.y -= px(1.0 / scale);
+                            let _ = window.paint_glyph(at, glyph.font, glyph.id, raster, Hsla { a: over, ..tint });
                         }
-                        let Some(sweep) = &sweep else {
-                            let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, color);
-                            continue;
-                        };
-                        let (fill, shine, lift) = glyph_fill(&sweep.words, glyph);
-                        let accent = Hsla { l: accent.l + (1.0 - accent.l) * shine * 0.9, ..accent };
-                        // GPUI snaps glyphs to whole device rows. Blend adjacent
-                        // rows only for the moving word, on both sides of the fill.
-                        let shift = lift * (size * 0.07).min(3.0) * scale;
-                        let paint = |window: &mut Window, tint: Hsla| {
-                            let mut at = origin;
-                            if shift > 0.0 {
-                                at.y -= px(shift.floor() / scale);
-                            }
-                            let part = shift.fract();
-                            let (under, over) = lift_alphas(tint.a, part);
-                            if under > 0.0 {
-                                let _ = window.paint_glyph(at, glyph.font, glyph.id, raster, Hsla { a: under, ..tint });
-                            }
-                            if over > 0.0 {
-                                at.y -= px(1.0 / scale);
-                                let _ = window.paint_glyph(at, glyph.font, glyph.id, raster, Hsla { a: over, ..tint });
-                            }
-                        };
-                        if fill <= 0.0 {
-                            paint(window, color);
-                        } else if fill >= 1.0 {
-                            paint(window, accent);
-                        } else {
-                            let edge = origin.x + px(fill * glyph.advance * size);
-                            let mut clip = window.content_mask();
-                            let right = clip.bounds.right();
-                            let edge = edge.clamp(clip.bounds.left(), right);
-                            clip.bounds.size.width = edge - clip.bounds.left();
-                            window.with_content_mask(Some(clip), |window| paint(window, accent));
-                            clip.bounds.origin.x = edge;
-                            clip.bounds.size.width = right - edge;
-                            window.with_content_mask(Some(clip), |window| paint(window, color));
-                        }
+                    };
+                    if fill <= 0.0 {
+                        paint(window, color);
+                    } else if fill >= 1.0 {
+                        paint(window, accent);
+                    } else {
+                        let edge = origin.x + px(fill * glyph.advance * size);
+                        let mut clip = window.content_mask();
+                        let right = clip.bounds.right();
+                        let edge = edge.clamp(clip.bounds.left(), right);
+                        clip.bounds.size.width = edge - clip.bounds.left();
+                        window.with_content_mask(Some(clip), |window| paint(window, accent));
+                        clip.bounds.origin.x = edge;
+                        clip.bounds.size.width = right - edge;
+                        window.with_content_mask(Some(clip), |window| paint(window, color));
                     }
                 }
             }
-        },
-    )
-    .absolute()
-    .inset_0()
+        }
+    }
 }
 
 // Symmetric weights keep the lower row from sticking until the last frame

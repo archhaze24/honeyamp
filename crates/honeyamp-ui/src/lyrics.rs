@@ -18,9 +18,8 @@ use gpui::{
 
 use crate::{
     album_grid::layout::device_scroll,
-    lyric_text::{LyricLook, LyricShape, WordFill, lyric_text},
+    lyric_text::{LyricLook, LyricShape, WordFill, lyric_painter},
     motion::{Clock, Motion, Spring, Time, Tween},
-    sized::sized,
     theme::{Frame, TextSize, Theme, text},
     tint::mix,
 };
@@ -672,6 +671,8 @@ pub struct LyricsView {
     /// What was actually painted before a seek or track change reset the clock.
     drawn: Option<LyricsFrame>,
     word_tick: Option<crate::power::PlayingTick>,
+    // Only the last layout knows whether motion can reuse its input targets.
+    line_tick: Option<Entity<()>>,
     /// How far the change of track has come: the old lines fade out and drift up,
     /// then the new ones fade in from a little below.
     change: LyricsChange,
@@ -861,6 +862,7 @@ impl LyricsView {
             outgoing: None,
             drawn: None,
             word_tick: None,
+            line_tick: None,
             change: LyricsChange::still(),
             position: (0.0, Time(0.0)),
             playing: false,
@@ -1179,7 +1181,8 @@ impl LyricsView {
             if current.is_some_and(|i| self.lines[i].sweep_end().is_some())
                 || self.resting_gap.is_some_and(|shown| self.in_gap() && self.gap(now).progress != shown)
             {
-                crate::power::notify_playback(cx);
+                let tick = self.line_tick.as_ref().map_or_else(|| cx.entity_id(), Entity::entity_id);
+                crate::power::notify_playback_view(tick, cx);
             }
             return;
         }
@@ -1362,8 +1365,14 @@ impl LyricsView {
         self.shapes = shapes;
     }
 
-    fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let frame = Frame::begin(window, cx);
+    fn column(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        moving: Option<&MovingLines>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<LyricColumn> {
+        let frame = if moving.is_some() { Frame::sample(window, cx) } else { Frame::begin(window, cx) };
         let now = frame.now;
         let palette = frame.palette;
         let (width, full_height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -1466,6 +1475,13 @@ impl LyricsView {
 
         let placed =
             Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style, self.is_plain());
+        // Rebuild changed rows before sampling word progress or requesting
+        // another frame. Only the layout that gets painted should do either.
+        if let Some(previous) = moving
+            && !previous.same_lines(&placed)
+        {
+            return None;
+        }
         let line = placed.iter().find(|line| Some(line.index) == self.cursor.or(self.current) && line.edge > 0.0);
         self.highlight =
             line.filter(|_| self.cursor.is_some() && crate::keyboard_cursor::visible(window, cx)).map(|target| {
@@ -1506,14 +1522,9 @@ impl LyricsView {
         // it is on screen, and only then. Its dots light up over seconds, so a few frames
         // a second are enough; in the saver tier they follow the playback feed alone.
         let gap = self.gap(now);
-        self.resting_gap = None;
-        if self.in_gap() && placed.iter().any(|line| Some(line.index) == self.current) {
-            if gap.moving && !crate::power::still(cx) {
-                crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
-            } else {
-                self.resting_gap = Some(gap.progress);
-            }
-        }
+        let visible_gap = self.in_gap() && placed.iter().any(|line| Some(line.index) == self.current);
+        let counting = visible_gap && gap.moving && !crate::power::still(cx);
+        self.resting_gap = (visible_gap && !counting).then_some(gap.progress);
         let gap_progress = gap.progress;
         let reduced = Clock::global(cx).reduce_motion() || crate::power::still(cx);
         let elapsed = now.since(self.position.1);
@@ -1557,6 +1568,7 @@ impl LyricsView {
             sung: mix(palette.accent_soft, palette.text, 0.32),
         };
         let mut animating = false;
+        let mut rows = Vec::with_capacity(placed.len());
         for placed in placed {
             let index = placed.index;
             if self.is_plain() && is_gap(&self.lines[index]) {
@@ -1586,6 +1598,73 @@ impl LyricsView {
                 gap: is_gap(&self.lines[index]).then(|| drawn.gap_fill(index)),
             };
             animating |= drawn.apply_words(index, line, placed.emphasis, &mut looks);
+            rows.push((placed, looks));
+        }
+        self.drawn = Some(drawn);
+        let filling = animating && advancing && elapsed < POSITION_RUN_ON;
+        // A full-rate line change would wake the window between word ticks.
+        // Manual scrolling and keyboard navigation keep their own cadence.
+        let transition = if (emphasizing || scrolling) && filling && !manual && self.cursor.is_none() {
+            crate::power::lyric_transition(window, cx)
+        } else {
+            crate::power::Pace::Motion
+        };
+        // Only a timed, unattended column can move as one canvas. Keep
+        // full layout for readers, hovering and changes of track.
+        if window.animation_paint_enabled()
+            && self.timing == Timing::Synced
+            && self.playing
+            && self.cursor.is_none()
+            && self.hovered.is_none()
+            && self.hover_fades.is_empty()
+            && self.outgoing.is_none()
+            && self.change.arriving.done(now)
+            && !manual
+            && !bounds.contains(&window.mouse_position())
+            && !rows.is_empty()
+            && rows.iter().all(|(p, look)| look.opacity > 0.0 && (look.gap.is_some() || self.shapes[p.index].is_some()))
+        {
+            self.line_tick.get_or_insert_with(|| cx.new(|_| ()));
+        } else {
+            self.line_tick = None;
+        }
+        let signal = self.line_tick.clone();
+        let mut schedule = |window: &mut Window| {
+            if counting {
+                crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
+            }
+            if emphasizing {
+                crate::debug::animate_at(window, cx, "lyrics line", transition);
+            }
+            if scrolling || manual {
+                crate::debug::animate_at(window, cx, "lyrics scroll", transition);
+            }
+            if filling {
+                if self.word_tick.is_none() {
+                    self.word_tick.get_or_insert_default().due_at(window, cx, pace);
+                }
+                if held {
+                    // Another animation may have consumed the pending wakeup.
+                    crate::power::request_frame(window, cx, pace);
+                } else {
+                    crate::debug::animate_at(window, cx, "lyrics words", pace);
+                }
+            } else {
+                self.word_tick = None;
+            }
+        };
+        if let Some(tick) = &signal {
+            window.with_animation_signal(tick, schedule);
+        } else {
+            schedule(window);
+        }
+        Some(LyricColumn { signal, content, rows, style, text_width, font: frame.font })
+    }
+
+    fn elements(&self, column: LyricColumn, bounds: Bounds<Pixels>, cx: &mut Context<Self>) -> AnyElement {
+        let LyricColumn { mut content, rows, style, text_width, font, .. } = column;
+        for (placed, looks) in rows {
+            let index = placed.index;
             let visible = looks.opacity > 0.0;
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
@@ -1626,48 +1705,139 @@ impl LyricsView {
                 });
             content.push(line.into_any_element());
         }
-        self.drawn = Some(drawn);
-        let filling = animating && advancing && elapsed < POSITION_RUN_ON;
-        // A full-rate line change would wake the window between word ticks.
-        // Manual scrolling and keyboard navigation keep their own cadence.
-        let transition = if (emphasizing || scrolling) && filling && !manual && self.cursor.is_none() {
-            crate::power::lyric_transition(window, cx)
-        } else {
-            crate::power::Pace::Motion
-        };
-        if emphasizing {
-            crate::debug::animate_at(window, cx, "lyrics line", transition);
-        }
-        if scrolling || manual {
-            crate::debug::animate_at(window, cx, "lyrics scroll", transition);
-        }
-        if filling {
-            if self.word_tick.is_none() {
-                self.word_tick.get_or_insert_default().due_at(window, cx, pace);
-            }
-            if held {
-                // Another animation may have consumed the pending wakeup.
-                crate::power::request_frame(window, cx, pace);
-            } else {
-                crate::debug::animate_at(window, cx, "lyrics words", pace);
-            }
-        } else {
-            self.word_tick = None;
-        }
-
         div()
-            .w(px(width))
-            .h(px(full_height))
+            .w(bounds.size.width)
+            .h(bounds.size.height)
             .relative()
-            .font_family(frame.font.clone())
+            .font_family(font)
             .children(content)
             .into_any_element()
     }
 }
 
+impl LineLooks {
+    fn color(&self, emphasis: f32) -> Rgba {
+        let color = mix(self.dim, self.bright, emphasis);
+        Rgba { a: color.a * self.opacity, ..color }
+    }
+}
+
+struct LyricColumn {
+    signal: Option<Entity<()>>,
+    rows: Vec<(Placed, LineLooks)>,
+    content: Vec<AnyElement>,
+    style: LyricsStyle,
+    text_width: f32,
+    font: SharedString,
+}
+
+impl LyricColumn {
+    // GPUI snaps each absolute length in line_element before layout.
+    // Subtracting two snapped coordinates can lose a fraction of a pixel.
+    fn rects(&self, bounds: Bounds<Pixels>, window: &Window) -> Vec<Bounds<Pixels>> {
+        let origin = window.pixel_snap_point(bounds.origin);
+        self.rows
+            .iter()
+            .map(|(row, _)| {
+                let mut rect = window.pixel_snap_bounds(Bounds::new(
+                    gpui::point(px(self.style.pad_x), px(row.top)),
+                    gpui::size(px(self.text_width), px(row.height)),
+                ));
+                rect.origin += origin;
+                rect
+            })
+            .collect()
+    }
+}
+
+struct MovingLines {
+    indices: Vec<usize>,
+    targets: Vec<gpui::HitboxId>,
+}
+
+impl MovingLines {
+    fn same_lines(&self, rows: &[Placed]) -> bool {
+        self.indices.iter().copied().eq(rows.iter().map(|row| row.index))
+    }
+
+    fn repaint(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        view: &mut LyricsView,
+        cx: &mut Context<LyricsView>,
+    ) -> bool {
+        if bounds.contains(&window.mouse_position()) {
+            return false;
+        }
+        let Some(column) = view.column(bounds, Some(self), window, cx) else { return false };
+        let rects = column.rects(bounds, window);
+        if column.signal.is_none() || !window.move_animation_hitboxes(&self.targets, &rects) {
+            return false;
+        }
+        for ((placed, looks), rect) in column.rows.into_iter().zip(rects) {
+            let emphasis = placed.emphasis.clamp(0.0, 1.0);
+            if let Some(progress) = looks.gap {
+                let dots = GapDots::new(column.style, &looks, progress, emphasis);
+                if !dots.paint(column.style.align, bounds.origin, rect, window) {
+                    return false;
+                }
+                continue;
+            }
+            let color = looks.color(emphasis);
+            let shape = view.shapes[placed.index].as_ref().expect("checked above");
+            draw_line(&placed, column.style, looks, shape, color)(rect, window);
+        }
+        true
+    }
+}
+
+fn lyric_column(entity: Entity<LyricsView>) -> impl IntoElement {
+    let source = entity.clone();
+    gpui::canvas(
+        move |bounds, window, cx| {
+            let (mut element, motion) = source.update(cx, |this, cx| {
+                let column = this.column(bounds, None, window, cx).expect("only motion can request a new layout");
+                let motion = column.signal.clone().map(|signal| {
+                    let indices = column.rows.iter().map(|(row, _)| row.index).collect::<Vec<_>>();
+                    (signal, indices, column.rects(bounds, window))
+                });
+                (this.elements(column, bounds, cx), motion)
+            });
+            let mut layout = |window: &mut Window| {
+                element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+            };
+            let motion = if let Some((signal, indices, rects)) = motion {
+                let targets = window.capture_animation_hitboxes(&rects, layout);
+                Some((signal, targets.map(|targets| MovingLines { indices, targets })))
+            } else {
+                layout(window);
+                None
+            };
+            (element, motion)
+        },
+        move |bounds, (mut element, motion), window, cx| {
+            if let Some((signal, lines)) = motion {
+                window.paint_moving_layout(
+                    &signal,
+                    cx,
+                    |window, cx| element.paint(window, cx),
+                    move |window, cx| {
+                        lines
+                            .as_ref()
+                            .is_some_and(|lines| entity.update(cx, |this, cx| lines.repaint(bounds, window, this, cx)))
+                    },
+                );
+            } else {
+                element.paint(window, cx);
+            }
+        },
+    )
+    .size_full()
+}
+
 impl Render for LyricsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let entity: Entity<Self> = cx.entity();
         let viewport = div()
             .id("lyrics")
             .size_full()
@@ -1682,7 +1852,7 @@ impl Render for LyricsView {
                 }),
             )
             .on_scroll(cx.listener(Self::on_scroll))
-            .child(sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))));
+            .child(lyric_column(cx.entity()));
         div().track_focus(&self.focus).size_full().child(viewport)
     }
 }
@@ -1927,26 +2097,79 @@ struct LineLooks {
 /// growing into large ones as it becomes the current line, and shrinking back as the
 /// next line takes over (`emphasis`). As the gap counts down to the next line they
 /// fill one after another (`progress`).
+struct GapDots {
+    diameter: Pixels,
+    pitch: Pixels,
+    colors: [Rgba; 3],
+}
+
+impl GapDots {
+    fn new(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32) -> Self {
+        let between = |rest: f32, current: f32| rest + (current - rest) * emphasis;
+        // At rest the dots sit as the dots of the pause mark do; as the current line they
+        // stand apart by most of their size.
+        let current_diameter = style.current.size * 0.36;
+        let diameter = between(style.line.size * 0.2, current_diameter);
+        let pitch = between(style.line.size * 0.62, current_diameter * 1.9);
+        let colors = std::array::from_fn(|dot| {
+            let fill = (progress * 3.0 - dot as f32).clamp(0.0, 1.0);
+            // An empty dot of the current gap is faint, a full one as bright as a current
+            // line; at rest every dot is as dim as the lines around.
+            let empty = Rgba { a: looks.dim.a * 0.5, ..looks.dim };
+            let color = mix(looks.dim, mix(empty, looks.bright, fill), emphasis);
+            Rgba { a: color.a * looks.opacity, ..color }
+        });
+        Self { diameter: px(diameter), pitch: px(pitch), colors }
+    }
+
+    fn paint(self, align: LyricsAlign, origin: Point<Pixels>, rect: Bounds<Pixels>, window: &mut Window) -> bool {
+        // Match the three centered flex children below. Centering can
+        // land at half a device pixel. GPUI rounds that towards zero,
+        // relative to the column, including partially visible rows.
+        let origin = window.pixel_snap_point(origin);
+        let scale = window.scale_factor();
+        let device = |p: Pixels| (f32::from(p) * scale).round();
+        let diameter = window.pixel_snap(self.diameter);
+        let d = device(diameter);
+        let pitch = device(window.pixel_snap(self.pitch));
+        let row = Bounds::new(rect.origin - origin, rect.size).map(device);
+        let Some(points) = Self::positions(align, row, pitch, d) else { return false };
+        for (dot, color) in points.into_iter().zip(self.colors) {
+            let at = origin + dot.map(|v| px(v / scale));
+            let bounds = Bounds::new(at, gpui::size(diameter, diameter));
+            window.paint_quad(
+                gpui::fill(bounds, color).corner_radii(diameter / 2.0).border_color(Hsla { a: 0.0, ..color.into() }),
+            );
+        }
+        true
+    }
+
+    /// Origins in whole screen pixels, relative to the column.
+    fn positions(align: LyricsAlign, row: Bounds<f32>, pitch: f32, diameter: f32) -> Option<[Point<f32>; 3]> {
+        // Leave shrinking to the flex layout if the three cells do not fit.
+        if row.size.width < 3.0 * pitch {
+            return None;
+        }
+        let start = row.origin.x
+            + match align {
+                LyricsAlign::Center => (row.size.width - diameter) / 2.0 - pitch,
+                LyricsAlign::Left => (pitch - diameter) / 2.0,
+            };
+        let y = row.origin.y + (row.size.height - diameter) / 2.0;
+        Some(std::array::from_fn(|i| gpui::point((start + pitch * i as f32).trunc(), y.trunc())))
+    }
+}
+
 fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32) -> Div {
-    let between = |rest: f32, current: f32| rest + (current - rest) * emphasis;
-    // At rest the dots sit as the dots of the pause mark do; as the current line they
-    // stand apart by most of their size.
-    let current_diameter = style.current.size * 0.36;
-    let diameter = between(style.line.size * 0.2, current_diameter);
-    let pitch = between(style.line.size * 0.62, current_diameter * 1.9);
-    let dots = (0..3).map(|dot| {
-        let fill = (progress * 3.0 - dot as f32).clamp(0.0, 1.0);
-        // An empty dot of the current gap is faint, a full one as bright as a current
-        // line; at rest every dot is as dim as the lines around.
-        let empty = Rgba { a: looks.dim.a * 0.5, ..looks.dim };
-        let color = mix(looks.dim, mix(empty, looks.bright, fill), emphasis);
+    let GapDots { pitch, diameter, colors } = GapDots::new(style, looks, progress, emphasis);
+    let dots = colors.into_iter().map(|color| {
         div()
-            .w(px(pitch))
+            .w(pitch)
             .h_full()
             .flex()
             .items_center()
             .justify_center()
-            .child(div().size(px(diameter)).rounded_full().bg(Rgba { a: color.a * looks.opacity, ..color }))
+            .child(div().size(diameter).rounded_full().bg(color))
     });
     let row = div().absolute().inset_0().flex().items_center();
     match style.align {
@@ -1986,8 +2209,7 @@ fn line_element(
     }
     let size = between(style.line.size, style.current.size);
     let line_height = between(style.line.line, style.current.line);
-    let color = mix(looks.dim, looks.bright, emphasis);
-    let color = Rgba { a: color.a * looks.opacity, ..color };
+    let color = looks.color(emphasis);
     let Some(shape) = shape else {
         // Shaping failed: the plain text, which at least reads.
         return line.flex().items_center().child(
@@ -2000,6 +2222,17 @@ fn line_element(
                 .child(looks.text),
         );
     };
+    let paint = draw_line(placed, style, looks, shape, color);
+    line.child(gpui::canvas(|_, _, _| (), move |bounds, _, window, _| paint(bounds, window)).absolute().inset_0())
+}
+
+fn draw_line(
+    placed: &Placed,
+    style: LyricsStyle,
+    looks: LineLooks,
+    shape: &Rc<LyricShape>,
+    color: Rgba,
+) -> impl FnOnce(Bounds<Pixels>, &mut Window) + use<> {
     let rows = shape.rows();
     let look = text_look(placed, style, color, rows);
     let fade = placed.fade;
@@ -2008,9 +2241,9 @@ fn line_element(
         sweep.ink.a *= looks.opacity;
         sweep
     });
-    line.child(lyric_text(shape.clone(), look, sweep, move |row| {
+    lyric_painter(shape.clone(), look, sweep, move |row| {
         if rows > 1 { fade.at(first + row as f32 * look.line_height) } else { 1.0 }
-    }))
+    })
 }
 
 /// How the text of a placed line of `rows` rows is drawn in its element: at the size
@@ -2219,6 +2452,36 @@ mod tests {
 
     fn lines(times: &[f32]) -> Vec<LyricLine> {
         times.iter().map(|time| LyricLine::new(*time, "la")).collect()
+    }
+
+    #[test]
+    fn moving_lines_keep_clicks_only_while_the_same_rows_remain_visible() {
+        let normal = vec![Extent { height: 32. }; 20];
+        let geometry = Geometry::new(normal.clone(), normal, 1.25);
+        let rows = |scroll| Placed::all(&geometry, &[], scroll, 120., LyricsStyle::panel(), false);
+        // Stay inside the row for the first move. Then advance a
+        // complete row while keeping the visible count unchanged.
+        let original = rows(66.);
+        let moving = MovingLines { indices: original.iter().map(|row| row.index).collect(), targets: vec![] };
+        let shifted = rows(68.);
+        assert_ne!(original[0].top, shifted[0].top);
+        assert!(moving.same_lines(&shifted));
+        let next = rows(98.);
+        assert_eq!(next.len(), original.len());
+        assert!(!moving.same_lines(&next));
+        assert!(!moving.same_lines(&original[1..]));
+    }
+
+    #[test]
+    fn gap_dots_follow_the_flex_rows_above_and_below_the_clip() {
+        let row = |top, width| Bounds::new(gpui::point(20., top), gpui::size(width, 20.));
+        for (top, rounded) in [(-13., -4.), (13., 21.)] {
+            for (align, x) in [(LyricsAlign::Center, 103.), (LyricsAlign::Left, 23.)] {
+                let dots = GapDots::positions(align, row(top, 188.), 9., 3.).unwrap();
+                assert_eq!(dots, [x, x + 9., x + 18.].map(|x| gpui::point(x, rounded)));
+            }
+        }
+        assert!(GapDots::positions(LyricsAlign::Center, row(0., 26.), 9., 3.).is_none());
     }
 
     #[test]

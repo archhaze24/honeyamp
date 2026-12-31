@@ -1,7 +1,7 @@
 // Modified for honeyamp to repaint independent canvases in the main window.
 use super::*;
 
-type Draw = Rc<dyn Fn(&mut Window, &mut App)>;
+type Draw = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 
 #[derive(Clone)]
 pub(super) struct AnimationPaint {
@@ -15,6 +15,7 @@ pub(super) struct AnimationPaint {
     mask: ContentMask<Pixels>,
     opacity: f32,
     draw: Draw,
+    moves_layout: bool,
 }
 
 impl Window {
@@ -63,6 +64,75 @@ impl Window {
         first: impl FnOnce(&mut Window, &mut App),
         repaint: impl Fn(&mut Window, &mut App) + 'static,
     ) {
+        self.register_animation(signal, cx, first, false, move |window, cx| {
+            repaint(window, cx);
+            true
+        });
+    }
+
+    /// Keep a snapshot of a moving list's input targets. The cached paint
+    /// range can be replayed at a different index, so identify them by id.
+    pub fn capture_animation_hitboxes(
+        &mut self,
+        expected: &[Bounds<Pixels>],
+        layout: impl FnOnce(&mut Window),
+    ) -> Option<Vec<HitboxId>> {
+        let start = self.next_frame.hitboxes.len();
+        layout(self);
+        let rows = &self.next_frame.hitboxes[start..];
+        rows.iter()
+            .map(|row| row.bounds)
+            .eq(expected.iter().copied())
+            .then(|| rows.iter().map(|row| row.id).collect())
+    }
+
+    /// Move an existing run without changing its handlers, clipping or
+    /// stacking. A change of membership requires a regular layout instead.
+    pub fn move_animation_hitboxes(
+        &mut self,
+        before: &[HitboxId],
+        bounds: &[Bounds<Pixels>],
+    ) -> bool {
+        let Some(first) = before.first() else {
+            return bounds.is_empty();
+        };
+        let targets = &mut self.rendered_frame.hitboxes;
+        let Some(start) = targets.iter().position(|h| h.id == *first) else {
+            return false;
+        };
+        let Some(rows) = targets.get_mut(start..start + before.len()) else {
+            return false;
+        };
+        if rows.len() != bounds.len() || !rows.iter().zip(before).all(|(row, id)| row.id == *id) {
+            return false;
+        }
+        for (row, &bounds) in rows.iter_mut().zip(bounds) {
+            row.bounds = bounds;
+        }
+        true
+    }
+
+    /// Repaint moving elements and their ancestor overlays on the same
+    /// frame as regular layout. Return false to rebuild before presentation
+    /// if the set of elements or their event handlers changes.
+    pub fn paint_moving_layout(
+        &mut self,
+        signal: &Entity<()>,
+        cx: &mut App,
+        first: impl FnOnce(&mut Window, &mut App),
+        repaint: impl Fn(&mut Window, &mut App) -> bool + 'static,
+    ) {
+        self.register_animation(Some(signal), cx, first, true, repaint);
+    }
+
+    fn register_animation(
+        &mut self,
+        signal: Option<&Entity<()>>,
+        cx: &mut App,
+        first: impl FnOnce(&mut Window, &mut App),
+        moves_layout: bool,
+        repaint: impl Fn(&mut Window, &mut App) -> bool + 'static,
+    ) {
         if !self.animation_paint_enabled() {
             first(self, cx);
             return;
@@ -98,6 +168,7 @@ impl Window {
             mask: self.content_mask(),
             opacity: self.element_opacity,
             draw: Rc::new(repaint),
+            moves_layout,
         });
     }
 
@@ -209,16 +280,29 @@ impl Window {
         hook(self, cx, true);
         self.rendered_frame.scene.begin_canvas_edits();
         let mut layers = std::mem::take(&mut self.rendered_frame.animation_paints);
+        // A regular layout also advances overlays outside the cached
+        // children of each ancestor. Keep that cadence for moving lists.
+        for layer in &layers {
+            if layer.moves_layout && dirty.contains(&layer.view) {
+                self.mark_view_dirty(layer.owner);
+            }
+        }
+        let mut layout = false;
         for layer in &mut layers {
-            if !dirty.contains(&layer.view) {
+            if !dirty.contains(&layer.view) && !self.dirty_views.contains(&layer.owner) {
                 continue;
             }
             let opacity = std::mem::replace(&mut self.element_opacity, layer.opacity);
             self.content_mask_stack.push(layer.mask);
-            self.with_rendered_view(layer.view, |window| (layer.draw)(window, cx));
+            let ready = self.with_rendered_view(layer.view, |window| (layer.draw)(window, cx));
             self.content_mask_stack.pop();
             self.element_opacity = opacity;
             let canvas = &mut self.next_frame.scene;
+            if !ready {
+                canvas.clear();
+                layout = true;
+                break;
+            }
             if !canvas.is_canvas() {
                 canvas.clear();
                 self.refreshing = true;
@@ -236,15 +320,17 @@ impl Window {
                 *cached = Rc::new(std::mem::take(canvas));
             }
         }
+        self.dirty_views.clear();
         self.rendered_frame.animation_paints = layers;
-        hook(self, cx, false);
         cx.entities.clear_accessed();
-        if self.refreshing {
+        if layout || self.refreshing {
             dirty.extend(self.invalidator.take_views());
             self.invalidator.replace_views(dirty);
             self.invalidator.set_phase(DrawPhase::None);
             return false;
         }
+        // A fallback ends at the ordinary root's paint hook instead.
+        hook(self, cx, false);
         dirty.clear();
         if self.invalidator.inner.borrow().dirty_views.is_empty() {
             self.invalidator.replace_views(dirty);
