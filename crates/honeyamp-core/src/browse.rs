@@ -22,7 +22,6 @@
 //! Because You Do`) under its first letter or digit. Years and views by date have none.
 
 use std::cmp::Ordering;
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
@@ -36,7 +35,7 @@ use crate::catalog::Catalog;
 use crate::config::{GroupBy, SortKey, SortOrder, View};
 
 /// A view's units, grouped and ordered.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ArrangedView {
     /// The view's name.
     pub name: String,
@@ -196,8 +195,54 @@ pub const UNKNOWN_GROUP: &str = "Unknown";
 /// The most covers of a group's collage.
 const COLLAGE: usize = 4;
 
-/// The last generation handed out by [`arrange`].
+/// The last generation handed out to a reader or filter.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Keep the most recent tab orders for one immutable catalog. A rescan,
+/// new cover colours or a change in reachable roots replaces the catalog.
+#[derive(Default)]
+pub(crate) struct ViewCache {
+    entries: Vec<(View, Arc<ArrangedView>)>,
+}
+
+impl ViewCache {
+    pub(crate) fn arrange(
+        &mut self,
+        catalog: Arc<Catalog>,
+        view: &View,
+        last_played: &HashMap<AlbumKey, SystemTime>,
+    ) -> Arc<ArrangedView> {
+        // Room for all static default tabs, even with Playlists enabled.
+        const LIMIT: usize = 6;
+        if self.entries.first().is_some_and(|(_, old)| !Arc::ptr_eq(&old.catalog, &catalog)) {
+            self.entries.clear();
+        }
+        // This is the only order that can change within a catalog.
+        if view.sort == SortKey::LastPlayed {
+            return Arc::new(arrange(catalog, view, last_played));
+        }
+
+        let entry = if let Some(i) = self.entries.iter().position(|(key, _)| key == view) {
+            let (key, mut order) = self.entries.remove(i);
+            // Late search results must never match a new visit to the tab.
+            // Ordinarily the cache is now the sole owner of its old order.
+            Arc::make_mut(&mut order).generation = next_generation();
+            (key, order)
+        } else {
+            if self.entries.len() == LIMIT {
+                self.entries.remove(0);
+            }
+            (view.clone(), Arc::new(arrange(catalog, view, last_played)))
+        };
+        let order = entry.1.clone();
+        self.entries.push(entry);
+        order
+    }
+}
+
+fn next_generation() -> u64 {
+    GENERATION.fetch_add(1, AtomicOrdering::Relaxed) + 1
+}
 
 impl ArrangedView {
     /// Every album of the view in order, group by group. An album in several groups (two
@@ -300,38 +345,46 @@ impl ArrangedView {
     }
 }
 
-/// Arranges the catalog's albums as `view` says. `last_played` gives when each album was
-/// last played, for [`SortKey::LastPlayed`].
-pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKey, SystemTime>) -> ArrangedView {
-    let library = catalog.library().clone();
+fn group_albums(catalog: &Catalog, view: &View) -> Vec<(GroupKey, GroupName, Vec<AlbumId>)> {
+    if catalog.albums().is_empty() {
+        return Vec::new();
+    }
+    if view.group == GroupBy::None {
+        return vec![(GroupKey::All, GroupName::unknown(false), catalog.albums().to_vec())];
+    }
+
+    let library = catalog.library();
     let mut grouped: HashMap<GroupKey, (GroupName, Vec<AlbumId>)> = HashMap::new();
     for &id in catalog.albums() {
         let Some(album) = library.album(id) else { continue };
-        for (key, name) in group_names(view.group, album, &library) {
-            match grouped.entry(key) {
-                Entry::Occupied(mut slot) => slot.get_mut().1.push(id),
-                Entry::Vacant(slot) => {
-                    slot.insert((name, vec![id]));
-                }
-            }
+        for (key, name) in group_names(view.group, album, library) {
+            grouped.entry(key).or_insert_with(|| (name, Vec::new())).1.push(id);
         }
     }
-    let mut groups: Vec<(GroupKey, GroupName, Vec<AlbumId>)> =
-        grouped.into_iter().map(|(key, (name, albums))| (key, name, albums)).collect();
+    let mut groups: Vec<_> = grouped.into_iter().map(|(key, (name, albums))| (key, name, albums)).collect();
     groups.sort_by(|(a_key, a, _), (b_key, b, _)| a.compare(b, view.group_order).then_with(|| a_key.cmp(b_key)));
+    groups
+}
+
+/// Arranges the catalog's albums as `view` says. `last_played` gives when each album was
+/// last played, for [`SortKey::LastPlayed`].
+pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKey, SystemTime>) -> ArrangedView {
+    let library = catalog.library();
+    let groups = group_albums(&catalog, view);
     let grouping = view.group != GroupBy::None;
     let groups: Vec<ViewGroup> = groups
         .into_iter()
         .map(|(key, name, mut albums)| {
-            let keys: HashMap<AlbumId, SortValue> = albums
-                .iter()
-                .filter_map(|&id| Some((id, sort_value(view.sort, library.album(id)?, last_played))))
-                .collect();
-            albums.sort_by(|a, b| match (keys.get(a), keys.get(b)) {
-                (Some(x), Some(y)) => x.compare(y, view.order).then(a.cmp(b)),
-                _ => a.cmp(b),
-            });
-            let covers = if grouping { collage(&albums, &library) } else { Vec::new() };
+            if albums.len() > 1 {
+                // Keep each folded key next to its id throughout the sort.
+                let mut keys: Vec<_> = albums
+                    .drain(..)
+                    .filter_map(|id| Some((id, sort_value(view.sort, library.album(id)?, last_played))))
+                    .collect();
+                keys.sort_unstable_by(|(a, x), (b, y)| x.compare(y, view.order).then_with(|| a.cmp(b)));
+                albums.extend(keys.into_iter().map(|(id, _)| id));
+            }
+            let covers = if grouping { collage(&albums, library) } else { Vec::new() };
             ViewGroup { title: name.title, albums, key, sort_name: name.folded, covers }
         })
         .collect();
@@ -350,7 +403,7 @@ pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKe
         name: view.name.clone(),
         groups,
         catalog,
-        generation: GENERATION.fetch_add(1, AtomicOrdering::Relaxed) + 1,
+        generation: next_generation(),
         group: view.group,
         sort: view.sort,
         letters,
@@ -526,12 +579,11 @@ impl SortValue {
             },
             _ => Ordering::Equal,
         };
-        let by_title = match self.primary {
+        primary.then_with(|| match self.primary {
             // Sorting by title follows the view's direction; as a tie-breaker it is A to Z.
             Primary::None => directed(self.title.cmp(&other.title), order),
             _ => self.title.cmp(&other.title),
-        };
-        primary.then(by_title)
+        })
     }
 }
 
@@ -572,6 +624,51 @@ mod tests {
             AlbumSpec::new("Duet", "Bowie & Кино", 1988).artists(&["Bowie", "Кино"]).genres(&["Pop"]),
             AlbumSpec::new("Untitled", "", 0),
         ])
+    }
+
+    #[test]
+    fn revisiting_a_tab_reuses_its_order_and_rejects_late_filters() {
+        let catalog = sample();
+        let mut tabs = ViewCache::default();
+        let played = HashMap::new();
+        let albums = view("Albums");
+        let first = tabs.arrange(catalog.clone(), &albums, &played);
+        let generation = first.generation;
+        let order = first.groups.as_ptr();
+        drop(first);
+        let artists = tabs.arrange(catalog.clone(), &view("Artists"), &played);
+        let second = tabs.arrange(catalog.clone(), &albums, &played);
+        assert!(second.generation > artists.generation && artists.generation > generation);
+        assert_eq!(second.groups.as_ptr(), order);
+        // A queue or filter can still own the old arrangement.
+        let old = second.generation;
+        let third = tabs.arrange(catalog, &albums, &played);
+        assert!(third.generation > old);
+        assert_eq!(second.generation, old);
+        assert_eq!(third.groups, second.groups);
+    }
+
+    #[test]
+    fn tab_order_follows_new_settings_play_history_and_catalogs() {
+        let catalog = sample();
+        let mut tabs = ViewCache::default();
+        let mut played = HashMap::new();
+        let mut albums = view("Albums");
+        let first = tabs.arrange(catalog.clone(), &albums, &played);
+        albums.order = SortOrder::Descending;
+        let reversed = tabs.arrange(catalog.clone(), &albums, &played);
+        assert_ne!(first.groups, reversed.groups);
+        albums.sort = SortKey::LastPlayed;
+        let before = tabs.arrange(catalog.clone(), &albums, &played);
+        let last = before.albums().last().unwrap();
+        played.insert(catalog.library().album(last).unwrap().key, SystemTime::now());
+        let after = tabs.arrange(catalog.clone(), &albums, &played);
+        assert_eq!(after.albums().next(), Some(last));
+
+        let changed = Arc::new(Catalog::new(catalog.library().clone()));
+        let updated = tabs.arrange(changed.clone(), &view("Albums"), &played);
+        assert!(Arc::ptr_eq(&updated.catalog, &changed));
+        assert_eq!(tabs.entries.len(), 1);
     }
 
     #[test]

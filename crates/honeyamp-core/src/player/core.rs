@@ -19,7 +19,7 @@ use honeyamp_audio::{Engine, Event, OutputDelay, PlaybackState, SeekId};
 use honeyamp_i18n::tr;
 use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
-use crate::browse::{ArrangedView, arrange};
+use crate::browse::{ArrangedView, ViewCache};
 use crate::catalog::Catalog;
 use crate::command::CommandUsage;
 use crate::command::usage::COMMAND_USAGE_SETTING;
@@ -345,6 +345,7 @@ struct Core {
     reread_lyrics_cache: bool,
     /// The playlist tab follows the configured album views.
     view_index: usize,
+    tabs: ViewCache,
     view: Arc<ArrangedView>,
     /// The order the queue continues in with `next-album`: the view as the user chose it,
     /// not re-sorted by the plays that the continuing itself adds.
@@ -444,19 +445,20 @@ struct Core {
 /// Playlists supply their own rows. Keep a plain album order for library search
 /// and queue continuation while that tab is shown.
 fn arrange_tab(
+    tabs: &mut ViewCache,
     config: &Config,
     index: usize,
     catalog: Arc<Catalog>,
     last_played: &HashMap<AlbumKey, SystemTime>,
 ) -> Arc<ArrangedView> {
     if let Some(view) = config.tab_view(index) {
-        return Arc::new(arrange(catalog, view, last_played));
+        return tabs.arrange(catalog, view, last_played);
     }
-    let mut albums = arrange(catalog, &default_views()[0], last_played);
+    let mut albums = default_views().remove(0);
     if let Some(name) = config.playlist_tab() {
         name.clone_into(&mut albums.name);
     }
-    Arc::new(albums)
+    tabs.arrange(catalog, &albums, last_played)
 }
 
 fn local_transport(request: &Request) -> bool {
@@ -499,7 +501,8 @@ impl Core {
         let (view_index, browse) = saved
             .and_then(|state| Some((config.resolve_tab(&state.view)?, Some(Arc::new(state)))))
             .unwrap_or((0, None));
-        let view = arrange_tab(&config, view_index, catalog.clone(), &HashMap::new());
+        let mut tabs = ViewCache::default();
+        let view = arrange_tab(&mut tabs, &config, view_index, catalog.clone(), &HashMap::new());
         let waiting = data.waiting_for_store();
         data.restore_instrumentals(setup.gate.as_ref());
         let (volume, muted) = load_volume(&mut data);
@@ -569,6 +572,7 @@ impl Core {
             lyrics_due: None,
             reread_lyrics_cache: false,
             view_index,
+            tabs,
             order_view: view.clone(),
             view,
             last_played: HashMap::new(),
@@ -1160,7 +1164,7 @@ impl Core {
     /// changed what the view holds, which also renews the order the queue continues in;
     /// a re-sort by a new play does not.
     fn publish_view(&mut self, user: bool) {
-        self.view = arrange_tab(&self.config, self.view_index, self.catalog.clone(), &self.last_played);
+        self.view = arrange_tab(&mut self.tabs, &self.config, self.view_index, self.catalog.clone(), &self.last_played);
         if user {
             self.order_view = self.view.clone();
         }
