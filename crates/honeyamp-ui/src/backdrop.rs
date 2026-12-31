@@ -183,10 +183,7 @@ impl Backdrop {
         } else {
             clock.tween_at(start, 0.0, 1.0, Motion::TINT)
         };
-        let opaque = image
-            .as_ref()
-            .and_then(|image| image.as_bytes(0))
-            .is_some_and(|bytes| !bytes.is_empty() && bytes.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+        let opaque = image.as_deref().is_some_and(crate::images::opaque_frame);
         self.layers.push(Layer { image, opacity, opaque });
         // Other views may still be displaying a clone of the previous backdrop.
         self.reading = Default::default();

@@ -17,6 +17,9 @@ use image::{Frame, RgbaImage, imageops};
 
 use crate::tint::{BACKDROP_MAX_LUMINANCE, CoverColors, Rgb, luminance};
 
+mod cover;
+pub(crate) use cover::{cover_canvas, strip_boundary};
+
 /// Side of the square backdrop image, in pixels.
 const BACKDROP_SIZE: usize = 96;
 /// Blur radius as a share of the image side (a 80 px blur on a 1560 px wide layer).
@@ -65,6 +68,12 @@ pub fn render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Render
     }
     let buffer = RgbaImage::from_raw(width, height, rgba)?;
     Some(Arc::new(RenderImage::new(vec![Frame::new(buffer)])))
+}
+
+pub(crate) fn opaque_frame(image: &RenderImage) -> bool {
+    image
+        .as_bytes(0)
+        .is_some_and(|bytes| !bytes.is_empty() && bytes.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255))
 }
 
 /// Frees the GPU textures of images that nothing shows any more.
@@ -877,6 +886,14 @@ mod tests {
     fn frames_are_bgra() {
         let image = render_image(1, 1, vec![10, 20, 30, 255]).expect("one pixel");
         assert_eq!(image.as_bytes(0), Some(&[30, 20, 10, 255][..]));
+    }
+
+    #[test]
+    fn one_translucent_pixel_keeps_the_layers_behind_the_cover() {
+        let mut pixels = flat(3, 5, [24, 126, 67, 255]);
+        assert!(opaque_frame(&render_image(3, 5, pixels.clone()).unwrap()));
+        *pixels.last_mut().unwrap() = 254;
+        assert!(!opaque_frame(&render_image(3, 5, pixels).unwrap()));
     }
 
     #[test]
