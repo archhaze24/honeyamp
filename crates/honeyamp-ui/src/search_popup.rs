@@ -613,6 +613,7 @@ pub struct SearchPopup {
     arrivals: HashMap<u64, Tween>,
     visible_service_rows: Vec<u64>,
     mode_shown: Tween,
+    meter: FooterMeter,
     layout: ListLayout,
     selected: usize,
     highlight: Option<RowHighlight>,
@@ -647,6 +648,7 @@ pub struct SearchPopup {
     /// The height of the popup on screen, following the height its results need:
     /// `None` until the first frame, which takes that height at once.
     height: Cell<Option<Spring>>,
+    shadow: theme::SoftShadow,
     /// The command palette shown in place of the results while a `:` command is typed.
     command: Option<PaletteContent>,
 }
@@ -701,6 +703,7 @@ impl SearchPopup {
             arrivals: HashMap::new(),
             visible_service_rows: Vec::new(),
             mode_shown: Tween::fixed(1.0),
+            meter: FooterMeter::default(),
             layout: ListLayout::default(),
             selected: 0,
             highlight: None,
@@ -730,6 +733,7 @@ impl SearchPopup {
             presence,
             hiding: false,
             height: Cell::new(None),
+            shadow: theme::SoftShadow::default(),
             command: None,
         }
     }
@@ -1487,7 +1491,8 @@ impl SearchPopup {
 
 impl Render for SearchPopup {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let frame = Frame::begin(window, cx);
+        let frame = Frame::sample(window, cx);
+        self.meter.clear();
         let palette = frame.palette;
         let entity: Entity<Self> = cx.entity();
         let surface = Rgba { a: 1.0, ..palette.overlay };
@@ -1531,7 +1536,6 @@ impl Render for SearchPopup {
                 )))
         });
 
-        let equalizer = footer_equalizer(window, cx);
         let mode_shown = self.mode_shown.value(frame.now);
         if !self.mode_shown.done(frame.now) {
             crate::debug::animate(window, cx, "popup mode");
@@ -1597,12 +1601,20 @@ impl Render for SearchPopup {
             .when_some(command, |popup, content| {
                 let picked = cx.entity();
                 popup.child(
-                    CommandPalette::new(self.input.clone(), content).equalizer(equalizer).reveal(mode_shown).on_pick(
-                        move |pick, _, cx| picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(pick))),
-                    ),
+                    CommandPalette::new(self.input.clone(), content)
+                        .equalizer(footer_equalizer(window, cx))
+                        .reveal(mode_shown)
+                        .on_pick(move |pick, _, cx| {
+                            picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(pick)))
+                        }),
                 )
             })
             .when(!command_mode, |popup| {
+                let bars = if self.mode_shown.done(frame.now) {
+                    self.meter.placeholder(palette.accent)
+                } else {
+                    footer_bars(footer_equalizer(window, cx), palette.accent)
+                };
                 popup
                     .child(
                         div()
@@ -1653,7 +1665,7 @@ impl Render for SearchPopup {
                                 entity.update(cx, |this, cx| this.build_list(bounds, window, cx))
                             })),
                     )
-                    .child(footer(hints, footer_bars(equalizer, palette.accent), palette).opacity(mode_shown))
+                    .child(footer(hints, bars, palette).opacity(mode_shown))
             })
     }
 }
@@ -1666,6 +1678,10 @@ impl FooterMeter {
     /// Forget the previous location when rebuilding the card.
     pub fn clear(&self) {
         self.0.clear();
+    }
+
+    fn placeholder(&self, accent: Rgba) -> AnyElement {
+        self.0.placeholder(accent).w(px(EQUALIZER_WIDTH)).h(px(EQUALIZER_HEIGHT)).flex_none().into_any_element()
     }
 
     /// Draw after the cached card, with the clip and colour of its footer.
@@ -1716,13 +1732,7 @@ pub fn shortcut_footer(
         })
         .collect();
     let bars = match meter {
-        Some(meter) => meter
-            .0
-            .placeholder(palette.accent)
-            .w(px(EQUALIZER_WIDTH))
-            .h(px(EQUALIZER_HEIGHT))
-            .flex_none()
-            .into_any_element(),
+        Some(meter) => meter.placeholder(palette.accent),
         None => footer_bars(footer_equalizer(window, cx), palette.accent),
     };
     footer(FooterHints { hints, name_rank: 3 }, bars, palette)
@@ -2363,8 +2373,8 @@ pub fn window_content(
     gnome_overlay: bool,
     toast: Option<gpui::AnyElement>,
     controls: Option<gpui::AnyElement>,
-    window: &Window,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> gpui::Div {
     popup_content(popup, gnome_overlay, false, toast, controls, window, cx)
 }
@@ -2374,8 +2384,8 @@ pub fn embedded_content(
     popup: &Entity<SearchPopup>,
     toast: Option<gpui::AnyElement>,
     controls: Option<gpui::AnyElement>,
-    window: &Window,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> gpui::Div {
     popup_content(popup, false, true, toast, controls, window, cx)
 }
@@ -2386,11 +2396,12 @@ fn popup_content(
     embedded: bool,
     toast: Option<gpui::AnyElement>,
     controls: Option<gpui::AnyElement>,
-    window: &Window,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> gpui::Div {
+    let frame = Frame::begin(window, cx);
     let clock = Clock::global(cx);
-    let now = clock.now();
+    let now = frame.now;
     let viewport_height = f32::from(window.viewport_size().height);
     let (top, width, available) = if embedded {
         crate::command_palette::overlay_layout(window)
@@ -2422,7 +2433,19 @@ fn popup_content(
     }
     let rise = popup_rise(shown, clock.reduce_motion());
     let fade = crate::fades::CardFade::new(shown);
-    let palette = Theme::global(cx).palette(now);
+    let palette = frame.palette;
+    // Keep the search results in place while the meter moves. A second layout
+    // root would snap fractional viewport edges twice. The palette has its own meter.
+    let contents = if window.scale_factor().fract() == 0.0
+        && !growing
+        && shown == 1.
+        && view.command.is_none()
+        && view.mode_shown.done(now)
+    {
+        popup.clone().cached(gpui::StyleRefinement::default().size_full()).into_any_element()
+    } else {
+        popup.clone().into_any_element()
+    };
     let dismissed = popup.clone();
     div()
         .size_full()
@@ -2445,8 +2468,13 @@ fn popup_content(
                 .h(px(height.value(now).round()))
                 .opacity(fade.surface)
                 .rounded(px(radius::BAR))
-                .shadow(popup_shadow())
-                .child(popup_surface(popup.clone(), fade, &palette))
+                // The card changes height while typing. Reuse the shadow once
+                // the height settles, including during the closing fade.
+                .when(growing, |card| card.shadow(popup_shadow()))
+                .when(!growing, |card| {
+                    card.child(view.shadow.drop_layer(radius::BAR, SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA))
+                })
+                .child(popup_surface(div().size_full().child(contents).child(view.meter.overlay()), fade, &palette))
                 .when_some(toast, |card, toast| {
                     card.child(
                         div()
