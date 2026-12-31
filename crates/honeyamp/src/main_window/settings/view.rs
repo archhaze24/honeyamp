@@ -21,6 +21,7 @@ use honeyamp_ui::{
     icon::{Icon, icon},
     motion::Clock,
     scrollbar,
+    search_popup::FooterMeter,
     theme::{self, Frame},
     tint::{Palette, mix},
 };
@@ -1420,8 +1421,62 @@ impl View<'_> {
     }
 }
 
+// The spectrum can change while the entire settings card stays still.
+// Keep edits on the main window and invalidate the card on its notifications.
+pub(super) struct SettingsCard {
+    owner: gpui::WeakEntity<MainWindow>,
+    meter: Entity<Meter>,
+}
+
+struct Meter(FooterMeter);
+
+impl Render for Meter {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.overlay()
+    }
+}
+
+impl SettingsCard {
+    pub(super) fn bind(cx: &mut Context<MainWindow>) -> Entity<Self> {
+        let owner = cx.entity();
+        cx.new(|cx| {
+            cx.observe(&owner, |_, _, cx| cx.notify()).detach();
+            cx.observe_global::<theme::Theme>(|_, cx| cx.notify()).detach();
+            Self { owner: owner.downgrade(), meter: cx.new(|_| Meter(FooterMeter::default())) }
+        })
+    }
+}
+
+impl Render for SettingsCard {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let meter = self.meter.read(cx).0.clone();
+        meter.clear();
+        self.owner.update(cx, |owner, cx| owner.settings_card(window, cx, &meter)).unwrap_or_else(|_| div())
+    }
+}
+
 impl MainWindow {
-    pub(in crate::main_window) fn settings_element(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(in crate::main_window) fn settings_element(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let Some(state) = &self.settings else { return div() };
+        let meter = state.card.read(cx).meter.clone();
+        // Keep live data and overlays inline. A second layout root also
+        // rounds the edges of a fractional viewport twice.
+        let card = if window.scale_factor().fract() == 0.
+            && state.section != "library"
+            && state.section != "plugins"
+            && state.query.is_empty()
+            && state.menu.is_none()
+            && state.dialog.is_none()
+            && state.focus != Focus::Edit
+        {
+            state.card.clone().cached(gpui::StyleRefinement::default().size_full()).into_any_element()
+        } else {
+            state.card.clone().into_any_element()
+        };
+        div().absolute().inset_0().child(card).child(meter)
+    }
+
+    fn settings_card(&mut self, window: &mut Window, cx: &mut Context<Self>, meter: &FooterMeter) -> Div {
         let scan = if self
             .settings
             .as_ref()
@@ -1706,7 +1761,7 @@ impl MainWindow {
             .child(honeyamp_ui::search_popup::shortcut_footer(
                 if view.controller { &mapped } else { &shortcuts },
                 None,
-                None,
+                (fade.content == 1.0 && menu_opacity == 0. && dialog_opacity == 0.).then_some(meter),
                 frame.palette,
                 window,
                 cx,
