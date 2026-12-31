@@ -98,15 +98,43 @@ pub fn marker(heights: [f32; BARS], size: f32, color: Rgba) -> Div {
             .rounded(px(0.7 * unit))
             .bg(color)
     });
-    div()
-        .size(px(size))
+    marker_row(size).children(bars)
+}
+
+/// Keep the same flex layout as the static icon. Each tick changes only
+/// the top edge of each bar, rounded to the same device pixel as the layout.
+pub(crate) fn animated(bars: std::rc::Rc<PlayingBars>, tick: gpui::Entity<()>, size: f32, color: Rgba) -> Div {
+    let unit = size / 16.0;
+    let width = 2.6 * unit;
+    let tallest = 11.0 * unit;
+    let items = (0..BARS).map(|i| {
+        let bars = bars.clone();
+        let tick = tick.clone();
+        gpui::canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                let paint = move |window: &mut Window, cx: &mut App| {
+                    let heights = if i == 0 { bars.heights(window, cx) } else { bars.heights.get() };
+                    let scale = window.scale_factor();
+                    let height = px(((heights[i] * tallest).max(width) * scale - 0.5).ceil() / scale);
+                    let mut shape = bounds;
+                    shape.origin.y = bounds.bottom() - height;
+                    shape.size.height = height;
+                    window.paint_quad(gpui::fill(shape, color).corner_radii(px(0.7 * unit)));
+                };
+                window.paint_animation_for(Some(&tick), cx, paint.clone(), paint);
+            },
+        )
+        .w(px(width))
+        .h(px(tallest))
         .flex_none()
-        .flex()
-        .items_end()
-        .justify_center()
-        .gap(px(1.6 * unit))
-        .pb(px(2.5 * unit))
-        .children(bars)
+    });
+    marker_row(size).children(items)
+}
+
+fn marker_row(size: f32) -> Div {
+    let unit = size / 16.0;
+    div().size(px(size)).flex_none().flex().items_end().justify_center().gap(px(1.6 * unit)).pb(px(2.5 * unit))
 }
 
 #[cfg(test)]

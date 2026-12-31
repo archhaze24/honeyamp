@@ -274,6 +274,7 @@ pub struct Waveform {
     /// The bar height for each level in `peaks` ([`bar_height`]).
     heights: Vec<f32>,
     progress: f32,
+    progress_tick: Option<Entity<()>>,
     /// Each bar's height for the width of the last frame, on its way to the height
     /// of its peak: bars grow out of the row of dots as peaks arrive, and shrink back
     /// when the track changes.
@@ -304,6 +305,7 @@ impl Waveform {
             peaks: Arc::from(Vec::new()),
             heights: Vec::new(),
             progress: 0.0,
+            progress_tick: None,
             bars: Vec::new(),
             stale: false,
             hover: None,
@@ -366,7 +368,8 @@ impl Waveform {
         let changed = (self.progress * steps).floor() != (progress * steps).floor();
         self.progress = progress;
         if changed && (self.drag.is_none() || self.seek_mode == SeekMode::Buffered) {
-            crate::power::notify_playback(cx);
+            let tick = self.progress_tick.as_ref().map_or_else(|| cx.entity_id(), Entity::entity_id);
+            crate::power::notify_playback_view(tick, cx);
         }
         true
     }
@@ -489,7 +492,9 @@ impl Waveform {
             now,
             Clock::global(cx),
         );
-        if self.bars.iter().any(|bar| !bar.done(now)) || (count > 0 && self.preview.animating(now, progress)) {
+        let animating =
+            self.bars.iter().any(|bar| !bar.done(now)) || (count > 0 && self.preview.animating(now, progress));
+        if animating {
             crate::debug::animate(window, cx, "waveform");
         }
         let plain = self.style == SeekStyle::External;
@@ -507,68 +512,96 @@ impl Waveform {
         let bars: Rc<[f32]> = if plain { Rc::from([]) } else { self.bars.iter().map(|bar| bar.value(now)).collect() };
         let strength = self.preview.strength.value(now);
         let destination = (strength > 0.0).then_some(self.preview.at);
+        if window.animation_paint_enabled()
+            && !animating
+            && destination.is_none()
+            && self.hover.is_none()
+            && self.drag.is_none()
+        {
+            self.progress_tick.get_or_insert_with(|| cx.new(|_| ()));
+        } else {
+            self.progress_tick = None;
+        }
+        let signal = self.progress_tick.clone();
         let entity: Entity<Self> = cx.entity();
         let (lit_start, lit_end) = (palette.white(1.0), mix(palette.accent_soft, palette.accent, 0.15));
         let rest = palette.white(0.22);
 
         canvas(
             |bounds, window, _| pointer::hitbox(bounds, window),
-            move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
-                let height = f32::from(bounds.size.height);
-                let count = bars.len();
-                // The bars are centred in the width left over by the pitch.
-                let used = count as f32 * PITCH - (PITCH - BAR);
-                let left = bounds.origin.x + px(((f32::from(bounds.size.width) - used) / 2.0).max(0.0));
-                // One layer for all the bars: the scene orders them as one shape instead
-                // of placing each of hundreds of quads among the rest, every frame.
-                window.paint_layer(|window| {
-                    if plain {
-                        let width = f32::from(bounds.size.width);
-                        let thickness = 40.0_f32.min(height);
-                        let radius = 9.0_f32.min(thickness.min(width) / 2.);
-                        let mut segment = |fraction: f32, color: gpui::Background| {
-                            let w = width * fraction;
-                            if w > 0.0 {
-                                let origin = bounds.origin + point(px(0.), px((height - thickness) / 2.));
-                                // Keep the left corners inside the track even in the first few pixels.
-                                let shape = Bounds::new(origin, size(px(w.max(2. * radius)), px(thickness)));
-                                let clip =
-                                    gpui::ContentMask { bounds: Bounds::new(origin, size(px(w), px(thickness))) };
-                                window.with_content_mask(Some(clip), |window| {
-                                    window.paint_quad(fill(shape, color).corner_radii(px(radius)));
-                                });
+            move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, cx| {
+                let draw = move |progress: f32, window: &mut Window| {
+                    let height = f32::from(bounds.size.height);
+                    let count = bars.len();
+                    // The bars are centred in the width left over by the pitch.
+                    let used = count as f32 * PITCH - (PITCH - BAR);
+                    let left = bounds.origin.x + px(((f32::from(bounds.size.width) - used) / 2.0).max(0.0));
+                    // One layer for all the bars: the scene orders them as one shape instead
+                    // of placing each of hundreds of quads among the rest, every frame.
+                    window.paint_layer(|window| {
+                        if plain {
+                            let width = f32::from(bounds.size.width);
+                            let thickness = 40.0_f32.min(height);
+                            let radius = 9.0_f32.min(thickness.min(width) / 2.);
+                            let mut segment = |fraction: f32, color: gpui::Background| {
+                                let w = width * fraction;
+                                if w > 0.0 {
+                                    let origin = bounds.origin + point(px(0.), px((height - thickness) / 2.));
+                                    // Keep the left corners inside the track even in the first few pixels.
+                                    let shape = Bounds::new(origin, size(px(w.max(2. * radius)), px(thickness)));
+                                    let clip =
+                                        gpui::ContentMask { bounds: Bounds::new(origin, size(px(w), px(thickness))) };
+                                    window.with_content_mask(Some(clip), |window| {
+                                        window.paint_quad(fill(shape, color).corner_radii(px(radius)));
+                                    });
+                                }
+                            };
+                            segment(1., mix(palette.white(0.10), accent, 0.06).into());
+                            segment(
+                                progress,
+                                gpui::linear_gradient(
+                                    95.,
+                                    gpui::linear_color_stop(mix(accent, palette.glass_dense, 0.32), 0.),
+                                    gpui::linear_color_stop(accent, 1.),
+                                ),
+                            );
+                            if let Some(at) = destination {
+                                segment(at, palette.white(0.16 * strength).into());
                             }
-                        };
-                        segment(1., mix(palette.white(0.10), accent, 0.06).into());
-                        segment(
-                            progress,
-                            gpui::linear_gradient(
-                                95.,
-                                gpui::linear_color_stop(mix(accent, palette.glass_dense, 0.32), 0.),
-                                gpui::linear_color_stop(accent, 1.),
-                            ),
-                        );
-                        if let Some(at) = destination {
-                            segment(at, palette.white(0.16 * strength).into());
+                            return;
                         }
-                        return;
-                    }
-                    for (index, share) in bars.iter().enumerate() {
-                        let bar_height = (share * height).max(BAR);
-                        let x = index as f32 / count.max(1) as f32;
-                        let lit: Rgba = mix(lit_start, lit_end, x);
-                        let played = played_share(index, count, progress);
-                        let mut color = mix(rest, lit, played);
-                        if let Some(at) = destination {
-                            color.a += preview_alpha(played, played_share(index, count, at), strength);
+                        for (index, share) in bars.iter().enumerate() {
+                            let bar_height = (share * height).max(BAR);
+                            let x = index as f32 / count.max(1) as f32;
+                            let lit: Rgba = mix(lit_start, lit_end, x);
+                            let played = played_share(index, count, progress);
+                            let mut color = mix(rest, lit, played);
+                            if let Some(at) = destination {
+                                color.a += preview_alpha(played, played_share(index, count, at), strength);
+                            }
+                            let origin = point(
+                                left + px(index as f32 * PITCH),
+                                bounds.origin.y + px((height - bar_height) / 2.0),
+                            );
+                            window.paint_quad(
+                                fill(Bounds::new(origin, size(px(BAR), px(bar_height))), color)
+                                    .corner_radii(px(BAR / 2.0)),
+                            );
                         }
-                        let origin =
-                            point(left + px(index as f32 * PITCH), bounds.origin.y + px((height - bar_height) / 2.0));
-                        window.paint_quad(
-                            fill(Bounds::new(origin, size(px(BAR), px(bar_height))), color).corner_radii(px(BAR / 2.0)),
-                        );
-                    }
-                });
+                    });
+                };
+                if let Some(tick) = signal {
+                    let view = entity.clone();
+                    let first = draw.clone();
+                    window.paint_animation_for(
+                        Some(&tick),
+                        cx,
+                        |window, _| first(progress, window),
+                        move |window, cx| draw(view.read(cx).progress, window),
+                    );
+                } else {
+                    draw(progress, window);
+                }
                 // A window can lose the pointer without a final move. A drag
                 // still tracks outside the bar until release or cancellation.
                 let exited = entity.clone();

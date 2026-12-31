@@ -5,13 +5,14 @@ use std::{
     sync::LazyLock,
 };
 
-use gpui::{Context, PathBuilder, Rgba, Window, canvas, point, prelude::*, px};
+use gpui::{Context, PathBuilder, Rgba, Window, point, prelude::*, px};
 
 use crate::{motion::Time, spectrum, theme::Frame};
 
 #[derive(Default)]
 pub(super) struct Strings {
     tick: crate::power::PlayingTick,
+    signal: Option<gpui::Entity<()>>,
     live: f32,
     last: Time,
     drive: f32,
@@ -65,47 +66,48 @@ impl Strings {
 static ENVELOPE: LazyLock<[f32; 65]> =
     LazyLock::new(|| std::array::from_fn(|step| (PI * (step as f32 / 64.0)).sin().max(0.0).powf(1.4)));
 
-impl Render for Strings {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Strings {
+    fn sample(&mut self, window: &mut Window, cx: &mut gpui::App) -> (f32, f32, Rgba) {
         let frame = Frame::sample(window, cx);
         if let Some(levels) = super::instrumental::levels(window, cx, "instrumental strings", &self.tick) {
             self.advance(frame.now, levels);
         }
-        let phase = self.phase;
-        let amplitude = self.amplitude();
-        let ink = frame.palette.accent_soft;
-        canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                let width = f32::from(bounds.size.width);
-                let height = f32::from(bounds.size.height);
-                let half = if width < 60.0 { 0.65 } else { 0.95 };
-                let amplitude = height * amplitude;
-                let envelope = &*ENVELOPE;
-                for (i, alpha) in [1.0, 0.66, 0.42].into_iter().enumerate().rev() {
-                    let offset = phase + i as f32 * 1.15;
-                    let points: [_; 65] = std::array::from_fn(|step| {
-                        let t = step as f32 / 64.0;
-                        let y = amplitude * envelope[step] * (8.5 * t + offset).sin();
-                        bounds.origin + point(px(t * width), px(height * 0.5 + y))
-                    });
-                    let mut path = PathBuilder::fill();
-                    let edge = point(px(0.0), px(half));
-                    path.move_to(points[0] - edge);
-                    for p in &points[1..] {
-                        path.line_to(*p - edge);
-                    }
-                    for p in points.iter().rev() {
-                        path.line_to(*p + edge);
-                    }
-                    path.close();
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
-                    }
-                }
-            },
-        )
-        .size_full()
+        (self.phase, self.amplitude(), frame.palette.accent_soft)
+    }
+}
+
+impl Render for Strings {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        super::instrumental::illustration(self, window, cx, |state| &mut state.signal, Self::sample, paint_strings)
+    }
+}
+
+fn paint_strings(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>, (phase, amplitude, ink): (f32, f32, Rgba)) {
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let half = if width < 60.0 { 0.65 } else { 0.95 };
+    let amplitude = height * amplitude;
+    let envelope = &*ENVELOPE;
+    for (i, alpha) in [1.0, 0.66, 0.42].into_iter().enumerate().rev() {
+        let offset = phase + i as f32 * 1.15;
+        let points: [_; 65] = std::array::from_fn(|step| {
+            let t = step as f32 / 64.0;
+            let y = amplitude * envelope[step] * (8.5 * t + offset).sin();
+            bounds.origin + point(px(t * width), px(height * 0.5 + y))
+        });
+        let mut path = PathBuilder::fill();
+        let edge = point(px(0.0), px(half));
+        path.move_to(points[0] - edge);
+        for p in &points[1..] {
+            path.line_to(*p - edge);
+        }
+        for p in points.iter().rev() {
+            path.line_to(*p + edge);
+        }
+        path.close();
+        if let Ok(path) = path.build() {
+            window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
+        }
     }
 }
 

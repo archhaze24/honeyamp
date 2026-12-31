@@ -116,6 +116,40 @@ impl RenderOnce for Mark {
     }
 }
 
+// A keyed state notifies the view that created it. Keep meter ticks
+// separate so that changing the illustration doesn't rebuild the shell.
+pub(super) fn illustration<V: 'static, T: 'static>(
+    meter: &mut V,
+    window: &mut Window,
+    cx: &mut gpui::Context<V>,
+    signal: fn(&mut V) -> &mut Option<gpui::Entity<()>>,
+    sample: fn(&mut V, &mut Window, &mut App) -> T,
+    paint: fn(&mut Window, gpui::Bounds<gpui::Pixels>, T),
+) -> impl IntoElement + use<V, T> {
+    let signal = window.animation_paint_enabled().then(|| signal(meter).get_or_insert_with(|| cx.new(|_| ())).clone());
+    let initial = if let Some(tick) = &signal {
+        window.with_animation_signal(tick, |window| sample(meter, window, cx))
+    } else {
+        sample(meter, window, cx)
+    };
+    let view = cx.entity();
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| {
+            window.paint_animation_for(
+                signal.as_ref(),
+                cx,
+                |window, _| paint(window, bounds, initial),
+                move |window, cx| {
+                    let current = view.update(cx, |meter, cx| sample(meter, window, cx));
+                    paint(window, bounds, current);
+                },
+            );
+        },
+    )
+    .size_full()
+}
+
 pub(super) fn levels(
     window: &Window,
     cx: &App,

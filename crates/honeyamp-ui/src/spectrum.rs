@@ -445,7 +445,24 @@ impl Render for Spectrum {
         let palette = Frame::begin(window, cx).palette;
         let levels = self::levels(window, cx, "spectrum", Pace::Spectrum);
         let (low, high) = (palette.accent, mix(palette.accent_soft, palette.white(1.0), 0.35));
-        bars(&levels, self.bars, low, high)
+        let count = self.bars;
+        let heights = bar_heights(&levels, count);
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                window.paint_animation(
+                    cx,
+                    |window, _| paint_bars::<BANDS>(bounds, window, &heights, low, high),
+                    move |window, cx| {
+                        let palette = Frame::sample(window, cx).palette;
+                        let levels = self::levels(window, cx, "spectrum", Pace::Spectrum);
+                        let high = mix(palette.accent_soft, palette.white(1.0), 0.35);
+                        paint_bars::<BANDS>(bounds, window, &bar_heights(&levels, count), palette.accent, high);
+                    },
+                );
+            },
+        )
+        .size_full()
     }
 }
 
@@ -476,43 +493,45 @@ fn bar_level<const N: usize>(bands: &[f32; N], bar: usize, count: usize) -> f32 
 /// `count` bars of `levels` rising from a floor, filling their parent, coloured from
 /// `low` at the bottom to `high` at the top: the look of the player bar's spectrum.
 pub fn bars<const N: usize>(levels: &Levels<N>, count: usize, low: Rgba, high: Rgba) -> Canvas<()> {
+    let heights = bar_heights(levels, count);
+    canvas(|_, _, _| (), move |bounds, _, window, _| paint_bars::<N>(bounds, window, &heights, low, high)).size_full()
+}
+
+fn bar_heights<const N: usize>(levels: &Levels<N>, count: usize) -> Vec<f32> {
     let count = count.max(1);
-    let heights: Vec<f32> = (0..count)
+    (0..count)
         .map(|bar| {
             let level = bar_level(&levels.bands, bar, count);
             lerp(FLOOR, meter_target(level, FLOOR), levels.live)
         })
-        .collect();
-    canvas(
-        |_, _, _| (),
-        move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
-            let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-            let count = heights.len().max(1) as f32;
-            let bar = width / (count + (count - 1.0) * GAP_SHARE);
-            // One layer for all the bars, which the scene then orders as one shape.
-            window.paint_layer(|window| {
-                for (index, share) in heights.iter().enumerate() {
-                    // The wide spectrum settles into circles, even in a short window.
-                    let bar_height = if N == DETAIL {
-                        let floor = bar.min(height);
-                        lerp(floor, height, ((share - FLOOR) / (1.0 - FLOOR)).clamp(0.0, 1.0))
-                    } else {
-                        share * height
-                    };
-                    let origin = point(
-                        bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
-                        bounds.origin.y + px(height - bar_height),
-                    );
-                    let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
-                    window.paint_quad(
-                        fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient)
-                            .corner_radii(px(bar.min(bar_height) / 2.0)),
-                    );
-                }
-            });
-        },
-    )
-    .size_full()
+        .collect()
+}
+
+fn paint_bars<const N: usize>(bounds: Bounds<Pixels>, window: &mut Window, heights: &[f32], low: Rgba, high: Rgba) {
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let count = heights.len().max(1) as f32;
+    let bar = width / (count + (count - 1.0) * GAP_SHARE);
+    // One layer for all the bars, which the scene then orders as one shape.
+    window.paint_layer(|window| {
+        for (index, share) in heights.iter().enumerate() {
+            // The wide spectrum settles into circles, even in a short window.
+            let bar_height = if N == DETAIL {
+                let floor = bar.min(height);
+                lerp(floor, height, ((share - FLOOR) / (1.0 - FLOOR)).clamp(0.0, 1.0))
+            } else {
+                share * height
+            };
+            let origin = point(
+                bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
+                bounds.origin.y + px(height - bar_height),
+            );
+            let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
+            window.paint_quad(
+                fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient)
+                    .corner_radii(px(bar.min(bar_height) / 2.0)),
+            );
+        }
+    });
 }
 
 #[cfg(test)]

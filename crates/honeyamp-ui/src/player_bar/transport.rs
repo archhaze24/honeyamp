@@ -235,6 +235,7 @@ fn pointer(state: &Entity<Feedback>, event: Pointer, cx: &mut App) {
 pub(crate) struct PlayMotion {
     toggle: Cell<Option<Tween>>,
     tick: power::PlayingTick,
+    signal: std::cell::OnceCell<Entity<()>>,
     disc: Cell<Option<(gpui::Bounds<gpui::Pixels>, Rgba)>>,
     last: Cell<Option<Time>>,
     light: Cell<MusicLight>,
@@ -261,26 +262,32 @@ impl PlayMotion {
         canvas(
             |_, _, _| (),
             move |_, _, window, cx| {
-                let clock = Clock::global(cx);
-                let Some((bounds, mut tint)) = glow.disc.get().filter(|_| !clock.reduce_motion() && !power::still(cx))
-                else {
-                    glow.last.set(None);
-                    glow.light.set(MusicLight::default());
-                    return;
-                };
-                if let Some(levels) = spectrum::playing_levels(window, cx, "play glow", &glow.tick) {
-                    let now = clock.now();
-                    let dt = glow.last.replace(Some(now)).map_or(0.0, |last| now.since(last).min(0.1));
-                    glow.light.set(glow.light.get().follow(Bands::of(&levels), dt));
-                }
-                let light = glow.light.get().level;
-                tint.a *= 0.78 * light;
-                let radius = gpui::Corners::all(bounds.size.width / 2.0);
-                window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 24.0 + 14.0 * light, -2.0 + 14.0 * light));
+                let signal = glow.signal.get_or_init(|| cx.new(|_| ()));
+                let draw = |window: &mut Window, cx: &mut App| glow.paint_glow(window, cx);
+                let next = glow.clone();
+                window.paint_animation_for(Some(signal), cx, draw, move |window, cx| next.paint_glow(window, cx));
             },
         )
         .absolute()
         .size_full()
+    }
+
+    fn paint_glow(&self, window: &mut Window, cx: &mut App) {
+        let clock = Clock::global(cx);
+        let Some((bounds, mut tint)) = self.disc.get().filter(|_| !clock.reduce_motion() && !power::still(cx)) else {
+            self.last.set(None);
+            self.light.set(MusicLight::default());
+            return;
+        };
+        if let Some(levels) = spectrum::playing_levels(window, cx, "play glow", &self.tick) {
+            let now = clock.now();
+            let dt = self.last.replace(Some(now)).map_or(0.0, |last| now.since(last).min(0.1));
+            self.light.set(self.light.get().follow(Bands::of(&levels), dt));
+        }
+        let light = self.light.get().level;
+        tint.a *= 0.78 * light;
+        let radius = gpui::Corners::all(bounds.size.width / 2.0);
+        window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 24.0 + 14.0 * light, -2.0 + 14.0 * light));
     }
 }
 

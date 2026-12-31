@@ -779,10 +779,16 @@ impl QueueView {
         let slot = LiveSlot::default();
         self.marker = Some(slot.clone());
         let bars = Rc::new(PlayingBars::default());
+        let signal = Rc::new(std::cell::OnceCell::new());
         move || {
             let bars = bars.clone();
+            let signal = signal.clone();
             slot.overlay(move |color, window, cx| {
-                playing_bars::marker(bars.heights(window, cx), 12.0, color).into_any_element()
+                if !window.animation_paint_enabled() {
+                    return playing_bars::marker(bars.heights(window, cx), 12.0, color).into_any_element();
+                }
+                let signal = signal.get_or_init(|| cx.new(|_| ())).clone();
+                playing_bars::animated(bars, signal, 12.0, color).into_any_element()
             })
         }
     }

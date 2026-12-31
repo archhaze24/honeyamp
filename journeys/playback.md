@@ -133,7 +133,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Queue a track twice. Start dragging on the first copy. Press ] or Next Track and release. The second copy starts at zero. Drag again, switch to full screen and release. A new click or drag seeks. Check time labels at 10:00 and 1:00:00.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/waveform.rs#L421) · [seek](commands.md#seek) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/waveform.rs#L424) · [seek](commands.md#seek) · [Route 18](routes.md#route-18)
 
 - GIF · [Dragging the waveform seeks forward. Pressing w goes back ten seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-seek.gif)
 - GIF · [Esc cancels a drag and restores the position at 0:24](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cancel.gif)

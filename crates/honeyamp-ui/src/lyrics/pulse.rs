@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use gpui::{Bounds, Context, Rgba, Window, canvas, fill, point, prelude::*, px, size};
+use gpui::{Bounds, Context, Rgba, Window, fill, point, prelude::*, px, size};
 
 use crate::{
     motion::{Time, lerp},
@@ -15,6 +15,7 @@ const BARS: usize = 15;
 #[derive(Default)]
 pub(super) struct Pulse {
     tick: crate::power::PlayingTick,
+    signal: Option<gpui::Entity<()>>,
     live: f32,
     last: Time,
     energy: [f32; BARS],
@@ -51,32 +52,34 @@ impl Pulse {
     }
 }
 
-impl Render for Pulse {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Pulse {
+    fn sample(&mut self, window: &mut Window, cx: &mut gpui::App) -> ([f32; BARS], Rgba) {
         let frame = Frame::sample(window, cx);
         if let Some(levels) = super::instrumental::levels(window, cx, "instrumental pulse", &self.tick) {
             self.advance(frame.now, levels);
         }
-        let amplitudes = self.amplitudes();
-        let ink = frame.palette.accent_soft;
-        canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                let width = f32::from(bounds.size.width);
-                let height = f32::from(bounds.size.height);
-                let step = width * 7.0 / 108.0;
-                let bar = width * 4.3 / 108.0;
-                for (i, amp) in amplitudes.into_iter().enumerate() {
-                    let x = (width - bar) * 0.5 + (i as f32 - (BARS / 2) as f32) * step;
-                    let h = height * amp;
-                    let origin = bounds.origin + point(px(x), px((height - h) * 0.5));
-                    let rect = Bounds::new(origin, size(px(bar), px(h)));
-                    let color = Rgba { a: ink.a * (0.48 + 0.52 * amp), ..ink };
-                    window.paint_quad(fill(rect, color).corner_radii(px(bar * 0.5)));
-                }
-            },
-        )
-        .size_full()
+        (self.amplitudes(), frame.palette.accent_soft)
+    }
+}
+
+impl Render for Pulse {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        super::instrumental::illustration(self, window, cx, |state| &mut state.signal, Self::sample, paint_pulse)
+    }
+}
+
+fn paint_pulse(window: &mut Window, bounds: Bounds<gpui::Pixels>, (amplitudes, ink): ([f32; BARS], Rgba)) {
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let step = width * 7.0 / 108.0;
+    let bar = width * 4.3 / 108.0;
+    for (i, amp) in amplitudes.into_iter().enumerate() {
+        let x = (width - bar) * 0.5 + (i as f32 - (BARS / 2) as f32) * step;
+        let h = height * amp;
+        let origin = bounds.origin + point(px(x), px((height - h) * 0.5));
+        let rect = Bounds::new(origin, size(px(bar), px(h)));
+        let color = Rgba { a: ink.a * (0.48 + 0.52 * amp), ..ink };
+        window.paint_quad(fill(rect, color).corner_radii(px(bar * 0.5)));
     }
 }
 

@@ -28,7 +28,7 @@
 //! saver tier, the text is cut off with an ellipsis whatever is looked at.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     f32::consts::{PI, TAU},
     rc::Rc,
 };
@@ -530,7 +530,10 @@ enum Start {
 // give it its own view beside the cached grid. Its clock can then request
 // a frame without measuring every visible album or following a faster meter.
 #[derive(Clone, Default)]
-pub(crate) struct LiveTitles(Rc<RefCell<Option<Layer>>>);
+pub(crate) struct LiveTitles {
+    layer: Rc<RefCell<Option<Layer>>>,
+    signal: Rc<OnceCell<Entity<()>>>,
+}
 
 type DrawAbove = Box<dyn Fn(&mut Window, &mut App)>;
 
@@ -548,7 +551,7 @@ struct Placement {
 
 impl LiveTitles {
     pub(crate) fn begin(&self, enabled: bool) {
-        *self.0.borrow_mut() = enabled.then(Layer::default);
+        *self.layer.borrow_mut() = enabled.then(Layer::default);
     }
 
     pub(crate) fn title(&self, id: &'static str, text: SharedString, cursor: bool) -> impl IntoElement + use<> {
@@ -558,18 +561,18 @@ impl LiveTitles {
     /// Keep a later shadow or cursor above the scrolling glyphs. Reuse
     /// the draw call while the grid stays cached.
     pub(crate) fn above(&self, draw: impl Fn(&mut Window, &mut App) + 'static) {
-        if let Some(layer) = self.0.borrow_mut().as_mut() {
+        if let Some(layer) = self.layer.borrow_mut().as_mut() {
             layer.above.push(Box::new(draw));
         }
     }
 
     pub(crate) fn scrolling(&self) -> bool {
-        self.0.borrow().as_ref().is_some_and(|layer| !layer.entries.is_empty())
+        self.layer.borrow().as_ref().is_some_and(|layer| !layer.entries.is_empty())
     }
 
     // A shadow in the next cell can overlap the preceding title and artist.
     pub(crate) fn masks(&self) -> smallvec::SmallVec<[Bounds<Pixels>; 2]> {
-        self.0
+        self.layer
             .borrow()
             .iter()
             .flat_map(|layer| &layer.entries)
@@ -578,13 +581,26 @@ impl LiveTitles {
             .collect()
     }
 
+    fn paint_titles(&self, window: &mut Window, cx: &mut App) {
+        if let Some(layer) = self.layer.borrow().as_ref() {
+            for entry in &layer.entries {
+                let offset = entry.view.update(cx, |scrolling, cx| scrolling.offset(window, cx));
+                let line = entry.view.read(cx).line.clone();
+                window.with_content_mask(Some(entry.mask), |window| line.paint(entry.bounds, offset, window, cx));
+            }
+        }
+    }
+
     pub(crate) fn layer(&self) -> impl IntoElement + use<> {
         let titles = self.clone();
         let front = self.clone();
         canvas(
             move |_, window, cx| {
                 let mut elements = Vec::new();
-                if let Some(layer) = titles.0.borrow().as_ref() {
+                if window.animation_paint_enabled() {
+                    return elements;
+                }
+                if let Some(layer) = titles.layer.borrow().as_ref() {
                     for entry in &layer.entries {
                         let mut view =
                             entry.view.clone().cached(gpui::StyleRefinement::default().size_full()).into_any_element();
@@ -597,10 +613,22 @@ impl LiveTitles {
                 elements
             },
             move |_, elements, window, cx| {
+                // Reserve the same draw order while the titles rest. Starting
+                // a scroll must not reorder the entire queue and player bar.
+                if window.animation_paint_enabled() {
+                    let signal = front.signal.get_or_init(|| cx.new(|_| ()));
+                    let titles = front.clone();
+                    window.paint_animation_for(
+                        Some(signal),
+                        cx,
+                        |window, cx| front.paint_titles(window, cx),
+                        move |window, cx| titles.paint_titles(window, cx),
+                    );
+                }
                 for (mut element, mask) in elements {
                     window.with_content_mask(Some(mask), |window| element.paint(window, cx));
                 }
-                if let Some(layer) = front.0.borrow().as_ref() {
+                if let Some(layer) = front.layer.borrow().as_ref() {
                     for draw in &layer.above {
                         draw(window, cx);
                     }
@@ -618,8 +646,8 @@ struct Scrolling {
     overflow: f32,
 }
 
-impl gpui::Render for Scrolling {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Scrolling {
+    fn offset(&self, window: &mut Window, cx: &mut App) -> f32 {
         let clock = Clock::global(cx);
         let state = self.state.read(cx);
         let now = clock.now();
@@ -630,6 +658,13 @@ impl gpui::Render for Scrolling {
         } else if state.active && !clock.reduce_motion() && !crate::power::still(cx) {
             crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee);
         }
+        offset
+    }
+}
+
+impl gpui::Render for Scrolling {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let offset = self.offset(window, cx);
         let line = self.line.clone();
         canvas(|_, _, _| (), move |bounds, _, window, cx| line.paint(bounds, offset, window, cx)).size_full()
     }
@@ -717,7 +752,7 @@ fn prepare(
     }
     let layer = match start {
         Start::Cell(titles)
-            if active && rest.is_none() && !returning && reveal.done(now) && titles.0.borrow().is_some() =>
+            if active && rest.is_none() && !returning && reveal.done(now) && titles.layer.borrow().is_some() =>
         {
             Some(titles)
         }
@@ -762,8 +797,8 @@ fn prepare(
         hidden,
         dots,
     };
-    let body = if let Some(layer) = layer
-        && let Some(layer) = layer.0.borrow_mut().as_mut()
+    let body = if let Some(titles) = layer
+        && let Some(layer) = titles.layer.borrow_mut().as_mut()
     {
         let mask = ContentMask { bounds: bounds.intersect(&window.content_mask().bounds) };
         let view = cx.new(|_| Scrolling { state: state.clone(), line: Rc::new(moving), overflow });

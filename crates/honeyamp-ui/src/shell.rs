@@ -1317,6 +1317,14 @@ impl Render for Shell {
             self.overlay = None;
         }
         self.damage.enable(self.can_share_meter_frame());
+        window.set_animation_paint_hook(self.can_share_meter_frame().then_some(|window, cx, start| {
+            if start {
+                crate::debug::frame_for(window.window_handle().window_id(), cx, "animation paint");
+                crate::debug::frame_begins(window, cx);
+            } else {
+                crate::debug::frame_painted(window, cx);
+            }
+        }));
         // Once the overlay covers the window, the UI underneath can stop drawing.
         let obscured = lyrics_swipe.is_none()
             && self.overlay.is_some()

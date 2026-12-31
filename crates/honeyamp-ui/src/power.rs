@@ -460,6 +460,16 @@ fn frame_pacing(window: &Window, cx: &App, pace: Pace, rates: &Rates) -> (Option
             return (Some(period), refresh.map(|_| n));
         }
     }
+    // At display rate, waking a separate timer for every canvas can miss
+    // a refresh. Share the next display callback instead.
+    if active
+        && window.animation_paint_enabled()
+        && matches!(pace, Pace::Spectrum | Pace::Visual | Pace::Marquee)
+        && let (Some(period), Some(target)) = (refresh, cap)
+        && period.as_secs_f64() >= target.as_secs_f64() * 0.99
+    {
+        return (cap, Some(1));
+    }
     (cap, None)
 }
 
@@ -559,19 +569,23 @@ pub fn playback_update<T: 'static>(
 
 /// Notify only once if several position updates fall in the same display frame.
 pub fn notify_playback<T: 'static>(cx: &mut Context<T>) {
+    notify_playback_view(cx.entity_id(), cx);
+}
+
+pub(crate) fn notify_playback_view(view: EntityId, cx: &mut App) {
     if let Some(power) = cx.try_global::<Power>()
         && let Some(batch) = power.playback.borrow().as_ref()
     {
         match batch {
             PlaybackFrame::Refresh(refresh) => {
-                refresh.add(cx.entity_id());
+                refresh.add(view);
                 return;
             }
-            PlaybackFrame::Timer(at) if power.timers.follow(*at, cx.entity_id()) => return,
+            PlaybackFrame::Timer(at) if power.timers.follow(*at, view) => return,
             _ => {}
         }
     }
-    cx.notify();
+    cx.notify(view);
 }
 
 /// One wakeup per tick, even when several views requested that frame.
