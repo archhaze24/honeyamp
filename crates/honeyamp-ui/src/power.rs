@@ -337,6 +337,7 @@ pub struct Power {
     pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
     timers: FrameTimers,
     refreshes: RefCell<HashMap<WindowId, Weak<RefreshBatch>>>,
+    meter_refresh: Cell<Option<(WindowId, u64, Duration)>>,
     playback: RefCell<Option<PlaybackFrame>>,
 }
 
@@ -497,11 +498,15 @@ struct RefreshBatch {
     views: RefCell<Vec<EntityId>>,
 }
 
+fn nearest_refresh(at: Instant, period: Duration, deadline: Instant) -> bool {
+    deadline + EARLY <= at + period / 2
+}
+
 impl RefreshBatch {
     // Choose the closest display frame to the nominal tick. Waiting for
     // the timer first can skip a tick when both clocks run at 60 Hz.
     fn covers(&self, deadline: Instant) -> bool {
-        deadline + EARLY <= self.started + self.period + self.period / 2
+        nearest_refresh(self.started + self.period, self.period, deadline)
     }
 
     fn add(&self, view: EntityId) {
@@ -519,6 +524,13 @@ impl RefreshBatch {
 }
 
 impl Power {
+    // The play button can paint before the spectrum. In that case the
+    // previous frame's meter request is the one that woke us.
+    fn meter_period(&self, id: WindowId, draw: u64) -> Option<Duration> {
+        let (window, frame, period) = self.meter_refresh.get()?;
+        (window == id && draw.wrapping_sub(frame) <= 1).then_some(period)
+    }
+
     fn upcoming(&self, id: WindowId, period: Duration, now: Instant) -> Option<Rc<RefreshBatch>> {
         let batch = self.refreshes.borrow().get(&id)?.upgrade()?;
         // A 119.88 Hz display reports a slightly longer period than 120 Hz.
@@ -682,6 +694,18 @@ impl FrameReminder {
         }
     }
 
+    // Only while a meter is already using every display refresh. On a
+    // delayed callback, notify once at the closest frame to the next tick.
+    fn on_meter_refresh(self, window: &Window, period: Duration) {
+        window.on_next_frame(move |window, cx| {
+            if nearest_refresh(Instant::now(), period, self.deadline) {
+                self.notify(cx);
+            } else if self.is_current() {
+                self.on_meter_refresh(window, period);
+            }
+        });
+    }
+
     fn after_refreshes(self, window: &Window, count: u32, batch: Option<Rc<RefreshBatch>>) {
         window.on_next_frame(move |window, cx| {
             // A busy compositor can deliver the first callback after both
@@ -717,8 +741,22 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
     let Some(mut reminder) = FrameReminder::reserve(window.current_view(), now + delay, &power.pending) else { return };
     let id = window.window_handle().window_id();
     if let Some(count) = refreshes {
-        let batch = if count == 2 && window.is_window_active() && interval <= Duration::from_millis(17) {
-            let Some(batch) = power.begin_refresh(id, interval, now, reminder.view) else { return };
+        // A 60 Hz window with a running visualizer already requests every
+        // refresh. Position updates can ride the same callback as the bars.
+        let shared = if count == 2 && interval <= Duration::from_millis(17) {
+            Some(interval)
+        } else if count == 1 && window.animation_paint_enabled() {
+            window
+                .refresh_interval(cx)
+                .filter(|period| (Duration::from_millis(16)..=Duration::from_millis(17)).contains(period))
+        } else {
+            None
+        };
+        let batch = if let Some(period) = shared.filter(|_| window.is_window_active()) {
+            if count == 1 {
+                power.meter_refresh.set(Some((id, window.draw_info().0, period)));
+            }
+            let Some(batch) = power.begin_refresh(id, period, now, reminder.view) else { return };
             Some(batch)
         } else {
             None
@@ -731,6 +769,17 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
             && batch.covers(reminder.deadline)
         {
             batch.add(reminder.view);
+            return;
+        }
+        if matches!(pace, Pace::Marker | Pace::Playing)
+            && interval <= Duration::from_millis(34)
+            && window.animation_paint_enabled()
+            && window.is_window_active()
+            && let Some(period) = power.meter_period(id, window.draw_info().0)
+            && period <= interval
+            && window.refresh_interval(cx) == Some(period)
+        {
+            reminder.on_meter_refresh(window, period);
             return;
         }
         reminder.timer = Some((id, interval));
@@ -834,18 +883,18 @@ mod tests {
     }
 
     #[test]
-    fn mixed_playback_rates_fit_the_word_frames_at_every_timer_phase() {
+    fn mixed_playback_rates_fit_shared_display_frames_at_every_timer_phase() {
         let power = Power::default();
         let start = Instant::now();
         let window = WindowId::from(1);
-        for hz in [120, 144, 180, 240] {
-            let period = interval(hz) * 2;
+        for (hz, divisor) in [(60, 1), (120, 2), (144, 2), (180, 2), (240, 2)] {
+            let period = interval(hz) * divisor;
             for fps in [60, 30, 15] {
                 for phase in 0..34 {
                     let mut elapsed = Duration::from_millis(phase);
                     let mut updates = 0_u32;
                     let mut timer = start + elapsed + until_tick_at(elapsed, interval(fps));
-                    for _ in 0..hz / 2 {
+                    for _ in 0..hz / divisor {
                         let now = start + elapsed;
                         let batch = power.begin_refresh(window, period, now, EntityId::from(1)).unwrap();
                         elapsed += period;
@@ -858,6 +907,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn only_a_meter_in_this_paint_or_the_last_one_can_drive_the_marker() {
+        let power = Power::default();
+        let id = WindowId::from(1);
+        let period = interval(60);
+        assert!(power.meter_period(id, 4).is_none());
+        power.meter_refresh.set(Some((id, 4, period)));
+        assert_eq!(power.meter_period(id, 4), Some(period));
+        assert_eq!(power.meter_period(id, 5), Some(period));
+        assert!(power.meter_period(WindowId::from(2), 5).is_none());
+        assert!(power.meter_period(id, 6).is_none());
+    }
+
+    #[test]
+    fn music_markers_keep_their_phase_on_sixty_hertz_displays() {
+        let start = Instant::now();
+        for hz in [59.94, 60., 60.1] {
+            let period = Duration::from_secs_f64(1.0 / hz);
+            for phase in 0..34 {
+                let mut elapsed = Duration::from_millis(phase);
+                let mut tick = start + elapsed + until_tick_at(elapsed, interval(30));
+                let mut updates = 0u32;
+                for _ in 0..600 {
+                    elapsed += period;
+                    let now = start + elapsed;
+                    if nearest_refresh(now, period, tick) {
+                        assert!(now <= tick + EARLY + period / 2 + Duration::from_nanos(1));
+                        updates += 1;
+                        tick = now + until_tick_at(elapsed, interval(30));
+                    }
+                }
+                assert!(updates.abs_diff(300) <= 1, "{hz} Hz, phase {phase}: {updates}");
+            }
+        }
+        let deadline = start + interval(30) - EARLY;
+        assert!(nearest_refresh(start + interval(15), interval(60), deadline));
     }
 
     #[test]
