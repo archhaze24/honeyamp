@@ -38,7 +38,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Scroll past the highlighted language. Tab shows it again. Type : or ? in the search field. They enter text. With no matches, Enter and Tab stay in the field. Esc closes the list.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L586) · [language](commands.md#language) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L588) · [language](commands.md#language) · [Route 01](routes.md#route-01)
 
 - GIF · [The language menu resizes as a search by code narrows the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-language.gif)
 - GIF · [The welcome message changes language without a restart](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-preview.gif)
@@ -55,7 +55,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Cancel keeps the list. Removing a folder leaves files on disk. After picking with a mouse, Enter still activates Continue. Try ? and Esc first.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L358) · [Files and history](files.md) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L360) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 
 - GIF · [Picking two music folders brings up the folder list and starts a scan](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-library.gif)
 - GIF · [Adding a third folder expands the list and moves focus to Continue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-added.gif)
@@ -74,7 +74,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Turn checks off. Go back and return. The choice stays off. Try :network on. It leaves setup alone. A later refusal elsewhere wins. Both catalog options save your choices.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L496) · [Settings](settings.md) · [Plugins](plugins.md) · [Window and focus](window.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L498) · [Settings](settings.md) · [Plugins](plugins.md) · [Window and focus](window.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
 - GIF · [Focus moves to Continue and the step indicator advances](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-network.gif)
 - GIF · [The network switch enables or disables two permission controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f7d865d757e111ccd88cd4d7195d1ba9a0aef66e/clips/settings-intro-grants.gif)
