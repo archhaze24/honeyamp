@@ -367,29 +367,32 @@ way while the player stays open. Other failures and forced quits can leave the f
 `:debug` (or `,D` in the main window) shows a small panel in the top right corner of the main window, for when
 something feels slow or the fans spin up. It is updated four times a second and shows:
 
-- the version, as `honeyamp --version` prints it;
+- the version;
 - for each window (`main`, `popup`, `panel`): the frames drawn in the last second, their mean and worst interval,
   how many took longer than 20 ms, and, for the main window, how long a frame took to lay out and paint, with a graph
   of the latest frame intervals (the line marks 60 frames a second);
 - what the frames of the last second were drawn for: the animation that asked for each (`grid`, `toast`, `panels`,
-  `marquee`, `spectrum`, `playing marker`, `lyrics line`…), `playback feed` for the position while music plays,
+  `marquee`, `spectrum`, `playing marker`, `lyrics line`…), `playback position` for the elapsed time,
   `other` for a view that changed for another reason;
 - the CPU used by honeyamp, as a share of one core, and by each kind of thread (UI, audio engine and decoding, audio
-  output, waveform, covers, search, library scan, cache build…), the memory it holds (RSS) and the images of the
-  views;
+  output, waveform, covers, search, library scan, cache build…). The memory figures show resident memory (RSS)
+  and the count and size of cached images. They can overlap, so don't add them together.
 - the audio engine: how much audio is ready to play, how often the buffer ran dry (`underruns`), and output delay;
 - how long the last search, filter and library scan took.
 
 What to look for: with nothing moving on screen and the music paused, the main window should draw almost no frames
 and the CPU should be near zero; an animation name that keeps drawing then, or a thread that keeps working, is the
-culprit worth reporting. While music plays, `playback feed` frames are expected.
+culprit worth reporting. During playback, position updates are normal.
 
 In the main window press `:`, type `debug trace 10` and press Enter. The overlay can stay closed.
 Reproduce the slowdown during the next ten seconds. For a longer recording, replace `10` with a number up to
 `120`. When the recording ends, a message shows the file path. The file is in the `traces` folder of
 [honeyamp's cache](getting-started.md#where-honeyamp-keeps-its-files). Look for the newest JSON file there.
 On macOS the default folder is `~/Library/Caches/honeyamp/traces/`.
-Open the JSON file in a text editor. If the sound cut out, check whether `underruns` rose at that point.
+Open the JSON file in a text editor. If the sound cut out, check whether the `underruns` count rose in the
+`audio` samples around that time. Each `ts` gives microseconds since recording began. For a cut five seconds
+in, look near `ts` 5,000,000. If the count stayed flat, include the time of the cut and your audio output in
+the report. The player didn't detect an empty buffer then.
 
 To see the timeline, open the file in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`. In Perfetto each
 window has a row of frames. The `UI thread work` row shows key presses, clicks, timers and animation wakeups
@@ -397,15 +400,34 @@ between frames. Search for these three summaries near the end of the JSON file i
 
 - `frame_intervals` lists gaps longer than one and a half times the expected frame interval. At 60 Hz that means
   gaps over 25 ms. Animations such as the spectrum can draw at 60 FPS on a faster display, so their expected
-  interval uses that rate. For a gap marked `after_pause`, check whether you expected movement. A gap while
-  nothing was moving is normal. A gap during scrolling can indicate a stall.
+  interval uses that rate. `after_pause` marks a gap over 100 ms between frame starts, even if the music
+  kept playing. A gap while nothing was moving is normal. A gap during scrolling can indicate a stall.
 - `main_redraw` counts main window frames painted in full (`full_frames`), in part (`partial_frames`) or
   copied from the previous frame (`copied_frames`). Divide `redrawn_pixels` by `window_pixels` to get the
   share painted across the recording. For example, 0.04 means 4% of the window on average. Copying the rest
-  of the window also takes GPU time. A `null` summary means the renderer reported no frames.
+  of the window also takes GPU time. If the summary is `null`, try scrolling during the trace. If it stays
+  `null`, use `frame_intervals` instead. The renderer didn't report redraws.
+  `full_reasons` groups full frames by cause. The player draws everything when it would repaint more than
+  half the window (`area_limit`) or more than 12 separate areas (`region_limit`). It can also need a fresh
+  copy after a resize (`new_frame`) or a change to the shared texture for text and images (`atlas`).
+  After a full redraw, expect one more full frame (`warmup`) to save a copy for the next small update.
+  Fullscreen lyrics and transitions use full frames (`disabled`).
+  Windows above 16,777,216 physical pixels or with embedded video or native views need full frames
+  (`unsupported`). The GPU may also be unable to copy the frame (`no_copy`).
 - `energy` records power and activity during the trace. `average_mw` is the average CPU power in milliwatts.
   On macOS it covers honeyamp alone. On Linux it covers the entire CPU, including other programs. A status of
   `unavailable` means the system did not report power. The time counters can still be available.
+
+In Perfetto, select a `redraw plan` in the `Main window redraw` row. Look for `reason` in its arguments.
+Any value except `partial` or `copy` means a full redraw. For `area_limit` and `region_limit`, `limit_at`
+identifies the first group of items that took the frame over a limit. For example, `quads` includes bars and
+rectangles. To find a specific cause, search the JSON for a pair such as `"reason":"atlas"`. Use the
+event's `ts` to locate it on the timeline.
+
+On the `main window` row, find the last `frame` that ended before the plan started. Its start markers show
+which animations requested it. Report repeated full redraws while only small indicators or titles move in
+a still grid. If `main_redraw.dropped_plans` is above zero, the totals include plans missing from the
+timeline. Record a shorter trace to see them.
 
 Under `energy`, `process_cpu_time_ns` adds up CPU time across the player's threads. Divide by 1,000,000 to get
 milliseconds. For example, 500,000,000 nanoseconds of CPU time in a ten-second trace is half a second, or 5% of
