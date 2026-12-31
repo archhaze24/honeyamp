@@ -4066,7 +4066,7 @@ impl MainWindow {
     pub(crate) fn debug_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = window.window_handle().window_id();
         honeyamp_ui::debug::frame_for(id, cx, "debug overlay");
-        honeyamp_ui::power::playback_update(id, cx, honeyamp_ui::power::notify_playback);
+        honeyamp_ui::power::playback_update(id, false, cx, honeyamp_ui::power::notify_playback);
     }
 
     /// The debug overlay while it shows or fades.

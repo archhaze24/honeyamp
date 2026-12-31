@@ -684,7 +684,8 @@ impl MainWindow {
             "playback position",
             Duration::from_millis(33),
         );
-        honeyamp_ui::power::playback_update(self.window_handle.window_id(), cx, |cx| {
+        let share_meter = self.shell.read(cx).can_share_meter_frame();
+        honeyamp_ui::power::playback_update(self.window_handle.window_id(), share_meter, cx, |cx| {
             self.set_position(position, cx);
             if let Some(remaining) = remaining {
                 self.set_queue_remaining(remaining, cx);

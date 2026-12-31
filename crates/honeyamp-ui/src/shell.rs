@@ -1196,6 +1196,12 @@ impl Shell {
         cx.notify();
     }
 
+    /// Only the ordinary layout can share its meter's timer with the clock.
+    /// Keep the overlay's own timing throughout a swipe or a cover flight.
+    pub fn can_share_meter_frame(&self) -> bool {
+        self.overlay.is_none() && self.panel_swipe.is_none()
+    }
+
     /// Whether a view lies over the window.
     pub fn has_overlay(&self) -> bool {
         self.overlay_shown.target() > 0.0
