@@ -20,6 +20,8 @@
 //! cross-fades. With [`LyricsVisual::None`] the view draws nothing and asks for
 //! nothing.
 
+mod aurora;
+
 use std::f32::consts::TAU;
 
 use gpui::{
@@ -114,6 +116,8 @@ pub struct LyricsVisualView {
     /// Aurora's bass, middle and treble before the fade to rest.
     clouds: [f32; 3],
     lights: [SoftShadow; 3],
+    aurora: aurora::Aurora,
+    ground: Option<crate::backdrop::ReadingGround>,
 }
 
 /// How quickly the visuals swell with the music and ebb after it (time constants, in
@@ -151,6 +155,8 @@ impl LyricsVisualView {
             calmed: None,
             clouds: [0.0; 3],
             lights: Default::default(),
+            aurora: Default::default(),
+            ground: None,
         }
     }
 
@@ -177,6 +183,13 @@ impl LyricsVisualView {
     /// the view is drawn in the same frame.
     pub fn set_cover(&mut self, cover: Option<Bounds<Pixels>>) {
         self.cover = cover;
+    }
+
+    pub(crate) fn set_ground(&mut self, ground: Option<crate::backdrop::ReadingGround>) {
+        if ground.is_none() {
+            self.aurora.clear();
+        }
+        self.ground = ground;
     }
 
     /// Shows another variant: the one shown fades out as the new one fades in.
@@ -255,6 +268,12 @@ struct Scene {
     light_2: Rgba,
 }
 
+impl Scene {
+    fn aurora_colors(&self) -> [Rgba; 3] {
+        [self.light, self.light_2, mix(self.light, self.light_2, 0.5)]
+    }
+}
+
 impl Render for LyricsVisualView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
@@ -266,10 +285,12 @@ impl Render for LyricsVisualView {
         if !fading {
             self.previous.clear();
         }
+
         if self.drawn == LyricsVisual::None && self.previous.is_empty() {
             self.flowed = None;
             self.calmed = None;
-            return root;
+            self.aurora.clear();
+            return root.when_some(self.ground.clone(), |root, ground| root.child(ground.layer()));
         }
         let pace = if self.drawn == LyricsVisual::Aurora { Pace::Aurora } else { Pace::Visual };
         let heard = spectrum::levels(window, cx, "lyrics visual", pace);
@@ -287,15 +308,24 @@ impl Render for LyricsVisualView {
             light: frame.palette.light,
             light_2: frame.palette.light_2,
         };
+        let mut root = root;
+        if let Some(ground) = self.ground.clone() {
+            if self.drawn == LyricsVisual::Aurora
+                && !fading
+                && aurora::can_combine(window.viewport_size(), ground.texels())
+            {
+                return root.child(self.aurora.layer(ground, self.lights.clone(), scene));
+            }
+            root = root.child(ground.layer());
+        }
+        self.aurora.clear();
         let layers = blend(&self.previous, self.drawn, self.fade.value(now));
         let cover = self.cover;
-        let mut root = root;
         for (visual, alpha) in layers {
             if visual == LyricsVisual::Aurora {
-                let colors = [scene.light, scene.light_2, mix(scene.light, scene.light_2, 0.5)];
-                for (i, color) in colors.into_iter().enumerate() {
+                for (i, color) in scene.aurora_colors().into_iter().enumerate() {
                     let part = scene.clouds[i];
-                    let opacity = (0.13 + 0.24 * part) * alpha;
+                    let opacity = Cloud::opacity(part) * alpha;
                     if opacity <= 0.002 {
                         continue;
                     }
@@ -393,6 +423,14 @@ const CLOUDS: [Cloud; 3] = [
 ];
 
 impl Cloud {
+    fn opacity(part: f32) -> f32 {
+        0.13 + 0.24 * part
+    }
+
+    fn blur(diameter: f32) -> f32 {
+        (diameter * 0.45).clamp(60.0, 220.0)
+    }
+
     fn shape(&self, bounds: Bounds<Pixels>, flow: f32, part: f32) -> (Bounds<Pixels>, f32, f32) {
         let width = f32::from(bounds.size.width);
         let area = (f32::from(bounds.size.height) - lyrics_screen::ROW_HEIGHT).max(1.0);
@@ -406,7 +444,7 @@ impl Cloud {
         // a fixed radius would change its texture on every small change of level.
         // Scale the same texture through each 1% step, within 0.5% of the limit.
         let reference = (swell * 100.0).round() / 100.0;
-        let blur = (base_w.min(base_h) * reference * 0.45).clamp(60.0, 220.0) * (swell / reference);
+        let blur = Self::blur(base_w.min(base_h) * reference) * (swell / reference);
         let shape = centred(x + f32::from(bounds.origin.x), y + f32::from(bounds.origin.y), w, h);
         (shape, w.min(h) / 2.0, blur)
     }

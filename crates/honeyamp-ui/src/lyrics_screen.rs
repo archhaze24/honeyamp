@@ -1134,6 +1134,7 @@ impl LyricsScreen {
     /// the window that dismissed it by widening now has room for another.
     pub fn freeze_layout(&mut self, cx: &mut Context<Self>) {
         self.cancel_pointer(cx);
+        self.visual.update(cx, |visual, _| visual.set_ground(None));
         self.layout_frozen = true;
         self.link_cursor = None;
         cx.notify();
@@ -1496,7 +1497,7 @@ impl LyricsScreen {
             .opacity(presence * opacity);
         // Opaque rectangles in GPUI's depth pass hide the clouds and
         // shadow under the picture. Keep the edges and all transitions clear.
-        if self.flight.reading_shaded.get()
+        if self.flight.reading.borrow().is_some()
             && presence * opacity >= 1.0
             && side >= 128.0
             && !self.cover.is_animating(now)
@@ -1668,6 +1669,7 @@ impl Render for LyricsScreen {
         let presence = self.cover.presence(now);
         self.visual.update(cx, |visual, _| {
             visual.set_cover((presence > 0.0).then_some(cover_now));
+            visual.set_ground(self.flight.reading.borrow().clone());
         });
 
         let swipe_region = self.track.as_ref().map(|_| {
@@ -1916,7 +1918,7 @@ impl Render for LyricsScreen {
             .pt(self.safe_top)
             .font_family(frame.font.clone())
             .text_color(palette.text)
-            .when(!self.flight.reading_shaded.get(), |d| d.bg(crate::backdrop::reading_veil()))
+            .when(self.flight.reading.borrow().is_none(), |d| d.bg(crate::backdrop::reading_veil()))
             // Drawn with the screen, not on its own: it lights the cover where the
             // screen has just laid it out.
             .child(self.visual.clone())

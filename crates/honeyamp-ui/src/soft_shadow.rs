@@ -26,6 +26,12 @@ struct Tile {
     image: Arc<RenderImage>,
 }
 
+pub(crate) struct ShadowSample {
+    pub(crate) area: Bounds<Pixels>,
+    pub(crate) image: Arc<RenderImage>,
+    clip: ContentMask<Pixels>,
+}
+
 /// A reusable shadow for one shape. Clones share its most recent profile.
 #[derive(Clone, Default)]
 pub struct SoftShadow(Rc<RefCell<Option<Tile>>>);
@@ -49,6 +55,38 @@ impl SoftShadow {
         div().absolute().inset_0().opacity(alpha).child(image.size_full())
     }
 
+    // The full tile includes one texel beyond the visible tail so that
+    // both the GPU and Aurora can sample it with linear filtering.
+    pub(crate) fn sample(
+        &self,
+        bounds: Bounds<Pixels>,
+        corner: f32,
+        blur: f32,
+        color: Rgba,
+        scale: f32,
+        cx: &App,
+    ) -> Option<ShadowSample> {
+        let w = f32::from(bounds.size.width);
+        let h = f32::from(bounds.size.height);
+        let profile = Profile::new(w, h, corner, blur, color)?;
+        let mut tile = self.0.borrow_mut();
+        if tile.as_ref().is_none_or(|t| t.profile != profile) {
+            let image = profile.rasterize()?;
+            ImageStore::track(cx, &image);
+            *tile = Some(Tile { profile, image });
+        }
+        let image = tile.as_ref().unwrap().image.clone();
+        let start = |x: Pixels| px((f32::from(x) * scale).floor() / scale);
+        let end = |x: Pixels| px((f32::from(x) * scale).ceil() / scale);
+        let shape = Bounds::from_corners(
+            point(start(bounds.left()), start(bounds.top())),
+            point(end(bounds.right()), end(bounds.bottom())),
+        );
+        let area = shape.dilate(px(blur * MARGIN));
+        let clip = ContentMask { bounds: shape.dilate(px(blur * TAIL)) };
+        Some(ShadowSample { area, clip, image })
+    }
+
     // Bounds include spread and offset. A false result leaves the caller's
     // ordinary shadow as a fallback for unusual sizes or atlas exhaustion.
     pub(crate) fn paint(
@@ -60,25 +98,11 @@ impl SoftShadow {
         window: &mut Window,
         cx: &App,
     ) -> bool {
-        let w = f32::from(bounds.size.width);
-        let h = f32::from(bounds.size.height);
-        let Some(profile) = Profile::new(w, h, corner, blur, color) else { return false };
-        let mut tile = self.0.borrow_mut();
-        if tile.as_ref().is_none_or(|t| t.profile != profile) {
-            let Some(image) = profile.rasterize() else { return false };
-            ImageStore::track(cx, &image);
-            *tile = Some(Tile { profile, image });
-        }
-        let image = tile.as_ref().unwrap().image.clone();
-        let scale = window.scale_factor();
-        let start = |x: Pixels| px((f32::from(x) * scale).floor() / scale);
-        let end = |x: Pixels| px((f32::from(x) * scale).ceil() / scale);
-        let shape = Bounds::from_corners(
-            point(start(bounds.left()), start(bounds.top())),
-            point(end(bounds.right()), end(bounds.bottom())),
-        );
-        let area = shape.dilate(px(blur * MARGIN));
-        let clip = ContentMask { bounds: shape.dilate(px(blur * TAIL)) };
+        let Some(ShadowSample { area, clip, image }) =
+            self.sample(bounds, corner, blur, color, window.scale_factor(), cx)
+        else {
+            return false;
+        };
         window.with_content_mask(Some(clip), |window| {
             window.paint_image(area, area, Corners::default(), image, 0, false).is_ok()
         })

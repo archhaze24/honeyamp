@@ -51,6 +51,13 @@ struct ReadingImage {
     image: Arc<RenderImage>,
 }
 
+fn reading_texels(source: Option<&RenderImage>) -> (i32, i32) {
+    source.map_or((96, 96), |image| {
+        let map = image.size(0);
+        (map.width.0, map.height.0)
+    })
+}
+
 fn shade_image(
     source: Option<&RenderImage>,
     ground: Rgba,
@@ -58,10 +65,7 @@ fn shade_image(
     clip: Bounds<Pixels>,
 ) -> Option<Arc<RenderImage>> {
     let (w, h) = (f32::from(clip.size.width), f32::from(clip.size.height));
-    let (cols, rows) = source.map_or((96, 96), |image| {
-        let map = image.size(0);
-        (map.width.0, map.height.0)
-    });
+    let (cols, rows) = reading_texels(source);
     if w <= 0.0 || h <= 0.0 || !(3..=128).contains(&cols) || !(3..=128).contains(&rows) {
         return None;
     }
@@ -131,7 +135,7 @@ pub fn ground_bounds(window: Size<Pixels>, texels: (u32, u32)) -> Bounds<Pixels>
 }
 
 /// Paints a ground image as [`ground_bounds`] places it, clipped to `clip`.
-fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Window) -> bool {
+pub(crate) fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Window) -> bool {
     let texels = image.size(0);
     let texels = (u32::try_from(texels.width.0).unwrap_or(0), u32::try_from(texels.height.0).unwrap_or(0));
     let whole = ground_bounds(window.viewport_size(), texels);
@@ -141,6 +145,50 @@ fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Win
         // whole texels and no longer line up with the rest of the ground.
         window.paint_image(whole, whole, Corners::default(), image.clone(), 0, false).is_ok()
     })
+}
+
+// An opaque, settled backdrop can be painted together with the lyrics visual.
+#[derive(Clone)]
+pub(crate) struct ReadingGround {
+    source: Option<Arc<RenderImage>>,
+    ground: Rgba,
+    cache: Rc<RefCell<Option<ReadingImage>>>,
+}
+
+impl ReadingGround {
+    pub(crate) fn texels(&self) -> (i32, i32) {
+        reading_texels(self.source.as_deref())
+    }
+
+    pub(crate) fn image(&self, clip: Bounds<Pixels>, window: &Window, cx: &gpui::App) -> Option<Arc<RenderImage>> {
+        let viewport = window.viewport_size();
+        let ground = self.ground;
+        let mut saved = self.cache.borrow_mut();
+        if saved.as_ref().is_none_or(|old| old.viewport != viewport || old.clip != clip || old.ground != ground) {
+            *saved = shade_image(self.source.as_deref(), ground, viewport, clip).map(|image| {
+                ImageStore::track(cx, &image);
+                ReadingImage { viewport, clip, ground, image }
+            });
+        }
+        saved.as_ref().map(|bg| bg.image.clone())
+    }
+
+    pub(crate) fn paint(&self, clip: Bounds<Pixels>, window: &mut Window, cx: &gpui::App) {
+        if self.image(clip, window, cx).is_some_and(|image| paint_ground(&image, clip, window)) {
+            return;
+        }
+        if !self.source.as_ref().is_some_and(|image| paint_ground(image, clip, window)) {
+            window.paint_quad(fill(clip, self.ground));
+        }
+        window.paint_quad(fill(clip, reading_veil()));
+    }
+
+    pub(crate) fn layer(self) -> Div {
+        div()
+            .absolute()
+            .inset_0()
+            .child(canvas(|_, _, _| (), move |clip, _, window, cx| self.paint(clip, window, cx)).size_full())
+    }
 }
 
 impl Backdrop {
@@ -205,7 +253,7 @@ impl Backdrop {
 
     // The lyrics veil and the backdrop touch only once the transition ends.
     // Keep both draws during the fade or when the image lets light through.
-    pub(crate) fn reading_ground(&self, now: Time, ground: Rgba) -> Option<Div> {
+    pub(crate) fn reading_ground(&self, now: Time, ground: Rgba) -> Option<ReadingGround> {
         if ground.a < 1. {
             return None;
         }
@@ -214,35 +262,7 @@ impl Backdrop {
             [layer] if layer.opacity.done(now) && (layer.image.is_none() || layer.opaque) => layer.image.clone(),
             _ => return None,
         };
-        let cache = self.reading.clone();
-        Some(
-            div().absolute().inset_0().child(
-                canvas(
-                    |_, _, _| (),
-                    move |clip, _, window, cx| {
-                        let viewport = window.viewport_size();
-                        let mut saved = cache.borrow_mut();
-                        if saved
-                            .as_ref()
-                            .is_none_or(|old| old.viewport != viewport || old.clip != clip || old.ground != ground)
-                        {
-                            *saved = shade_image(source.as_deref(), ground, viewport, clip).map(|image| {
-                                ImageStore::track(cx, &image);
-                                ReadingImage { viewport, clip, ground, image }
-                            });
-                        }
-                        if saved.as_ref().is_some_and(|bg| paint_ground(&bg.image, clip, window)) {
-                            return;
-                        }
-                        if !source.as_ref().is_some_and(|image| paint_ground(image, clip, window)) {
-                            window.paint_quad(fill(clip, ground));
-                        }
-                        window.paint_quad(fill(clip, reading_veil()));
-                    },
-                )
-                .size_full(),
-            ),
-        )
+        Some(ReadingGround { source, ground, cache: self.reading.clone() })
     }
 
     // Only the window root has no translucent ancestors. A settled opaque
