@@ -1070,18 +1070,21 @@ impl MainWindow {
             .when(show_status, |popup| popup.child(status))
             .when(!card.compact, |popup| popup.child(help()))
             .child(card.footer(window, frame.font.clone()));
-        let popup = column()
+        let surface = column()
+            .size_full()
+            .rounded(px(theme::radius::CARD))
+            .border_1()
+            .border_color(white(0.19))
+            .bg(rgb(0x1b1b1d))
+            .child(content);
+        let popup = div()
             .w(px(width))
             .h(px(height))
             .relative()
             .top(px(9.0 * (1.0 - shown)))
             .opacity(fade.surface)
-            .rounded(px(theme::radius::CARD))
-            .border_1()
-            .border_color(white(0.19))
-            .shadow(theme::drop_shadow(12.0, 50.0, 0.0, 0.72))
-            .bg(rgb(0x1b1b1d))
-            .child(content);
+            .child(state.shadow.drop_layer(theme::radius::CARD, 12.0, 50.0, 0.0, 0.72))
+            .child(surface);
         row()
             .absolute()
             .inset_0()

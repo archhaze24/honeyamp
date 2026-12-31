@@ -220,6 +220,7 @@ enum Entrance {
 
 pub(super) struct Welcome {
     motion: super::popup_motion::PopupMotion,
+    shadow: honeyamp_ui::theme::SoftShadow,
     pub(super) language: Language,
     pub(super) folders: Vec<PathBuf>,
     pub(super) network: bool,
@@ -275,6 +276,7 @@ impl Welcome {
         };
         Self {
             motion: Default::default(),
+            shadow: Default::default(),
             language,
             folders,
             network,
