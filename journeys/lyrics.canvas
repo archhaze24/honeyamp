@@ -546,7 +546,7 @@
       "y": 2700,
       "width": 452,
       "height": 358,
-      "text": "### Glow background\n\nThe user switches from Off to Glow.\n\n**Response** A soft glow appears in the center and brightens as volume rises.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif) · [[lyrics#T34|T34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L394)"
+      "text": "### Glow background\n\nThe user switches from Off to Glow.\n\n**Response** A soft glow appears in the center and brightens as volume rises.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif) · [[lyrics#T34|T34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L402)"
     },
     {
       "id": "T35",
@@ -564,7 +564,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Halo background\n\nThe user switches from Aurora to Halo.\n\n**Response** Bars pulse around the cover. Bass appears above it and high frequencies at the sides.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif) · [[lyrics#T36|T36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L472)"
+      "text": "### Halo background\n\nThe user switches from Aurora to Halo.\n\n**Response** Bars pulse around the cover. Bass appears above it and high frequencies at the sides.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif) · [[lyrics#T36|T36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L484)"
     },
     {
       "id": "T37",
@@ -573,7 +573,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Drift background\n\nThe user switches from Halo to Drift.\n\n**Response** Bright dots rise. The music controls their speed and brightness.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif) · [[lyrics#T37|T37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L561)"
+      "text": "### Drift background\n\nThe user switches from Halo to Drift.\n\n**Response** Bright dots rise. The music controls their speed and brightness.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif) · [[lyrics#T37|T37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L589)"
     },
     {
       "id": "T38",
