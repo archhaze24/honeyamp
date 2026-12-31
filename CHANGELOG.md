@@ -26,7 +26,8 @@ All notable changes to honeyamp are documented here. The format follows
 ### Changed
 
 - Scrolling back through albums uses less CPU. The grid keeps more recent covers in memory so it can show them again without reloading them.
-- [Full-screen lyrics](docs/playback.md#lyrics) use less processing time per frame. With the Gamepad plugin enabled, honeyamp spends less CPU time checking for input.
+- With the Gamepad plugin enabled, honeyamp spends less CPU time checking for input.
+- If a song plays but you saw "Could not prepare the MP3", right-click the track or its playlist in the music service and try [**Save to local library**](docs/library.md#yandex-music) again. The player can now save MP3s without requesting them in parts.
 - [Warnings about missing MusicBrainz IDs](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
 - Clicking hides the keyboard focus outline. The open album keeps a dimmer outline and the selected settings section stays highlighted. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
 
