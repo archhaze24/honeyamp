@@ -655,8 +655,8 @@
       "title": "Open Sound",
       "trigger": "Press ge, choose ⋯ → Sound or run :eq.",
       "state": "Main window.",
-      "response": "Sound opens separately. A new profile starts in Parametric, with Auto off. Use [ and ] to switch tabs. Move with h, j, k and l. Esc closes Sound and keeps the track playing.",
-      "check": "Resize Sound, close it and press ge. Check its size. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns.",
+      "response": "Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.",
+      "check": "Resize Sound, reopen with ge and check the size. Check p and s appear only by their buttons. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns.",
       "keys": "ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W",
       "commands": [
         "eq",
@@ -665,7 +665,7 @@
         "quit"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L99",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L100",
       "motion": "Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel.",
       "see": [
         "window",
@@ -677,7 +677,7 @@
       "id": "R30",
       "box": [0, 3240, 452, 358],
       "title": "Set graphic bands",
-      "trigger": "Press m for Graphic. Select Bands to set the count. Drag a slider or choose it with h or l. Press Enter, change gain with j or k, then press Enter again.",
+      "trigger": "On Equalizer, press m for Graphic. Select Bands to set the count. Drag a slider or select it with h or l. Press Enter, change gain with j or k, then press Enter again.",
       "state": "Sound, Equalizer.",
       "response": "The curve follows the gain. The preamp stays put until you press A. Auto follows the combined curve down to −18 dB.",
       "check": "Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l.",
@@ -712,8 +712,8 @@
       "trigger": "Press ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.",
       "state": "Play a song with steady bass. Press ge. Turn on EQ and start with compression off.",
       "response": "Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.",
-      "check": "Enter 4 for Ratio. Threshold stays put. Try Esc during an edit. Press B and check the comparison status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. When a field is off screen the first arrow reveals it.",
-      "keys": "] · h j k l · Enter · Esc · b · c · B · o · R",
+      "check": "On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Cancel an edit. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. The first arrow reveals a hidden field.",
+      "keys": "] · h j k l · Enter · Esc · c · B · o · R",
       "commands": [
         "compressor",
         "eq",
@@ -730,7 +730,7 @@
       "trigger": "Press n for Nightcore, then D for Daycore. Press D again.",
       "state": "Play a track with timed lyrics. Press ge and select Speed & pitch with [.",
       "response": "The effects link speed and pitch at 1.25× and 0.8×. Toggling the active effect restores the speed, pitch and link setting from before the first effect.",
-      "check": "Try :tempo 0.5 and :pitch +5 in the player before toggling. Check the time and lyrics after seeking, pausing and skipping. Try Nightcore as a song ends. Use M to toggle Remember speed and pitch. Restart with it off, then on. Press r and check nothing changes. Press R for normal speed and pitch.",
+      "check": "Press c and b. Neither changes the sound. Try :tempo 0.5 and :pitch +5 before toggling. Check timing after seeking, pausing and skipping. Try Nightcore as a song ends. Toggle Remember with M. Restart with it off, then on. Press r. Nothing changes. Press R for normal speed and pitch.",
       "keys": "[ · n · D · R · x · M",
       "commands": [
         "speed",
@@ -750,21 +750,21 @@
       "id": "R34",
       "box": [1280, 3240, 452, 358],
       "title": "Load and save presets",
-      "trigger": "Press p. Type warm. Use Ctrl+J or Ctrl+K to move through results. Choose Warm bass with Enter. Press s.",
-      "state": "Sound, Presets.",
+      "trigger": "Press p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.",
+      "state": "Sound, Equalizer.",
       "response": "Save the EQ or all effects under a name of 1 to 128 characters. All effects also saves the compressor, Mono, speed and pitch. The name appears in Settings.",
-      "check": "Turn on Mono and save all effects. Turn it off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. Cancel deletion. While naming a copy, change the curve in the player. The copy stays unsaved.",
-      "keys": "p · Ctrl+J · Ctrl+K · Enter · s · Esc",
+      "check": "Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved.",
+      "keys": "p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc",
       "commands": [
         "eq",
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L192",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L196",
       "see": [
         "settings"
       ],
-      "motion": "Keep typing after moving down and up, even with no matches. Use Tab to move the outline to the filters and list. With Reduce Motion it moves instantly."
+      "motion": "Type a name and Tab to the list. Delete opens confirmation over the list. Esc keeps the search and selected row. Check the bin and confirm too. The background stays dim. Reduce Motion skips travel."
     },
     {
       "id": "R35",
@@ -817,7 +817,8 @@
         "rescan-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L653"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L669",
+      "motion": "Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path."
     },
     {
       "id": "R38",
@@ -872,7 +873,7 @@
         "ui-scale"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L717",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L733",
       "see": [
         "settings"
       ],
