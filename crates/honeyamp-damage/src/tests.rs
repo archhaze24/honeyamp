@@ -206,10 +206,58 @@ fn meters_and_paths_leave_the_grid_out_of_the_redraw() {
     assert_eq!(visible.quads.len(), 13);
     assert_eq!(visible.paths.len(), 1);
     assert!(dirty.changed.iter().map(|r| r.area()).sum::<u64>() < screen.area() / 20);
-    assert!(!tracker.diff(screen, &scene, Some(&[]), None).unwrap().changed.is_empty());
+    assert!(tracker.diff(screen, &scene, Some(&[]), None).unwrap().changed.is_empty());
+    scene.paths[0] = string(324.);
+    assert!(tracker.diff(screen, &scene, Some(&[]), None).unwrap().changed.is_empty());
     scene.paths.clear();
     assert!(!tracker.diff(screen, &scene, Some(&[]), None).unwrap().changed.is_empty());
     assert!(tracker.diff(screen, &scene, Some(&[]), None).unwrap().changed.is_empty());
+}
+
+#[test]
+fn path_damage_tracks_geometry_fill_mask_and_order() {
+    use gpui::{PaintedPath, PathBuilder, px};
+    let mut tracker = player();
+    let mut scene = Scene::default();
+    let screen = Rect::screen(800, 600);
+    let triangle = |peak: f32, color: u32, right: f32| {
+        let mut path = PathBuilder::fill();
+        path.move_to(point(px(10.), px(170.)));
+        path.line_to(point(px(peak), px(120.)));
+        path.line_to(point(px(160.), px(170.)));
+        path.close();
+        PaintedPath::new(
+            path.build().unwrap(),
+            1.,
+            ContentMask { bounds: Bounds::new(point(px(0.), px(0.)), size(px(right), px(600.))) },
+            rgb(color).into(),
+        )
+    };
+    scene.paths.push(triangle(60., 0xffffff, 800.));
+    assert!(tracker.diff(screen, &scene, Some(&[]), None).is_err());
+    let moved = triangle(75., 0xffffff, 800.);
+    assert_eq!(scene.paths[0].clipped_bounds(), moved.clipped_bounds());
+    for path in [moved, triangle(75., 0xcacaca, 800.), triangle(75., 0xcacaca, 90.)] {
+        scene.paths[0] = path;
+        let dirty = tracker.diff(screen, &scene, Some(&[]), None).unwrap();
+        assert_eq!(dirty.changed.len(), 1);
+        assert!(dirty.changed[0].overlaps(rect(145, 165, 1, 1)));
+        assert!(tracker.diff(screen, &scene, Some(&[]), None).unwrap().changed.is_empty());
+    }
+    scene.paths.clear();
+    let removed = tracker.diff(screen, &scene, Some(&[]), None).unwrap();
+    assert_eq!(removed.changed.len(), 1);
+    assert!(!removed.changed[0].overlaps(rect(145, 165, 1, 1)));
+
+    // The same triangle on opposite sides of a quad paints different pixels.
+    let mut stack = Scene::default();
+    let path = triangle(60., 0xffffff, 800.);
+    stack.insert_primitive(path.clone());
+    stack.insert_primitive(sample(55., 145., 0x121212));
+    stack.insert_primitive(path);
+    stack.finish();
+    assert_ne!(stack.paths[0].draw_order(), stack.paths[1].draw_order());
+    assert!(!stack.paths[0].same_paint(&stack.paths[1]));
 }
 
 #[test]

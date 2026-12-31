@@ -246,6 +246,8 @@ pub struct TextInput {
     /// Whether the last edit typed a character, so that the next one joins it.
     typing: bool,
     caret_visible: bool,
+    /// Edits invalidate the field. A blink changes only the caret.
+    blink_tick: Option<Entity<()>>,
     /// Dropping the previous task stops the blink cycle on input or blur.
     blink: Option<gpui::Task<()>>,
 }
@@ -316,6 +318,7 @@ impl TextInput {
             redo: Vec::new(),
             typing: false,
             caret_visible: true,
+            blink_tick: None,
             blink: None,
         }
     }
@@ -431,7 +434,11 @@ impl TextInput {
                         return false;
                     }
                     this.caret_visible = !this.caret_visible;
-                    cx.notify();
+                    if let Some(tick) = &this.blink_tick {
+                        App::notify(cx, tick.entity_id());
+                    } else {
+                        cx.notify();
+                    }
                     true
                 });
                 if !matches!(running, Ok(true)) {
@@ -1319,9 +1326,13 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (focus_handle, caret_visible) = {
-            let input = self.input.read(cx);
-            (input.focus_handle.clone(), input.caret_visible)
+        let input = self.input.read(cx);
+        let focus_handle = input.focus_handle.clone();
+        let caret_visible = input.caret_visible;
+        let blink_tick = if window.animation_paint_enabled() && input.should_blink(window, cx) {
+            Some(input.blink_tick.clone().unwrap_or_else(|| cx.new(|_| ())))
+        } else {
+            None
         };
         // Catch drags over neighbouring controls too, including a fast
         // first motion before the next paint after mouse-down.
@@ -1350,15 +1361,23 @@ impl Element for TextElement {
                 let origin = point(origin.x + offset, origin.y);
                 hint.paint(origin, window.line_height(), gpui::TextAlign::Left, None, window, cx).ok();
             }
-            if focused
-                && caret_visible
-                && let Some(cursor) = cursor
-            {
-                window.paint_quad(cursor);
+            if focused && let Some(cursor) = cursor {
+                if let Some(tick) = &blink_tick {
+                    let field = self.input.clone();
+                    let paint = move |window: &mut Window, cx: &mut App| {
+                        if field.read(cx).caret_visible {
+                            window.paint_quad(cursor.clone());
+                        }
+                    };
+                    window.paint_animation_for(Some(tick), cx, paint.clone(), paint);
+                } else if caret_visible {
+                    window.paint_quad(cursor);
+                }
             }
         });
 
         self.input.update(cx, |input, _cx| {
+            input.blink_tick = blink_tick;
             input.last_layout = Some(line);
             input.last_bounds = Some(bounds);
             input.scroll_x = scroll_x;

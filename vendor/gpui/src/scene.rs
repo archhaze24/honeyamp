@@ -1394,7 +1394,7 @@ pub struct PathCurve {
     pub pad: u32, // align to 8 bytes
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct PathPaint {
@@ -1435,6 +1435,17 @@ impl PaintedPath {
     /// Position of this fill among the scene's other draws.
     pub fn draw_order(&self) -> DrawOrder {
         self.order
+    }
+
+    /// Compare all inputs to the path shader. Unchanged scene references
+    /// share their tiles, but a layout pass may bin identical curves again.
+    pub fn same_paint(&self, other: &Self) -> bool {
+        self.order == other.order
+            && self.bounds == other.bounds
+            && self.paint == other.paint
+            && (Rc::ptr_eq(&self.tiles, &other.tiles)
+                || (self.tiles.tiles() == other.tiles.tiles()
+                    && self.tiles.curves() == other.tiles.curves()))
     }
 
     /// The area occupied by the fill inside its content mask, in device pixels.

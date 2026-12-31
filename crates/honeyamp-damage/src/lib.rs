@@ -13,8 +13,8 @@ pub use history::{History, Repaint};
 use visibility::Coverage;
 
 use gpui::{
-    Bounds, ContentMask, MonochromeSprite, PolychromeSprite, Quad, ScaledPixels, Scene, Shadow, SubpixelSprite,
-    TransformationMatrix, Underline,
+    Bounds, ContentMask, MonochromeSprite, PaintedPath, PolychromeSprite, Quad, ScaledPixels, Scene, Shadow,
+    SubpixelSprite, TransformationMatrix, Underline,
 };
 use std::{
     cell::RefCell,
@@ -267,10 +267,24 @@ impl Damage {
     }
 }
 
-trait Paint: Copy {
+trait Paint: Clone {
     fn order(&self) -> u32;
     fn same(&self, other: &Self) -> bool;
     fn footprint(&self) -> Bounds<ScaledPixels>;
+}
+
+impl Paint for PaintedPath {
+    fn order(&self) -> u32 {
+        self.draw_order()
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.same_paint(other)
+    }
+
+    fn footprint(&self) -> Bounds<ScaledPixels> {
+        self.clipped_bounds()
+    }
 }
 
 fn clipped(
@@ -399,9 +413,9 @@ fn replace_run<T: Paint>(
         bounds.splice(a..b, changed.iter().map(|item| Coverage::bounds(dirty.screen, item)));
     }
     if changed.len() == b - a {
-        old[a..b].copy_from_slice(changed);
+        old[a..b].clone_from_slice(changed);
     } else {
-        old.splice(a..b, changed.iter().copied());
+        old.splice(a..b, changed.iter().cloned());
     }
 }
 
@@ -438,7 +452,7 @@ struct Tracker {
     monochrome_sprites: Vec<MonochromeSprite>,
     subpixel_sprites: Vec<SubpixelSprite>,
     polychrome_sprites: Vec<PolychromeSprite>,
-    paths: Vec<(u32, Bounds<ScaledPixels>)>,
+    paths: Vec<PaintedPath>,
 }
 
 impl Default for Tracker {
@@ -463,6 +477,7 @@ impl Tracker {
     fn reset(&mut self) {
         self.screen = None;
         self.revision = 0;
+        self.paths.clear();
     }
 
     /// Report why a full draw is needed, even when we can keep a baseline for the next frame.
@@ -513,20 +528,10 @@ impl Tracker {
         // Include moving covers first. Their bounds can absorb rows of
         // labels before the separate glyphs exhaust the scissor budget.
         track!(shadows, polychrome_sprites, quads, underlines, monochrome_sprites, subpixel_sprites);
-        // A path can change shape within the same bounds. Repaint both
-        // extents unless the scene kept the entire canvas untouched.
-        let changed = |order| edits.is_none_or(|list| list.iter().any(|r| r.contains(&order)));
-        for (order, b) in self.paths.drain(..) {
-            if changed(order) {
-                dirty.add(b);
-            }
-        }
-        for path in &scene.paths {
-            let b = path.clipped_bounds();
-            if changed(path.draw_order()) {
-                dirty.add(b);
-            }
-            self.paths.push((path.draw_order(), b));
+        if let Some(edits) = edits {
+            update_canvases(&mut self.paths, &scene.paths, edits, &mut dirty, None);
+        } else {
+            update(&mut self.paths, &scene.paths, &mut dirty);
         }
         if first {
             Err("new_frame")
