@@ -72,7 +72,7 @@ struct WgpuAtlasTextures {
     storage: WgpuAtlasStorage,
     pending_uploads: FxHashMap<(AtlasTextureId, u32), PendingUpload>,
     next_texture_generation: u64,
-    revision: u64,
+    changes: honeyamp_damage::AtlasChanges,
     dropped_textures: bool,
     dropped_texture_count: u64,
     #[cfg(not(target_family = "wasm"))]
@@ -100,7 +100,7 @@ impl WgpuAtlas {
             storage: WgpuAtlasStorage::default(),
             pending_uploads: FxHashMap::default(),
             next_texture_generation: 0,
-            revision: 0,
+            changes: honeyamp_damage::AtlasChanges::default(),
             dropped_textures: false,
             dropped_texture_count: 0,
             #[cfg(not(target_family = "wasm"))]
@@ -121,8 +121,8 @@ impl WgpuAtlas {
         )
     }
 
-    pub(crate) fn revision(&self) -> u64 {
-        self.state.lock().backend.revision
+    pub(crate) fn changes(&self) -> honeyamp_damage::AtlasChanges {
+        self.state.lock().backend.changes
     }
 
     pub fn before_frame(&self) {
@@ -253,7 +253,7 @@ impl WgpuAtlas {
     /// Use this for incremental recovery when the device is still valid.
     pub fn clear(&self) {
         self.state.lock().clear(|textures| {
-            textures.revision = textures.revision.wrapping_add(1);
+            textures.changes.invalidate();
             textures.dropped_textures |= textures.storage.has_live_textures();
             textures.storage = WgpuAtlasStorage::default();
             textures.pending_uploads.clear();
@@ -264,7 +264,7 @@ impl WgpuAtlas {
     /// The atlas will lazily recreate textures as needed on subsequent frames.
     pub fn handle_device_lost(&self, context: &WgpuContext) {
         self.state.lock().clear(|textures| {
-            textures.revision = textures.revision.wrapping_add(1);
+            textures.changes.invalidate();
             textures.device = context.device.clone();
             textures.queue = context.queue.clone();
             textures.color_texture_format = context.color_texture_format();
@@ -362,12 +362,12 @@ impl AtlasBackend for WgpuAtlasTextures {
             .allocate(size, kind, is_image)
             .context("failed to allocate")?;
         self.upload_texture(tile.texture_id, tile.tile_id, tile.bounds, bytes);
-        self.revision = self.revision.wrapping_add(1);
+        self.changes.inserted(tile);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
-        self.revision = self.revision.wrapping_add(1);
+        self.changes.invalidate();
         let id = tile.texture_id;
         let Some(texture_slot) = self.storage[id.kind].textures.get_mut(id.index as usize) else {
             return;
@@ -425,6 +425,7 @@ impl WgpuAtlasTextures {
             }
         }
 
+        self.changes.invalidate();
         let texture = self.push_texture(size, texture_kind, dedicated, is_image);
         texture.allocate(size)
     }

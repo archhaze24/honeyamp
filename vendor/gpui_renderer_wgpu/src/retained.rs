@@ -31,14 +31,14 @@ impl History {
         scene: &Scene,
         output: &'a wgpu::Texture,
         device: &wgpu::Device,
-        atlas_revision: u64,
+        atlas: &honeyamp_damage::AtlasChanges,
     ) -> Option<Repaint<'a>> {
         let screen = Rect::screen(output.width(), output.height());
         if !output.usage().contains(COPIES) {
             self.0.full_draw(screen);
             return None;
         }
-        let plan = self.0.plan(scene, screen, atlas_revision, || {
+        let plan = self.0.plan(scene, screen, atlas, || {
             Some(device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("last player frame"),
                 size: output.size(),

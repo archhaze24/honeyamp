@@ -1,11 +1,13 @@
 //! Compare consecutive GPUI scenes for one window. Work in physical pixels.
 //! No colour, font, shadow or time information is approximated.
 
+mod atlas;
 mod history;
 pub mod measure;
 #[cfg(test)]
 mod tests;
 
+pub use atlas::AtlasChanges;
 pub use history::{History, Repaint};
 
 use gpui::{
@@ -142,11 +144,12 @@ pub struct Damage {
     screen: Rect,
     pub changed: Vec<Rect>,
     unchanged: Vec<Rect>,
+    fragmented: bool,
 }
 
 impl Damage {
     fn new(screen: Rect) -> Self {
-        Self { screen, changed: Vec::new(), unchanged: Vec::new() }
+        Self { screen, changed: Vec::new(), unchanged: Vec::new(), fragmented: false }
     }
 
     fn is_full(&self) -> bool {
@@ -172,15 +175,23 @@ impl Damage {
         }
         self.changed.push(region);
         if self.changed.len() > 12 {
+            self.fragmented = true;
             self.changed.clear();
             self.changed.push(self.screen);
         }
     }
 
-    fn finish(mut self) -> Option<Self> {
+    fn limit(&self) -> Option<&'static str> {
+        if self.fragmented {
+            return Some("region_limit");
+        }
         let pixels = self.changed.iter().map(|r| r.area()).sum::<u64>();
-        if pixels * 2 > self.screen.area() {
-            return None;
+        (pixels * 2 > self.screen.area()).then_some("area_limit")
+    }
+
+    fn finish(mut self) -> Result<Self, &'static str> {
+        if let Some(reason) = self.limit() {
+            return Err(reason);
         }
         let mut scratch = Vec::new();
         self.unchanged.push(self.screen);
@@ -190,7 +201,7 @@ impl Damage {
             }
             std::mem::swap(&mut self.unchanged, &mut scratch);
         }
-        Some(self)
+        Ok(self)
     }
 
     /// Keep the original geometry, depth order, masks and atlas coordinates.
@@ -315,26 +326,38 @@ impl Tracker {
         self.screen = None;
     }
 
-    /// None means the renderer must draw the whole frame. The first comparable pair
-    /// can populate a cache for subsequent frames.
-    fn diff(&mut self, screen: Rect, scene: &Scene, invalidate: bool) -> Option<Damage> {
-        if !self.policy.enabled()
-            || !scene.surfaces.is_empty()
+    /// Report why a full draw is needed, even when we can keep a baseline for the next frame.
+    fn diff(
+        &mut self,
+        screen: Rect,
+        scene: &Scene,
+        uploads: Option<&[Option<gpui::AtlasTile>]>,
+        mut probe: Option<&mut measure::Probe>,
+    ) -> Result<Damage, &'static str> {
+        if !self.policy.enabled() {
+            self.reset();
+            return Err("disabled");
+        }
+        if !scene.surfaces.is_empty()
             || !scene.native_views.is_empty()
             || screen.area() == 0
             || screen.area() > 16 * 1024 * 1024
         {
             self.reset();
-            return None;
+            return Err("unsupported");
         }
         let mut dirty = Damage::new(screen);
-        let can_reuse = self.screen.replace(screen) == Some(screen) && !invalidate;
-        if !can_reuse {
+        let first = self.screen.replace(screen) != Some(screen);
+        if first || uploads.is_none() {
             dirty.changed.push(screen);
+            probe = None;
         }
         macro_rules! track {
             ($($list:ident),*) => { $(
                 update(&mut self.$list, &scene.$list, &mut dirty);
+                if let Some(probe) = &mut probe {
+                    probe.observe(&dirty, stringify!($list));
+                }
             )* };
         }
         track!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
@@ -349,6 +372,19 @@ impl Tracker {
             dirty.add(b);
             self.paths.push(b);
         }
-        can_reuse.then(|| dirty.finish()).flatten()
+        if first {
+            Err("new_frame")
+        } else if let Some(uploads) = uploads {
+            if let Some(probe) = &mut probe {
+                probe.observe(&dirty, "paths");
+            }
+            atlas::mark_uploads(&mut dirty, scene, uploads);
+            if let Some(probe) = probe {
+                probe.observe(&dirty, "atlas_uploads");
+            }
+            dirty.finish()
+        } else {
+            Err("atlas")
+        }
     }
 }

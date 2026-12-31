@@ -47,8 +47,8 @@ pub struct MetalAtlas {
 }
 
 impl MetalAtlas {
-    pub(crate) fn revision(&self) -> u64 {
-        self.state.lock().backend.revision
+    pub(crate) fn changes(&self) -> honeyamp_damage::AtlasChanges {
+        self.state.lock().backend.changes
     }
 
     pub(crate) fn new(
@@ -61,7 +61,7 @@ impl MetalAtlas {
             monochrome_textures: AtlasTextureList::default(),
             polychrome_textures: AtlasTextureList::default(),
             next_texture_generation: 0,
-            revision: 0,
+            changes: honeyamp_damage::AtlasChanges::default(),
             next_frame_id: 0,
             in_flight_frames: Vec::new(),
             pending_deallocations: Vec::new(),
@@ -116,7 +116,7 @@ struct MetalAtlasTextures {
     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
     next_texture_generation: u64,
-    revision: u64,
+    changes: honeyamp_damage::AtlasChanges,
     next_frame_id: u64,
     in_flight_frames: Vec<u64>,
     pending_deallocations: Vec<PendingTileDeallocation>,
@@ -162,12 +162,12 @@ impl AtlasBackend for MetalAtlasTextures {
             .texture(tile.texture_id)
             .context("looking up allocated atlas texture")?;
         texture.upload(tile.bounds.origin, &upload)?;
-        self.revision = self.revision.wrapping_add(1);
+        self.changes.inserted(tile);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
-        self.revision = self.revision.wrapping_add(1);
+        self.changes.invalidate();
         let id = tile.texture_id;
         let required_frame = self.in_flight_frames.last().copied();
 
@@ -294,6 +294,7 @@ impl MetalAtlasTextures {
             }
         }
 
+        self.changes.invalidate();
         let texture = self.push_texture(size, texture_kind, dedicated, is_image)?;
         texture.allocate(size).context("allocating atlas tile")
     }

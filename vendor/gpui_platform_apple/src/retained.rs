@@ -41,7 +41,7 @@ impl History {
         scene: &Scene,
         output: &Texture,
         device: &ProtocolObject<dyn MTLDevice>,
-        atlas_revision: u64,
+        atlas: &honeyamp_damage::AtlasChanges,
     ) -> Option<Repaint<Texture>> {
         if self.failed.swap(false, Ordering::AcqRel) {
             self.clear();
@@ -55,7 +55,7 @@ impl History {
             self.frames.full_draw(screen);
             return None;
         }
-        self.frames.plan(scene, screen, atlas_revision, || {
+        self.frames.plan(scene, screen, atlas, || {
             let descriptor = MTLTextureDescriptor::new();
             // SAFETY: Use the dimensions of the existing drawable on this device.
             unsafe {

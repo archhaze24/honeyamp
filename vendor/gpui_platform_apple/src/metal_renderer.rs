@@ -497,7 +497,7 @@ impl MetalRenderer {
 
         let repaint =
             self.history
-                .plan(scene, &texture, &self.device, self.sprite_atlas.revision());
+                .plan(scene, &texture, &self.device, &self.sprite_atlas.changes());
         let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
         let visible = damage.map(|d| d.visible(scene));
         let render = self.render_frame(

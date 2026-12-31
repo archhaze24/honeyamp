@@ -878,12 +878,32 @@ fn chrome_json(
             ));
         }
     }
+    if let Some(redraw) = &redraw
+        && !redraw.plans.is_empty()
+    {
+        let tid = tracks.len() * 2 + 2;
+        metadata.push(format!(
+            r#"{{"name":"thread_name","ph":"M","pid":1,"tid":{tid},"args":{{"name":"Main window redraw"}}}}"#,
+        ));
+        for plan in &redraw.plans {
+            let start = boundary(plan.start);
+            let duration = boundary(plan.end).saturating_sub(start);
+            let reason = json_string(plan.reason);
+            let limit_at = plan.limit_at.map_or_else(|| "null".to_owned(), json_string);
+            let (regions, pixels) = (plan.regions, plan.pixels);
+            events.push(format!(
+                r#"{{"name":"redraw plan","ph":"X","pid":1,"tid":{tid},"ts":{start},"dur":{duration},"args":{{"reason":{reason},"limit_at":{limit_at},"regions":{regions},"pixels":{pixels}}}}}"#,
+            ));
+        }
+    }
     metadata.extend(events);
     let intervals = intervals::json(trace, names, &work.spans, work.dropped);
     let energy = energy_json(energy);
     let redraw = redraw.map_or(serde_json::Value::Null, |r| {
         serde_json::json!({
             "full_frames": r.full_frames,
+            "full_reasons": r.full_reasons,
+            "dropped_plans": r.dropped_plans,
             "partial_frames": r.partial_frames,
             "copied_frames": r.copied_frames,
             "window_pixels": r.window_pixels,
@@ -1075,12 +1095,30 @@ mod tests {
             copied_frames: 2,
             window_pixels: 7000,
             redrawn_pixels: 1400,
+            full_reasons: [("atlas", 1)].into(),
+            plans: vec![honeyamp_damage::measure::Plan {
+                start: start + Duration::from_micros(3001),
+                end: start + Duration::from_micros(3051),
+                pixels: 1000,
+                regions: 1,
+                reason: "atlas",
+                limit_at: None,
+            }],
+            dropped_plans: 0,
         };
         let json = chrome_json(&trace, &HashMap::from([(window, "main")]), version, None, Some(redraw));
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed["build"]["version"], version);
         assert_eq!(parsed["main_redraw"]["partial_frames"], 4);
         assert_eq!(parsed["main_redraw"]["redrawn_pixels"], 1400);
+        assert_eq!(parsed["main_redraw"]["full_reasons"]["atlas"], 1);
+        let events = parsed["traceEvents"].as_array().unwrap();
+        let plan = events.iter().find(|e| e["name"] == "redraw plan").unwrap();
+        assert_eq!(plan["ts"], 3001);
+        assert_eq!(plan["dur"], 50);
+        assert_eq!(plan["args"]["reason"], "atlas");
+        assert_eq!(plan["args"]["pixels"], 1000);
+        assert!(events.iter().any(|e| e["args"]["name"] == "Main window redraw" && e["tid"] == plan["tid"]));
         assert_eq!(parsed["build"]["os"], std::env::consts::OS);
         assert_eq!(parsed["build"]["arch"], std::env::consts::ARCH);
         assert!(json.starts_with("{\"traceEvents\":["), "{json}");

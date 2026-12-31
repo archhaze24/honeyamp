@@ -1,4 +1,4 @@
-use super::{Damage, Rect, Tracker};
+use super::{AtlasChanges, Damage, Rect, Tracker};
 use gpui::Scene;
 
 /// A renderer keeps at most one previous frame, in device memory. A new
@@ -26,7 +26,11 @@ impl<T: Clone> History<T> {
     pub fn full_draw(&mut self, screen: Rect) {
         self.clear();
         if self.tracker.policy.mode() != 0 {
-            super::measure::record(screen, None);
+            super::measure::record(
+                super::measure::begin(),
+                screen,
+                Err(if self.enabled() { "no_copy" } else { "disabled" }),
+            );
         }
     }
 
@@ -39,30 +43,33 @@ impl<T: Clone> History<T> {
     }
 
     /// The first small update seeds the texture with a complete frame.
-    /// A larger change or a new atlas tile needs a fresh baseline.
+    /// A larger change or an atlas reset needs a fresh baseline.
     pub fn plan(
         &mut self,
         scene: &Scene,
         screen: Rect,
-        atlas_revision: u64,
+        atlas: &AtlasChanges,
         allocate: impl FnOnce() -> Option<T>,
     ) -> Option<Repaint<T>> {
-        let uploaded = std::mem::replace(&mut self.atlas_revision, atlas_revision) != atlas_revision;
+        let mut probe = super::measure::begin();
+        let uploads = atlas.since(std::mem::replace(&mut self.atlas_revision, atlas.revision));
         if self.tracker.screen != Some(screen) {
             self.clear();
         }
-        let mut damage = self.tracker.diff(screen, scene, uploaded);
+        let mut damage = self.tracker.diff(screen, scene, uploads, probe.as_mut());
         if self.tracker.screen.is_none() {
             self.clear();
         }
         // Keep the allocation across scrolling and atlas uploads, but don't
         // copy full frames while the entire window keeps changing.
-        let previous = if damage.is_some() {
+        let previous = if damage.is_ok() {
             if self.image.is_none() {
                 self.image = allocate();
             }
-            if !self.ready {
-                damage = None;
+            if self.image.is_none() {
+                damage = Err("no_copy");
+            } else if !self.ready {
+                damage = Err("warmup");
             }
             self.image.clone()
         } else {
@@ -70,9 +77,9 @@ impl<T: Clone> History<T> {
         };
         self.ready = previous.is_some();
         if self.tracker.policy.mode() != 0 {
-            super::measure::record(screen, damage.as_ref());
+            super::measure::record(probe, screen, damage.as_ref().map_err(|&why| why));
         }
-        Some(Repaint { previous: previous?, screen, damage })
+        Some(Repaint { previous: previous?, screen, damage: damage.ok() })
     }
 }
 

@@ -439,7 +439,7 @@ impl D3D11Renderer {
             .context("missing render target")?
             .clone();
         let screen = honeyamp_damage::Rect::screen(self.width, self.height);
-        let repaint = self.history.plan(scene, screen, self.atlas.revision(), || {
+        let repaint = self.history.plan(scene, screen, &self.atlas.changes(), || {
             resources.clipped.as_ref()?;
             crate::retained::allocate(&devices.device, &output, screen)
         });

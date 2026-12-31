@@ -1174,7 +1174,7 @@ impl WgpuRenderer {
             scene,
             &frame.texture,
             &core.resources.device,
-            core.atlas.revision(),
+            &core.atlas.changes(),
         );
         let visible = repaint
             .as_ref()
