@@ -329,6 +329,103 @@ fn an_inserted_glyph_and_a_second_animation_leave_the_grid_untouched() {
 }
 
 #[test]
+fn clipping_disjoint_batches_preserves_depth_and_reverse_opaque_indices() {
+    use gpui::PrimitiveBatch;
+    let mut scene = Scene::default();
+    scene.quads.extend([10., 50., 110., 300., 600., 710.].map(|x| sample(x, 100., 1)));
+    let middle = rect(110, 108, 12, 12);
+    let mut quads = 0;
+    let mut tiles = 0;
+    let mut batch = PrimitiveBatch::Quads(0..5);
+    assert!(middle.trim_batch(&scene, &mut batch, &mut quads, &mut tiles));
+    let PrimitiveBatch::Quads(draw) = batch else { panic!() };
+    assert_eq!(draw, 2..3);
+    quads += draw.len() as u32;
+    assert_eq!(quads, 5);
+    assert_eq!(middle.opaque_instances(&scene), 3..4);
+    let mut later = PrimitiveBatch::Quads(5..6);
+    assert!(!middle.trim_batch(&scene, &mut later, &mut quads, &mut tiles));
+    assert_eq!(quads, 6);
+    assert_eq!(tiles, 0);
+    assert!(rect(30, 12, 5, 6).opaque_instances(&scene).is_empty());
+}
+
+#[test]
+fn scissor_filter_keeps_the_same_antialiased_edge_as_damage() {
+    let screen = Rect::screen(800, 600);
+    let r = rect(130, 120, 21, 33);
+    for i in -160..440 {
+        for j in -120..530 {
+            let b = bounds(100. + i as f32 * 0.125, 100. + j as f32 * 0.125, 16., 12.);
+            assert_eq!(r.touches(b), r.overlaps(screen.clip(b).unwrap()));
+        }
+    }
+}
+
+#[test]
+fn cached_and_direct_visibility_include_the_same_instances() {
+    let mut scene = Scene::default();
+    let screen = Rect::screen(800, 600);
+    let mut coverage = Coverage::default();
+    for n in 0..96 {
+        scene.quads.push(sample(n as f32 * 17.25 - 250., (n % 4) as f32 * 32., n));
+    }
+    coverage.rebuild(screen, &scene);
+    let stored = Arc::new(coverage);
+    for left in 0..64 {
+        let mut dirty = Damage::new(screen);
+        dirty.include(rect(8 * left, 12, 32, 24));
+        dirty.include(rect(780, 80, 16, 48));
+        let direct = dirty.visible(&scene);
+        dirty.coverage = Some(stored.clone());
+        let indexed = dirty.visible(&scene);
+        assert_eq!(direct.quads.len(), indexed.quads.len());
+        assert!(direct.quads.iter().zip(&indexed.quads).all(|(a, b)| a.same(b)));
+    }
+}
+
+#[test]
+fn replacing_canvases_keeps_the_rest_of_the_scene_in_order() {
+    let at = |order, x| Quad { order, ..sample(x, 100., order) };
+    let static_row = [at(20, 200.), at(24, 240.)];
+    let mut previous = vec![at(1, 10.), at(11, 55.), static_row[0], static_row[1], at(34, 400.), at(51, 700.)];
+    let next = [at(1, 10.), at(12, 72.), at(13, 91.), static_row[0], static_row[1], at(41, 500.), at(51, 700.)];
+    let mut dirty = Damage::new(Rect::screen(800, 600));
+    let mut bounds = previous.iter().map(|q| Coverage::bounds(dirty.screen, q)).collect();
+    update_canvases(&mut previous, &next, &[10..20, 30..40, 40..50], &mut dirty, Some(&mut bounds));
+    assert_eq!(bounds, next.map(|q| Coverage::bounds(dirty.screen, &q)));
+    assert_eq!(previous.len(), next.len());
+    assert!(previous.iter().zip(next).all(|(a, b)| a.same(&b)));
+    let damage = dirty.finish().unwrap();
+    for x in [55, 72, 91, 400, 500] {
+        assert!(damage.changed.iter().any(|r| r.overlaps(rect(x, 100, 16, 24))));
+    }
+    for x in [10, 200, 240, 700] {
+        assert!(!damage.changed.iter().any(|r| r.overlaps(rect(x, 100, 16, 24))));
+    }
+}
+
+#[test]
+fn a_new_lyric_line_and_a_shorter_title_do_not_repaint_static_rows() {
+    let line = |order, y, n| (0..n).map(move |i| Quad { order, ..sample(20. + i as f32 * 18., y, i) });
+    let screen = Rect::screen(800, 600);
+    let old: Vec<_> = line(1, 120., 21).chain(line(1, 260., 30)).chain(line(4, 500., 22)).collect();
+    for count in [1, 5, 20, 21] {
+        let new: Vec<_> = line(1, 40., 20).chain(old[..51].iter().copied()).chain(line(4, 501., count)).collect();
+        for (before, after) in [(&old, &new), (&new, &old)] {
+            let mut dirty = Damage::new(screen);
+            let mut previous = before.clone();
+            update(&mut previous, after, &mut dirty);
+            assert!(previous.iter().zip(after).all(|(p, q)| p.same(q)));
+            assert_eq!(previous.len(), after.len());
+            let damage = dirty.finish().unwrap();
+            assert_eq!(damage.changed.len(), 2);
+            assert!(damage.changed.iter().all(|r| r.bottom < 100 || r.y > 490));
+        }
+    }
+}
+
+#[test]
 fn edits_keep_the_same_draws_in_the_same_order_outside_the_damage() {
     // Include repeated, overlapping draws. Two identical glyphs on either
     // side of an edit are not interchangeable if it changes the layering.

@@ -493,16 +493,21 @@ impl D3D11Renderer {
             for &rect in &damage.changed {
                 scissors.select(rect);
                 self.set_viewport_depth_range(0.0, 1.0)?;
-                self.draw_region(scene, depth_scale)?;
+                self.draw_region(scene, depth_scale, Some(rect))?;
             }
         } else {
-            self.draw_region(scene, depth_scale)?;
+            self.draw_region(scene, depth_scale, None)?;
         }
         self.discard_depth_buffer();
         Ok(())
     }
 
-    fn draw_region(&mut self, scene: &Scene, depth_scale: f32) -> Result<()> {
+    fn draw_region(
+        &mut self,
+        scene: &Scene,
+        depth_scale: f32,
+        region: Option<honeyamp_damage::Rect>,
+    ) -> Result<()> {
         let annotation = self
             .devices
             .as_ref()
@@ -516,12 +521,19 @@ impl D3D11Renderer {
                     HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
                 )
             });
-            self.draw_opaque_quads(scene.quads.len())?;
+            let n = scene.quads.len();
+            let reverse = region.map_or(0..n, |r| r.opaque_instances(scene));
+            self.draw_opaque_quads(n - reverse.end, reverse.len())?;
         }
 
         let mut quad_cursor: u32 = 0;
         let mut path_tile_cursor = 0;
-        for batch in scene.batches() {
+        for mut batch in scene.batches() {
+            if let Some(region) = region
+                && !region.trim_batch(scene, &mut batch, &mut quad_cursor, &mut path_tile_cursor)
+            {
+                continue;
+            }
             let _annotation = annotation
                 .as_ref()
                 .map(|annotation| Annotation::new(annotation, HSTRING::from(batch.label())));
@@ -676,7 +688,7 @@ impl D3D11Renderer {
         Ok(())
     }
 
-    fn draw_opaque_quads(&self, quad_count: usize) -> Result<()> {
+    fn draw_opaque_quads(&self, first: usize, quad_count: usize) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
         self.pipelines.opaque_quad_pipeline.draw(
             &devices.device_context,
@@ -685,6 +697,7 @@ impl D3D11Renderer {
                 .batch_params_buffer
                 .as_ref()
                 .context("batch params buffer missing")?,
+            first as u32,
             quad_count as u32,
         )
     }
@@ -1419,22 +1432,23 @@ impl OpaqueQuadPipeline {
         })
     }
 
-    /// Draws every quad, last first. The vertex shader drops all but opaque
+    /// Draws a range of quads, last first. The vertex shader drops all but opaque
     /// rectangles.
     fn draw(
         &self,
         device_context: &ID3D11DeviceContext,
         quad_pipeline: &PipelineState<Quad>,
         batch_params_buffer: &ID3D11Buffer,
+        first: u32,
         quad_count: u32,
     ) -> Result<()> {
         if quad_count == 0 {
             return Ok(());
         }
-        quad_pipeline.ensure_range(0, quad_count)?;
+        quad_pipeline.ensure_range(first, quad_count)?;
         // Drawing front to back lets the depth test skip pixels that a later
         // quad already covers.
-        update_batch_start(device_context, batch_params_buffer, quad_count - 1)?;
+        update_batch_start(device_context, batch_params_buffer, first + quad_count - 1)?;
         set_pipeline_state(
             device_context,
             slice::from_ref(&quad_pipeline.instances.view),

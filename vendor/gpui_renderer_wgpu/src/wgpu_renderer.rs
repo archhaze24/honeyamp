@@ -1492,10 +1492,24 @@ impl WgpuRendererCore {
                 for &rect in &damage.changed {
                     pass.set_scissor_rect(rect.x, rect.y, rect.width(), rect.height());
                     pass.set_viewport(0., 0., size.width.0 as f32, size.height.0 as f32, 0., 1.);
-                    self.draw_region(scene, &instance_bindings, size, depth_scale, &mut pass)?;
+                    self.draw_region(
+                        scene,
+                        &instance_bindings,
+                        size,
+                        depth_scale,
+                        Some(rect),
+                        &mut pass,
+                    )?;
                 }
             } else {
-                self.draw_region(scene, &instance_bindings, size, depth_scale, &mut pass)?;
+                self.draw_region(
+                    scene,
+                    &instance_bindings,
+                    size,
+                    depth_scale,
+                    None,
+                    &mut pass,
+                )?;
             }
             if let Some(queries) = queries {
                 queries.pass_ending(&mut pass);
@@ -1517,12 +1531,13 @@ impl WgpuRendererCore {
         instance_bindings: &InstanceBindings,
         size: Size<DevicePixels>,
         depth_scale: f32,
+        region: Option<honeyamp_damage::Rect>,
         pass: &mut wgpu::RenderPass<'_>,
     ) -> Result<()> {
         self.draw_instances(
             &instance_bindings.quads,
             &self.resources().pipelines.opaque_quads,
-            instance_range(0..scene.quads.len()),
+            instance_range(region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene))),
             pass,
         );
 
@@ -1530,7 +1545,12 @@ impl WgpuRendererCore {
         let viewport_height = size.height.0 as f32;
         let mut quad_cursor: u32 = 0;
         let mut path_tile_cursor = 0;
-        for batch in scene.batches() {
+        for mut batch in scene.batches() {
+            if let Some(region) = region
+                && !region.trim_batch(scene, &mut batch, &mut quad_cursor, &mut path_tile_cursor)
+            {
+                continue;
+            }
             // Quad shaders assign each quad its own depth.
             // In every other batch type, the depth is fixed to the position of the quad cursor.
             let (minimum_depth, maximum_depth) = if matches!(&batch, PrimitiveBatch::Quads(_)) {

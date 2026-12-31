@@ -799,6 +799,7 @@ impl MetalRenderer {
                 instance_bindings,
                 &command_encoder,
                 viewport_size,
+                regions.map(|rects| rects[index]),
                 surface_textures,
             )?;
         }
@@ -813,15 +814,27 @@ impl MetalRenderer {
         instance_bindings: &InstanceBindings,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
         viewport_size: Size<DevicePixels>,
+        region: Option<honeyamp_damage::Rect>,
         surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     ) -> Result<()> {
         let depth_scale = quad_depth_scale(scene.quads.len());
-        self.draw_opaque_quads(scene.quads.len(), instance_bindings, command_encoder);
+        let opaque = region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene));
+        self.draw_opaque_quads(
+            scene.quads.len(),
+            opaque,
+            instance_bindings,
+            command_encoder,
+        );
         command_encoder.setDepthStencilState(Some(&self.depth_test_state));
 
         let mut quad_cursor: u32 = 0;
         let mut path_tile_cursor = 0;
-        for batch in scene.batches() {
+        for mut batch in scene.batches() {
+            if let Some(region) = region
+                && !region.trim_batch(scene, &mut batch, &mut quad_cursor, &mut path_tile_cursor)
+            {
+                continue;
+            }
             // Quad shaders assign each quad its own depth.
             // In every other batch type, the depth is fixed to the position of the quad cursor.
             let (znear, zfar) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
@@ -924,10 +937,11 @@ impl MetalRenderer {
     fn draw_opaque_quads(
         &self,
         quad_count: usize,
+        range: std::ops::Range<usize>,
         instance_bindings: &InstanceBindings,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
     ) {
-        if quad_count == 0 {
+        if range.is_empty() {
             return;
         }
         let quad_count_value = quad_count as u32;
@@ -951,8 +965,8 @@ impl MetalRenderer {
                 MTLPrimitiveType::TriangleStrip,
                 0,
                 4,
-                quad_count,
-                0,
+                range.len(),
+                range.start,
             );
         }
     }

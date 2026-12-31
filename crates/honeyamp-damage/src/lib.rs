@@ -6,13 +6,15 @@ mod history;
 pub mod measure;
 #[cfg(test)]
 mod tests;
+mod visibility;
 
 pub use atlas::AtlasChanges;
 pub use history::{History, Repaint};
+use visibility::Coverage;
 
 use gpui::{
-    Bounds, ContentMask, MonochromeSprite, PolychromeSprite, Primitive, Quad, ScaledPixels, Scene, Shadow,
-    SubpixelSprite, TransformationMatrix, Underline,
+    Bounds, ContentMask, MonochromeSprite, PolychromeSprite, Quad, ScaledPixels, Scene, Shadow, SubpixelSprite,
+    TransformationMatrix, Underline,
 };
 use std::{
     cell::RefCell,
@@ -148,11 +150,12 @@ pub struct Damage {
     unchanged: Vec<Rect>,
     packed: u8,
     fragmented: bool,
+    coverage: Option<Arc<Coverage>>,
 }
 
 impl Damage {
     fn new(screen: Rect) -> Self {
-        Self { screen, changed: Vec::new(), unchanged: Vec::new(), packed: 0, fragmented: false }
+        Self { screen, changed: Vec::new(), unchanged: Vec::new(), packed: 0, fragmented: false, coverage: None }
     }
 
     fn is_full(&self) -> bool {
@@ -246,28 +249,10 @@ impl Damage {
         }
         Ok(self)
     }
-
-    /// Keep the original geometry, depth order, masks and atlas coordinates.
-    /// The backend scissors draws to the changed regions without rescaling them.
-    pub fn visible(&self, scene: &Scene) -> Scene {
-        let mut visible = Scene::default();
-        if self.changed.is_empty() {
-            return visible;
-        }
-        macro_rules! copy {
-            ($($list:ident),*) => { $(
-                visible.$list.extend(scene.$list.iter().filter(|item| {
-                    self.screen.clip(item.footprint()).is_some_and(|b| self.changed.iter().any(|r| r.overlaps(b)))
-                }).copied());
-            )* };
-        }
-        copy!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
-        visible.paths.clone_from(&scene.paths);
-        visible
-    }
 }
 
 trait Paint: Copy {
+    fn order(&self) -> u32;
     fn same(&self, other: &Self) -> bool;
     fn footprint(&self) -> Bounds<ScaledPixels>;
 }
@@ -283,6 +268,7 @@ fn clipped(
 macro_rules! compare {
     ($ty:ty, $transform:expr, $($field:ident),*) => {
         impl Paint for $ty {
+            fn order(&self) -> u32 { self.order }
             fn same(&self, other: &Self) -> bool {
                 self.order == other.order && self.bounds == other.bounds && self.content_mask == other.content_mask
                 $(&& self.$field == other.$field)*
@@ -320,7 +306,23 @@ fn skip_to_match<T: Paint>(longer: &[T], other: &[T]) -> Option<usize> {
     (1..longer.len().min(9)).find(|&n| longer[n].same(&other[0]))
 }
 
+// Each list is sorted by draw order. A line entering the lyrics and a
+// letter leaving a title can change the lengths of different runs at once.
+// Match their edits separately so one cannot displace the other's suffix.
 fn mark_edits<T: Paint>(mut a: &[T], mut b: &[T], dirty: &mut Damage) {
+    while !a.is_empty() && !b.is_empty() && !dirty.is_full() {
+        let order = a[0].order().min(b[0].order());
+        let (left, more_a) = a.split_at(a.iter().take_while(|v| v.order() == order).count());
+        let (right, more_b) = b.split_at(b.iter().take_while(|v| v.order() == order).count());
+        let suffix = left.iter().rev().zip(right.iter().rev()).take_while(|(l, r)| l.same(r)).count();
+        mark_run(&left[..left.len() - suffix], &right[..right.len() - suffix], dirty);
+        a = more_a;
+        b = more_b;
+    }
+    mark_run(a, b, dirty);
+}
+
+fn mark_run<T: Paint>(mut a: &[T], mut b: &[T], dirty: &mut Damage) {
     while !a.is_empty() && !b.is_empty() && !dirty.is_full() {
         if !a[0].same(&b[0]) {
             if let Some(n) = skip_to_match(a, b) {
@@ -355,46 +357,72 @@ fn update<T: Paint>(old: &mut Vec<T>, new: &[T], dirty: &mut Damage) {
         old.extend_from_slice(new);
         return;
     }
-    if old.len() == new.len() {
-        for i in 0..old.len() {
-            if old[i].same(&new[i]) {
-                continue;
-            }
-            // Two independent edits can cancel out in the total length.
-            // Keep the common case of stationary, changing values in place.
-            if i + 1 < old.len()
-                && !old[i + 1].same(&new[i + 1])
-                && (skip_to_match(&old[i..], &new[i..]).is_some() || skip_to_match(&new[i..], &old[i..]).is_some())
-            {
-                mark_edits(&old[i..], &new[i..], dirty);
-                old[i..].copy_from_slice(&new[i..]);
-                break;
-            }
-            dirty.add(old[i].footprint());
-            dirty.add(new[i].footprint());
-            old[i] = new[i];
-        }
+    replace_run(old, 0, old.len(), new, dirty, None);
+}
+
+// Restrict writes to the moving portion. A playhead tick usually changes
+// just one pair of colours among hundreds of stationary bars.
+fn replace_run<T: Paint>(
+    old: &mut Vec<T>,
+    start: usize,
+    end: usize,
+    next: &[T],
+    dirty: &mut Damage,
+    coverage: Option<&mut Vec<Rect>>,
+) {
+    let before = &old[start..end];
+    let prefix = before.iter().zip(next).take_while(|(a, b)| a.same(b)).count();
+    if prefix == next.len() && prefix == before.len() {
         return;
     }
-    // An insertion can shift the rest of the draw list without changing its pixels.
-    let prefix = old.iter().zip(new).take_while(|(a, b)| a.same(b)).count();
-    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a.same(b)).count();
-    mark_edits(&old[prefix..old.len() - suffix], &new[prefix..new.len() - suffix], dirty);
-    old.truncate(prefix);
-    old.extend_from_slice(&new[prefix..]);
+    let suffix = before[prefix..].iter().rev().zip(next[prefix..].iter().rev()).take_while(|(a, b)| a.same(b)).count();
+    let changed = &next[prefix..next.len() - suffix];
+    let (a, b) = (start + prefix, end - suffix);
+    mark_edits(&old[a..b], changed, dirty);
+    if let Some(bounds) = coverage {
+        bounds.splice(a..b, changed.iter().map(|item| Coverage::bounds(dirty.screen, item)));
+    }
+    if changed.len() == b - a {
+        old[a..b].copy_from_slice(changed);
+    } else {
+        old.splice(a..b, changed.iter().copied());
+    }
+}
+
+// The scene replaces isolated canvases in painter order. After applying
+// each edit, the next unchanged prefix has the same length in both lists.
+fn update_canvases<T: Paint>(
+    old: &mut Vec<T>,
+    new: &[T],
+    edits: &[std::ops::Range<u32>],
+    dirty: &mut Damage,
+    mut coverage: Option<&mut Vec<Rect>>,
+) {
+    for edit in edits {
+        let start = new.partition_point(|item| item.order() < edit.start);
+        debug_assert_eq!(start, old.partition_point(|item| item.order() < edit.start));
+        let end = start + old[start..].partition_point(|item| item.order() < edit.end);
+        let count = new[start..].partition_point(|item| item.order() < edit.end);
+        if start != end || count != 0 {
+            replace_run(old, start, end, &new[start..start + count], dirty, coverage.as_deref_mut());
+        }
+    }
+    debug_assert_eq!(old.len(), new.len());
 }
 
 /// The last submitted primitives for one swapchain. Texture data stays on the GPU.
 struct Tracker {
     policy: WindowPolicy,
     screen: Option<Rect>,
+    revision: u64,
+    coverage: Arc<Coverage>,
     quads: Vec<Quad>,
     shadows: Vec<Shadow>,
     underlines: Vec<Underline>,
     monochrome_sprites: Vec<MonochromeSprite>,
     subpixel_sprites: Vec<SubpixelSprite>,
     polychrome_sprites: Vec<PolychromeSprite>,
-    paths: Vec<Bounds<ScaledPixels>>,
+    paths: Vec<(u32, Bounds<ScaledPixels>)>,
 }
 
 impl Default for Tracker {
@@ -402,6 +430,8 @@ impl Default for Tracker {
         Self {
             policy: WindowPolicy::register(),
             screen: None,
+            revision: 0,
+            coverage: Arc::default(),
             quads: Vec::new(),
             shadows: Vec::new(),
             underlines: Vec::new(),
@@ -416,6 +446,7 @@ impl Default for Tracker {
 impl Tracker {
     fn reset(&mut self) {
         self.screen = None;
+        self.revision = 0;
     }
 
     /// Report why a full draw is needed, even when we can keep a baseline for the next frame.
@@ -440,29 +471,44 @@ impl Tracker {
         }
         let mut dirty = Damage::new(screen);
         let first = self.screen.replace(screen) != Some(screen);
+        if first {
+            self.coverage = Arc::default();
+        }
         if first || uploads.is_none() {
             dirty.changed.push(screen);
             probe = None;
         }
+        let previous = std::mem::replace(&mut self.revision, scene.paint_revision());
+        let edits = scene.canvas_edits_since(previous);
+        let reuse = edits.is_some() && self.coverage.revision == previous && !first;
+        let mut bounds = reuse.then(|| Arc::make_mut(&mut self.coverage));
         macro_rules! track {
             ($($list:ident),*) => { $(
-                update(&mut self.$list, &scene.$list, &mut dirty);
+                if let Some(edits) = edits {
+                    update_canvases(&mut self.$list, &scene.$list, edits, &mut dirty, bounds.as_mut().map(|c| &mut c.$list));
+                } else {
+                    update(&mut self.$list, &scene.$list, &mut dirty);
+                }
                 if let Some(probe) = &mut probe {
                     probe.observe(&dirty, stringify!($list));
                 }
             )* };
         }
         track!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
-        // Path fills may change inside identical bounds, including the moving
-        // strings. Always repaint their old and new extents.
-        for b in self.paths.drain(..) {
-            dirty.add(b);
+        // A path can change shape within the same bounds. Repaint both
+        // extents unless the scene kept the entire canvas untouched.
+        let changed = |order| edits.is_none_or(|list| list.iter().any(|r| r.contains(&order)));
+        for (order, b) in self.paths.drain(..) {
+            if changed(order) {
+                dirty.add(b);
+            }
         }
         for path in &scene.paths {
-            let p = Primitive::from(path.clone());
-            let b = p.bounds().intersect(&p.content_mask().bounds);
-            dirty.add(b);
-            self.paths.push(b);
+            let b = path.clipped_bounds();
+            if changed(path.draw_order()) {
+                dirty.add(b);
+            }
+            self.paths.push((path.draw_order(), b));
         }
         if first {
             Err("new_frame")
@@ -474,7 +520,16 @@ impl Tracker {
             if let Some(probe) = probe {
                 probe.observe(&dirty, "atlas_uploads");
             }
-            dirty.finish()
+            let mut damage = dirty.finish()?;
+            if self.revision != 0 {
+                let coverage = Arc::make_mut(&mut self.coverage);
+                if !reuse {
+                    coverage.rebuild(screen, scene);
+                }
+                coverage.revision = self.revision;
+                damage.coverage = Some(self.coverage.clone());
+            }
+            Ok(damage)
         } else {
             Err("atlas")
         }
