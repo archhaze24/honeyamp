@@ -1487,7 +1487,7 @@ impl Render for Shell {
                 None => div()
                     .h_full()
                     .pb(px(sizes::GAP))
-                    .child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
+                    .child(self.slots.center.clone().cached(StyleRefinement::default().size_full()).retain_paint())
                     .children(self.center_overlay.as_ref().map(|build| build())),
             })
             .when_some(takeover_slide, |middle, (side, exposure)| {

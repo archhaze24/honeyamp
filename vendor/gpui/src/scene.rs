@@ -55,6 +55,7 @@ pub struct Scene {
     pub(crate) paint_operations: Vec<PaintOperation>,
     primitive_bounds: BoundsTree,
     order_floor: DrawOrder,
+    retained: Option<(usize, DrawOrder)>,
     canvas_edits: CanvasEdits,
     layer_stack: Vec<usize>,
     layers: VecDeque<Layer>,
@@ -76,6 +77,7 @@ impl Scene {
         self.paint_operations.clear();
         self.primitive_bounds.clear();
         self.order_floor = 0;
+        self.retained = None;
         self.canvas_edits.revision = 0;
         self.canvas_edits.previous = 0;
         self.canvas_edits.orders.clear();
@@ -305,6 +307,7 @@ impl Scene {
                         self.insert_primitive(primitive.clone());
                     }
                 }
+                PaintOperation::Group(group) => self.insert_group(group.clone()),
                 PaintOperation::StartLayer => self.push_layer(),
                 PaintOperation::EndLayer => self.pop_layer(),
             }
@@ -404,8 +407,8 @@ impl Scene {
     }
 }
 
-// Two consecutive paint-only frames can differ only inside these ordered
-// ranges. Any intervening layout, or a skipped present, breaks the chain.
+// Only compare these draw orders if the previous revision made it to the
+// renderer. A skipped present breaks the chain.
 #[derive(Default)]
 struct CanvasEdits {
     previous: u64,
@@ -454,6 +457,52 @@ impl Scene {
 const CANVAS_ORDERS: DrawOrder = 16_384;
 
 impl Scene {
+    pub(crate) fn insert_group(&mut self, group: Rc<Scene>) {
+        if self.accepts_canvas() {
+            let order = self.append_canvas(&group);
+            self.retained = Some((self.len(), order));
+            self.paint_operations.push(PaintOperation::Group(group));
+        } else {
+            self.replay(0..group.len(), &group);
+        }
+    }
+
+    // Even when a new layout moves the lyrics or queue, the same saved
+    // group at the same depth needs no new bounds or primitive comparisons.
+    // Always check the rest of the scene, including the layers behind it.
+    pub(crate) fn keep_group(&mut self, previous: &Scene) {
+        if let Some((at, group)) = self.retained_group()
+            && let Some((before, old)) = previous.retained_group()
+            && at == before
+            && Rc::ptr_eq(group, old)
+        {
+            self.canvas_edits.previous = previous.paint_revision();
+            self.canvas_edits
+                .orders
+                .extend([0..at + 1, at + CANVAS_ORDERS..DrawOrder::MAX]);
+        }
+    }
+
+    fn retained_group(&self) -> Option<(DrawOrder, &Rc<Scene>)> {
+        let (index, order) = self.retained?;
+        match &self.paint_operations[index] {
+            PaintOperation::Group(group) => Some((order, group)),
+            _ => None,
+        }
+    }
+
+    // When the view changed, the next frame can fill the old vectors again.
+    // Called only by Frame::clear, after all replay ranges have been consumed.
+    pub(crate) fn recycle_group(&mut self) -> Option<Scene> {
+        let (index, _) = self.retained.take()?;
+        let PaintOperation::Group(group) = self.paint_operations.swap_remove(index) else {
+            return None;
+        };
+        let mut scene = Rc::try_unwrap(group).ok()?;
+        scene.clear();
+        Some(scene)
+    }
+
     pub(crate) fn accepts_canvas(&self) -> bool {
         self.layer_stack.is_empty()
             && self.order_floor < DrawOrder::MAX / 4
@@ -608,6 +657,7 @@ impl PrimitiveKind {
 
 pub(crate) enum PaintOperation {
     Primitive(Primitive),
+    Group(Rc<Scene>),
     StartLayer,
     EndLayer,
 }

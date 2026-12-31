@@ -101,27 +101,64 @@ impl Window {
         });
     }
 
+    // Only the scene commands are retained. GPUI still tracks the view's
+    // resources, input handlers and invalidations through the usual paint range.
+    pub(crate) fn paint_retained(&mut self, enabled: bool, draw: impl FnOnce(&mut Window)) {
+        if !enabled || !self.animation_paint_enabled() || !self.next_frame.scene.accepts_canvas() {
+            return draw(self);
+        }
+        let spare = self.next_frame.spare_group.take().unwrap_or_default();
+        let parent = std::mem::replace(&mut self.next_frame.scene, spare);
+        let first = self.next_frame.animation_paints.len();
+        draw(self);
+        let frame = &mut self.next_frame;
+        let mut group = std::mem::replace(&mut frame.scene, parent);
+        let layers = &mut frame.animation_paints[first..];
+        if layers.is_empty() && group.is_canvas() {
+            group.finish();
+            frame.scene.insert_group(Rc::new(group));
+        } else {
+            // Animated descendants must stay individually addressable.
+            Self::replay_layers(&mut frame.scene, &group, 0..group.len(), layers);
+        }
+    }
+
     pub(super) fn replay_paint_range(&mut self, range: &Range<PaintIndex>) {
         let from = &self.rendered_frame;
         let to = &mut self.next_frame;
-        let mut cursor = range.start.scene_index;
-        for layer in &from.animation_paints[range.start.animation_index..range.end.animation_index]
-        {
-            to.scene.replay(cursor..layer.at, &from.scene);
+        let first = to.animation_paints.len();
+        to.animation_paints.extend_from_slice(
+            &from.animation_paints[range.start.animation_index..range.end.animation_index],
+        );
+        Self::replay_layers(
+            &mut to.scene,
+            &from.scene,
+            range.start.scene_index..range.end.scene_index,
+            &mut to.animation_paints[first..],
+        );
+    }
+
+    fn replay_layers(
+        to: &mut Scene,
+        from: &Scene,
+        range: Range<usize>,
+        layers: &mut [AnimationPaint],
+    ) {
+        let mut cursor = range.start;
+        for layer in layers {
+            to.replay(cursor..layer.at, from);
             cursor = layer.at;
-            let mut layer = layer.clone();
-            layer.at = to.scene.len();
+            layer.at = to.len();
             if let Some(canvas) = &layer.canvas {
-                if to.scene.accepts_canvas() {
-                    layer.order = to.scene.append_canvas(canvas);
+                if to.accepts_canvas() {
+                    layer.order = to.append_canvas(canvas);
                 } else {
-                    to.scene.replay(0..canvas.len(), canvas);
+                    to.replay(0..canvas.len(), canvas);
                     layer.canvas = None;
                 }
             }
-            to.animation_paints.push(layer);
         }
-        to.scene.replay(cursor..range.end.scene_index, &from.scene);
+        to.replay(cursor..range.end, from);
     }
 
     #[cfg(not(feature = "profiler"))]

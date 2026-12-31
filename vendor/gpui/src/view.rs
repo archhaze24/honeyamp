@@ -1,3 +1,4 @@
+// Modified for honeyamp to retain the draw list of a cached view.
 use crate::{
     AnyElement, AnyEntity, AnyWeakEntity, App, AvailableSpace, Bounds, ContentMask, Context,
     Element, ElementId, Entity, EntityId, GlobalElementId, InspectorElementId, IntoElement,
@@ -267,6 +268,7 @@ pub struct ViewElement<V: View> {
     view: Option<V>,
     entity_id: Option<EntityId>,
     cached_style: Option<StyleRefinement>,
+    retain_paint: bool,
     #[cfg(feature = "profiler")]
     view_type_name: &'static str,
     #[cfg(debug_assertions)]
@@ -289,12 +291,20 @@ impl<V: View> ViewElement<V> {
         ViewElement {
             entity_id,
             cached_style: None,
+            retain_paint: false,
             #[cfg(feature = "profiler")]
             view_type_name,
             view: Some(view),
             #[cfg(debug_assertions)]
             source: core::panic::Location::caller(),
         }
+    }
+
+    /// Keep a cached view's draw list in paint order. Use this for large,
+    /// rarely changing views such as the album grid between playback ticks.
+    pub fn retain_paint(mut self) -> Self {
+        self.retain_paint = true;
+        self
     }
 
     /// Enable caching of this view's rendered subtree, laid out at `style`.
@@ -448,6 +458,7 @@ impl<V: View> Element for ViewElement<V> {
             paint_view(
                 entity_id,
                 self.cached_style.is_some(),
+                self.retain_paint,
                 global_id,
                 element,
                 window,
@@ -607,6 +618,7 @@ fn prepaint_component(
 fn paint_view(
     entity_id: EntityId,
     cached: bool,
+    retain_paint: bool,
     global_id: Option<&GlobalElementId>,
     element: &mut Option<AnyElement>,
     window: &mut Window,
@@ -630,8 +642,9 @@ fn paint_view(
                     // redrawn on the next frame.
                     if let Some(element) = element {
                         let refreshing = mem::replace(&mut window.refreshing, true);
-                        let ((), accessed_entities) =
-                            cx.detect_accessed_entities(|cx| element.paint(window, cx));
+                        let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
+                            window.paint_retained(retain_paint, |window| element.paint(window, cx))
+                        });
                         element_state.accessed_entities.extend(accessed_entities);
                         window.refreshing = refreshing;
                         element_state.cache_key.opacity = opacity;

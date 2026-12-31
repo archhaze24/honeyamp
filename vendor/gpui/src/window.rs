@@ -1062,6 +1062,7 @@ pub(crate) struct Frame {
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     animation_paints: Vec<AnimationPaint>,
+    spare_group: Option<Scene>,
     pub(crate) hitboxes: Vec<Hitbox>,
     pub(crate) window_control_hitboxes: Vec<(WindowControlArea, Hitbox)>,
     pub(crate) deferred_draws: Vec<DeferredDraw>,
@@ -1122,6 +1123,7 @@ impl Frame {
             dispatch_tree,
             scene: Scene::default(),
             animation_paints: Vec::new(),
+            spare_group: None,
             hitboxes: Vec::new(),
             window_control_hitboxes: Vec::new(),
             deferred_draws: Vec::new(),
@@ -1149,6 +1151,7 @@ impl Frame {
         self.accessed_element_states.clear();
         self.mouse_listeners.clear();
         self.dispatch_tree.clear();
+        self.spare_group = self.scene.recycle_group();
         self.scene.clear();
         self.animation_paints.clear();
         self.input_handlers.clear();
@@ -1229,6 +1232,7 @@ impl Frame {
         }
 
         self.scene.finish();
+        self.scene.keep_group(&prev_frame.scene);
     }
 }
 
