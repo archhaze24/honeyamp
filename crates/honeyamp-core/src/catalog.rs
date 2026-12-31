@@ -36,6 +36,9 @@ pub struct Catalog {
     albums: Vec<AlbumId>,
     album_by_key: HashMap<AlbumKey, AlbumId>,
     track_by_key: HashMap<TrackKey, TrackId>,
+    // The filter only needs these two fields. Keep them together so a broad
+    // query can scan tracks in album order without loading full records.
+    track_keys: Vec<(TrackKey, AlbumId)>,
     /// Tracks outside the chosen copies and extra files with a duplicate key.
     other_copies: HashMap<TrackKey, Vec<TrackId>>,
 }
@@ -72,10 +75,11 @@ impl Catalog {
         }
         let mut albums: Vec<AlbumId> = album_by_key.values().copied().collect();
         albums.sort_unstable();
-        let mut track_by_key = HashMap::with_capacity(library.tracks.len());
+        let track_keys: Vec<_> = library.tracks.iter().map(|track| (track.key, track.album)).collect();
+        let mut track_by_key = HashMap::with_capacity(track_keys.len());
         for &album in &albums {
             for track in library.album(album).map(Album::track_ids).into_iter().flatten() {
-                if let Some(key) = library.track(track).map(|t| t.key) {
+                if let Some(&(key, _)) = track_keys.get(track.index()) {
                     track_by_key.entry(key).or_insert(track);
                 }
             }
@@ -83,14 +87,18 @@ impl Catalog {
         // Even a single album can contain two files tagged with the same track ID.
         let mut other_copies: HashMap<TrackKey, Vec<TrackId>> = HashMap::new();
         if track_by_key.len() < library.tracks.len() {
-            for (position, track) in library.tracks.iter().enumerate() {
+            for (position, &(key, _)) in track_keys.iter().enumerate() {
                 let id = TrackId(u32::try_from(position).unwrap_or(u32::MAX));
-                if track_by_key.get(&track.key) != Some(&id) {
-                    other_copies.entry(track.key).or_default().push(id);
+                if track_by_key.get(&key) != Some(&id) {
+                    other_copies.entry(key).or_default().push(id);
                 }
             }
         }
-        Catalog { library, available, albums, album_by_key, track_by_key, other_copies }
+        Catalog { library, available, albums, album_by_key, track_by_key, track_keys, other_copies }
+    }
+
+    pub(crate) fn track_identity(&self, id: TrackId) -> Option<(TrackKey, AlbumId)> {
+        self.track_keys.get(id.index()).copied()
     }
 
     /// The library the catalog was built from. Ids handed out by the catalog index it.

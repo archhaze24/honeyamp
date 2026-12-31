@@ -830,15 +830,21 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
         return;
     }
     let lyrics_to_search = query.can_match_lyrics() && !shared.engine.lyrics().is_empty();
-    deliver(matched.filter(!lyrics_to_search));
     if !lyrics_to_search {
+        deliver(matched.filter(true));
         return;
     }
+    let first = matched.filter(false);
+    deliver(first.clone());
     let Ok(lyrics) = shared.engine.match_lyric_tracks(&query, cancel) else { return };
-    // A new index between the two steps: its ids would not be the ones of `index`.
-    if lyrics.generation == generation {
-        matched.add_lyrics(&index.catalog, &lyrics, &index.lyrics);
+    // A different index cannot contribute its track ids. Without any new
+    // matches, share the already ranked units and only mark the result final.
+    if lyrics.generation != generation || lyrics.tracks.is_empty() {
+        deliver(ViewFilter { complete: true, ..first });
+        return;
     }
+    drop(first);
+    matched.add_lyrics(&index.catalog, &lyrics, &index.lyrics);
     deliver(matched.filter(true));
 }
 

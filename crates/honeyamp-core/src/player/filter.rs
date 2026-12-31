@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistKey, Library, TrackId, TrackKey};
@@ -47,7 +48,7 @@ pub struct ViewFilter {
     /// When the matches needed a corrected spelling: the text as corrected.
     pub correction: Option<String>,
     /// The matching units, in the order `order` says.
-    pub units: Vec<UnitMatch>,
+    pub units: Arc<Vec<UnitMatch>>,
     /// The order of `units`: by relevance (then an interface hides the letter index while
     /// the filter is active) or in view order. See
     /// [`UiSettings::filter_order`](super::UiSettings::filter_order).
@@ -191,6 +192,12 @@ const TRACK_TITLE: u8 = 1;
 const TRACK_LYRICS: u8 = 2;
 const TRACK_ARTIST: u8 = 4;
 
+#[derive(Clone, Copy, Default)]
+struct AlbumTracks {
+    count: u32,
+    best: Option<Relevance>,
+}
+
 /// What matched so far, by the ids of the view's library.
 pub(crate) struct Matched<'v> {
     view: &'v ArrangedView,
@@ -202,15 +209,16 @@ pub(crate) struct Matched<'v> {
     album_fields: Vec<MatchedIn>,
     /// Per track of the library: which of `TRACK_*` matched.
     tracks: Vec<u8>,
+    /// Distinct matches per album, across both passes.
+    album_tracks: Vec<AlbumTracks>,
     /// When the first matching lyric line of a track starts, in milliseconds.
     lines: HashMap<TrackId, u32>,
     /// The artists the search found, with their relevance.
     artists: HashMap<ArtistKey, Relevance>,
-    /// Per album and per track of the library: how relevant it is when it matched by name.
+    /// The relevance of each album's own fields.
     album_relevance: Vec<Option<Relevance>>,
-    track_relevance: Vec<Option<Relevance>>,
     /// The folded words of the query's text, for the names of groups.
-    words: Vec<String>,
+    words: String,
     correction: Option<String>,
     order: FilterOrder,
 }
@@ -234,11 +242,11 @@ impl<'v> Matched<'v> {
             albums: vec![0; library.albums.len()],
             album_fields: vec![MatchedIn::default(); library.albums.len()],
             tracks: vec![0; library.tracks.len()],
+            album_tracks: vec![AlbumTracks::default(); library.albums.len()],
             lines: HashMap::new(),
             artists: HashMap::new(),
             album_relevance: vec![None; library.albums.len()],
-            track_relevance: vec![None; library.tracks.len()],
-            words: honeyamp_search::fold(query.text()).split(' ').filter(|w| !w.is_empty()).map(String::from).collect(),
+            words: honeyamp_search::fold(query.text()),
             correction: names.correction.clone(),
             order,
         };
@@ -260,13 +268,15 @@ impl<'v> Matched<'v> {
             matched.album_fields[album.index()] = found;
         }
         let artist_filter = query.filters().iter().any(|filter| matches!(filter, Filter::Artist(_)));
-        for (at, &id) in names.tracks.iter().enumerate() {
+        // Several copies in an older index can resolve to the same track.
+        // Visit the last match first. Its rank wins, but all flags count.
+        for (at, &id) in names.tracks.iter().enumerate().rev() {
             let found = names.tracks_in.get(at).copied().unwrap_or_default();
             if found.filters && !artist_filter {
                 continue;
             }
             let Some(track) = ids.track(id) else { continue };
-            let Some(album) = library.track(track).map(|track| track.album) else { continue };
+            let Some((_, album)) = view.catalog.track_identity(track) else { continue };
             let mut flags = 0;
             if found.name {
                 flags |= TRACK_TITLE;
@@ -278,8 +288,10 @@ impl<'v> Matched<'v> {
             if flags == 0 {
                 continue;
             }
-            if let Some(slot) = matched.track_relevance.get_mut(track.index()) {
-                *slot = names.tracks_relevance.get(at).copied();
+            if matched.tracks[track.index()] == 0 {
+                let hits = &mut matched.album_tracks[album.index()];
+                hits.count += 1;
+                hits.best = hits.best.max(names.tracks_relevance.get(at).copied());
             }
             matched.tracks[track.index()] |= flags;
             matched.albums[album.index()] |= ALBUM_TRACK;
@@ -299,17 +311,18 @@ impl<'v> Matched<'v> {
 
     /// Adds the tracks whose lyrics matched.
     pub(crate) fn add_lyrics(&mut self, index: &Catalog, lyrics: &LyricMatches, timing: &LyricIndex) {
-        let library = self.view.catalog.library();
         let ids = Ids { view: &self.view.catalog, index };
         for (at, &id) in lyrics.tracks.iter().enumerate() {
             let Some(track) = ids.track(id) else { continue };
+            let fresh = self.tracks[track.index()] == 0;
             self.tracks[track.index()] |= TRACK_LYRICS;
             if timing.is_synced(id)
                 && let Some(&time) = lyrics.first_line_ms.get(at)
             {
                 self.lines.insert(track, time);
             }
-            if let Some(album) = library.track(track).map(|track| track.album) {
+            if let Some((_, album)) = self.view.catalog.track_identity(track) {
+                self.album_tracks[album.index()].count += u32::from(fresh);
                 self.albums[album.index()] |= ALBUM_LYRICS;
             }
         }
@@ -343,8 +356,8 @@ impl<'v> Matched<'v> {
                         continue;
                     }
                     let name = self.group_name_relevance(group);
-                    let best_album = albums.iter().map(|album| self.album_relevance(album)).max();
-                    if let Some(relevance) = name.or(best_album) {
+                    let best_album = || albums.iter().map(|album| self.album_relevance(album)).max();
+                    if let Some(relevance) = name.or_else(best_album) {
                         let key = UnitKey::Group(group.key.clone());
                         units.push(UnitMatch { index, key, name: name.is_some(), albums, relevance });
                     }
@@ -353,12 +366,12 @@ impl<'v> Matched<'v> {
         }
         if self.order == FilterOrder::Relevance {
             // Stable: equal units keep their view order.
-            units.sort_by_key(|unit| {
+            units.sort_by_cached_key(|unit| {
                 let primary = match unit.key {
                     UnitKey::Group(_) => unit.name,
                     UnitKey::Album(_) => self.title_match(unit.albums[0].id).is_some(),
                 };
-                std::cmp::Reverse((primary, unit.relevance))
+                std::cmp::Reverse((primary, unit.relevance.sort_key()))
             });
         }
         ViewFilter {
@@ -367,7 +380,7 @@ impl<'v> Matched<'v> {
             view_generation: self.view.generation,
             complete,
             correction: self.correction.clone(),
-            units,
+            units: Arc::new(units),
             order: self.order,
         }
     }
@@ -382,11 +395,9 @@ impl<'v> Matched<'v> {
         {
             return title;
         }
-        let tracks =
-            album.tracks.iter().filter_map(|track| self.track_relevance.get(track.id.index()).copied().flatten());
-        let own = self.album_relevance.get(album.id.index()).copied().flatten();
-        let by_name = own.into_iter().chain(tracks).max();
-        by_name.unwrap_or(Relevance { boost: self.query.boost(Kind::Album, u64::from(album.id.0)), ..LYRICS_ONLY })
+        let by_name = self.album_relevance[album.id.index()].max(self.album_tracks[album.id.index()].best);
+        by_name
+            .unwrap_or_else(|| Relevance { boost: self.query.boost(Kind::Album, u64::from(album.id.0)), ..LYRICS_ONLY })
     }
 
     fn album_match(&self, library: &Library, id: AlbumId) -> Option<AlbumMatch> {
@@ -398,24 +409,24 @@ impl<'v> Matched<'v> {
         let tracks = if flags & (ALBUM_TRACK | ALBUM_LYRICS) == 0 {
             Vec::new()
         } else {
-            // Count in the compact flag array before touching the track records.
-            // A broad query otherwise grows thousands of small vectors in steps.
-            let hits = || {
-                album.track_ids().filter_map(|id| {
-                    let flags = *self.tracks.get(id.index())?;
-                    (flags != 0).then_some((id, flags))
-                })
-            };
-            let mut tracks = Vec::with_capacity(hits().count());
-            for (id, flags) in hits() {
-                let Some(track) = library.track(id) else { continue };
+            let mut tracks = Vec::with_capacity(self.album_tracks[id.index()].count as usize);
+            for id in album.track_ids() {
+                let Some(&flags) = self.tracks.get(id.index()) else { continue };
+                if flags == 0 {
+                    continue;
+                }
+                let Some((key, _)) = self.view.catalog.track_identity(id) else { continue };
                 tracks.push(TrackMatch {
                     id,
-                    key: track.key,
+                    key,
                     title: flags & TRACK_TITLE != 0,
                     artist: flags & TRACK_ARTIST != 0,
                     lyrics: flags & TRACK_LYRICS != 0,
-                    line: self.lines.get(&id).map(|&ms| Duration::from_millis(u64::from(ms))),
+                    line: if flags & TRACK_LYRICS != 0 {
+                        self.lines.get(&id).map(|&ms| Duration::from_millis(u64::from(ms)))
+                    } else {
+                        None
+                    },
                 });
             }
             tracks
@@ -437,14 +448,12 @@ impl<'v> Matched<'v> {
         if self.words.is_empty() {
             return None;
         }
-        let title = honeyamp_search::fold(&group.title);
-        let words: Vec<&str> = title.split(' ').collect();
-        if !self.words.iter().all(|wanted| words.iter().any(|word| word.starts_with(wanted.as_str()))) {
-            return None;
-        }
-        let tier = if self.words.join(" ") == title {
+        let title = group.search_name.as_str();
+        let tier = if self.words == title {
             Tier::Exact
-        } else if self.words.iter().all(|wanted| words.contains(&wanted.as_str())) {
+        } else if !self.words.split(' ').all(|wanted| title.split(' ').any(|word| word.starts_with(wanted))) {
+            return None;
+        } else if self.words.split(' ').all(|wanted| title.split(' ').any(|word| word == wanted)) {
             Tier::Word
         } else {
             Tier::Prefix
@@ -551,6 +560,7 @@ mod tests {
         assert!(steps.iter().all(|step| step.order == FilterOrder::View));
         assert_eq!(steps.len(), 2, "names first, then lyrics");
         assert!(!steps[0].complete && steps[1].complete);
+        assert!(!Arc::ptr_eq(&steps[0].units, &steps[1].units));
         assert!(steps.iter().all(|step| step.active && step.view_generation == view.generation));
         assert_eq!(names(&view, &steps[0]), ["Loud Fire", "Quiet Water"]);
         assert_eq!(names(&view, &steps[1]), ["Loud Fire", "Night Drive", "Quiet Water"], "in view order");
@@ -569,6 +579,45 @@ mod tests {
         assert!(quiet.name && quiet.tracks.is_empty());
         assert_eq!(full.unit_keys().count(), 3);
         assert_eq!(full.units[1].index, 1, "the unit's place in the view");
+    }
+
+    #[test]
+    fn empty_lyric_pass_completes_the_same_ranked_result() {
+        let catalog = library(&specs());
+        let view = view_of(&catalog, "Albums");
+        let steps = filter_now(&indexed(&catalog), view.clone(), "quiet");
+        assert_eq!(steps.len(), 2);
+        assert!(!steps[0].complete && steps[1].complete);
+        assert_eq!(names(&view, &steps[0]), ["Quiet Water"]);
+        assert!(Arc::ptr_eq(&steps[0].units, &steps[1].units));
+    }
+
+    #[test]
+    fn remapped_copies_combine_fields_but_keep_the_last_tracks_rank() {
+        let album = || AlbumSpec::new("One", "North", 1999).tracks(&["Signal"]);
+        let index = library(&[album(), album()]);
+        let catalog = library(&[album()]);
+        let view = view_of(&catalog, "Albums");
+        let last = Relevance { score: 9, tier: Tier::Word, ..LYRICS_ONLY };
+        let names = NameMatches {
+            tracks: vec![0, 1],
+            tracks_in: vec![
+                MatchedIn { name: true, ..Default::default() },
+                MatchedIn { artist: true, ..Default::default() },
+            ],
+            tracks_relevance: vec![Relevance { score: 70, ..last }, last],
+            ..NameMatches::default()
+        };
+        let mut matched =
+            Matched::new(&view, "signal", &Query::parse("signal"), &index, &names, FilterOrder::Relevance);
+        let lyrics = LyricMatches { tracks: vec![0, 1], ..LyricMatches::default() };
+        matched.add_lyrics(&index, &lyrics, &LyricIndex::default());
+        let filter = matched.filter(true);
+        assert_eq!(filter.units[0].relevance, last);
+        let tracks = &filter.units[0].albums[0].tracks;
+        assert_eq!(tracks.len(), 1);
+        assert!(tracks[0].title && tracks[0].artist && tracks[0].lyrics);
+        assert_eq!(matched.album_tracks[0].count, 1);
     }
 
     #[test]

@@ -971,8 +971,9 @@ fn same_tiles(previous: &ViewFilter, next: &ViewFilter) -> bool {
         && next.active
         && previous.view_generation == next.view_generation
         && previous.order == next.order
-        && previous.units.len() == next.units.len()
-        && previous.units.iter().zip(&next.units).all(|(a, b)| a.index == b.index)
+        && (Arc::ptr_eq(&previous.units, &next.units)
+            || (previous.units.len() == next.units.len()
+                && previous.units.iter().zip(next.units.iter()).all(|(a, b)| a.index == b.index)))
 }
 
 /// Shows the tiles of the current view that match the live filter.
@@ -2584,6 +2585,8 @@ mod tests {
 
     #[test]
     fn keeping_tiles_requires_an_active_filter_on_the_same_view_and_order() {
+        use std::sync::Arc;
+
         use super::{FilterOrder, GroupKey, UnitKey, ViewFilter, same_tiles};
         use honeyamp_core::player::{Place, Relevance, Tier, UnitMatch};
         let unit = |index| UnitMatch {
@@ -2600,13 +2603,17 @@ mod tests {
                 score: 1,
             },
         };
-        let old =
-            ViewFilter { active: true, text: "sky".into(), units: vec![unit(2), unit(0)], ..ViewFilter::default() };
+        let old = ViewFilter {
+            active: true,
+            text: "sky".into(),
+            units: Arc::new(vec![unit(2), unit(0)]),
+            ..ViewFilter::default()
+        };
         let mut next = ViewFilter { text: "sky blue".into(), complete: true, ..old.clone() };
         assert!(same_tiles(&old, &next));
-        next.units.reverse();
+        Arc::make_mut(&mut next.units).reverse();
         assert!(!same_tiles(&old, &next));
-        next.units.reverse();
+        Arc::make_mut(&mut next.units).reverse();
         next.order = FilterOrder::View;
         assert!(!same_tiles(&old, &next));
         next.order = old.order;
