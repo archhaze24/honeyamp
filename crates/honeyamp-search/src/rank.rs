@@ -97,15 +97,26 @@ pub(crate) const PER_MILLE: u16 = 1000;
 const SCORE_BITS: u32 = 20;
 
 impl Relevance {
-    /// A key that orders like the relevance, the greater the more relevant, with 16 low
-    /// bits free for a tie-breaker. Scores past 2^20 compare as equal.
-    pub(crate) fn pack(&self) -> u64 {
+    // The upper bits hold every criterion before the score. At least
+    // 32 low bits remain for the full score or a score and a tie-breaker.
+    fn prefix(self) -> u64 {
         (7 - self.tier as u64) << 61
             | (7 - self.detail as u64) << 58
             | (3 - self.place as u64) << 56
             | (self.boost.min(PER_MILLE) as u64) << 46
             | (self.popularity.min(PER_MILLE) as u64) << 36
-            | (self.score.min((1 << SCORE_BITS) - 1) as u64) << 16
+    }
+
+    /// A sortable key for ranking large lists without recomputing relevance
+    /// on every comparison. Higher keys rank first.
+    pub fn sort_key(self) -> impl Ord + Copy {
+        self.prefix() | u64::from(self.score)
+    }
+
+    /// A key that leaves the low 16 bits for a tie-breaker. Keep the full
+    /// score separately to distinguish values beyond the packed range.
+    pub(crate) fn pack(&self) -> u64 {
+        self.prefix() | ((self.score.min((1 << SCORE_BITS) - 1) as u64) << 16)
     }
 
     /// The relevance a packed rank stands for, with the score kept beside it.
@@ -129,7 +140,7 @@ impl PartialOrd for Relevance {
 
 impl Ord for Relevance {
     fn cmp(&self, other: &Relevance) -> Ordering {
-        self.pack().cmp(&other.pack()).then(self.score.cmp(&other.score))
+        self.sort_key().cmp(&other.sort_key())
     }
 }
 
@@ -162,6 +173,16 @@ mod tests {
         assert!(picked > relevance(Tier::Word, Place::Name, 0, 1000, 1100), "picks before popularity");
         assert!(relevance(Tier::Word, Place::Name, 0, 5, 1) > relevance(Tier::Word, Place::Name, 0, 4, 9000));
         assert!(relevance(Tier::Loose, Place::Spread, 0, 0, 0) > relevance(Tier::Lyrics, Place::Name, 1000, 0, 0));
+    }
+
+    #[test]
+    fn sorting_keeps_the_full_score_below_all_other_criteria() {
+        let rank = |popularity, score| relevance(Tier::Word, Place::Name, 0, popularity, score);
+        let at_limit = rank(0, (1 << SCORE_BITS) - 1);
+        let above = rank(0, u32::MAX);
+        assert_eq!(at_limit.pack(), above.pack());
+        assert!(at_limit.sort_key() < above.sort_key());
+        assert!(above.sort_key() < rank(1, 0).sort_key());
     }
 
     #[test]
