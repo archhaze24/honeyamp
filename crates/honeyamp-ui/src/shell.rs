@@ -692,6 +692,7 @@ pub struct Shell {
     laid_out: bool,
     /// The side panel that has the keyboard, whose edge is lit.
     focused: Option<ShellSide>,
+    panel_glow: theme::SoftShadow,
 }
 
 /// The narrowest the content between the panels may get before a panel gives way.
@@ -755,6 +756,7 @@ impl Shell {
             panel_swipe: None,
             laid_out: false,
             focused: None,
+            panel_glow: theme::SoftShadow::default(),
         }
     }
 
@@ -1402,8 +1404,14 @@ impl Render for Shell {
                 .children(panel_overlay(side))
         };
         let glow = |width: f32, side: ShellSide| {
-            (focused == Some(side))
-                .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.24, ..palette.accent_soft }, 18.0, 0.0)))
+            (focused == Some(side)).then(|| {
+                let color = Rgba { a: 0.24, ..palette.accent_soft };
+                if Theme::global(cx).is_animating(now) {
+                    outline(width).shadow(theme::glow(color, 18., 0.))
+                } else {
+                    outline(width).child(self.panel_glow.glow_layer(radius::CARD, 18., color))
+                }
+            })
         };
         let panel_room = |side: ShellSide, exposure: f32, swiping: bool, shown: f32| {
             let (view, panel_width, room_width) = match side {

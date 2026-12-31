@@ -51,19 +51,28 @@ impl SoftShadow {
     /// Paint behind the next child, which fills the same bounds. The opacity
     /// stays on the layer so the image can be reused throughout a fade.
     pub fn drop_layer(&self, corner: f32, y: f32, blur: f32, spread: f32, alpha: f32) -> gpui::Div {
+        self.layer(corner, y, blur, spread, Rgba { r: 0., g: 0., b: 0., a: alpha })
+    }
+
+    pub(crate) fn glow_layer(&self, corner: f32, blur: f32, color: Rgba) -> gpui::Div {
+        self.layer(corner, 0., blur, 0., color)
+    }
+
+    fn layer(&self, corner: f32, y: f32, blur: f32, spread: f32, color: Rgba) -> gpui::Div {
         let shadow = self.clone();
         let image = canvas(
             |_, _, _| (),
             move |bounds, _, window, cx| {
                 let shape = (bounds + point(px(0.), px(y))).dilate(px(spread));
-                let black = Rgba { r: 0., g: 0., b: 0., a: 1. };
-                if !shadow.paint(shape, corner, blur, black, window, cx) {
-                    let native = crate::theme::drop_shadow(y, blur, spread, 1.);
+                let tint = Rgba { a: 1., ..color };
+                if !shadow.paint(shape, corner, blur, tint, window, cx) {
+                    let mut native = crate::theme::drop_shadow(y, blur, spread, 1.);
+                    native[0].color = tint.into();
                     window.paint_drop_shadows(bounds, Corners::all(px(corner)), &native);
                 }
             },
         );
-        div().absolute().inset_0().opacity(alpha).child(image.size_full())
+        div().absolute().inset_0().opacity(color.a).child(image.size_full())
     }
 
     pub(crate) fn sample(
