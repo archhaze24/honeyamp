@@ -2006,8 +2006,8 @@ impl AlbumGrid {
         }
         let layout = &prepared.layout;
         let cols = layout.cols;
-        if !self.portraits && layout.rows > 0 {
-            self.shadow.prepare(layout.cover, cx);
+        if layout.rows > 0 {
+            self.shadow.prepare(layout.cover, self.portraits, cx);
         }
 
         // Positions land on device pixels of the window, not only of the grid: the
@@ -2613,7 +2613,7 @@ impl AlbumGrid {
         });
         let (cell, hover) = hover_surface(("album", key.0), window, cx, pointer);
         let fade = place.top < COVER_SHADOW_TAIL + SHADOW_FADE as f32;
-        let cached = if self.portraits { None } else { self.shadow.image(side) };
+        let cached = self.shadow.image(side);
         let separate = fade || cached.is_some();
         let native_shadow = if separate { Vec::new() } else { cover_shadow() };
         let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07 + hover * 0.26), native_shadow);

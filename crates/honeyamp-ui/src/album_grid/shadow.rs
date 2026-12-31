@@ -22,15 +22,17 @@ const TAIL: f32 = 3. * BLUR + GUTTER;
 #[derive(Default)]
 pub(super) struct Shadow {
     side: u32,
+    portrait: bool,
     image: Option<Arc<RenderImage>>,
 }
 
 impl Shadow {
-    pub(super) fn prepare(&mut self, side: f32, cx: &App) {
+    pub(super) fn prepare(&mut self, side: f32, portrait: bool, cx: &App) {
         let side = side.round() as u32;
-        if self.side != side {
+        if self.side != side || self.portrait != portrait {
             self.side = side;
-            self.image = rasterize(side);
+            self.portrait = portrait;
+            self.image = rasterize(side, portrait);
             ImageStore::track_option(cx, self.image.as_ref());
         }
     }
@@ -59,13 +61,14 @@ pub(super) fn paint(window: &mut Window, bounds: Bounds<Pixels>, image: &Arc<Ren
 
 // Raph Levien's blurred rounded rectangle, specialized to a square with
 // four equal corners. This is the same profile GPUI draws during a reflow.
-fn rasterize(side: u32) -> Option<Arc<RenderImage>> {
+fn rasterize(side: u32, portrait: bool) -> Option<Arc<RenderImage>> {
     if !(64..=512).contains(&side) {
         return None;
     }
     let half = side as f32 * 0.5 - INSET;
     let sigma = BLUR * std::f32::consts::SQRT_2;
-    let corner = radius::COVER;
+    // GPUI keeps the original corner radius when it insets the shadow.
+    let corner = if portrait { side as f32 * 0.5 } else { radius::COVER };
     let outer = corner.hypot(2. * sigma).min(half);
     let inner = corner.hypot(1.15 * sigma).min(half);
     let exponent = 2. * outer / inner;
@@ -80,7 +83,13 @@ fn rasterize(side: u32) -> Option<Arc<RenderImage>> {
         let v = axis(y);
         for x in 0..=y {
             let u = axis(x);
-            let d = if v <= 0. { u } else { (u.powf(exponent) + v.powf(exponent)).powf(exponent.recip()) } - outer;
+            let d = if v <= 0. {
+                u
+            } else if exponent == 2. {
+                (u * u + v * v).sqrt()
+            } else {
+                (u.powf(exponent) + v.powf(exponent)).powf(exponent.recip())
+            } - outer;
             let alpha = peak * (erf((2. * half + d) / sigma) - erf(d / sigma));
             let byte = (255. * alpha).round() as u8;
             for i in [x, width - x - 1] {
@@ -101,41 +110,63 @@ mod tests {
     #[test]
     fn the_shadow_has_a_transparent_border_and_equal_corners() {
         for side in [64, 103, 144, 185, 301, 512] {
-            let image = rasterize(side).unwrap();
-            let width = image.size(0).width.0 as usize;
-            let rgba = image.as_bytes(0).unwrap();
-            let alpha = |x: usize, y: usize| rgba[(y * width + x) * 4 + 3];
-            for i in 0..width {
-                assert_eq!(alpha(0, i), 0);
-                assert_eq!(alpha(i, 0), 0);
-                for j in 0..width.div_ceil(2) {
-                    assert_eq!(alpha(i, j), alpha(j, i));
-                    assert_eq!(alpha(i, j), alpha(i, width - 1 - j));
+            for portrait in [false, true] {
+                let image = rasterize(side, portrait).unwrap();
+                let width = image.size(0).width.0 as usize;
+                let rgba = image.as_bytes(0).unwrap();
+                let alpha = |x: usize, y: usize| rgba[(y * width + x) * 4 + 3];
+                for i in 0..width {
+                    assert_eq!(alpha(0, i), 0);
+                    assert_eq!(alpha(i, 0), 0);
+                    for j in 0..width.div_ceil(2) {
+                        assert_eq!(alpha(i, j), alpha(j, i));
+                        assert_eq!(alpha(i, j), alpha(i, width - 1 - j));
+                    }
                 }
             }
         }
-        assert!(rasterize(1).is_none());
-        assert!(rasterize(u32::MAX).is_none());
+        assert!(rasterize(1, false).is_none());
+        assert!(rasterize(u32::MAX, false).is_none());
     }
 
     #[test]
     fn clipped_texels_are_within_one_alpha_level_of_transparent() {
         for side in [64, 65, 103, 134, 144, 185, 301, 511, 512] {
-            let image = rasterize(side).unwrap();
-            let width = image.size(0).width.0 as usize;
-            let rgba = image.as_bytes(0).unwrap();
-            let stride = (side as f32 - 2. * INSET + 2. * TAIL) / width as f32;
-            // Include the adjacent texel used by the bilinear filter.
-            let rows = (CLIP / stride + 0.5).ceil() as usize;
-            for pixel in &rgba.as_chunks::<4>().0[..width * rows] {
-                assert!(pixel[3] <= 1, "side {side}, alpha {}", pixel[3]);
+            for portrait in [false, true] {
+                let image = rasterize(side, portrait).unwrap();
+                let width = image.size(0).width.0 as usize;
+                let rgba = image.as_bytes(0).unwrap();
+                let stride = (side as f32 - 2. * INSET + 2. * TAIL) / width as f32;
+                // Include the adjacent texel used by the bilinear filter.
+                let rows = (CLIP / stride + 0.5).ceil() as usize;
+                for pixel in &rgba.as_chunks::<4>().0[..width * rows] {
+                    assert!(pixel[3] <= 1, "side {side}, alpha {}", pixel[3]);
+                }
             }
         }
     }
 
     #[test]
+    fn a_portrait_keeps_a_circular_shadow_at_the_same_inset() {
+        let cover = rasterize(144, false).unwrap();
+        let portrait = rasterize(144, true).unwrap();
+        assert_eq!(cover.size(0), portrait.size(0));
+        let width = portrait.size(0).width.0 as usize;
+        let center = width / 2;
+        let alpha = |image: &RenderImage, x: usize, y: usize| {
+            image.as_bytes(0).unwrap()[4 * ((center + y) * width + center + x) + 3]
+        };
+        // At the same distance from the centre a portrait looks the same
+        // on the diagonal as on the horizontal axis.
+        for (x, y) in [(18, 24), (24, 18)] {
+            assert!(alpha(&portrait, x, y).abs_diff(alpha(&portrait, 30, 0)) <= 2);
+            assert!(alpha(&portrait, x, y) < alpha(&cover, x, y));
+        }
+    }
+
+    #[test]
     fn a_cover_fades_along_the_gaussian_profile() {
-        let image = rasterize(144).unwrap();
+        let image = rasterize(144, false).unwrap();
         let width = image.size(0).width.0 as usize;
         let rgba = image.as_bytes(0).unwrap();
         let center = width / 2;
