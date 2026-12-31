@@ -2,8 +2,10 @@
 //! applications have the focus. Option+Space opens the search popup by default on macOS.
 //! On Linux and Windows the default is Ctrl+Alt+Space.
 //!
-//! - macOS, Windows and X11: the `global-hotkey` crate (Carbon hotkeys on macOS,
-//!   `RegisterHotKey` on Windows, key grabs on X11). On Windows the media keys (Play/Pause,
+//! - X11: register only the configured key combinations on the root window.
+//!   The listener sleeps until the X server sends an event.
+//! - macOS and Windows: the `global-hotkey` crate (Carbon hotkeys on macOS,
+//!   `RegisterHotKey` on Windows). On Windows the media keys (Play/Pause,
 //!   Next, Previous, Stop) are registered the same way, as honeyamp does not offer
 //!   itself to the system's media controls there.
 //! - Wayland: the GlobalShortcuts interface of the desktop portal, where the desktop
@@ -22,11 +24,18 @@ use honeyamp_core::config::Hotkeys;
 use honeyamp_core::keys::{Key, KeyStroke};
 
 use crate::app::AppEvent;
+#[cfg(not(target_os = "linux"))]
 use crate::dispatch::{Action, Origin};
 use crate::log;
 
+#[cfg(target_os = "linux")]
+mod x11;
+
 /// Keeps the hotkeys registered; dropping it unregisters them.
 pub(crate) struct HotkeyGuard {
+    #[cfg(target_os = "linux")]
+    _listener: gpui::Task<()>,
+    #[cfg(not(target_os = "linux"))]
     _manager: global_hotkey::GlobalHotKeyManager,
 }
 
@@ -39,7 +48,7 @@ const MEDIA_KEYS: [(&str, Command); 4] = [
     ("MediaTrackPrevious", Command::Previous),
     ("MediaStop", Command::Stop),
 ];
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(target_os = "windows"), any(test, not(target_os = "linux"))))]
 const MEDIA_KEYS: [(&str, Command); 0] = [];
 
 /// Registers the hotkeys. Runs on the main thread: the macOS backend installs its
@@ -56,25 +65,36 @@ pub(crate) fn register(
         return None;
     }
     #[cfg(target_os = "linux")]
-    if cx.compositor_name() == "Wayland" {
+    {
         use gpui::AppContext as _;
-
-        let executor = cx.background_executor().clone();
-        cx.background_spawn(portal::run(bindings, events, executor)).detach();
-        return None;
+        if cx.compositor_name() == "Wayland" {
+            let executor = cx.background_executor().clone();
+            cx.background_spawn(portal::run(bindings, events, executor)).detach();
+            return None;
+        }
+        let listener = cx.background_spawn(async move {
+            if let Err(error) = x11::listen(bindings, events).await {
+                log::warn(format_args!("no global hotkeys: {error}"));
+            }
+        });
+        Some(HotkeyGuard { _listener: listener })
     }
-    let _ = cx;
-    match native(&bindings, events) {
-        Ok(manager) => Some(HotkeyGuard { _manager: manager }),
-        Err(error) => {
-            log::warn(format_args!("no global hotkeys: {error}"));
-            None
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = cx;
+        match native(&bindings, events) {
+            Ok(manager) => Some(HotkeyGuard { _manager: manager }),
+            Err(error) => {
+                log::warn(format_args!("no global hotkeys: {error}"));
+                None
+            }
         }
     }
 }
 
 /// A key in the notation of the `global-hotkey` crate, such as `alt+space`, or `None`
 /// for a key it has no name for.
+#[cfg(any(test, not(target_os = "linux")))]
 fn native_name(stroke: &KeyStroke) -> Option<String> {
     let key = match stroke.key {
         Key::Char(c) if c.is_ascii_alphanumeric() || "`\\[],=-.';/".contains(c) => c.to_ascii_uppercase().to_string(),
@@ -107,6 +127,7 @@ fn native_name(stroke: &KeyStroke) -> Option<String> {
     Some(parts.join("+"))
 }
 
+#[cfg(not(target_os = "linux"))]
 fn native(
     bindings: &[(KeyStroke, Command)],
     events: async_channel::Sender<AppEvent>,
@@ -145,8 +166,7 @@ fn native(
             Err(error) => log::warn(format_args!("the hotkey {stroke} cannot be registered: {error}")),
         }
     }
-    // The handler runs on the thread the backend reports on (the main thread on macOS,
-    // a thread of its own on X11); the channel wakes the app's event task.
+    // The channel wakes the app's event task on the main thread.
     GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
         if event.state != HotKeyState::Pressed {
             return;

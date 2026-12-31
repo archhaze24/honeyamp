@@ -44,7 +44,7 @@ thiserror = "2"
 tempfile = "3"
 url = "2"
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 global-hotkey = "0.11"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
@@ -108,7 +108,9 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # Publish native file clipboard offers on Wayland and X11.
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-x11rb = "0.13"
+# Listen for shortcuts on X11 with the same connection API as the clipboard.
+x11rb = { version = "0.13", features = ["xkb"] }
+xkeysym = "0.2"
 # Desktop portals for Wayland shortcuts and Flatpak launch at login.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "background", "global_shortcuts"] }
 # Bound the startup call to systemd using the same I/O backend as ashpd.
@@ -117,6 +119,8 @@ async-io = "2"
 mpris-server = "0.11"
 
 [dev-dependencies]
+# Exercise the macOS and Windows hotkey names on Linux too.
+global-hotkey = "0.11"
 wat = "1"
 
 [build-dependencies]
