@@ -337,7 +337,7 @@ pub struct Power {
     pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
     timers: FrameTimers,
     refreshes: RefCell<HashMap<WindowId, Weak<RefreshBatch>>>,
-    playback: Cell<Option<(WindowId, Instant)>>,
+    playback: RefCell<Option<Rc<RefreshBatch>>>,
 }
 
 impl Global for Power {}
@@ -534,8 +534,8 @@ impl Power {
 /// already requested by this window, never input or a change of track.
 pub fn playback_update<T: 'static>(id: WindowId, cx: &mut Context<T>, update: impl FnOnce(&mut Context<T>)) {
     let Some(power) = cx.try_global::<Power>() else { return update(cx) };
-    // Use one cutoff for all the views showing this position.
-    let previous = power.playback.replace(Some((id, Instant::now())));
+    let batch = power.upcoming(id, interval(30), Instant::now());
+    let previous = power.playback.replace(batch);
     update(cx);
     cx.global::<Power>().playback.replace(previous);
 }
@@ -543,60 +543,27 @@ pub fn playback_update<T: 'static>(id: WindowId, cx: &mut Context<T>, update: im
 /// Notify only once if several position updates fall in the same display frame.
 pub fn notify_playback<T: 'static>(cx: &mut Context<T>) {
     if let Some(power) = cx.try_global::<Power>()
-        && let Some((id, now)) = power.playback.get()
+        && let Some(batch) = power.playback.borrow().as_ref()
     {
-        if let Some(batch) = power.upcoming(id, interval(30), now) {
-            batch.add(cx.entity_id());
-            return;
-        }
-        if power.timers.follow(id, cx.entity_id(), now) {
-            return;
-        }
+        batch.add(cx.entity_id());
+        return;
     }
     cx.notify();
 }
 
 /// One wakeup per tick, even when several views requested that frame.
 #[derive(Clone, Default)]
-struct FrameTimers(Rc<RefCell<HashMap<Instant, TimedFrame>>>);
-
-#[derive(Default)]
-struct TimedFrame {
-    reminders: Vec<FrameReminder>,
-    playback: Vec<EntityId>,
-}
+struct FrameTimers(Rc<RefCell<HashMap<Instant, Vec<FrameReminder>>>>);
 
 impl FrameTimers {
     fn schedule(&self, reminder: FrameReminder) -> bool {
         let mut timers = self.0.borrow_mut();
         let batch = timers.entry(reminder.deadline).or_default();
-        batch.reminders.push(reminder);
-        batch.reminders.len() == 1
+        batch.push(reminder);
+        batch.len() == 1
     }
 
-    // Fixed-rate meters use timers instead of display callbacks. If this
-    // window is about to draw anyway, let that frame show the new position.
-    // Keep these notifications independent of any superseded animation.
-    fn follow(&self, id: WindowId, view: EntityId, now: Instant) -> bool {
-        let mut timers = self.0.borrow_mut();
-        let latest = now + interval(60);
-        let next = timers
-            .iter_mut()
-            .filter(|(at, frame)| {
-                **at <= latest
-                    && frame.reminders.iter().any(|r| {
-                        r.timer.is_some_and(|(window, period)| window == id && period <= interval(30)) && r.is_current()
-                    })
-            })
-            .min_by_key(|(at, _)| **at);
-        let Some((_, frame)) = next else { return false };
-        if !frame.playback.contains(&view) {
-            frame.playback.push(view);
-        }
-        true
-    }
-
-    fn take(&self, deadline: Instant) -> TimedFrame {
+    fn take(&self, deadline: Instant) -> Vec<FrameReminder> {
         self.0.borrow_mut().remove(&deadline).unwrap_or_default()
     }
 }
@@ -720,12 +687,9 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                     Pace::Marker | Pace::Playing => "Pace: marker",
                     Pace::Gap => "Pace: lyrics gap",
                 };
-                let _work = crate::debug::ui_work(cx, if batch.reminders.len() > 1 { "Pace: shared" } else { source });
-                for reminder in batch.reminders {
+                let _work = crate::debug::ui_work(cx, if batch.len() > 1 { "Pace: shared" } else { source });
+                for reminder in batch {
                     reminder.notify(cx);
-                }
-                for view in batch.playback {
-                    cx.notify(view);
                 }
             });
         })
@@ -825,36 +789,6 @@ mod tests {
     }
 
     #[test]
-    fn playback_joins_only_the_next_fast_tick_in_its_own_window() {
-        let timers = FrameTimers::default();
-        let pending = Rc::new(RefCell::new(HashMap::new()));
-        let start = Instant::now();
-        let at = |ms| start + Duration::from_millis(ms);
-        let window = WindowId::from(1);
-        let position = EntityId::from(10);
-        let schedule = |id, ms, fps, owner| {
-            let mut r = FrameReminder::reserve(EntityId::from(id), at(ms), &pending).unwrap();
-            r.timer = Some((owner, interval(fps)));
-            timers.schedule(r);
-        };
-        schedule(1, 1, 60, WindowId::from(2));
-        schedule(2, 2, 15, window);
-        schedule(3, 17, 30, window);
-        assert!(!timers.follow(window, position, start));
-        schedule(4, 12, 30, window);
-        schedule(5, 6, 60, window);
-        assert!(timers.follow(window, position, start));
-        assert!(timers.follow(window, position, start));
-        // Replacing the meter request must not lose the position or let
-        // another playback update attach to the obsolete tick.
-        schedule(5, 3, 15, window);
-        let elapsed = EntityId::from(11);
-        assert!(timers.follow(window, elapsed, start));
-        assert_eq!(timers.take(at(6)).playback, [position]);
-        assert_eq!(timers.take(at(12)).playback, [elapsed]);
-    }
-
-    #[test]
     fn fixed_rates_still_share_a_timer_after_a_day() {
         let timers = FrameTimers::default();
         let pending = Rc::new(RefCell::new(HashMap::new()));
@@ -872,7 +806,7 @@ mod tests {
         let earlier = deadline(0, 60);
         assert!(timers.schedule(reserve(1, earlier)));
         drop(timers.take(earlier));
-        let batch = timers.take(slow).reminders;
+        let batch = timers.take(slow);
         assert_eq!(batch.len(), 2);
         assert!(!batch[0].is_current());
         assert!(batch[1].is_current());
