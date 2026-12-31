@@ -1,4 +1,6 @@
+// Modified for honeyamp to support partial redraws of the main window.
 mod cosmic_text_system;
+mod retained;
 mod wgpu_atlas;
 mod wgpu_context;
 mod wgpu_renderer;

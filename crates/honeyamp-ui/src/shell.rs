@@ -652,6 +652,7 @@ impl CoverFlight {
 
 /// The main window layout.
 pub struct Shell {
+    damage: honeyamp_damage::WindowPolicy,
     slots: ShellSlots,
     title_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     left_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
@@ -727,6 +728,7 @@ impl Shell {
         .detach();
         Self {
             slots,
+            damage: honeyamp_damage::WindowPolicy::claim(),
             title_underlay: None,
             left_overlay: None,
             right_overlay: None,
@@ -1314,6 +1316,7 @@ impl Render for Shell {
         if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
             self.overlay = None;
         }
+        self.damage.enable(self.can_share_meter_frame());
         // Once the overlay covers the window, the UI underneath can stop drawing.
         let obscured = lyrics_swipe.is_none()
             && self.overlay.is_some()

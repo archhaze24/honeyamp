@@ -40,6 +40,7 @@ rustPlatform.buildRustPackage {
       ./Cargo.lock
       ./LICENSE
       ./crates
+      ./vendor
       ./assets
       ./packaging/linux
       ./packaging/about.toml

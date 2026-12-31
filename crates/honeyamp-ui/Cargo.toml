@@ -19,6 +19,7 @@ runtime-shaders = ["gpui_platform/runtime_shaders"]
 [dependencies]
 honeyamp-i18n = { path = "../honeyamp-i18n" }
 gpui.workspace = true
+honeyamp-damage = { path = "../honeyamp-damage" }
 # `wayland` and `x11` only reach the Linux backend and `font-kit` only the
 # macOS one, so the same line builds on both systems.
 gpui_platform = { workspace = true, features = ["wayland", "x11", "font-kit"] }

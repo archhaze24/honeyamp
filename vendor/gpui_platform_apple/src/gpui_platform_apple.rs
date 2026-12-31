@@ -1,3 +1,4 @@
+// Modified for honeyamp to support partial redraws of the main window.
 #![cfg(any(target_os = "macos", target_os = "ios"))]
 //! Shared Apple rendering, task dispatch, and system services for GPUI.
 //!
@@ -11,6 +12,7 @@ pub mod keychain;
 mod metal_atlas;
 pub mod metal_renderer;
 pub mod process_info;
+mod retained;
 
 #[cfg(feature = "font-kit")]
 mod open_type;

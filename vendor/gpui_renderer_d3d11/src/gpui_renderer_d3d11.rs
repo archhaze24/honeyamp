@@ -1,8 +1,10 @@
+// Modified for honeyamp to support partial redraws of the main window.
 #![cfg(target_os = "windows")]
 
 mod directx_atlas;
 mod directx_devices;
 mod directx_renderer;
+mod retained;
 
 use std::sync::{
     Arc,

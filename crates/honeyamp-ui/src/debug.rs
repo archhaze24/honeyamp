@@ -350,6 +350,7 @@ pub fn set_overlay(cx: &mut App, on: bool) {
 pub fn start_trace(cx: &mut App, length: Duration) -> std::ops::Range<Instant> {
     let start = Instant::now();
     let until = start + length;
+    honeyamp_damage::measure::start_trace(until);
     cx.default_global::<Profiler>().state.get_mut().trace =
         Some(Trace { start, until, events: Vec::new(), ui_work: Arc::default(), dropped_events: 0 });
     start..until
@@ -393,6 +394,7 @@ pub struct TraceEnergy {
 
 /// A completed recording ready to serialize outside the UI thread.
 pub struct CompletedTrace {
+    redraw: Option<honeyamp_damage::measure::Redraw>,
     trace: Trace,
     names: HashMap<WindowId, &'static str>,
 }
@@ -400,7 +402,7 @@ pub struct CompletedTrace {
 impl CompletedTrace {
     /// Serializes the recording in Chrome trace format, with summary and energy metadata.
     pub fn to_json(self, version: &str, energy: Option<TraceEnergy>) -> String {
-        chrome_json(&self.trace, &self.names, version, energy)
+        chrome_json(&self.trace, &self.names, version, energy, self.redraw)
     }
 }
 
@@ -411,7 +413,7 @@ pub fn finish_trace(cx: &mut App) -> Option<CompletedTrace> {
     if !state.collecting() {
         state.windows.clear();
     }
-    Some(CompletedTrace { trace, names: state.names.clone() })
+    Some(CompletedTrace { trace, names: state.names.clone(), redraw: honeyamp_damage::measure::finish_trace() })
 }
 
 /// Keeps how long `what` took, ending now: the overlay shows the last of each, a trace
@@ -791,6 +793,7 @@ fn chrome_json(
     names: &HashMap<WindowId, &'static str>,
     version: &str,
     energy: Option<TraceEnergy>,
+    redraw: Option<honeyamp_damage::measure::Redraw>,
 ) -> String {
     let micros = |at: Instant| at.saturating_duration_since(trace.start).as_secs_f64() * 1e6;
     // Quantize both endpoints before deriving the duration. Whole microseconds
@@ -878,13 +881,22 @@ fn chrome_json(
     metadata.extend(events);
     let intervals = intervals::json(trace, names, &work.spans, work.dropped);
     let energy = energy_json(energy);
+    let redraw = redraw.map_or(serde_json::Value::Null, |r| {
+        serde_json::json!({
+            "full_frames": r.full_frames,
+            "partial_frames": r.partial_frames,
+            "copied_frames": r.copied_frames,
+            "window_pixels": r.window_pixels,
+            "redrawn_pixels": r.redrawn_pixels,
+        })
+    });
     let build = serde_json::json!({
         "version": version,
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
     });
     format!(
-        "{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\",\"frame_intervals\":{intervals},\"energy\":{energy},\"build\":{build}}}\n",
+        "{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\",\"frame_intervals\":{intervals},\"main_redraw\":{redraw},\"energy\":{energy},\"build\":{build}}}\n",
         metadata.join(",\n")
     )
 }
@@ -1057,9 +1069,18 @@ mod tests {
             dropped_events: 0,
         };
         let version = "1.2.3-dev+1234567";
-        let json = chrome_json(&trace, &HashMap::from([(window, "main")]), version, None);
+        let redraw = honeyamp_damage::measure::Redraw {
+            full_frames: 1,
+            partial_frames: 4,
+            copied_frames: 2,
+            window_pixels: 7000,
+            redrawn_pixels: 1400,
+        };
+        let json = chrome_json(&trace, &HashMap::from([(window, "main")]), version, None, Some(redraw));
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed["build"]["version"], version);
+        assert_eq!(parsed["main_redraw"]["partial_frames"], 4);
+        assert_eq!(parsed["main_redraw"]["redrawn_pixels"], 1400);
         assert_eq!(parsed["build"]["os"], std::env::consts::OS);
         assert_eq!(parsed["build"]["arch"], std::env::consts::ARCH);
         assert!(json.starts_with("{\"traceEvents\":["), "{json}");
@@ -1100,7 +1121,8 @@ mod tests {
             })),
             dropped_events: 0,
         };
-        let json = CompletedTrace { trace, names: HashMap::from([(window, "main")]) }.to_json("1.2.3", None);
+        let json =
+            CompletedTrace { redraw: None, trace, names: HashMap::from([(window, "main")]) }.to_json("1.2.3", None);
         assert!(json.contains(r#""tid":3,"args":{"name":"main window scheduling"}"#));
         let slices: Vec<_> = json
             .lines()

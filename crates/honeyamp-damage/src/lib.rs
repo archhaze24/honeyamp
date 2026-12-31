@@ -1,0 +1,354 @@
+//! Compare consecutive GPUI scenes for one window. Work in physical pixels.
+//! No colour, font, shadow or time information is approximated.
+
+mod history;
+pub mod measure;
+#[cfg(test)]
+mod tests;
+
+pub use history::{History, Repaint};
+
+use gpui::{
+    Bounds, ContentMask, MonochromeSprite, PolychromeSprite, Primitive, Quad, ScaledPixels, Scene, Shadow,
+    SubpixelSprite, TransformationMatrix, Underline,
+};
+use std::{
+    cell::RefCell,
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering},
+    },
+};
+
+thread_local! {
+    static CREATED: RefCell<WindowPolicy> = RefCell::default();
+}
+
+/// GPUI creates the platform renderer and then builds the root view in one
+/// synchronous window update. Only the main view claims its renderer.
+#[derive(Clone, Default)]
+pub struct WindowPolicy(Option<Arc<AtomicU8>>);
+
+impl WindowPolicy {
+    const FULL: u8 = 1;
+    const PARTIAL: u8 = 2;
+
+    fn register() -> Self {
+        let policy = Self(Some(Arc::default()));
+        CREATED.set(policy.clone());
+        policy
+    }
+
+    pub fn claim() -> Self {
+        CREATED.take()
+    }
+
+    pub fn enable(&self, active: bool) {
+        if let Some(flag) = &self.0 {
+            flag.store(if active { Self::PARTIAL } else { Self::FULL }, Ordering::Relaxed);
+        }
+    }
+
+    fn mode(&self) -> u8 {
+        self.0.as_ref().map_or(0, |flag| flag.load(Ordering::Relaxed))
+    }
+
+    fn enabled(&self) -> bool {
+        self.mode() == Self::PARTIAL
+    }
+}
+
+/// A half-open rectangle in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: u32,
+    pub y: u32,
+    right: u32,
+    bottom: u32,
+}
+
+impl Rect {
+    pub fn screen(width: u32, height: u32) -> Self {
+        Self { x: 0, y: 0, right: width, bottom: height }
+    }
+
+    pub fn width(self) -> u32 {
+        self.right - self.x
+    }
+
+    pub fn height(self) -> u32 {
+        self.bottom - self.y
+    }
+
+    fn area(self) -> u64 {
+        u64::from(self.width()) * u64::from(self.height())
+    }
+
+    fn overlaps(self, other: Self) -> bool {
+        self.x < other.right && other.x < self.right && self.y < other.bottom && other.y < self.bottom
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            x: self.x.min(other.x),
+            y: self.y.min(other.y),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+
+    fn without(self, cut: Self, out: &mut Vec<Self>) {
+        if !self.overlaps(cut) {
+            out.push(self);
+            return;
+        }
+        let inner = Self { y: self.y.max(cut.y), bottom: self.bottom.min(cut.bottom), ..self };
+        if self.y < inner.y {
+            out.push(Self { bottom: inner.y, ..self });
+        }
+        if inner.bottom < self.bottom {
+            out.push(Self { y: inner.bottom, ..self });
+        }
+        if self.x < cut.x {
+            out.push(Self { right: cut.x, ..inner });
+        }
+        if self.right > cut.right {
+            out.push(Self { x: cut.right, ..inner });
+        }
+    }
+
+    fn clip(self, bounds: Bounds<ScaledPixels>) -> Option<Self> {
+        let edges = [bounds.left().0, bounds.top().0, bounds.right().0, bounds.bottom().0];
+        if !edges.iter().all(|v| v.is_finite()) {
+            return Some(self);
+        }
+        let [l, t, r, b] = edges;
+        if r <= l || b <= t {
+            return None;
+        }
+        // Include the outer pixel of antialiased edges.
+        let rect = Self {
+            x: (l.floor() as u32).saturating_sub(1),
+            y: (t.floor() as u32).saturating_sub(1),
+            right: (r.ceil() as u32).saturating_add(1).min(self.right),
+            bottom: (b.ceil() as u32).saturating_add(1).min(self.bottom),
+        };
+        (rect.x < rect.right && rect.y < rect.bottom).then_some(rect)
+    }
+}
+
+/// Scissors cannot overlap, including where two moving objects cross.
+pub struct Damage {
+    screen: Rect,
+    pub changed: Vec<Rect>,
+    unchanged: Vec<Rect>,
+}
+
+impl Damage {
+    fn new(screen: Rect) -> Self {
+        Self { screen, changed: Vec::new(), unchanged: Vec::new() }
+    }
+
+    fn is_full(&self) -> bool {
+        self.changed.as_slice() == [self.screen]
+    }
+
+    fn add(&mut self, bounds: Bounds<ScaledPixels>) {
+        if self.is_full() {
+            return;
+        }
+        let Some(mut region) = self.screen.clip(bounds) else { return };
+        let mut i = 0;
+        while i < self.changed.len() {
+            let other = self.changed[i];
+            let joined = other.union(region);
+            if region.overlaps(other) || joined.area() <= region.area() + other.area() + 1024 {
+                self.changed.swap_remove(i);
+                region = joined;
+                i = 0;
+            } else {
+                i += 1;
+            }
+        }
+        self.changed.push(region);
+        if self.changed.len() > 12 {
+            self.changed.clear();
+            self.changed.push(self.screen);
+        }
+    }
+
+    fn finish(mut self) -> Option<Self> {
+        let pixels = self.changed.iter().map(|r| r.area()).sum::<u64>();
+        if pixels * 2 > self.screen.area() {
+            return None;
+        }
+        let mut scratch = Vec::new();
+        self.unchanged.push(self.screen);
+        for &rect in &self.changed {
+            for other in self.unchanged.drain(..) {
+                other.without(rect, &mut scratch);
+            }
+            std::mem::swap(&mut self.unchanged, &mut scratch);
+        }
+        Some(self)
+    }
+
+    /// Keep the original geometry, depth order, masks and atlas coordinates.
+    /// The backend scissors draws to the changed regions without rescaling them.
+    pub fn visible(&self, scene: &Scene) -> Scene {
+        let mut visible = Scene::default();
+        if self.changed.is_empty() {
+            return visible;
+        }
+        macro_rules! copy {
+            ($($list:ident),*) => { $(
+                visible.$list.extend(scene.$list.iter().filter(|item| {
+                    self.screen.clip(item.footprint()).is_some_and(|b| self.changed.iter().any(|r| r.overlaps(b)))
+                }).copied());
+            )* };
+        }
+        copy!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
+        visible.paths.clone_from(&scene.paths);
+        visible
+    }
+}
+
+trait Paint: Copy {
+    fn same(&self, other: &Self) -> bool;
+    fn footprint(&self) -> Bounds<ScaledPixels>;
+}
+
+fn clipped(
+    b: Bounds<ScaledPixels>,
+    mask: ContentMask<ScaledPixels>,
+    transform: TransformationMatrix,
+) -> Bounds<ScaledPixels> {
+    if transform == TransformationMatrix::unit() { b.intersect(&mask.bounds) } else { mask.bounds }
+}
+
+macro_rules! compare {
+    ($ty:ty, $transform:expr, $($field:ident),*) => {
+        impl Paint for $ty {
+            fn same(&self, other: &Self) -> bool {
+                self.order == other.order && self.bounds == other.bounds && self.content_mask == other.content_mask
+                $(&& self.$field == other.$field)*
+            }
+            fn footprint(&self) -> Bounds<ScaledPixels> {
+                clipped(self.bounds, self.content_mask, ($transform)(self))
+            }
+        }
+    }
+}
+compare!(Quad, |_| TransformationMatrix::unit(), background, border_color, border_style, corner_radii, border_widths);
+compare!(
+    Shadow,
+    |_| TransformationMatrix::unit(),
+    blur_radius,
+    corner_radii,
+    color,
+    shape_bounds,
+    shape_corner_radii,
+    inset
+);
+compare!(Underline, |_| TransformationMatrix::unit(), color, thickness, wavy);
+compare!(PolychromeSprite, |_| TransformationMatrix::unit(), tile, grayscale, opacity, corner_radii);
+compare!(MonochromeSprite, |s: &MonochromeSprite| s.transformation, tile, color, transformation);
+compare!(SubpixelSprite, |s: &SubpixelSprite| s.transformation, tile, color, transformation);
+
+fn update<T: Paint>(old: &mut Vec<T>, new: &[T], dirty: &mut Damage) {
+    if dirty.is_full() {
+        old.clear();
+        old.extend_from_slice(new);
+        return;
+    }
+    if old.len() == new.len() {
+        for (prev, next) in old.iter_mut().zip(new) {
+            if !prev.same(next) {
+                dirty.add(prev.footprint());
+                dirty.add(next.footprint());
+                *prev = *next;
+            }
+        }
+        return;
+    }
+    // An insertion can shift the rest of the draw list without changing its pixels.
+    let prefix = old.iter().zip(new).take_while(|(a, b)| a.same(b)).count();
+    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a.same(b)).count();
+    for primitive in old[prefix..old.len() - suffix].iter().chain(&new[prefix..new.len() - suffix]) {
+        dirty.add(primitive.footprint());
+    }
+    old.truncate(prefix);
+    old.extend_from_slice(&new[prefix..]);
+}
+
+/// The last submitted primitives for one swapchain. Texture data stays on the GPU.
+struct Tracker {
+    policy: WindowPolicy,
+    screen: Option<Rect>,
+    quads: Vec<Quad>,
+    shadows: Vec<Shadow>,
+    underlines: Vec<Underline>,
+    monochrome_sprites: Vec<MonochromeSprite>,
+    subpixel_sprites: Vec<SubpixelSprite>,
+    polychrome_sprites: Vec<PolychromeSprite>,
+    paths: Vec<Bounds<ScaledPixels>>,
+}
+
+impl Default for Tracker {
+    fn default() -> Self {
+        Self {
+            policy: WindowPolicy::register(),
+            screen: None,
+            quads: Vec::new(),
+            shadows: Vec::new(),
+            underlines: Vec::new(),
+            monochrome_sprites: Vec::new(),
+            subpixel_sprites: Vec::new(),
+            polychrome_sprites: Vec::new(),
+            paths: Vec::new(),
+        }
+    }
+}
+
+impl Tracker {
+    fn reset(&mut self) {
+        self.screen = None;
+    }
+
+    /// None means the renderer must draw the whole frame. The first comparable pair
+    /// can populate a cache for subsequent frames.
+    fn diff(&mut self, screen: Rect, scene: &Scene, invalidate: bool) -> Option<Damage> {
+        if !self.policy.enabled()
+            || !scene.surfaces.is_empty()
+            || !scene.native_views.is_empty()
+            || screen.area() == 0
+            || screen.area() > 16 * 1024 * 1024
+        {
+            self.reset();
+            return None;
+        }
+        let mut dirty = Damage::new(screen);
+        let can_reuse = self.screen.replace(screen) == Some(screen) && !invalidate;
+        if !can_reuse {
+            dirty.changed.push(screen);
+        }
+        macro_rules! track {
+            ($($list:ident),*) => { $(
+                update(&mut self.$list, &scene.$list, &mut dirty);
+            )* };
+        }
+        track!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
+        // Path fills may change inside identical bounds, including the moving
+        // strings. Always repaint their old and new extents.
+        for b in self.paths.drain(..) {
+            dirty.add(b);
+        }
+        for path in &scene.paths {
+            let p = Primitive::from(path.clone());
+            let b = p.bounds().intersect(&p.content_mask().bounds);
+            dirty.add(b);
+            self.paths.push(b);
+        }
+        can_reuse.then(|| dirty.finish()).flatten()
+    }
+}

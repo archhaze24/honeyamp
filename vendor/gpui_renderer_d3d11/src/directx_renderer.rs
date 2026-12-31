@@ -1,3 +1,4 @@
+// Modified for honeyamp to support partial redraws of the main window.
 use std::{
     ops::Range,
     slice,
@@ -41,8 +42,9 @@ use windows::{
                 D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC, D3D11_VIEWPORT, ID3D11BlendState,
                 ID3D11Buffer, ID3D11DepthStencilState, ID3D11DepthStencilView, ID3D11Device,
                 ID3D11DeviceContext, ID3D11DeviceContext1, ID3D11PixelShader,
-                ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView,
-                ID3D11Texture2D, ID3D11VertexShader, ID3DUserDefinedAnnotation,
+                ID3D11RasterizerState, ID3D11RenderTargetView, ID3D11SamplerState,
+                ID3D11ShaderResourceView, ID3D11Texture2D, ID3D11VertexShader,
+                ID3DUserDefinedAnnotation,
             },
             DirectComposition::{
                 DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget,
@@ -73,6 +75,8 @@ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
 
 /// Renders GPUI scenes into a window using Direct3D 11.
 pub struct D3D11Renderer {
+    history: honeyamp_damage::History<ID3D11Texture2D>,
+    was_opaque: bool,
     hwnd: HWND,
     atlas: Arc<DirectXAtlas>,
     devices: Option<DirectXRendererDevices>,
@@ -109,6 +113,7 @@ struct DirectXResources {
     // Direct3D rendering objects
     swap_chain: IDXGISwapChain1,
     render_target: Option<ID3D11Texture2D>,
+    clipped: Option<ID3D11RasterizerState>,
     render_target_view: Option<ID3D11RenderTargetView>,
     depth_stencil_texture: ID3D11Texture2D,
     depth_stencil_view: Option<ID3D11DepthStencilView>,
@@ -235,6 +240,8 @@ impl D3D11Renderer {
             width: 1,
             height: 1,
             skip_draws: false,
+            history: honeyamp_damage::History::default(),
+            was_opaque: false,
         })
     }
 
@@ -328,6 +335,7 @@ impl D3D11Renderer {
     }
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
+        self.history.clear();
         let disable_direct_composition = self.direct_composition.is_none();
 
         unsafe {
@@ -406,7 +414,46 @@ impl D3D11Renderer {
             // and so likely do not have the textures anymore that are required for drawing
             return Ok(());
         }
-        self.render(scene, background_appearance)?;
+        let result = self.draw_window(scene, background_appearance);
+        if result.is_err() {
+            self.history.clear();
+        }
+        result
+    }
+
+    fn draw_window(
+        &mut self,
+        scene: &Scene,
+        background_appearance: WindowBackgroundAppearance,
+    ) -> Result<()> {
+        let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
+        if opaque != self.was_opaque {
+            self.history.clear();
+            self.was_opaque = opaque;
+        }
+        let resources = self.resources.as_ref().context("missing resources")?;
+        let devices = self.devices.as_ref().context("missing devices")?;
+        let output = resources
+            .render_target
+            .as_ref()
+            .context("missing render target")?
+            .clone();
+        let screen = honeyamp_damage::Rect::screen(self.width, self.height);
+        let repaint = self.history.plan(scene, screen, self.atlas.revision(), || {
+            resources.clipped.as_ref()?;
+            crate::retained::allocate(&devices.device, &output, screen)
+        });
+        let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
+        let visible = damage.map(|d| d.visible(scene));
+        self.render(
+            visible.as_ref().unwrap_or(scene),
+            background_appearance,
+            damage,
+        )?;
+        if let Some(repaint) = &repaint {
+            let devices = self.devices.as_ref().context("missing devices")?;
+            crate::retained::finish(&devices.device_context, repaint, &output);
+        }
         self.present()
     }
 
@@ -419,6 +466,7 @@ impl D3D11Renderer {
         &mut self,
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
+        damage: Option<&honeyamp_damage::Damage>,
     ) -> Result<()> {
         let depth_scale = quad_depth_scale(scene.quads.len());
         self.pre_draw(
@@ -430,6 +478,31 @@ impl D3D11Renderer {
         )?;
         self.upload_scene_buffers(scene)?;
 
+        if let Some(damage) = damage {
+            let context = &self
+                .devices
+                .as_ref()
+                .context("missing devices")?
+                .device_context;
+            let clipped = self
+                .resources
+                .as_ref()
+                .and_then(|r| r.clipped.as_ref())
+                .context("missing scissor state")?;
+            let scissors = crate::retained::Scissors::new(context, clipped)?;
+            for &rect in &damage.changed {
+                scissors.select(rect);
+                self.set_viewport_depth_range(0.0, 1.0)?;
+                self.draw_region(scene, depth_scale)?;
+            }
+        } else {
+            self.draw_region(scene, depth_scale)?;
+        }
+        self.discard_depth_buffer();
+        Ok(())
+    }
+
+    fn draw_region(&mut self, scene: &Scene, depth_scale: f32) -> Result<()> {
         let annotation = self
             .devices
             .as_ref()
@@ -505,7 +578,6 @@ impl D3D11Renderer {
                 )
             })?;
         }
-        self.discard_depth_buffer();
         Ok(())
     }
 
@@ -527,7 +599,7 @@ impl D3D11Renderer {
             !self.skip_draws,
             "render_to_image unavailable while recovering from a lost device"
         );
-        self.render(scene, background_appearance)?;
+        self.render(scene, background_appearance, None)?;
 
         let devices = self.devices.as_ref().context("devices missing")?;
         let device = &devices.device;
@@ -632,6 +704,7 @@ impl D3D11Renderer {
         if self.width == width && self.height == height {
             return Ok(());
         }
+        self.history.clear();
         self.width = width;
         self.height = height;
 
@@ -974,11 +1047,14 @@ impl DirectXResources {
             depth_stencil_view,
             viewport,
         ) = create_resources(devices, &swap_chain, width, height)?;
-        set_rasterizer_state(&devices.device, &devices.device_context)?;
+        let rasterizer = rasterizer_state(&devices.device, false)?;
+        unsafe { devices.device_context.RSSetState(&rasterizer) };
+        let clipped = rasterizer_state(&devices.device, true).ok();
 
         Ok(Self {
             swap_chain,
             render_target: Some(render_target),
+            clipped,
             render_target_view,
             depth_stencil_texture,
             depth_stencil_view,
@@ -1528,7 +1604,7 @@ fn create_depth_stencil_texture_and_view(
 }
 
 #[inline]
-fn set_rasterizer_state(device: &ID3D11Device, device_context: &ID3D11DeviceContext) -> Result<()> {
+fn rasterizer_state(device: &ID3D11Device, clipped: bool) -> Result<ID3D11RasterizerState> {
     let desc = D3D11_RASTERIZER_DESC {
         FillMode: D3D11_FILL_SOLID,
         CullMode: D3D11_CULL_NONE,
@@ -1537,7 +1613,7 @@ fn set_rasterizer_state(device: &ID3D11Device, device_context: &ID3D11DeviceCont
         DepthBiasClamp: 0.0,
         SlopeScaledDepthBias: 0.0,
         DepthClipEnable: true.into(),
-        ScissorEnable: false.into(),
+        ScissorEnable: clipped.into(),
         MultisampleEnable: true.into(),
         AntialiasedLineEnable: false.into(),
     };
@@ -1546,8 +1622,7 @@ fn set_rasterizer_state(device: &ID3D11Device, device_context: &ID3D11DeviceCont
         device.CreateRasterizerState(&desc, Some(&mut state))?;
         state.unwrap()
     };
-    unsafe { device_context.RSSetState(&rasterizer_state) };
-    Ok(())
+    Ok(rasterizer_state)
 }
 
 // https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_blend_desc

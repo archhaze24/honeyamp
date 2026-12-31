@@ -35,7 +35,7 @@ export PATH="$work:$PATH"
 unset CI HONEYAMP_RELEASE_BUILD CARGO_VERSION ABOUT_VERSION FAIL_GENERATION
 export CARGO_TARGET_DIR="build output"
 repo="$work/source tree"
-set -- Cargo.lock Cargo.toml crates/*/Cargo.toml LICENSE \
+set -- Cargo.lock Cargo.toml crates/*/Cargo.toml vendor/*/Cargo.toml vendor/*/LICENSE-APACHE LICENSE \
   packaging/notices.sh packaging/about.toml packaging/third-party.hbs \
   packaging/extra-attributions.txt crates/honeyamp-ui/assets/fonts/inter/LICENSE.txt \
   crates/honeyamp-ui/assets/icons/lucide/LICENSE
@@ -75,6 +75,9 @@ cmp expected "$notices"
 # The Mac's sh can keep a function's variable assignments after it returns.
 (export CI=true; check_runs 1)
 (export HONEYAMP_RELEASE_BUILD=1; check_runs 1)
+check_runs 0
+echo changed >> vendor/gpui_platform_apple/LICENSE-APACHE
+check_runs 1
 check_runs 0
 echo changed >> Cargo.lock
 if FAIL_GENERATION=1 sh packaging/macos/bundle.sh; then exit 1; fi

@@ -2300,8 +2300,6 @@ dependencies = [
 [[package]]
 name = "gpui_platform_apple"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52"
 dependencies = [
  "anyhow",
  "async-task",
@@ -2316,6 +2314,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_util",
+ "honeyamp-damage",
  "image",
  "libc",
  "log",
@@ -2515,14 +2514,13 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_d3d11"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45d177a9bb51b2ce8ec40209b89bee463d9571e4cb6844546ee8455512e07447"
 dependencies = [
  "anyhow",
  "etagere",
  "find-msvc-tools",
  "gpui",
  "gpui_util",
+ "honeyamp-damage",
  "itertools",
  "log",
  "parking_lot",
@@ -2532,8 +2530,6 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e18c61ed6fc8c58788a14d847138a601f80e35298c7a51c03e5063624ab1a60"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2541,6 +2537,7 @@ dependencies = [
  "etagere",
  "gpui",
  "gpui_util",
+ "honeyamp-damage",
  "itertools",
  "js-sys",
  "log",
@@ -2897,6 +2894,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "honeyamp-damage"
+version = "0.5.0"
+dependencies = [
+ "gpui",
+]
+
+[[package]]
 name = "honeyamp-i18n"
 version = "0.5.0"
 dependencies = [
@@ -2998,6 +3002,7 @@ dependencies = [
  "futures-channel",
  "gpui",
  "gpui_platform",
+ "honeyamp-damage",
  "honeyamp-i18n",
  "image",
  "raw-window-handle",

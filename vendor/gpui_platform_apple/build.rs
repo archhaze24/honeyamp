@@ -1,3 +1,4 @@
+// Modified for honeyamp to locate the pinned GPUI shaders in the app workspace.
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
 fn main() {
@@ -110,8 +111,17 @@ mod apple_build {
 
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let output = std::process::Command::new(cargo)
-            .args(["metadata", "--format-version", "1"])
-            .current_dir(&manifest_dir)
+            // Use honeyamp's locked GPUI package instead of resolving separate
+            // dependencies and creating a lockfile inside the vendored crate.
+            .args([
+                "metadata",
+                "--locked",
+                "--format-version",
+                "1",
+                "--filter-platform",
+            ])
+            .arg(env::var_os("TARGET").unwrap())
+            .current_dir(manifest_dir.join("../.."))
             .output()
             .expect("failed to run cargo metadata to locate gpui");
         assert!(

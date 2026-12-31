@@ -1,3 +1,4 @@
+// Modified for honeyamp to invalidate retained frames when atlas contents change.
 use anyhow::{Context as _, Result, ensure};
 use etagere::AtlasAllocator;
 use gpui::{
@@ -46,6 +47,10 @@ pub struct MetalAtlas {
 }
 
 impl MetalAtlas {
+    pub(crate) fn revision(&self) -> u64 {
+        self.state.lock().backend.revision
+    }
+
     pub(crate) fn new(
         device: Retained<ProtocolObject<dyn MTLDevice>>,
         supports_shared_storage: bool,
@@ -56,6 +61,7 @@ impl MetalAtlas {
             monochrome_textures: AtlasTextureList::default(),
             polychrome_textures: AtlasTextureList::default(),
             next_texture_generation: 0,
+            revision: 0,
             next_frame_id: 0,
             in_flight_frames: Vec::new(),
             pending_deallocations: Vec::new(),
@@ -110,6 +116,7 @@ struct MetalAtlasTextures {
     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
     next_texture_generation: u64,
+    revision: u64,
     next_frame_id: u64,
     in_flight_frames: Vec<u64>,
     pending_deallocations: Vec<PendingTileDeallocation>,
@@ -155,10 +162,12 @@ impl AtlasBackend for MetalAtlasTextures {
             .texture(tile.texture_id)
             .context("looking up allocated atlas texture")?;
         texture.upload(tile.bounds.origin, &upload)?;
+        self.revision = self.revision.wrapping_add(1);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
+        self.revision = self.revision.wrapping_add(1);
         let id = tile.texture_id;
         let required_frame = self.in_flight_frames.last().copied();
 

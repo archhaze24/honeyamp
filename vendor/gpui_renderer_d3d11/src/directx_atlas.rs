@@ -1,3 +1,4 @@
+// Modified for honeyamp to invalidate retained frames when atlas contents change.
 use etagere::AtlasAllocator;
 use parking_lot::Mutex;
 use windows::Win32::Graphics::{
@@ -39,6 +40,7 @@ pub(crate) struct DirectXAtlas {
 }
 
 struct DirectXAtlasTextures {
+    revision: u64,
     device: ID3D11Device,
     device_context: ID3D11DeviceContext,
     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
@@ -59,8 +61,13 @@ struct DirectXAtlasTexture {
 }
 
 impl DirectXAtlas {
+    pub(crate) fn revision(&self) -> u64 {
+        self.state.lock().backend.revision
+    }
+
     pub(crate) fn new(device: &ID3D11Device, device_context: &ID3D11DeviceContext) -> Self {
         let state = AtlasState::new(DirectXAtlasTextures {
+            revision: 0,
             device: device.clone(),
             device_context: device_context.clone(),
             monochrome_textures: Default::default(),
@@ -145,10 +152,12 @@ impl AtlasBackend for DirectXAtlasTextures {
             .texture(tile.texture_id)
             .ok_or_else(|| anyhow::anyhow!("allocated tile refers to a missing texture"))?;
         texture.upload(&self.device_context, tile.bounds, bytes);
+        self.revision = self.revision.wrapping_add(1);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
+        self.revision = self.revision.wrapping_add(1);
         let id = tile.texture_id;
 
         let textures = match id.kind {

@@ -55,7 +55,7 @@ bundle_notices() (
   {
     cargo --version
     cargo about --version
-    shasum -a 256 Cargo.lock Cargo.toml crates/*/Cargo.toml LICENSE \
+    shasum -a 256 Cargo.lock Cargo.toml crates/*/Cargo.toml vendor/*/Cargo.toml vendor/*/LICENSE-APACHE LICENSE \
       packaging/notices.sh packaging/about.toml packaging/third-party.hbs \
       packaging/extra-attributions.txt crates/honeyamp-ui/assets/fonts/inter/LICENSE.txt \
       crates/honeyamp-ui/assets/icons/lucide/LICENSE

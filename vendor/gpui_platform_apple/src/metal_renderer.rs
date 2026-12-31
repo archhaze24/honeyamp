@@ -1,3 +1,4 @@
+// Modified for honeyamp to support partial redraws of the main window.
 use crate::metal_atlas::MetalAtlas;
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
@@ -26,8 +27,8 @@ use objc2_metal::{
     MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily,
     MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
     MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureUsage, MTLViewport,
+    MTLResourceOptions, MTLScissorRect, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
@@ -118,6 +119,7 @@ impl InstanceBufferPool {
 }
 
 pub struct MetalRenderer {
+    history: crate::retained::History,
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     layer: Option<Retained<CAMetalLayer>>,
     is_apple_gpu: bool,
@@ -197,9 +199,7 @@ impl MetalRenderer {
         // https://developer.apple.com/documentation/metal/managing-your-game-window-for-metal-in-macos
         layer.setOpaque(!transparent);
         layer.setMaximumDrawableCount(3);
-        // Allow texture reading for visual tests and UI automation screenshots
-        // (captures without ScreenCaptureKit). Only debug builds pay the
-        // presentation cost, even when `test-support` is compiled in.
+        // Screenshots need blit access even when partial drawing is off.
         #[cfg(all(feature = "test-support", debug_assertions))]
         layer.setFramebufferOnly(false);
         layer.setNeedsDisplayOnBoundsChange(true);
@@ -407,6 +407,7 @@ impl MetalRenderer {
             depth_write_state,
             depth_test_state,
             depth_texture: None,
+            history: crate::retained::History::default(),
             instance_buffer_pool,
             sprite_atlas,
             core_video_texture_cache,
@@ -448,6 +449,9 @@ impl MetalRenderer {
     }
 
     pub fn update_transparency(&mut self, transparent: bool) {
+        if self.opaque == transparent {
+            self.history.clear();
+        }
         self.opaque = !transparent;
         if let Some(layer) = &self.layer {
             layer.setOpaque(self.opaque && !self.shows_native_views);
@@ -475,6 +479,7 @@ impl MetalRenderer {
             self.shows_native_views = shows_native_views;
             layer.setOpaque(self.opaque && !shows_native_views);
         }
+        self.history.configure_drawable(&layer);
         let Some(drawable) = layer.nextDrawable() else {
             log::error!(
                 "failed to retrieve next drawable, drawable size: {:?}",
@@ -490,9 +495,30 @@ impl MetalRenderer {
             (texture.height() as i32).into(),
         );
 
-        let command_buffer = match self.render_frame(scene, &drawable.texture(), viewport_size) {
+        let repaint =
+            self.history
+                .plan(scene, &texture, &self.device, self.sprite_atlas.revision());
+        let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
+        let visible = damage.map(|d| d.visible(scene));
+        let render = self.render_frame(
+            visible.as_ref().unwrap_or(scene),
+            &texture,
+            viewport_size,
+            damage,
+        );
+        let command_buffer = match render.and_then(|buffer| {
+            if let Some(repaint) = &repaint
+                && !self.history.finish(repaint, &texture, &buffer)
+            {
+                // Don't present a frame with holes when the blit encoder is unavailable.
+                self.history.clear();
+                return self.render_frame(scene, &texture, viewport_size, None);
+            }
+            Ok(buffer)
+        }) {
             Ok(command_buffer) => command_buffer,
             Err(error) => {
+                self.history.clear();
                 log::error!("failed to render: {error:#}");
                 return;
             }
@@ -513,6 +539,7 @@ impl MetalRenderer {
         scene: &Scene,
         texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
+        damage: Option<&honeyamp_damage::Damage>,
     ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         let mut writer = InstanceBufferWriter::new(
             &self.device,
@@ -537,6 +564,7 @@ impl MetalRenderer {
             &instance_bindings,
             texture,
             viewport_size,
+            damage,
             &mut surface_textures,
         )?;
 
@@ -632,7 +660,7 @@ impl MetalRenderer {
             .newTextureWithDescriptor(&texture_descriptor)
             .context("allocating offscreen render target")?;
 
-        let command_buffer = self.render_frame(scene, &target_texture, size)?;
+        let command_buffer = self.render_frame(scene, &target_texture, size, None)?;
 
         // Managed textures require an explicit blit synchronize before the CPU
         // can read back the rendered data. Without this, get_bytes returns
@@ -694,7 +722,7 @@ impl MetalRenderer {
                 .clone()
                 .context("retrieving headless render target")?;
 
-            let command_buffer = self.render_frame(scene, &target_texture, size)?;
+            let command_buffer = self.render_frame(scene, &target_texture, size, None)?;
 
             // Commit without waiting, mirroring presentation to a real window where
             // the CPU doesn't block on the GPU.
@@ -709,6 +737,7 @@ impl MetalRenderer {
         instance_bindings: &InstanceBindings,
         texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
+        damage: Option<&honeyamp_damage::Damage>,
         surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         let command_queue = self.command_queue.clone();
@@ -746,7 +775,48 @@ impl MetalRenderer {
             );
         }
 
-        self.draw_opaque_quads(scene.quads.len(), instance_bindings, &command_encoder);
+        let regions = damage.map(|d| d.changed.as_slice());
+        for index in 0..regions.map_or(1, |rects| rects.len()) {
+            if let Some(regions) = regions {
+                let r = regions[index];
+                command_encoder.setScissorRect(MTLScissorRect {
+                    x: r.x as usize,
+                    y: r.y as usize,
+                    width: r.width() as usize,
+                    height: r.height() as usize,
+                });
+                command_encoder.setViewport(MTLViewport {
+                    originX: 0.0,
+                    originY: 0.0,
+                    width: i32::from(viewport_size.width) as f64,
+                    height: i32::from(viewport_size.height) as f64,
+                    znear: 0.0,
+                    zfar: 1.0,
+                });
+            }
+            self.draw_region(
+                scene,
+                instance_bindings,
+                &command_encoder,
+                viewport_size,
+                surface_textures,
+            )?;
+        }
+
+        command_encoder.endEncoding();
+        Ok(command_buffer)
+    }
+
+    fn draw_region(
+        &mut self,
+        scene: &Scene,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        viewport_size: Size<DevicePixels>,
+        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) -> Result<()> {
+        let depth_scale = quad_depth_scale(scene.quads.len());
+        self.draw_opaque_quads(scene.quads.len(), instance_bindings, command_encoder);
         command_encoder.setDepthStencilState(Some(&self.depth_test_state));
 
         let mut quad_cursor: u32 = 0;
@@ -771,11 +841,11 @@ impl MetalRenderer {
 
             match batch {
                 PrimitiveBatch::Shadows(range) => {
-                    self.draw_shadows(range, instance_bindings, &command_encoder)
+                    self.draw_shadows(range, instance_bindings, command_encoder)
                 }
                 PrimitiveBatch::Quads(range) => {
                     quad_cursor += range.len() as u32;
-                    self.draw_quads(range, instance_bindings, &command_encoder)
+                    self.draw_quads(range, instance_bindings, command_encoder)
                 }
                 PrimitiveBatch::Paths(range) => {
                     let tiles_start = path_tile_cursor;
@@ -786,32 +856,22 @@ impl MetalRenderer {
                     self.draw_path_tiles(
                         tiles_start..path_tile_cursor,
                         instance_bindings,
-                        &command_encoder,
+                        command_encoder,
                     )
                 }
                 PrimitiveBatch::Underlines(range) => {
-                    self.draw_underlines(range, instance_bindings, &command_encoder)
+                    self.draw_underlines(range, instance_bindings, command_encoder)
                 }
                 PrimitiveBatch::MonochromeSprites { texture_id, range } => self
-                    .draw_monochrome_sprites(
-                        texture_id,
-                        range,
-                        instance_bindings,
-                        &command_encoder,
-                    ),
+                    .draw_monochrome_sprites(texture_id, range, instance_bindings, command_encoder),
                 PrimitiveBatch::PolychromeSprites { texture_id, range } => self
-                    .draw_polychrome_sprites(
-                        texture_id,
-                        range,
-                        instance_bindings,
-                        &command_encoder,
-                    ),
+                    .draw_polychrome_sprites(texture_id, range, instance_bindings, command_encoder),
                 PrimitiveBatch::Surfaces(range) => {
                     if let Err(error) = self.draw_surfaces(
                         &scene.surfaces[range.clone()],
                         range.start,
                         instance_bindings,
-                        &command_encoder,
+                        command_encoder,
                         surface_textures,
                     ) {
                         command_encoder.endEncoding();
@@ -819,15 +879,13 @@ impl MetalRenderer {
                     }
                 }
                 PrimitiveBatch::NativeViews(range) => {
-                    self.draw_native_views(range, instance_bindings, &command_encoder)
+                    self.draw_native_views(range, instance_bindings, command_encoder)
                 }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
         }
 
-        command_encoder.endEncoding();
-
-        Ok(command_buffer)
+        Ok(())
     }
 
     fn depth_texture_matching(
@@ -1880,6 +1938,7 @@ mod tests {
                 &scene,
                 &target_texture,
                 size(DevicePixels(16), DevicePixels(16)),
+                None,
             )
             .unwrap();
         if !uses_shared_storage {
