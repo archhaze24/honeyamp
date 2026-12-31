@@ -124,10 +124,8 @@ pub enum FramePhase {
 
 /// What the profiler knows of one window.
 struct WindowFrames {
-    /// Whether this frame has been counted already.
-    counted: bool,
-    /// The first app callback in the request that leads to the next draw.
-    callback_at: Option<Instant>,
+    /// The last draw seen by any view in this window.
+    counted_draw: Option<u64>,
     /// When the last frame began.
     last: Instant,
     /// Whether the window was active at the last frame.
@@ -149,8 +147,7 @@ struct WindowFrames {
 impl WindowFrames {
     fn new(now: Instant, active: bool) -> Self {
         Self {
-            counted: false,
-            callback_at: None,
+            counted_draw: None,
             last: now,
             active,
             frames: VecDeque::new(),
@@ -501,39 +498,12 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
     let hud = state.hud;
     let trace_start = state.trace.as_ref().map(|trace| trace.start);
     let frames = state.windows.entry(id).or_insert_with(|| WindowFrames::new(now, active));
-    if frames.counted {
+    // Asking for another frame here changes the cadence being measured.
+    let (draw, callback_at) = window.draw_info();
+    if frames.counted_draw.replace(draw) == Some(draw) {
         return;
     }
-    frames.counted = true;
-    let callback_at = frames.callback_at.take().filter(|at| trace_start.is_some_and(|start| *at >= start));
-    // The next frame is counted anew; the callback runs as that frame starts.
-    window.on_next_frame(move |_, cx| {
-        let at = with_state(cx, |state| {
-            let trace_active = state.trace.is_some();
-            let frames = state.windows.get_mut(&id)?;
-            frames.counted = false;
-            frames.callback_at = trace_active.then(Instant::now);
-            frames.callback_at
-        })
-        .flatten();
-        if let Some(at) = at {
-            // A callback can run without a draw. Expire the mark on the next
-            // foreground turn so a later invalidation cannot claim it.
-            cx.spawn(async move |cx| {
-                cx.update(|cx| {
-                    with_state(cx, |state| {
-                        if let Some(frames) = state.windows.get_mut(&id)
-                            && frames.callback_at == Some(at)
-                        {
-                            frames.callback_at = None;
-                        }
-                    });
-                });
-            })
-            .detach();
-        }
-    });
-
+    let callback_at = callback_at.filter(|at| trace_start.is_some_and(|start| *at >= start));
     let interval = now.saturating_duration_since(frames.last);
     frames.last = now;
     let interval_ms = (interval <= PAUSE).then_some(interval.as_secs_f32() * 1000.0);

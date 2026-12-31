@@ -1567,6 +1567,8 @@ pub struct Window {
     pub(crate) next_tooltip_id: TooltipId,
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
+    draw_id: u64,
+    frame_callback_at: Option<Instant>,
     pub(crate) dirty_views: FxHashSet<EntityId>,
     focus_listeners: SingleSubscriberSet<AnyWindowFocusListener>,
     pub(crate) focus_lost_listeners: SingleSubscriberSet<AnyObserver>,
@@ -2381,7 +2383,9 @@ impl Window {
                                     // atlas tile references after a GPU device recovery.
                                     window.refresh();
                                 }
+                                window.frame_callback_at = Some(now);
                                 let arena_clear_needed = window.draw(cx);
+                                window.frame_callback_at = None;
                                 window.advance_scene_animations(cx);
                                 window.present();
                                 arena_clear_needed.clear(cx);
@@ -2767,6 +2771,8 @@ impl Window {
             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame_callbacks,
+            draw_id: 0,
+            frame_callback_at: None,
             next_hitbox_id: HitboxId(0),
             native_views: Vec::new(),
             next_native_view_id: 0,
@@ -4193,10 +4199,18 @@ impl Window {
         self.capslock
     }
 
+    /// Returns the draw number shared by every view in this frame, and the
+    /// start of its platform callback if there was one. Observing a draw
+    /// this way never asks the compositor for an extra frame.
+    pub fn draw_info(&self) -> (u64, Option<Instant>) {
+        (self.draw_id, self.frame_callback_at)
+    }
+
     /// Produces a new frame and assigns it to `rendered_frame`. To actually show
     /// the contents of the new [`Scene`], use [`Self::present`].
     #[profiling::function]
     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+        self.draw_id = self.draw_id.wrapping_add(1);
         // Drain every draw in profiler builds so a previous frame's
         // first-invalidation timestamp can't be attributed to this one.
         #[cfg(feature = "profiler")]
