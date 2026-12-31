@@ -151,6 +151,45 @@ mod tests {
     }
 
     #[test]
+    fn repeated_tiles_keep_one_caption_and_follow_the_available_copy() {
+        let mut library = two_copies();
+        library.albums[1].title = "Second copy".into();
+        let library = Arc::new(library);
+        let show = |available| {
+            let catalog = Arc::new(Catalog::with_available_roots(library.clone(), available));
+            let (keys, _) = KeyTable::new(&catalog);
+            let view = arrange(catalog, &default_views()[0], &Default::default());
+            let colours = Colours::default();
+            let tiles = convert::tiles(&view, Default::default(), &colours, &keys, [0, 0].into_iter());
+            assert_eq!(tiles.len(), 1);
+            assert_eq!(tiles, convert::tiles(&view, Default::default(), &colours, &keys, 0..1));
+            tiles[0].title.to_string()
+        };
+        assert_eq!(show(Arc::from([true, true])), "Album");
+        assert_eq!(show(Arc::from([false, true])), "Second copy");
+    }
+
+    #[test]
+    fn a_repeated_cover_uses_its_first_album_in_the_group() {
+        let mut library = two_copies();
+        library.albums[1].title = "Other".into();
+        library.albums[1].key = LibraryKey::from_names("Artist", "Other");
+        library.albums[1].cover = library.albums[0].cover.clone();
+        let catalog = Arc::new(Catalog::new(Arc::new(library)));
+        let (keys, _) = KeyTable::new(&catalog);
+        let mut grouped = default_views().remove(0);
+        grouped.group = honeyamp_core::config::GroupBy::Year;
+        let view = arrange(catalog, &grouped, &Default::default());
+        let group = &view.groups[0];
+        assert_eq!(group.albums.len(), 2);
+        let first = group.albums[0];
+        assert_eq!(group.cover_albums, [first]);
+        let tiles = convert::tiles(&view, Default::default(), &Colours::default(), &keys, 0..1);
+        assert_eq!(tiles[0].collage, [grid_key(&view.catalog.library().album(first).unwrap().key)]);
+        assert!(!tiles[0].missing_cover);
+    }
+
+    #[test]
     fn reopening_a_view_keeps_its_colour_until_the_catalog_has_it() {
         let catalog = Arc::new(Catalog::new(Arc::new(two_copies())));
         let key = CoverKey([0; 16]);
@@ -163,7 +202,8 @@ mod tests {
         assert_eq!(colours.ready(key, colour), Some(grid_key(&catalog.library().albums[0].key)));
         assert_eq!(colours.ready(key, colour), None);
         let view = arrange(catalog.clone(), &default_views()[0], &Default::default());
-        let reopen = |colours: &Colours| convert::tiles(&view, Default::default(), colours, 0..1)[0].colors;
+        let keys = KeyTable::new(&catalog).0;
+        let reopen = |colours: &Colours| convert::tiles(&view, Default::default(), colours, &keys, 0..1)[0].colors;
         assert_eq!(reopen(&colours), convert::colors(Some(colour), 0));
         assert_eq!(colours.take_batch(), [(key, colour)]);
         assert!(colours.prepare(&catalog, false).is_empty());

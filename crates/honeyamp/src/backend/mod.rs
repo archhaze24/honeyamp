@@ -882,11 +882,15 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     });
     let tiles = {
         let state = shared.borrow();
-        state
-            .filter_query
-            .trim()
-            .is_empty()
-            .then(|| convert::tiles(&view, note_filter(&state, cx), &state.colours, 0..view.unit_count()))
+        state.filter_query.trim().is_empty().then(|| {
+            convert::tiles(
+                &view,
+                note_filter(&state, cx),
+                &state.colours,
+                table.as_ref().unwrap_or(&state.keys),
+                0..view.unit_count(),
+            )
+        })
     };
     // Compare only images the grid actually holds. Switching tabs and sorting
     // reuse the library, so they do not need to touch the image cache.
@@ -1016,7 +1020,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
                 FilterOrder::Relevance => Vec::new(),
                 FilterOrder::View => convert::letters(&view, places.clone()),
             };
-            let tiles = convert::tiles(&view, notes, &state.colours, places);
+            let tiles = convert::tiles(&view, notes, &state.colours, &state.keys, places);
             Filtered {
                 view: view.name.clone(),
                 generation: view.generation,
@@ -1034,7 +1038,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
                 letters: convert::letters(&view, 0..view.unit_count()),
-                tiles: convert::tiles(&view, notes, &state.colours, 0..view.unit_count()),
+                tiles: convert::tiles(&view, notes, &state.colours, &state.keys, 0..view.unit_count()),
                 count: None,
                 correction: None,
             }

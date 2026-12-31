@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::time::SystemTime;
 
 use honeyamp_library::ids::fold_name;
-use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistKey, CoverKey, Library};
+use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistKey, Library};
 
 use crate::catalog::Catalog;
 use crate::config::{GroupBy, SortKey, SortOrder, View};
@@ -75,9 +75,9 @@ pub struct ViewGroup {
     /// The display title folded for the live filter, even when the group
     /// sorts under a different name.
     pub search_name: String,
-    /// Up to four covers of the group's albums, spread over them, for a collage tile.
-    /// Empty when the view groups by nothing.
-    pub covers: Vec<CoverKey>,
+    /// The first album with each cover chosen for the collage, in display
+    /// order. Empty when the view groups by nothing.
+    pub cover_albums: Vec<AlbumId>,
 }
 
 impl ViewGroup {
@@ -387,9 +387,9 @@ pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKe
                 keys.sort_unstable_by(|(a, x), (b, y)| x.compare(y, view.order).then_with(|| a.cmp(b)));
                 albums.extend(keys.into_iter().map(|(id, _)| id));
             }
-            let covers = if grouping { collage(&albums, library) } else { Vec::new() };
+            let cover_albums = if grouping { collage(&albums, library) } else { Vec::new() };
             let search_name = honeyamp_search::fold(&name.title);
-            ViewGroup { title: name.title, albums, key, sort_name: name.folded, search_name, covers }
+            ViewGroup { title: name.title, albums, key, sort_name: name.folded, search_name, cover_albums }
         })
         .collect();
     let letters = if !has_letter_index(view.group, view.sort) {
@@ -449,13 +449,10 @@ fn album_letter(album: &Album, sort: SortKey) -> IndexLetter {
 }
 
 /// Up to [`COLLAGE`] different covers of `albums`, spread over them.
-fn collage(albums: &[AlbumId], library: &Library) -> Vec<CoverKey> {
+fn collage(albums: &[AlbumId], library: &Library) -> Vec<AlbumId> {
     let mut seen = HashSet::new();
-    let covers: Vec<CoverKey> = albums
-        .iter()
-        .filter_map(|&id| library.album(id)?.cover.as_ref().map(|cover| cover.key))
-        .filter(|key| seen.insert(*key))
-        .collect();
+    let covers: Vec<AlbumId> =
+        albums.iter().filter_map(|&id| seen.insert(library.album(id)?.cover.as_ref()?.key).then_some(id)).collect();
     if covers.len() <= COLLAGE {
         return covers;
     }
@@ -711,7 +708,7 @@ mod tests {
         assert_eq!(foxes.sort_name, "tin foxes, the");
         assert_eq!(titles(&view, &foxes.albums), ["Alpha", "Beta"]);
         assert_eq!(foxes.album_count(), 2);
-        assert_eq!(foxes.covers.len(), 1, "only Alpha has a cover");
+        assert_eq!(foxes.cover_albums.len(), 1, "only Alpha has a cover");
         // The duet is with both artists.
         assert_eq!(titles(&view, &groups[0].albums), ["“Heroes”", "Duet"]);
         assert_eq!(titles(&view, &groups[2].albums), ["Duet", "Кино"]);
@@ -744,7 +741,7 @@ mod tests {
         let rock = &genres.groups[2];
         assert_eq!(rock.key, GroupKey::Genre("rock".into()));
         assert_eq!(titles(&genres, &rock.albums), ["“Heroes”", "Alpha", "Beta"], "by artist, then year");
-        assert_eq!(rock.covers.len(), 2);
+        assert_eq!(rock.cover_albums.len(), 2);
 
         let decades = View { group: GroupBy::Decade, ..view("Years") };
         let decades = arrange(catalog, &decades, &HashMap::new());
@@ -784,12 +781,12 @@ mod tests {
         let catalog = library(&specs);
         let view = arrange(catalog.clone(), &view("Artists"), &HashMap::new());
         let library = catalog.library();
-        let cover_of = |title: &str| {
-            library.albums.iter().find(|a| a.title == title).and_then(|a| a.cover.as_ref()).map(|c| c.key)
-        };
-        let expected: Vec<CoverKey> =
-            ["Album 0", "Album 2", "Album 5", "Album 7"].iter().filter_map(|title| cover_of(title)).collect();
-        assert_eq!(view.groups[0].covers, expected);
+        let titles: Vec<_> = view.groups[0]
+            .cover_albums
+            .iter()
+            .map(|&id| library.album(id).expect("a cover album").title.as_str())
+            .collect();
+        assert_eq!(titles, ["Album 0", "Album 2", "Album 5", "Album 7"]);
     }
 
     #[test]

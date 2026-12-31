@@ -139,38 +139,42 @@ pub(super) fn tiles(
     view: &ArrangedView,
     notes: NoteFilter,
     colours: &super::colours::Colours,
+    keys: &super::keys::KeyTable,
     places: impl Iterator<Item = usize>,
 ) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     match view.units() {
         Units::Albums(albums) => {
             let count = places.size_hint().1.unwrap_or(0).min(albums.len());
-            let mut seen = HashSet::with_capacity(count);
+            let mut seen = vec![false; library.albums.len()];
             let mut tiles: Vec<GridAlbum> = Vec::with_capacity(count);
             let mut previous_notes = &[][..];
             for place in places {
                 let Some(&id) = albums.get(place) else { continue };
                 let Some(album) = library.album(id) else { continue };
-                let key = grid_key(&album.key);
-                if !seen.insert(key) {
+                let Some(tile) = keys.tile(id) else { continue };
+                if std::mem::replace(&mut seen[tile.first.index()], true) {
                     continue;
                 }
-                // Neighbouring albums often have the same artist and tag warnings.
-                // Share the formatted strings without retaining a separate cache.
+                // The raw captions live as long as the catalog. Resolve the
+                // localized fallback and filtered tag warnings for this view.
                 let warnings = library.album_notes(id);
                 let previous = tiles.last();
-                let artist = previous
-                    .filter(|tile| tile.artist.as_ref() == album.artist)
-                    .map_or_else(|| album.artist.clone().into(), |tile| tile.artist.clone());
+                let (title, artist) = tile.caption.get_or_init(|| {
+                    let artist = previous
+                        .filter(|tile| tile.artist.as_ref() == album.artist)
+                        .map_or_else(|| album.artist.clone().into(), |tile| tile.artist.clone());
+                    (album.title.clone().into(), artist)
+                });
                 let lines = previous
                     .filter(|_| warnings == previous_notes)
                     .map_or_else(|| tag_notes(warnings, notes), |tile| tile.notes.clone());
                 previous_notes = warnings;
                 tiles.push(GridAlbum {
                     missing_cover: album.cover.is_none(),
-                    key,
-                    title: album_title(album).into(),
-                    artist,
+                    key: tile.key,
+                    title: if title.is_empty() { album_title(album).into() } else { title.clone() },
+                    artist: artist.clone(),
                     colors: colors(album.cover.as_ref().and_then(|cover| colours.get(cover)), place),
                     collage: Vec::new(),
                     notes: lines,
@@ -178,32 +182,35 @@ pub(super) fn tiles(
             }
             tiles
         }
-        Units::Groups(groups) => places
-            .filter_map(|place| {
-                let group = groups.get(place)?;
-                let albums = || group.albums.iter().filter_map(|id| library.album(*id));
-                let colour = albums().find_map(|album| album.cover.as_ref().and_then(|cover| colours.get(cover)));
-                // Each cover of the collage stands for the first album that shows it.
-                let collage = group
-                    .covers
-                    .iter()
-                    .filter_map(|cover| {
-                        albums().find(|album| album.cover.as_ref().is_some_and(|own| own.key == *cover))
+        Units::Groups(groups) => {
+            let mut labels: HashMap<usize, SharedString> = HashMap::new();
+            places
+                .filter_map(|place| {
+                    let group = groups.get(place)?;
+                    let colour = if group.cover_albums.is_empty() {
+                        None
+                    } else {
+                        group.albums.iter().find_map(|&id| colours.get(library.album(id)?.cover.as_ref()?))
+                    };
+                    let collage = group.cover_albums.iter().filter_map(|&id| Some(keys.tile(id)?.key)).collect();
+                    Some(GridAlbum {
+                        missing_cover: group.cover_albums.is_empty(),
+                        key: group_key(&group.key),
+                        title: group.title.clone().into(),
+                        artist: labels
+                            .entry(group.album_count())
+                            .or_insert_with_key(|&count| {
+                                honeyamp_i18n::format("ui-albums", &[("count", count.into())]).into()
+                            })
+                            .clone(),
+                        colors: colors(colour, place),
+                        collage,
+                        // A group's tile is no album: its albums carry their own notes.
+                        notes: Vec::new(),
                     })
-                    .map(|album| grid_key(&album.key))
-                    .collect();
-                Some(GridAlbum {
-                    missing_cover: group.covers.is_empty(),
-                    key: group_key(&group.key),
-                    title: group.title.clone().into(),
-                    artist: honeyamp_i18n::format("ui-albums", &[("count", group.album_count().into())]).into(),
-                    colors: colors(colour, place),
-                    collage,
-                    // A group's tile is no album: its albums carry their own notes.
-                    notes: Vec::new(),
                 })
-            })
-            .collect(),
+                .collect()
+        }
     }
 }
 
@@ -1007,7 +1014,7 @@ mod tests {
                     key: GroupKey::Genre(title.into()),
                     sort_name: title.into(),
                     search_name: title.to_lowercase(),
-                    covers: Vec::new(),
+                    cover_albums: Vec::new(),
                 })
                 .into(),
             catalog: Arc::new(honeyamp_core::catalog::Catalog::new(Arc::default())),
@@ -1018,11 +1025,12 @@ mod tests {
         };
         let notes = NoteFilter::default();
         let colours = Default::default();
-        let all = tiles(&view, notes, &colours, 0..3);
+        let keys = super::super::keys::KeyTable::default();
+        let all = tiles(&view, notes, &colours, &keys, 0..3);
         let places = [2, 0];
-        assert_eq!(tiles(&view, notes, &colours, places.into_iter()), [all[2].clone(), all[0].clone()]);
+        assert_eq!(tiles(&view, notes, &colours, &keys, places.into_iter()), [all[2].clone(), all[0].clone()]);
         assert_eq!(letters(&view, places.into_iter()), [("C".into(), 0), ("A".into(), 1)]);
-        assert!(tiles(&view, notes, &colours, std::iter::empty()).is_empty());
+        assert!(tiles(&view, notes, &colours, &keys, std::iter::empty()).is_empty());
     }
 
     #[test]

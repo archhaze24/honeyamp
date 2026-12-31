@@ -2,9 +2,11 @@
 //! Different MusicBrainz release IDs can share the same first eight bytes.
 //! Saved selections use the library key, so grid keys can change between builds.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use gpui::SharedString;
 use honeyamp_core::catalog::Catalog;
 use honeyamp_core::library::{AlbumId, AlbumKey as LibraryKey};
 use honeyamp_ui::album_grid::AlbumKey;
@@ -17,10 +19,18 @@ pub(crate) fn grid_key(key: &LibraryKey) -> AlbumKey {
     AlbumKey(hasher.finish())
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct Tile {
+    pub key: AlbumKey,
+    pub first: AlbumId,
+    pub caption: OnceCell<(SharedString, SharedString)>,
+}
+
 /// The albums of a catalog by grid key.
 #[derive(Debug, Default)]
 pub(crate) struct KeyTable {
     albums: HashMap<AlbumKey, AlbumId>,
+    by_id: Vec<Option<Tile>>,
 }
 
 impl KeyTable {
@@ -28,14 +38,23 @@ impl KeyTable {
     pub(crate) fn new(catalog: &Catalog) -> (KeyTable, usize) {
         let library = catalog.library();
         let mut albums = HashMap::with_capacity(catalog.albums().len());
+        let mut by_id = vec![None; library.albums.len()];
         let mut clashes = 0;
         for &id in catalog.albums() {
             let Some(album) = library.album(id) else { continue };
-            if *albums.entry(grid_key(&album.key)).or_insert(id) != id {
+            let key = grid_key(&album.key);
+            let first = *albums.entry(key).or_insert(id);
+            by_id[id.index()] = Some(Tile { key, first, caption: OnceCell::new() });
+            if first != id {
                 clashes += 1;
             }
         }
-        (KeyTable { albums }, clashes)
+        (KeyTable { albums, by_id }, clashes)
+    }
+
+    /// The grid key and its first album, shared by every collision.
+    pub(super) fn tile(&self, id: AlbumId) -> Option<&Tile> {
+        self.by_id.get(id.index())?.as_ref()
     }
 
     /// The library album behind a grid key.
