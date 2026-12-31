@@ -10,7 +10,7 @@
 //! freed. The [`ImageStore`] is the one place that frees them: see its documentation
 //! for the rules.
 
-use std::{cell::RefCell, collections::HashMap, hash::Hash, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, collections::HashMap, hash::Hash, sync::Arc};
 
 use gpui::{App, Global, ImageId, RenderImage, Window, WindowId};
 use image::{Frame, RgbaImage, imageops};
@@ -41,7 +41,7 @@ fn rgba_len(width: u32, height: u32) -> Option<usize> {
 
 /// Checks a buffer and scales it down so that neither side exceeds
 /// [`MAX_IMAGE_SIDE`], keeping the aspect ratio.
-fn bounded(width: u32, height: u32, rgba: Vec<u8>) -> Option<(u32, u32, Vec<u8>)> {
+fn bounded(width: u32, height: u32, rgba: Cow<'_, [u8]>) -> Option<(u32, u32, Cow<'_, [u8]>)> {
     if rgba_len(width, height)? != rgba.len() {
         return None;
     }
@@ -52,21 +52,26 @@ fn bounded(width: u32, height: u32, rgba: Vec<u8>) -> Option<(u32, u32, Vec<u8>)
     let scale = f64::from(MAX_IMAGE_SIDE) / f64::from(longest);
     let fit = |side: u32| ((f64::from(side) * scale).round() as u32).clamp(1, MAX_IMAGE_SIDE);
     let (new_width, new_height) = (fit(width), fit(height));
-    let source = RgbaImage::from_raw(width, height, rgba)?;
+    let source = RgbaImage::from_raw(width, height, rgba.into_owned())?;
     let scaled = imageops::resize(&source, new_width, new_height, imageops::FilterType::Triangle);
-    Some((new_width, new_height, scaled.into_raw()))
+    Some((new_width, new_height, Cow::Owned(scaled.into_raw())))
 }
 
 /// Wraps straight RGBA pixels into an image GPUI can draw, scaled down to at most
 /// [`MAX_IMAGE_SIDE`]. Returns `None` if the buffer does not hold `width * height`
 /// pixels.
 pub fn render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<RenderImage>> {
-    let (width, height, mut rgba) = bounded(width, height, rgba)?;
+    let (width, height, rgba) = bounded(width, height, Cow::Owned(rgba))?;
+    let mut rgba = rgba.into_owned();
     // GPUI wants BGRA.
     for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
-    let buffer = RgbaImage::from_raw(width, height, rgba)?;
+    render_bgra(width, height, rgba)
+}
+
+fn render_bgra(width: u32, height: u32, bgra: Vec<u8>) -> Option<Arc<RenderImage>> {
+    let buffer = RgbaImage::from_raw(width, height, bgra)?;
     Some(Arc::new(RenderImage::new(vec![Frame::new(buffer)])))
 }
 
@@ -383,26 +388,27 @@ fn backdrop_pixels(width: u32, height: u32, rgba: &[u8], ground: Rgb) -> Option<
 /// that the dissolving part is always the bottom of what is shown: a wide cover keeps
 /// its middle, a tall one its top, where titles usually are.
 pub fn hero(width: u32, height: u32, rgba: &[u8]) -> Option<Arc<RenderImage>> {
-    if rgba_len(width, height)? != rgba.len() {
-        return None;
-    }
-    let (width, height, pixels) = bounded(width, height, rgba.to_vec())?;
-    let (width, height, mut pixels) = if width == height {
-        (width, height, pixels)
-    } else {
-        let side = width.min(height);
-        let source = RgbaImage::from_raw(width, height, pixels)?;
-        let square = imageops::crop_imm(&source, (width - side) / 2, 0, side, side).to_image();
-        (side, side, square.into_raw())
-    };
-    let last_row = (height - 1).max(1) as f32;
-    for (row, line) in pixels.chunks_exact_mut(width as usize * 4).enumerate() {
-        let alpha = hero_alpha(row as f32 / last_row);
-        for pixel in line.as_chunks_mut::<4>().0 {
-            pixel[3] = (f32::from(pixel[3]) * alpha).round() as u8;
+    let (width, height, pixels) = bounded(width, height, Cow::Borrowed(rgba))?;
+    let side = width.min(height) as usize;
+    let left = (width as usize - side) / 2;
+    let last_row = (side - 1).max(1) as f32;
+    let mut bgra = Vec::with_capacity(side * side);
+    // Crop, fade and swizzle directly into the texture. Library covers are opaque,
+    // so the entire row normally needs just one alpha calculation.
+    for (row, line) in pixels.as_chunks::<4>().0.chunks_exact(width as usize).take(side).enumerate() {
+        let line = &line[left..left + side];
+        let fade = hero_alpha(row as f32 / last_row);
+        if fade == 1.0 {
+            bgra.extend(line.iter().map(|&[r, g, b, a]| [b, g, r, a]));
+        } else {
+            let opaque = (255.0 * fade).round() as u8;
+            bgra.extend(line.iter().map(|&[r, g, b, a]| {
+                let alpha = if a == 255 { opaque } else { (f32::from(a) * fade).round() as u8 };
+                [b, g, r, alpha]
+            }));
         }
     }
-    render_image(width, height, pixels)
+    render_bgra(side as u32, side as u32, bgra.into_flattened())
 }
 
 /// Opacity of the hero cover at a height from 0 (top) to 1 (bottom): full down to
@@ -946,6 +952,27 @@ mod tests {
         // A wide cover keeps its middle.
         let wide = hero(9, 3, &flat(9, 3, [10, 20, 30, 255])).expect("valid");
         assert_eq!(i32::from(wide.size(0).width), 3);
+    }
+
+    #[test]
+    fn hero_crops_and_fades_each_source_alpha_in_bgra_order() {
+        for (width, height) in [(1, 1), (12, 9), (67, 117), (320, 320), (2051, 7)] {
+            let mut input: Vec<_> = (0..width * height * 4).map(|i| (i * 13 + i / 57) as u8).collect();
+            for pixel in input.as_chunks_mut::<4>().0.iter_mut().step_by(2) {
+                pixel[3] = 255;
+            }
+            let image = hero(width, height, &input).unwrap();
+            let (w, h, rgba) = bounded(width, height, Cow::Borrowed(&input)).unwrap();
+            let side = w.min(h);
+            let source = RgbaImage::from_raw(w, h, rgba.into_owned()).unwrap();
+            let mut square = imageops::crop_imm(&source, (w - side) / 2, 0, side, side).to_image();
+            for (_, y, pixel) in square.enumerate_pixels_mut() {
+                let fade = hero_alpha(y as f32 / (side - 1).max(1) as f32);
+                pixel[3] = (f32::from(pixel[3]) * fade).round() as u8;
+                pixel.0.swap(0, 2);
+            }
+            assert_eq!(image.as_bytes(0).unwrap(), square.as_raw().as_slice());
+        }
     }
 
     #[test]
