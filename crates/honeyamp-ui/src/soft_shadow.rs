@@ -5,7 +5,7 @@ use std::{cell::RefCell, f32::consts::SQRT_2, rc::Rc, sync::Arc};
 
 use gpui::{App, Bounds, ContentMask, Corners, Pixels, RenderImage, Rgba, Window, canvas, div, point, prelude::*, px};
 
-use crate::images::{ImageStore, render_image};
+use crate::images::{ImageStore, render_bgra};
 
 // In units of the blur radius, the profile is independent of window scale.
 const SAMPLES: f32 = 12.0;
@@ -21,15 +21,26 @@ struct Profile {
     rgba: [u8; 4],
 }
 
-struct Tile {
-    profile: Profile,
-    image: Arc<RenderImage>,
+enum Tile {
+    Image(Profile, Arc<RenderImage>),
+    Mask(Profile, Rc<Mask>),
 }
 
-pub(crate) struct ShadowSample {
-    pub(crate) area: Bounds<Pixels>,
-    pub(crate) image: Arc<RenderImage>,
-    clip: ContentMask<Pixels>,
+// The lyrics compositor samples a single channel. Only a separate shadow
+// layer needs a full texture in the image store.
+pub(crate) struct Mask {
+    pub(crate) columns: usize,
+    pub(crate) alpha: Vec<f32>,
+    pub(crate) bgra: [f32; 4],
+}
+
+fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+    let start = |x: Pixels| px((f32::from(x) * scale).floor() / scale);
+    let end = |x: Pixels| px((f32::from(x) * scale).ceil() / scale);
+    Bounds::from_corners(
+        point(start(bounds.left()), start(bounds.top())),
+        point(end(bounds.right()), end(bounds.bottom())),
+    )
 }
 
 /// A reusable shadow for one shape. Clones share its most recent profile.
@@ -55,8 +66,6 @@ impl SoftShadow {
         div().absolute().inset_0().opacity(alpha).child(image.size_full())
     }
 
-    // The full tile includes one texel beyond the visible tail so that
-    // both the GPU and Aurora can sample it with linear filtering.
     pub(crate) fn sample(
         &self,
         bounds: Bounds<Pixels>,
@@ -64,27 +73,18 @@ impl SoftShadow {
         blur: f32,
         color: Rgba,
         scale: f32,
-        cx: &App,
-    ) -> Option<ShadowSample> {
-        let w = f32::from(bounds.size.width);
-        let h = f32::from(bounds.size.height);
-        let profile = Profile::new(w, h, corner, blur, color)?;
+    ) -> Option<(Bounds<Pixels>, Rc<Mask>)> {
+        let profile = Profile::new(bounds.size.width.into(), bounds.size.height.into(), corner, blur, color)?;
         let mut tile = self.0.borrow_mut();
-        if tile.as_ref().is_none_or(|t| t.profile != profile) {
-            let image = profile.rasterize()?;
-            ImageStore::track(cx, &image);
-            *tile = Some(Tile { profile, image });
-        }
-        let image = tile.as_ref().unwrap().image.clone();
-        let start = |x: Pixels| px((f32::from(x) * scale).floor() / scale);
-        let end = |x: Pixels| px((f32::from(x) * scale).ceil() / scale);
-        let shape = Bounds::from_corners(
-            point(start(bounds.left()), start(bounds.top())),
-            point(end(bounds.right()), end(bounds.bottom())),
-        );
-        let area = shape.dilate(px(blur * MARGIN));
-        let clip = ContentMask { bounds: shape.dilate(px(blur * TAIL)) };
-        Some(ShadowSample { area, clip, image })
+        let mask = match tile.as_ref() {
+            Some(Tile::Mask(old, mask)) if *old == profile => mask.clone(),
+            _ => {
+                let mask = Rc::new(profile.mask());
+                *tile = Some(Tile::Mask(profile, mask.clone()));
+                mask
+            }
+        };
+        Some((snapped(bounds, scale).dilate(px(blur * MARGIN)), mask))
     }
 
     // Bounds include spread and offset. A false result leaves the caller's
@@ -98,11 +98,24 @@ impl SoftShadow {
         window: &mut Window,
         cx: &App,
     ) -> bool {
-        let Some(ShadowSample { area, clip, image }) =
-            self.sample(bounds, corner, blur, color, window.scale_factor(), cx)
+        let Some(profile) = Profile::new(bounds.size.width.into(), bounds.size.height.into(), corner, blur, color)
         else {
             return false;
         };
+        let mut tile = self.0.borrow_mut();
+        let image = match tile.as_ref() {
+            Some(Tile::Image(old, image)) if *old == profile => image.clone(),
+            _ => {
+                let Some(image) = profile.rasterize() else { return false };
+                ImageStore::track(cx, &image);
+                *tile = Some(Tile::Image(profile, image.clone()));
+                image
+            }
+        };
+        drop(tile);
+        let shape = snapped(bounds, window.scale_factor());
+        let area = shape.dilate(px(blur * MARGIN));
+        let clip = ContentMask { bounds: shape.dilate(px(blur * TAIL)) };
         window.with_content_mask(Some(clip), |window| {
             window.paint_image(area, area, Corners::default(), image, 0, false).is_ok()
         })
@@ -132,8 +145,8 @@ impl Profile {
 
     // Raph Levien's blurred rounded rectangle, with the same aspect correction
     // and Gaussian tail as GPUI. Only one quadrant needs to be sampled.
-    fn rasterize(self) -> Option<Arc<RenderImage>> {
-        let Self { width, height, corner, rgba: [r, g, b, a] } = self;
+    fn mask(self) -> Mask {
+        let Self { width, height, corner, rgba: [r, g, b, _] } = self;
         let edge = width.min(height);
         let outer = corner.hypot(2.0 * SQRT_2).min(edge * 0.5);
         let inner = corner.hypot(1.15 * SQRT_2).min(edge * 0.5);
@@ -150,29 +163,46 @@ impl Profile {
         };
         let (columns, across) = axis(width, w);
         let (rows, down) = axis(height, h);
-        let mut pixels = vec![0; rows * columns * 4];
+        let mut pixels = vec![0.; rows * columns];
+        // Each projection is shared by an entire row or column.
+        let project = |u: f32| {
+            if u <= 0. {
+                0.
+            } else if power == 2. {
+                u * u
+            } else {
+                u.powf(power)
+            }
+        };
+        let xs: Vec<_> = (0..columns.div_ceil(2)).map(across).map(|u| (u, project(u))).collect();
         for y in 0..rows.div_ceil(2) {
             let v = down(y);
-            for x in 0..columns.div_ceil(2) {
-                let u = across(x);
+            let vv = project(v);
+            for (x, &(u, uu)) in xs.iter().enumerate() {
                 let d = if u <= 0.0 || v <= 0.0 {
                     u.max(v)
                 } else if power == 2.0 {
-                    (u * u + v * v).sqrt()
+                    (uu + vv).sqrt()
                 } else {
-                    (u.powf(power) + v.powf(power)).powf(power.recip())
+                    (uu + vv).powf(power.recip())
                 } - outer;
                 let alpha = peak * (erf((edge + d) / SQRT_2) - erf(d / SQRT_2));
-                let pixel = [r, g, b, (f32::from(a) * alpha).round() as u8];
-                for j in [y, rows - y - 1] {
-                    for i in [x, columns - x - 1] {
-                        let offset = 4 * (j * columns + i);
-                        pixels[offset..offset + 4].copy_from_slice(&pixel);
-                    }
-                }
+                let i = y * columns;
+                pixels[i + x] = alpha;
+                pixels[i + columns - x - 1] = alpha;
             }
+            pixels.copy_within(y * columns..(y + 1) * columns, (rows - y - 1) * columns);
         }
-        render_image(columns as u32, rows as u32, pixels)
+        Mask { columns, alpha: pixels, bgra: [b, g, r, 255].map(f32::from) }
+    }
+
+    fn rasterize(self) -> Option<Arc<RenderImage>> {
+        let [r, g, b, a] = self.rgba;
+        let Mask { columns, alpha, .. } = self.mask();
+        let rows = alpha.len() / columns;
+        let pixels =
+            alpha.into_iter().map(|opacity| [b, g, r, (f32::from(a) * opacity).round() as u8]).collect::<Vec<_>>();
+        render_bgra(columns as u32, rows as u32, pixels.into_flattened())
     }
 }
 
@@ -201,6 +231,38 @@ mod tests {
         assert!(Profile::new(3600., 300., 12., 50., BLUE).is_some());
         assert!(Profile::new(2400., 2400., 12., 50., BLUE).is_none());
         assert!(Profile::new(6000., 100., 12., 50., BLUE).is_none());
+    }
+
+    #[test]
+    fn scaling_a_light_reuses_the_mask_and_keeps_its_subpixel_placement() {
+        let shadow = SoftShadow::default();
+        let sample = |scale: f32, color| {
+            let shape = Bounds::new(point(px(0.25), px(-0.25)), gpui::size(px(240. * scale), px(96. * scale)));
+            shadow.sample(shape, 12. * scale, 48. * scale, color, 2.).unwrap()
+        };
+        let (small, mask) = sample(1., BLUE);
+        let (large, next) = sample(2., BLUE);
+        assert!(Rc::ptr_eq(&mask, &next));
+        assert_eq!(small.left(), px(-48. * MARGIN));
+        assert_eq!(small.top(), px(-0.5 - 48. * MARGIN));
+        assert_eq!(large.right(), px(480.5 + 96. * MARGIN));
+        let (_, other) = sample(2., Rgba { r: 0.3, ..BLUE });
+        assert_ne!(other.bgra, mask.bgra);
+        assert_eq!(other.alpha, mask.alpha);
+    }
+
+    #[test]
+    fn mask_matches_the_texture_for_a_rounded_shadow() {
+        let profile = Profile::new(340., 300., 18., 70., BLUE).unwrap();
+        let mask = profile.mask();
+        let image = profile.rasterize().unwrap();
+        assert_eq!(mask.columns, image.size(0).width.0 as usize);
+        let pixels = image.as_bytes(0).unwrap().as_chunks::<4>().0;
+        assert_eq!(mask.alpha.len(), pixels.len());
+        let [b, g, r, _] = mask.bgra.map(|v| v as u8);
+        for (&alpha, &pixel) in mask.alpha.iter().zip(pixels) {
+            assert_eq!(pixel, [b, g, r, (255. * alpha).round() as u8]);
+        }
     }
 
     #[test]

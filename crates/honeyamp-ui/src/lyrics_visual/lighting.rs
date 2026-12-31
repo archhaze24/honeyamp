@@ -9,8 +9,8 @@ use smallvec::{SmallVec, smallvec};
 use super::{CLOUDS, Cloud, Light, LyricsVisual, Scene, glow, halo, halo_bars, with_alpha};
 use crate::{
     backdrop::{ReadingGround, ground_bounds, paint_ground},
-    images::{ImageStore, render_image},
-    soft_shadow::SoftShadow,
+    images::{ImageStore, render_bgra},
+    soft_shadow::{Mask, SoftShadow},
 };
 
 #[derive(Clone, Copy)]
@@ -135,7 +135,7 @@ impl Cache {
                     };
                     let mut saved = last.borrow_mut();
                     if saved.as_ref().is_none_or(|old| old.frame != frame) {
-                        *saved = frame.compose(&tiles, &base, cx).map(|image| {
+                        *saved = frame.compose(&tiles, &base).map(|image| {
                             ImageStore::track(cx, &image);
                             Last { frame, image }
                         });
@@ -157,24 +157,19 @@ impl Cache {
 }
 
 impl Frame {
-    fn compose(&self, tiles: &[SoftShadow; 3], base: &RenderImage, cx: &App) -> Option<Arc<RenderImage>> {
+    fn compose(&self, tiles: &[SoftShadow; 3], base: &RenderImage) -> Option<Arc<RenderImage>> {
         let map = base.size(0);
         let (width, height) = (map.width.0 as usize, map.height.0 as usize);
         let area = ground_bounds(self.viewport, (width as u32, height as u32));
-        // Keep the opaque alpha and the original channel order through all
-        // blends. Round once, when converting BGRA back to RGBA.
-        let mut pixels: Vec<_> =
-            base.as_bytes(0)?.as_chunks::<4>().0.iter().map(|pixel| pixel.map(f32::from)).collect();
+        // Keep the ground in BGRA order and round only after the last light.
+        let mut pixels: Vec<_> = base.as_bytes(0)?.iter().copied().map(f32::from).collect();
         for (i, light) in self.lights.iter().enumerate() {
-            let tile =
-                tiles[i].sample(light.shape, light.radius, light.blur, with_alpha(light.color, 1.), self.scale, cx)?;
-            overlay(&mut pixels, width, area, self.scale, tile.area, &tile.image, light.color.a)?;
+            let (tile, mask) =
+                tiles[i].sample(light.shape, light.radius, light.blur, with_alpha(light.color, 1.), self.scale)?;
+            overlay(pixels.as_chunks_mut::<4>().0, width, area, self.scale, tile, &mask, light.color.a);
         }
-        let mut rgba = Vec::with_capacity(width * height * 4);
-        for [b, g, r, _] in pixels {
-            rgba.extend([r, g, b, 255.].map(|v| (v + 0.5) as u8));
-        }
-        render_image(width as u32, height as u32, rgba)
+        let bgra = pixels.iter().map(|&v| (v + 0.5) as u8).collect();
+        render_bgra(width as u32, height as u32, bgra)
     }
 }
 
@@ -206,35 +201,32 @@ fn overlay(
     area: Bounds<Pixels>,
     scale: f32,
     tile: Bounds<Pixels>,
-    image: &RenderImage,
+    mask: &Mask,
     opacity: f32,
-) -> Option<()> {
-    let size = image.size(0);
-    let (columns, rows) = (size.width.0 as usize, size.height.0 as usize);
-    let bytes = image.as_bytes(0)?;
+) {
+    let columns = mask.columns;
+    let rows = mask.alpha.len() / columns;
     let x = coordinates((area.left(), area.right(), width), (tile.left(), tile.right(), columns), scale);
     let y = coordinates((area.top(), area.bottom(), pixels.len() / width), (tile.top(), tile.bottom(), rows), scale);
-    let cols: Vec<_> = (0..width).filter_map(|j| x(j).map(|(u, t)| (j, 4 * u + 3, t))).collect();
-    // Only the alpha channel varies across a shadow.
-    let color = [bytes[0], bytes[1], bytes[2], 255].map(f32::from);
+    let Some(left) = (0..width).position(|j| x(j).is_some()) else { return };
+    let cols: Vec<_> = (left..width).map_while(x).collect();
+    // Interpolate the two source rows once. Each destination pixel then
+    // needs just two adjacent samples, even where the shadow stretches.
+    let mut alpha = vec![0.; columns];
     for (row, line) in pixels.chunks_exact_mut(width).enumerate() {
         let Some((v, d)) = y(row) else { continue };
-        let start = v * columns * 4;
-        for &(j, index, t) in &cols {
-            let pair = |k: usize| {
-                let p = f32::from(bytes[k]);
-                p + (f32::from(bytes[k + 4]) - p) * t
-            };
-            let upper = pair(start + index);
-            let lower = pair(start + index + columns * 4);
-            let alpha = (upper + (lower - upper) * d) * (opacity / 255.);
-            let pixel = &mut line[j];
-            for channel in 0..4 {
-                pixel[channel] += (color[channel] - pixel[channel]) * alpha;
+        let start = v * columns;
+        let (above, below) = mask.alpha[start..start + 2 * columns].split_at(columns);
+        for ((a, &top), &bottom) in alpha.iter_mut().zip(above).zip(below) {
+            *a = (top + (bottom - top) * d) * opacity;
+        }
+        for (pixel, &(u, t)) in line[left..].iter_mut().zip(&cols) {
+            let weight = alpha[u] + (alpha[u + 1] - alpha[u]) * t;
+            for (dst, src) in pixel.iter_mut().zip(mask.bgra) {
+                *dst += (src - *dst) * weight;
             }
         }
     }
-    Some(())
 }
 
 #[cfg(test)]
@@ -279,14 +271,30 @@ mod tests {
     }
 
     #[test]
+    fn a_fractional_footprint_keeps_both_weights_and_the_opaque_alpha() {
+        let area = Bounds::new(point(px(0.), px(0.)), size(px(4.), px(4.)));
+        let mask = Mask { columns: 2, alpha: vec![0., 0., 0., 1.], bgra: [64., 128., 192., 255.] };
+        let ground = [0., 0., 0., 255.];
+        let mut pixels = [ground; 16];
+        overlay(&mut pixels, 4, area, 1., area, &mask, 0.5);
+        // Pixel centres inside the four source texels are 1/4 and 3/4 of
+        // the way across each axis. Only the bottom right source is lit.
+        assert_eq!(pixels[5], [2., 4., 6., 255.]);
+        assert_eq!(pixels[6], [6., 12., 18., 255.]);
+        assert_eq!(pixels[9], pixels[6]);
+        assert_eq!(pixels[10], [18., 36., 54., 255.]);
+        assert_eq!(pixels.iter().filter(|&&p| p == ground).count(), 12);
+    }
+
+    #[test]
     fn blend_four_alpha_samples_and_leave_pixels_outside_the_cloud_untouched() {
         let area = Bounds::new(point(px(-4.), px(0.)), size(px(12.), px(4.)));
         let tile = Bounds::new(point(px(0.), px(0.)), size(px(4.), px(4.)));
-        let rgba = [0, 64, 128, 192].into_iter().flat_map(|alpha| [255, 170, 0, alpha]).collect();
-        let image = render_image(2, 2, rgba).unwrap();
+        let mask =
+            Mask { columns: 2, alpha: [0., 64., 128., 192.].map(|v| v / 255.).to_vec(), bgra: [0., 170., 255., 255.] };
         let ground = [85., 0., 85., 255.];
         let mut pixels = [ground; 3];
-        overlay(&mut pixels, 3, area, 1., tile, &image, 0.5).unwrap();
+        overlay(&mut pixels, 3, area, 1., tile, &mask, 0.5);
         assert_eq!(pixels[0], ground);
         assert_eq!(pixels[2], ground);
         // The middle texel samples the centre of the tile at half opacity.

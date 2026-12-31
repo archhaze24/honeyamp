@@ -70,7 +70,7 @@ pub fn render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Render
     render_bgra(width, height, rgba)
 }
 
-fn render_bgra(width: u32, height: u32, bgra: Vec<u8>) -> Option<Arc<RenderImage>> {
+pub(crate) fn render_bgra(width: u32, height: u32, bgra: Vec<u8>) -> Option<Arc<RenderImage>> {
     let buffer = RgbaImage::from_raw(width, height, bgra)?;
     Some(Arc::new(RenderImage::new(vec![Frame::new(buffer)])))
 }
