@@ -142,8 +142,14 @@ fn battery_defers_a_large_build_but_the_current_waveform_is_available() {
     audio.advance(&mut h, 1);
     h.wait("current waveform on battery", |h| h.waveforms > 0);
     assert_eq!(waveforms(&fixture), 1);
+    let building = |h: &Harness| h.tasks.iter().any(|task| task.kind == TaskKind::CacheBuild);
+    assert!(!building(&h), "a deferred pass should stay out of the player bar");
+
     automatic(&h, false);
-    h.wait("resume when plugged in", |h| passes(h) == 1);
+    h.wait("resume when plugged in", building);
+    // The interface sends the current power tier on the first progress report.
+    h.player.send(Request::FullPower(true));
+    h.wait("finish the resumed build", |h| passes(h) == 1);
     assert_eq!(waveforms(&fixture), 100);
     for task in h.tasks.iter().filter(|task| task.kind == TaskKind::CacheBuild) {
         assert!(task.total.is_none_or(|pending| pending == 99));

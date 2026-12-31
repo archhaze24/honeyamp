@@ -440,7 +440,12 @@ impl Harness {
             match self.updates.recv_timeout(left) {
                 Ok(update) => self.apply(update),
                 Err(RecvTimeoutError::Timeout) => {
-                    panic!("timed out waiting for {what}; state: {:#?}; events: {:#?}", self.state, self.events)
+                    panic!(
+                        "timed out waiting for {what}; last task: {:?}; state: {:#?}; events: {:#?}",
+                        self.tasks.last(),
+                        self.state,
+                        self.events
+                    )
                 }
                 Err(RecvTimeoutError::Disconnected) => panic!("the player is gone while waiting for {what}"),
             }
