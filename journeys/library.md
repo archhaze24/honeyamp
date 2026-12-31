@@ -268,7 +268,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Open Artists during a build. A failed download keeps the old photo. If no photo matches, even a manual build skips that artist for 30 days.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2498) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2486) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
 
 ### B15
 
@@ -322,7 +322,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Use `gb` to return to the original album and cursor position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L305) · [activate](commands.md#activate) · [back](commands.md#back)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L310) · [activate](commands.md#activate) · [back](commands.md#back)
 
 - GIF · [The artist link opens the artist view and Back restores the album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-link.gif)
 - GIF · [The collapsed genre list responds to hover and click](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-meta.gif)
@@ -341,7 +341,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Press `gcr` on a guest credited only on tracks. Open the match, then press `gb` to return to the original track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2029) · [goto-cursor](commands.md#goto-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2017) · [goto-cursor](commands.md#goto-cursor)
 
 - GIF · [The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif)
 
@@ -465,7 +465,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Press j to select a track. Cmd+Enter on Mac or Alt+Enter on PC plays it at its first matching line. With no timed match, even for a tag alone, it plays from the start.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L466) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L471) · [play-from-line](commands.md#play-from-line)
 
 - GIF · [Enter opens the track list for a filtered album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-result.gif)
 - GIF · [The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif)

@@ -138,7 +138,7 @@
         "artist-pictures"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2498",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2486",
       "see": [
         "settings"
       ]
@@ -415,7 +415,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L305",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L310",
       "clips": [
         "grid-link.gif",
         "grid-meta.gif"
@@ -435,7 +435,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2029",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2017",
       "clips": [
         "grid-guest.gif"
       ]
@@ -570,7 +570,7 @@
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L466",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L471",
       "clips": [
         "grid-result.gif",
         "grid-guest.gif",

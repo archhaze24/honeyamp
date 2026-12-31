@@ -148,7 +148,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1200) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
+      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1204) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T46",
@@ -158,7 +158,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nChoose Use local lyrics in the line menu if available, or run :lyrics-source local.\n\n**Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3599) · [[routes#Route 07|↗07]]"
+      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nChoose Use local lyrics in the line menu if available, or run :lyrics-source local.\n\n**Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3603) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T47",
@@ -168,7 +168,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3599) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3603) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T48",
@@ -178,7 +178,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nAfter a miss or a change to the artist or title, run `:lyrics-fetch`.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1309)"
+      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nAfter a miss or a change to the artist or title, run `:lyrics-fetch`.\n\n**Response** Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1313)"
     },
     {
       "id": "T49",
@@ -188,7 +188,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nRun :lyrics-fetch album.\n\n**Response** The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1366)"
+      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nRun :lyrics-fetch album.\n\n**Response** The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1370)"
     },
     {
       "id": "T05",
@@ -354,7 +354,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Adjust lyrics timing\n\n`> · <`\n\nThe user presses > to delay lyrics or < to advance them by 0.1 seconds.\n\n**Response** The offset appears at the bottom. The player remembers it for this song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T41|T41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3643)"
+      "text": "### Adjust lyrics timing\n\n`> · <`\n\nThe user presses > to delay lyrics or < to advance them by 0.1 seconds.\n\n**Response** The offset appears at the bottom. The player remembers it for this song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T41|T41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3647)"
     },
     {
       "id": "T42",
@@ -364,7 +364,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reset a song offset\n\n`Backspace`\n\nThe user presses Backspace in lyrics.\n\n**Response** The song's custom offset resets to zero. A local lyrics file can still specify its own timing with [offset:].\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T42|T42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3643)"
+      "text": "### Reset a song offset\n\n`Backspace`\n\nThe user presses Backspace in lyrics.\n\n**Response** The song's custom offset resets to zero. A local lyrics file can still specify its own timing with [offset:].\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T42|T42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3647)"
     },
     {
       "id": "T43",
@@ -374,7 +374,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Adjust device delay\n\n`:output-delay +20`\n\nThe user enters :output-delay +20.\n\n**Response** A hint shows the delay for lyrics and spectrum in milliseconds.\n\n[[lyrics#T43|T43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3482) · [[settings.canvas|Settings]]"
+      "text": "### Adjust device delay\n\n`:output-delay +20`\n\nThe user enters :output-delay +20.\n\n**Response** A hint shows the delay for lyrics and spectrum in milliseconds.\n\n[[lyrics#T43|T43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3486) · [[settings.canvas|Settings]]"
     },
     {
       "id": "T20",
@@ -673,7 +673,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Mark a track as instrumental\n\n`,i · :force-instrumental`\n\nPress ,i or run :force-instrumental.\n\n**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.\n\n◌ The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion. · [[lyrics#T56|T56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3560) · [[routes#Route 07|↗07]]"
+      "text": "### Mark a track as instrumental\n\n`,i · :force-instrumental`\n\nPress ,i or run :force-instrumental.\n\n**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.\n\n◌ The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion. · [[lyrics#T56|T56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3564) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T57",
@@ -683,7 +683,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Hide untimed lyrics\n\n`Enter`\n\nTurn on Synced lyrics only in Settings → Playback.\n\n**Response** The panel says No synced lyrics. The player keeps files and cached lyrics. Tracks marked Instrumental keep that label.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[lyrics#T57|T57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1200) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
+      "text": "### Hide untimed lyrics\n\n`Enter`\n\nTurn on Synced lyrics only in Settings → Playback.\n\n**Response** The panel says No synced lyrics. The player keeps files and cached lyrics. Tracks marked Instrumental keep that label.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif) · [[lyrics#T57|T57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1204) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "lyrics-motion",

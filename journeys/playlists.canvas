@@ -81,7 +81,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Mark an album\n\n`v · ⌘/Ctrl + click`\n\nThe user presses v on a cover.\n\n**Response** A number appears on the tile. The bottom bar shows a count and thumbnails. The queue stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-albums.gif) · [[playlists#L01|L01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L675) · [[routes#Route 05|↗05]]"
+      "text": "### Mark an album\n\n`v · ⌘/Ctrl + click`\n\nThe user presses v on a cover.\n\n**Response** A number appears on the tile. The bottom bar shows a count and thumbnails. The queue stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-albums.gif) · [[playlists#L01|L01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L708) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L02",
@@ -90,7 +90,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Mark a group\n\n`v`\n\nThe user presses v on a group.\n\n**Response** The group's albums join the selection.\n\n[[playlists#L02|L02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L645)"
+      "text": "### Mark a group\n\n`v`\n\nThe user presses v on a group.\n\n**Response** The group's albums join the selection.\n\n[[playlists#L02|L02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L678)"
     },
     {
       "id": "L03",
@@ -109,7 +109,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Mark a track\n\n`v`\n\nThe user presses v on an album track.\n\n**Response** The row highlight and count change. If the whole album was marked, the track leaves the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif) · [[playlists#L04|L04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L788)"
+      "text": "### Mark a track\n\n`v`\n\nThe user presses v on an album track.\n\n**Response** The row highlight and count change. If the whole album was marked, the track leaves the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif) · [[playlists#L04|L04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L821)"
     },
     {
       "id": "L05",
@@ -118,7 +118,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Mark a range\n\n`V then ↑ or ↓ · Shift-click`\n\nPress V and move with the arrows, or Shift-click a row.\n\n**Response** Rows light up in display order. A click hides the keyboard outline and keeps the marks visible.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L05|L05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1038)"
+      "text": "### Mark a range\n\n`V then ↑ or ↓ · Shift-click`\n\nPress V and move with the arrows, or Shift-click a row.\n\n**Response** Rows light up in display order. A click hides the keyboard outline and keeps the marks visible.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L05|L05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1095)"
     },
     {
       "id": "L06",
@@ -128,7 +128,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Finish a range\n\n`V`\n\nThe user presses V again.\n\n**Response** The range indicator disappears and the highlights remain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L06|L06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L554)"
+      "text": "### Finish a range\n\n`V`\n\nThe user presses V again.\n\n**Response** The range indicator disappears and the highlights remain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L06|L06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L587)"
     },
     {
       "id": "L07",
@@ -137,7 +137,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Change grids\n\nThe user switches tabs, changes the filter or leaves a group.\n\n**Response** The count stays the same. Visible items retain their marks in the new grid.\n\n[[playlists#L07|L07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L582)"
+      "text": "### Change grids\n\nThe user switches tabs, changes the filter or leaves a group.\n\n**Response** The count stays the same. Visible items retain their marks in the new grid.\n\n[[playlists#L07|L07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L615)"
     },
     {
       "id": "L08",
@@ -157,7 +157,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear marks\n\n`Esc`\n\nThe user closes the panel and presses Esc in the grid.\n\n**Response** Marks and the bottom bar disappear. The grid expands.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-clear.gif) · [[playlists#L09|L09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L709)"
+      "text": "### Clear marks\n\n`Esc`\n\nThe user closes the panel and presses Esc in the grid.\n\n**Response** Marks and the bottom bar disappear. The grid expands.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-clear.gif) · [[playlists#L09|L09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L742)"
     },
     {
       "id": "playlists-marks",

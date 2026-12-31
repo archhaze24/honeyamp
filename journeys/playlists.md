@@ -20,7 +20,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** A second v removes the number. The API reports an unchanged queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L675) · [visual](commands.md#visual) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L708) · [visual](commands.md#visual) · [Route 05](routes.md#route-05)
 
 - GIF · [Two albums receive numbers in the order marked](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-albums.gif)
 
@@ -38,7 +38,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** On a fully marked group, v clears all its marks, including albums shared with other groups.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L645) · [visual](commands.md#visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L678) · [visual](commands.md#visual)
 
 ### L03
 
@@ -73,7 +73,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** On a partially marked cover, v restores the whole album at its first mark's position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L788) · [visual](commands.md#visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L821) · [visual](commands.md#visual)
 
 - GIF · [Two tracks receive marks in the open album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif)
 
@@ -91,7 +91,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Moving backward adds tracks in display order without duplicate marks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1038) · [move](commands.md#move) · [visual-range](commands.md#visual-range)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1095) · [move](commands.md#move) · [visual-range](commands.md#visual-range)
 
 - GIF · [The marked range expands before the marks become fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif)
 
@@ -109,7 +109,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Moving the cursor leaves the selection unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L554) · [visual-range](commands.md#visual-range)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L587) · [visual-range](commands.md#visual-range)
 
 - GIF · [The marked range expands before the marks become fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif)
 
@@ -125,7 +125,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Marking a search result requires opening it in the grid first with ⌘+O or Alt+O.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L582) · [filter](commands.md#filter) · [view](commands.md#view) · [visual](commands.md#visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L615) · [filter](commands.md#filter) · [view](commands.md#view) · [visual](commands.md#visual)
 
 ### L08
 
@@ -157,7 +157,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** The queue keeps its contents and order.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L709) · [close](commands.md#close)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L742) · [close](commands.md#close)
 
 - GIF · [The first Esc closes the album with marks intact. A second Esc clears them](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-clear.gif)
 
