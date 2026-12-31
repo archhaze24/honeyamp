@@ -377,7 +377,7 @@ something feels slow or the fans spin up. It is updated four times a second and 
 - the CPU used by honeyamp, as a share of one core, and by each kind of thread (UI, audio engine and decoding, audio
   output, waveform, covers, search, library scan, cache build…), the memory it holds (RSS) and the images of the
   views;
-- the audio engine: how much audio is decoded ahead of the device, underruns, and the output's latency and delay;
+- the audio engine: how much audio is ready to play, how often the buffer ran dry (`underruns`), and output delay;
 - how long the last search, filter and library scan took.
 
 What to look for: with nothing moving on screen and the music paused, the main window should draw almost no frames
@@ -389,16 +389,20 @@ Reproduce the slowdown during the next ten seconds. For a longer recording, repl
 `120`. When the recording ends, a message shows the file path. The file is in the `traces` folder of
 [honeyamp's cache](getting-started.md#where-honeyamp-keeps-its-files). Look for the newest JSON file there.
 On macOS the default folder is `~/Library/Caches/honeyamp/traces/`.
-To check CPU and GPU totals, open it in a text editor and search for `energy` near the end.
+Open the JSON file in a text editor. If the sound cut out, check whether `underruns` rose at that point.
 
 To see the timeline, open the file in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`. In Perfetto each
 window has a row of frames. The `UI thread work` row shows key presses, clicks, timers and animation wakeups
-between frames. The file ends with two summaries.
+between frames. Search for these three summaries near the end of the JSON file in your text editor.
 
 - `frame_intervals` lists gaps longer than one and a half times the expected frame interval. At 60 Hz that means
   gaps over 25 ms. Animations such as the spectrum can draw at 60 FPS on a faster display, so their expected
   interval uses that rate. For a gap marked `after_pause`, check whether you expected movement. A gap while
   nothing was moving is normal. A gap during scrolling can indicate a stall.
+- `main_redraw` counts main window frames painted in full (`full_frames`), in part (`partial_frames`) or
+  copied from the previous frame (`copied_frames`). Divide `redrawn_pixels` by `window_pixels` to get the
+  share painted across the recording. For example, 0.04 means 4% of the window on average. Copying the rest
+  of the window also takes GPU time. A `null` summary means the renderer reported no frames.
 - `energy` records power and activity during the trace. `average_mw` is the average CPU power in milliwatts.
   On macOS it covers honeyamp alone. On Linux it covers the entire CPU, including other programs. A status of
   `unavailable` means the system did not report power. The time counters can still be available.

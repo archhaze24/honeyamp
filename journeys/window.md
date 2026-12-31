@@ -224,7 +224,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The overlay refreshes four times a second. A trace saves timings in the cache and shows the file path.
 
-**Check** Repeat `:debug` to hide the panel if open. In a trace, check frame gaps and CPU time. On macOS, check GPU time and wakeups too. Missing counters can be null.
+**Check** Repeat `:debug` to hide the panel. Check frame gaps, CPU time and the area painted in `main_redraw`. On macOS, check GPU time and wakeups. Missing readings can be null.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay) · [debug](commands.md#debug)
 
