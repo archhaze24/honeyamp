@@ -1006,6 +1006,7 @@ mod tests {
                     albums: Vec::new(),
                     key: GroupKey::Genre(title.into()),
                     sort_name: title.into(),
+                    search_name: title.to_lowercase(),
                     covers: Vec::new(),
                 })
                 .into(),

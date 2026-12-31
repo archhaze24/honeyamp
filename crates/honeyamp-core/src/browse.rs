@@ -72,6 +72,9 @@ pub struct ViewGroup {
     /// The name the group sorts by, folded: the artist's sort name where the library has
     /// one. Empty for years, decades and the unknown group.
     pub sort_name: String,
+    /// The display title folded for the live filter, even when the group
+    /// sorts under a different name.
+    pub search_name: String,
     /// Up to four covers of the group's albums, spread over them, for a collage tile.
     /// Empty when the view groups by nothing.
     pub covers: Vec<CoverKey>,
@@ -385,7 +388,8 @@ pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKe
                 albums.extend(keys.into_iter().map(|(id, _)| id));
             }
             let covers = if grouping { collage(&albums, library) } else { Vec::new() };
-            ViewGroup { title: name.title, albums, key, sort_name: name.folded, covers }
+            let search_name = honeyamp_search::fold(&name.title);
+            ViewGroup { title: name.title, albums, key, sort_name: name.folded, search_name, covers }
         })
         .collect();
     let letters = if !has_letter_index(view.group, view.sort) {
