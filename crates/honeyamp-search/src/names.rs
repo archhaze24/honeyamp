@@ -5,6 +5,8 @@
 //! [`matching`](crate::matching); this module adds up the words, applies the filters and
 //! ranks the items.
 
+mod groups;
+
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -21,6 +23,7 @@ use crate::text::{Hay, MAX_REGION_CHARS, is_cyrillic};
 use crate::translit::{KeyMapped, key_to};
 use crate::typo;
 use crate::vocab::{Vocabulary, VocabularyPart};
+use groups::Groups;
 
 /// What an indexed item is. The order is the fixed order of the result sections, see
 /// [`NameResults::sections`].
@@ -40,6 +43,14 @@ impl Kind {
 
     fn index(self) -> usize {
         self as usize
+    }
+
+    fn title_or_guest_only(self, variant: &Variant) -> bool {
+        self == Kind::Track && variant.atoms.len() == 1
+    }
+
+    fn allows_fields(self, variant: &Variant) -> bool {
+        self != Kind::Artist && !self.title_or_guest_only(variant)
     }
 }
 
@@ -432,6 +443,7 @@ fn hit_tier(hit: &AtomHit, edits: u8) -> Tier {
 /// The items of one kind.
 #[derive(Default)]
 struct Section {
+    groups: Groups,
     main: Hays,
     /// Transliteration keys of the items that contain Cyrillic.
     key: Hays,
@@ -608,6 +620,7 @@ impl Section {
         for part in parts {
             section.append(part, genres)?;
         }
+        section.groups = Groups::build(&section);
         Ok(section)
     }
 
@@ -656,7 +669,8 @@ impl Section {
     }
 
     fn heap_bytes(&self) -> usize {
-        self.main.heap_bytes()
+        self.groups.heap_bytes()
+            + self.main.heap_bytes()
             + self.key.heap_bytes()
             + self.key_of.capacity() * 4
             + self.ids.capacity() * 8
@@ -836,7 +850,7 @@ fn score_variant(
     let count = variant.atoms.len() as u32;
     // A lone word must match a track in its title or its own distinct artist.
     // An album match must not displace a valid prefix in either one.
-    let regions = if kind == Kind::Track && count == 1 { 1 + usize::from(fields.artist_differs) } else { 3 };
+    let regions = if kind.title_or_guest_only(variant) { 1 + usize::from(fields.artist_differs) } else { 3 };
     let by_field = fields.year | fields.genre;
     // A word matches within one region: every word needs a region that has all its letters,
     // or a field that matches it. This is what rejects most items, before anything is
@@ -1480,12 +1494,9 @@ impl NameIndex {
         let section = &self.sections[kind.index()];
         let artist_differs = section.artist_differs[item];
         let words = match words {
-            Some(words) if words.fieldable != 0 && kind != Kind::Artist => words,
+            Some(words) if words.fieldable != 0 && kind.allows_fields(variant) => words,
             _ => return Fields::none(variant, artist_differs),
         };
-        if kind == Kind::Track && variant.atoms.len() < 2 {
-            return Fields::none(variant, artist_differs);
-        }
         let (mut year, mut genre) = (0u8, 0u8);
         let mut tiers = [0u8; MAX_WORDS];
         let item_year = section.year[item];
@@ -1591,12 +1602,12 @@ impl NameIndex {
     ) {
         let section = &self.sections[kind.index()];
         let filtered = !pass.filters.is_empty();
-        for item in range {
+        for item in section.groups.candidates(kind, range, pass) {
             let mut best: Option<(Scored, usize)> = None;
             if pass.has_text() {
                 let letters = section.main.any[item];
                 for (at, variant) in pass.main.iter().enumerate() {
-                    // Nearly every item ends here: it lacks a letter of the query.
+                    // A different reading may have admitted this item.
                     if variant.need & !letters != 0 && pass.main_fields.get(at).is_none_or(|w| w.fieldable == 0) {
                         continue;
                     }
@@ -1665,8 +1676,13 @@ impl NameIndex {
     fn scan(&self, pass: &Pass<'_>, cancel: &Cancel) -> Option<Acc> {
         let chunks = self.sections.each_ref().map(|section| section.len().div_ceil(SCAN_CHUNK));
         let total: usize = chunks.iter().sum();
+        // Waking the whole pool to scan a few thousand names costs more than matching
+        // them. Aim for four jobs, keeping each large enough to amortize a wakeup and
+        // allowing more parallelism for very large libraries. Still cancel every chunk.
+        let min_chunks = (total / 4).clamp(6, 12);
         let acc = (0..total)
             .into_par_iter()
+            .with_min_len(min_chunks)
             .fold(new_acc, |mut acc, mut chunk| {
                 if cancel.is_cancelled() {
                     return acc;
