@@ -21,17 +21,11 @@ struct Profile {
     rgba: [u8; 4],
 }
 
-enum Tile {
-    Image(Profile, Arc<RenderImage>),
-    Mask(Profile, Rc<Mask>),
-}
+struct Tile(Profile, Arc<RenderImage>);
 
-// The lyrics compositor samples a single channel. Only a separate shadow
-// layer needs a full texture in the image store.
-pub(crate) struct Mask {
-    pub(crate) columns: usize,
-    pub(crate) alpha: Vec<f32>,
-    pub(crate) bgra: [f32; 4],
+struct Mask {
+    columns: usize,
+    alpha: Vec<f32>,
 }
 
 fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
@@ -75,27 +69,6 @@ impl SoftShadow {
         div().absolute().inset_0().opacity(color.a).child(image.size_full())
     }
 
-    pub(crate) fn sample(
-        &self,
-        bounds: Bounds<Pixels>,
-        corner: f32,
-        blur: f32,
-        color: Rgba,
-        scale: f32,
-    ) -> Option<(Bounds<Pixels>, Rc<Mask>)> {
-        let profile = Profile::new(bounds.size.width.into(), bounds.size.height.into(), corner, blur, color)?;
-        let mut tile = self.0.borrow_mut();
-        let mask = match tile.as_ref() {
-            Some(Tile::Mask(old, mask)) if *old == profile => mask.clone(),
-            _ => {
-                let mask = Rc::new(profile.mask());
-                *tile = Some(Tile::Mask(profile, mask.clone()));
-                mask
-            }
-        };
-        Some((snapped(bounds, scale).dilate(px(blur * MARGIN)), mask))
-    }
-
     // Bounds include spread and offset. A false result leaves the caller's
     // ordinary shadow as a fallback for unusual sizes or atlas exhaustion.
     pub(crate) fn paint(
@@ -113,11 +86,11 @@ impl SoftShadow {
         };
         let mut tile = self.0.borrow_mut();
         let image = match tile.as_ref() {
-            Some(Tile::Image(old, image)) if *old == profile => image.clone(),
+            Some(Tile(old, image)) if *old == profile => image.clone(),
             _ => {
                 let Some(image) = profile.rasterize() else { return false };
                 ImageStore::track(cx, &image);
-                *tile = Some(Tile::Image(profile, image.clone()));
+                *tile = Some(Tile(profile, image.clone()));
                 image
             }
         };
@@ -155,7 +128,7 @@ impl Profile {
     // Raph Levien's blurred rounded rectangle, with the same aspect correction
     // and Gaussian tail as GPUI. Only one quadrant needs to be sampled.
     fn mask(self) -> Mask {
-        let Self { width, height, corner, rgba: [r, g, b, _] } = self;
+        let Self { width, height, corner, .. } = self;
         let edge = width.min(height);
         let outer = corner.hypot(2.0 * SQRT_2).min(edge * 0.5);
         let inner = corner.hypot(1.15 * SQRT_2).min(edge * 0.5);
@@ -202,12 +175,12 @@ impl Profile {
             }
             pixels.copy_within(y * columns..(y + 1) * columns, (rows - y - 1) * columns);
         }
-        Mask { columns, alpha: pixels, bgra: [b, g, r, 255].map(f32::from) }
+        Mask { columns, alpha: pixels }
     }
 
     fn rasterize(self) -> Option<Arc<RenderImage>> {
         let [r, g, b, a] = self.rgba;
-        let Mask { columns, alpha, .. } = self.mask();
+        let Mask { columns, alpha } = self.mask();
         let rows = alpha.len() / columns;
         let pixels =
             alpha.into_iter().map(|opacity| [b, g, r, (f32::from(a) * opacity).round() as u8]).collect::<Vec<_>>();
@@ -243,24 +216,6 @@ mod tests {
     }
 
     #[test]
-    fn scaling_a_light_reuses_the_mask_and_keeps_its_subpixel_placement() {
-        let shadow = SoftShadow::default();
-        let sample = |scale: f32, color| {
-            let shape = Bounds::new(point(px(0.25), px(-0.25)), gpui::size(px(240. * scale), px(96. * scale)));
-            shadow.sample(shape, 12. * scale, 48. * scale, color, 2.).unwrap()
-        };
-        let (small, mask) = sample(1., BLUE);
-        let (large, next) = sample(2., BLUE);
-        assert!(Rc::ptr_eq(&mask, &next));
-        assert_eq!(small.left(), px(-48. * MARGIN));
-        assert_eq!(small.top(), px(-0.5 - 48. * MARGIN));
-        assert_eq!(large.right(), px(480.5 + 96. * MARGIN));
-        let (_, other) = sample(2., Rgba { r: 0.3, ..BLUE });
-        assert_ne!(other.bgra, mask.bgra);
-        assert_eq!(other.alpha, mask.alpha);
-    }
-
-    #[test]
     fn mask_matches_the_texture_for_a_rounded_shadow() {
         let profile = Profile::new(340., 300., 18., 70., BLUE).unwrap();
         let mask = profile.mask();
@@ -268,7 +223,7 @@ mod tests {
         assert_eq!(mask.columns, image.size(0).width.0 as usize);
         let pixels = image.as_bytes(0).unwrap().as_chunks::<4>().0;
         assert_eq!(mask.alpha.len(), pixels.len());
-        let [b, g, r, _] = mask.bgra.map(|v| v as u8);
+        let [r, g, b, _] = profile.rgba;
         for (&alpha, &pixel) in mask.alpha.iter().zip(pixels) {
             assert_eq!(pixel, [b, g, r, (255. * alpha).round() as u8]);
         }

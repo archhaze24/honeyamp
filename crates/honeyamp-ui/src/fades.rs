@@ -458,9 +458,6 @@ pub(crate) fn missing_art(layer: Div, side: f32, color: Rgb) -> Div {
 pub fn cover_layer(picture: &CoverPicture, side: f32, corner: Pixels, opacity: f32) -> Div {
     let layer = div().absolute().inset_0().rounded(corner).opacity(opacity);
     match &picture.image {
-        Some(image) if side >= 128.0 && image.frame_count() == 1 => {
-            layer.child(crate::images::cover_canvas(image.clone(), side, corner))
-        }
         Some(image) => layer.child(img(image.clone()).size(px(side)).rounded(corner).object_fit(ObjectFit::Cover)),
         None => missing_art(layer, side, picture.color),
     }

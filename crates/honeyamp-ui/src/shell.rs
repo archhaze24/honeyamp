@@ -572,7 +572,6 @@ pub(crate) struct CoverFlight {
     pub transport: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
     pub play: Rc<crate::player_bar::PlayMotion>,
     pub controls: Rc<Cell<Option<ControlTransition>>>,
-    pub reading: Rc<std::cell::RefCell<Option<crate::backdrop::ReadingGround>>>,
 }
 
 /// While the buttons move, the two seek bars fade separately to avoid
@@ -1526,19 +1525,6 @@ impl Render for Shell {
 
         let overlay_shown = self.overlay_shown.value(now);
         let overlay = self.overlay.clone().filter(|_| lyrics_swipe.is_none() && overlay_shown > 0.0);
-        let reading = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
-            let shaded = if obscured
-                && !Theme::global(cx).is_animating(now)
-                && overlay.as_ref().is_some_and(|v| v.entity_id() == screen.entity_id())
-            {
-                self.backdrop.reading_ground(now, palette.ground)
-            } else {
-                None
-            };
-            let ready = shaded.is_some();
-            *flight.reading.borrow_mut() = shaded;
-            ready
-        });
         let controls = self.shared_cover.as_ref().and_then(|(screen, flight)| {
             let controls = if let Some((view, offset, chrome)) = &lyrics_swipe {
                 (view.entity_id() == screen.entity_id()).then_some(ControlTransition {
@@ -1592,7 +1578,7 @@ impl Render for Shell {
             .text_color(palette.text)
             .text_size(px(theme::text::BODY.size))
             .line_height(px(theme::text::BODY.line))
-            .when(!reading, |root| root.child(self.backdrop.root_ground(now, palette.ground)))
+            .child(self.backdrop.root_ground(now, palette.ground))
             .when(!obscured, |root| {
                 let body = body.mb(px(self.action_height));
                 let base = div().absolute().inset_0().flex().flex_col();
