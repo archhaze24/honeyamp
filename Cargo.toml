@@ -18,6 +18,7 @@ honeyamp-lrclib = { git = "https://github.com/archhaze24/honeyamp-plugins", rev 
 honeyamp-artist-pictures = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "77356aaf11d786268f8abf19a58968bd3863b117" }
 
 [patch.crates-io]
+gpui = { path = "vendor/gpui" }
 gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
 gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
 gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
