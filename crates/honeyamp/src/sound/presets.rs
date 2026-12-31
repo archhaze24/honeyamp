@@ -144,12 +144,16 @@ impl Browser {
         if matches!(focus, Focus::List | Focus::Delete) {
             self.reveal();
         }
-        if focus == Focus::Search {
+        self.restore_focus(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn restore_focus(&self, window: &mut Window, cx: &mut Context<SoundWindow>) {
+        if self.focus == Focus::Search {
             window.focus(&self.input.read(cx).focus_handle(cx), cx);
         } else {
             window.focus(&self.handle, cx);
         }
-        cx.notify();
     }
 
     fn tab(&self, backward: bool) -> Focus {

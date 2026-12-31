@@ -18,7 +18,7 @@ use honeyamp_core::{
     },
     keymap::{Context as KeyContext, Keymap},
     keys::{Key, KeyStroke},
-    sound::EqMode,
+    sound::{EqMode, SoundSettings},
 };
 
 #[derive(Default)]
@@ -211,9 +211,6 @@ impl SoundWindow {
                 _ => return,
             };
             self.submit(value, window, cx);
-        } else if let Some(browser) = &mut self.browser {
-            let Some(action) = browser.key(event, window, cx) else { return };
-            self.browser_action(action, window, cx);
         } else if let Some(modal) = &self.modal {
             let count = modal.count();
             match key {
@@ -225,6 +222,9 @@ impl SoundWindow {
                 }
                 _ => {}
             }
+        } else if let Some(browser) = &mut self.browser {
+            let Some(action) = browser.key(event, window, cx) else { return };
+            self.browser_action(action, window, cx);
         } else if self.adjusting {
             if key == Key::Char('b') && mods.shift && !(mods.alt || mods.cmd || mods.ctrl) {
                 if !event.is_held {
@@ -245,15 +245,14 @@ impl SoundWindow {
             match key {
                 Key::Char('z') => self.command(if mods.shift { SoundCommand::Redo } else { SoundCommand::Undo }, cx),
                 Key::Char('y') => self.command(SoundCommand::Redo, cx),
-                Key::Char('s') if !event.is_held => self.modal(Modal::Save, window, cx),
+                Key::Char('s') if !event.is_held && self.page == SoundPage::Equalizer => {
+                    self.modal(Modal::Save, window, cx)
+                }
                 _ => return,
             }
         } else if mods.alt {
             return;
         } else {
-            let eq = self.page == SoundPage::Equalizer;
-            let speed = self.page == SoundPage::Speed;
-            let parametric = eq && self.settings.mode == EqMode::Parametric;
             self.message = None;
             if matches!(
                 key,
@@ -296,41 +295,11 @@ impl SoundWindow {
                     self.navigate(key, window, cx)
                 }
                 _ if event.is_held => return,
-                Key::Char('i') => self.toggle_info(cx),
-                Key::Char('p') => self.present(Show::Browse, window, cx),
-                Key::Char('s') => self.modal(Modal::Save, window, cx),
+                Key::Char('i') if !mods.shift => self.toggle_info(cx),
                 Key::Char('b') if mods.shift => self.compare(cx),
-                Key::Char('b') => self.command(SoundCommand::Eq(!self.settings.eq_enabled), cx),
-                Key::Char('c') => self.command(SoundCommand::Compressor(!self.settings.compressor.enabled), cx),
-                Key::Char('o') => self.command(SoundCommand::Mono(!self.settings.mono), cx),
-                Key::Char('n') => self.command(SoundCommand::Nightcore, cx),
-                Key::Char('d') if mods.shift => self.command(SoundCommand::Daycore, cx),
-                Key::Char('d') => {
+                Key::Char('d') if !mods.shift && cx.global::<Sound>().session.output.is_some() => {
                     let assigned = cx.global::<Sound>().session.assigned();
                     self.command(SoundCommand::Assign(!assigned), cx);
-                }
-                Key::Char('m') if eq => {
-                    let mode = if parametric { SoundCommand::Graphic(None) } else { SoundCommand::Parametric };
-                    self.command(mode, cx);
-                    self.focus = Some(Control::Band(self.selected));
-                }
-                Key::Char('t') if eq => {
-                    self.command(SoundCommand::Band(!self.settings.eq().bands[self.selected].enabled), cx);
-                }
-                Key::Char('a') if eq && mods.shift => self.command(pages::preamp_toggle(&self.settings), cx),
-                Key::Char('a') if parametric => self.command(SoundCommand::Add(None), cx),
-                Key::Char('f') if parametric => self.activate(Control::Kind, window, cx),
-                Key::Delete | Key::Backspace if parametric && self.settings.parametric.bands.len() > 1 => {
-                    self.command(SoundCommand::Remove, cx)
-                }
-                Key::Char('x') if speed => self.command(SoundCommand::Link(!self.settings.linked), cx),
-                Key::Char('m') if speed && mods.shift => {
-                    self.command(SoundCommand::Remember(!self.settings.remember_speed), cx)
-                }
-                Key::Char('r') if mods.shift && speed => self.command(SoundCommand::ResetSpeed, cx),
-                Key::Char('r') if mods.shift && eq => self.command(SoundCommand::Flatten, cx),
-                Key::Char('r') if mods.shift && self.page == SoundPage::Dynamics => {
-                    self.activate(Control::ResetDynamics, window, cx)
                 }
                 Key::Enter | Key::Space if self.page == SoundPage::Info => self.toggle_info(cx),
                 Key::Enter | Key::Space => {
@@ -350,7 +319,19 @@ impl SoundWindow {
                         self.edit_count(key, window, cx);
                     }
                 }
-                _ => return,
+                _ => match tab_shortcut(self.page, stroke, &self.settings, self.selected) {
+                    Some(Control::Command(command)) => {
+                        let mode = matches!(command, SoundCommand::Graphic(_) | SoundCommand::Parametric);
+                        self.command(command, cx);
+                        if mode {
+                            self.focus = Some(Control::Band(self.selected));
+                        }
+                    }
+                    Some(Control::Presets) => self.present(Show::Browse, window, cx),
+                    Some(Control::Save) => self.modal(Modal::Save, window, cx),
+                    Some(control) => self.activate(control, window, cx),
+                    None => return,
+                },
             }
         }
         cx.stop_propagation();
@@ -363,6 +344,41 @@ impl SoundWindow {
         self.page(pages[(index + if back { 2 } else { 1 }) % 3], cx);
         self.focus = Some(self.keyboard_target());
     }
+}
+
+// Local shortcuts follow the controls on the visible tab. Header actions stay
+// in key_down, including B for comparison while a field is being adjusted.
+fn tab_shortcut(page: SoundPage, stroke: KeyStroke, settings: &SoundSettings, selected: usize) -> Option<Control> {
+    use SoundPage::{Dynamics, Equalizer, Speed};
+    let parametric = settings.mode == EqMode::Parametric;
+    let key = match stroke.key {
+        Key::Char(c) if stroke.modifiers.shift => Key::Char(c.to_ascii_uppercase()),
+        other => other,
+    };
+    Some(Control::Command(match (page, key) {
+        (Equalizer, Key::Char('p')) => return Some(Control::Presets),
+        (Equalizer, Key::Char('s')) => return Some(Control::Save),
+        (Equalizer, Key::Char('b')) => SoundCommand::Eq(!settings.eq_enabled),
+        (Equalizer, Key::Char('m')) if parametric => SoundCommand::Graphic(None),
+        (Equalizer, Key::Char('m')) => SoundCommand::Parametric,
+        (Equalizer, Key::Char('t')) => SoundCommand::Band(!settings.eq().bands[selected].enabled),
+        (Equalizer, Key::Char('A')) => pages::preamp_toggle(settings),
+        (Equalizer, Key::Char('a')) if parametric => SoundCommand::Add(None),
+        (Equalizer, Key::Char('f')) if parametric => return Some(Control::Kind),
+        (Equalizer, Key::Delete | Key::Backspace) if parametric && settings.parametric.bands.len() > 1 => {
+            SoundCommand::Remove
+        }
+        (Equalizer, Key::Char('R')) => SoundCommand::Flatten,
+        (Dynamics, Key::Char('c')) => SoundCommand::Compressor(!settings.compressor.enabled),
+        (Dynamics, Key::Char('o')) => SoundCommand::Mono(!settings.mono),
+        (Dynamics, Key::Char('R')) => return Some(Control::ResetDynamics),
+        (Speed, Key::Char('n')) => SoundCommand::Nightcore,
+        (Speed, Key::Char('D')) => SoundCommand::Daycore,
+        (Speed, Key::Char('x')) => SoundCommand::Link(!settings.linked),
+        (Speed, Key::Char('M')) => SoundCommand::Remember(!settings.remember_speed),
+        (Speed, Key::Char('R')) => SoundCommand::ResetSpeed,
+        _ => return None,
+    }))
 }
 
 fn scroll(handle: &ScrollHandle, key: Key) {
@@ -428,6 +444,22 @@ pub(super) fn nudge(p: Parameter, value: f32, key: Key, held: bool, coarse: bool
 mod tests {
     use super::*;
     use honeyamp_core::{config::Config, keys::KeyboardLayout};
+
+    #[test]
+    fn only_the_current_tabs_controls_respond() {
+        use SoundPage::*;
+        let settings = SoundSettings::default();
+        for (page, keys) in [(Equalizer, "psbmtAafR"), (Dynamics, "coR"), (Speed, "nDxMR"), (Info, "")] {
+            for c in "psbmtAafRconDxMBdr".chars() {
+                let shortcut = tab_shortcut(page, KeyStroke::plain(Key::Char(c)), &settings, 0);
+                assert_eq!(shortcut.is_some(), keys.contains(c), "{page:?}: {c}");
+            }
+        }
+        let graphic = SoundSettings { mode: EqMode::Graphic, ..settings };
+        for key in [Key::Char('a'), Key::Char('f'), Key::Delete, Key::Backspace] {
+            assert_eq!(tab_shortcut(Equalizer, KeyStroke::plain(key), &graphic, 0), None);
+        }
+    }
 
     fn map(config: &str) -> Keymap {
         Config::from_toml(config).unwrap().config.keymap

@@ -75,13 +75,23 @@ impl SoundWindow {
         cx.global_mut::<Sound>().session.end_drag();
         self.dismissing = false;
         let clock = Clock::global(cx);
-        self.sheet = clock.tween(if clock.reduce_motion() { 1. } else { 0. }, 1., Motion::POPUP_SHOW);
+        let now = clock.now();
+        let start = if clock.reduce_motion() { 1. } else { 0. };
+        self.sheet = clock.tween_at(now, start, 1., Motion::POPUP_SHOW);
+        // Keep the backdrop in place when one step opens another, including
+        // choosing what to save before entering the preset name.
+        self.backdrop = clock.tween_at(now, self.backdrop.value(now).max(start), 1., Motion::POPUP_SHOW);
         cx.notify();
     }
 
     pub fn finish_dismiss(&mut self) {
+        if self.confirming_delete() {
+            self.sheet = self.backdrop;
+        } else {
+            self.browser = None;
+            self.backdrop = honeyamp_ui::motion::Tween::fixed(0.);
+        }
         self.modal = None;
-        self.browser = None;
         self.editor = None;
         self.index = 0;
         self.dismissing = false;
@@ -91,14 +101,24 @@ impl SoundWindow {
         self.keys = Default::default();
         self.message = None;
         self.download = None;
+        if self.confirming_delete() {
+            if let Some(browser) = &self.browser {
+                browser.restore_focus(window, cx);
+            }
+        } else {
+            window.focus(&self.handle, cx);
+        }
         let clock = Clock::global(cx);
         if clock.reduce_motion() {
             self.finish_dismiss();
         } else {
             self.dismissing = true;
-            self.sheet = clock.tween(self.sheet.value(clock.now()), 0., Motion::POPUP_HIDE);
+            let now = clock.now();
+            self.sheet = clock.tween_at(now, self.sheet.value(now), 0., Motion::POPUP_HIDE);
+            if !self.confirming_delete() {
+                self.backdrop = clock.tween_at(now, self.backdrop.value(now), 0., Motion::POPUP_HIDE);
+            }
         }
-        window.focus(&self.handle, cx);
         cx.notify();
     }
 
@@ -106,13 +126,26 @@ impl SoundWindow {
         self.keys = Default::default();
         self.message = None;
         self.download = None;
+        self.browser = None;
         self.finish_dismiss();
         window.focus(&self.handle, cx);
         cx.notify();
     }
 
-    pub fn modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
+    fn replace_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let backdrop = self.backdrop;
         self.dismiss(window, cx);
+        self.backdrop = backdrop;
+    }
+
+    pub fn modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(modal, Modal::Delete(_)) {
+            // The browser keeps its query, selected row and scroll position.
+            self.message = None;
+            window.focus(&self.handle, cx);
+        } else {
+            self.replace_sheet(window, cx);
+        }
         self.index = match &modal {
             Modal::Kind => {
                 FILTERS.iter().position(|f| f.0 == self.settings.eq().bands[self.selected].kind).unwrap_or_default()
@@ -125,7 +158,7 @@ impl SoundWindow {
     }
 
     pub fn edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
-        self.dismiss(window, cx);
+        self.replace_sheet(window, cx);
         let text = match edit {
             Edit::Name(_) => String::new(),
             Edit::Count => self.settings.graphic.bands.len().to_string(),
@@ -296,7 +329,6 @@ impl SoundWindow {
                     .err()
                     .map(str::to_owned);
                 }
-                self.present(Show::Browse, window, cx);
             }
             Modal::Preview(preset) if index == 0 => {
                 let result = edit_session(cx, |s| {

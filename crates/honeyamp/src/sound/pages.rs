@@ -118,7 +118,7 @@ fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) 
             let bands = &settings.eq().bands;
             let index = selected.min(bands.len() - 1);
             let band = bands[index];
-            let mut rows = vec![vec![Control::Presets, Control::Save, Command(Graphic(None)), Command(Parametric)]];
+            let mut rows = vec![vec![Control::Presets, Control::Save, Command(Parametric), Command(Graphic(None))]];
             if settings.mode == EqMode::Graphic {
                 rows.push(vec![Control::Count, Field(Parameter::Gain), Command(Band(!band.enabled))]);
                 rows.push(vec![Control::Band(index)]);
@@ -550,6 +550,15 @@ mod tests {
             }
             assert_eq!(neighbor(&grid, &current, Key::Down, 10), Some(Command(SoundCommand::Mono(true))));
         }
+    }
+
+    #[test]
+    fn the_mode_switch_follows_the_visual_order() {
+        let grid = rows(&SoundSettings::default(), 0, SoundPage::Equalizer, 700.);
+        let parametric = Command(SoundCommand::Parametric);
+        let graphic = Command(SoundCommand::Graphic(None));
+        assert_eq!(neighbor(&grid, &Control::Save, Key::Right, 5), Some(parametric.clone()));
+        assert_eq!(neighbor(&grid, &graphic, Key::Left, 5), Some(parametric));
     }
 
     #[test]

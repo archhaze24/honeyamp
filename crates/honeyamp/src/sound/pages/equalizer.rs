@@ -67,8 +67,8 @@ impl Page<'_, '_> {
         let mut mode = self.segment().flex_none();
         let graphic = settings.mode == EqMode::Graphic;
         for (id, command, label, glyph, active) in [
-            ("eq-graphic", Graphic(None), tr("sound-graphic"), Glyph::Sliders, graphic),
             ("eq-parametric", Parametric, tr("sound-parametric"), Glyph::Curve, !graphic),
+            ("eq-graphic", Graphic(None), tr("sound-graphic"), Glyph::Sliders, graphic),
         ] {
             mode = mode.child(
                 self.button(id, Command(command), active)

@@ -11,7 +11,7 @@ use super::{
 };
 use crate::preferences::{self, DIM, INK};
 use gpui::{
-    ActivationPolicy, App, AppContext, Context, Div, FocusHandle, FontWeight, MouseButton, Render, Window,
+    ActivationPolicy, App, AppContext, Context, Div, FocusHandle, FontWeight, Render, Window,
     WindowBackgroundAppearance, WindowDecorations, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use honeyamp_core::{
@@ -67,7 +67,7 @@ impl Render for SoundRoot {
 
 pub(super) struct SoundWindow {
     meter: FooterMeter,
-    wash: super::wash::Wash,
+    pub(super) wash: super::wash::Wash,
     pub handle: FocusHandle,
     pub keys: WindowKeys,
     pub page: SoundPage,
@@ -89,6 +89,7 @@ pub(super) struct SoundWindow {
     pub download: Option<gpui::Task<()>>,
     pub output: Option<super::OutputInfo>,
     pub sheet: Tween,
+    pub backdrop: Tween,
     pub dismissing: bool,
     previous: SoundPage,
     fade: Tween,
@@ -171,7 +172,7 @@ fn present(handle: gpui::WindowHandle<SoundRoot>, cx: &mut App) -> bool {
 }
 
 /// Space within the floating window's shadow and one pixel border.
-fn card_size(window: &Window) -> gpui::Size<gpui::Pixels> {
+pub(super) fn card_size(window: &Window) -> gpui::Size<gpui::Pixels> {
     let edge = if window.is_maximized() || window.is_fullscreen() { 1. } else { 13. };
     let area = shell::content_size(window);
     size(area.width - px(2. * edge), area.height - px(2. * edge))
@@ -257,6 +258,7 @@ impl SoundWindow {
             download: None,
             output: None,
             sheet: Tween::fixed(1.),
+            backdrop: Tween::fixed(0.),
             dismissing: false,
             previous: SoundPage::Equalizer,
             transition: Tween::fixed(1.),
@@ -292,6 +294,10 @@ impl SoundWindow {
             cx.update(|window, _| window.remove_window()).ok();
         }));
         cx.notify();
+    }
+
+    pub fn confirming_delete(&self) -> bool {
+        matches!(self.modal, Some(Modal::Delete(_))) && self.browser.is_some()
     }
 
     pub fn has_sheet(&self) -> bool {
@@ -500,7 +506,11 @@ impl SoundWindow {
     fn navigation(&self, on: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         use honeyamp_ui::controls::label_width;
         let p = palette(window, cx);
-        let available = page_width(window);
+        // Match the bracket hints in Settings. Leave space after the last tab for the speed dot.
+        let bracket = 21.;
+        let padding = if page_width(window) < 510. { 6. } else { 12. };
+        let inset = bracket + padding;
+        let available = page_width(window) - 2. * inset - 5.;
         // Keep the tabs still when undo and redo first become available.
         let measure = |font, window: &mut Window| {
             tabs().map(|(_, title)| label_width(&title.into(), FontWeight::SEMIBOLD, font, window, cx) + 1.)
@@ -513,11 +523,15 @@ impl SoundWindow {
             widths = measure(font, window);
         }
         let actions_width = if compact { 56. } else { 64. };
-        let room = available - widths.iter().sum::<f32>() - actions_width;
-        let gap = (room / 2.).clamp(9., 23.);
+        let remaining = available - actions_width;
+        // Reserve Compare even when both history buttons appear at maximum UI scale.
+        let minimum = 40.;
+        let gap = ((remaining - widths.iter().sum::<f32>() - minimum) / 2.).clamp(9., 23.);
+        let space = (remaining - widths.iter().sum::<f32>() - gap * 2.).max(minimum);
+        widths[2] = widths[2].min((remaining - space - gap * 2. - widths[0] - widths[1]).max(1.));
         let mut bar = row(0.).relative().h(px(45.)).flex_none().border_b_1().border_color(p.line);
         let mut labels = row(gap).h_full().flex_none();
-        let mut left = 0.;
+        let mut left = inset;
         let mut selected = [0.; 2];
         for (i, (page, title)) in tabs().into_iter().enumerate() {
             let width = widths[i];
@@ -540,14 +554,17 @@ impl SoundWindow {
                     .hover(|style| style.text_color(p.text))
                     .text_size(px(font))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(title)
+                    .child(div().min_w_0().line_height(px(15.)).line_clamp(2).child(title))
                     .when(page == SoundPage::Speed && self.settings.speed != Default::default(), |d| {
                         d.child(div().absolute().right(px(-9.)).size(px(5.)).rounded_full().bg(p.accent_soft))
                     })
                     .on_click(cx.listener(move |view, _, _, cx| view.page(page, cx))),
             );
         }
-        bar = bar.child(labels);
+        bar = bar
+            .child(preferences::key_hint("[").flex_none().mr(px(padding)))
+            .child(labels)
+            .child(preferences::key_hint("]").flex_none().ml(px(padding + 5.)));
         let [x, width] = super::plot::follow("sound-indicator", selected, window, cx);
         let line = div()
             .absolute()
@@ -562,7 +579,6 @@ impl SoundWindow {
         let (undo, redo) = (session.can_undo(), session.can_redo());
         let compare = tr("sound-compare");
         let compare_width = label_width(&compare.into(), FontWeight::NORMAL, 12., window, cx);
-        let space = room - gap * 2.;
         let show_label = space > compare_width + 92.;
         let show_switch = space > 78.;
         let show_keys = space > compare_width + 228.;
@@ -761,7 +777,6 @@ impl SoundWindow {
             if page_height(window) < 374. {
                 hints.push((1, "j k", tr("welcome-move")));
             }
-            hints.push((2, "p", tr("sound-presets")));
             hints
         } else if self.adjusting {
             let mut hints = Vec::new();
@@ -787,9 +802,6 @@ impl SoundWindow {
             vec![
                 (0, "h j k l", if compact { "" } else { tr("welcome-move") }),
                 (0, "enter", tr(action)),
-                (1, "[ ]", tr("sound-tabs")),
-                (3, "p", tr("sound-presets")),
-                (4, "s", tr("sound-save")),
                 (2, "escape", tr("ui-close")),
             ]
         };
@@ -859,7 +871,10 @@ impl Render for SoundWindow {
                         .child(self.scroll.cursor.overlay(self.focus.clone(), radius, width, color)),
                 )
         };
-        if !self.fade.done(frame.now) || !self.transition.done(frame.now) || (modal && !self.sheet.done(frame.now)) {
+        if !self.fade.done(frame.now)
+            || !self.transition.done(frame.now)
+            || (modal && (!self.sheet.done(frame.now) || !self.backdrop.done(frame.now)))
+        {
             honeyamp_ui::debug::animate(window, cx, "sound window");
         }
         let connection = focus_fade("sound-external", remote, window, cx);
@@ -873,6 +888,7 @@ impl Render for SoundWindow {
             })
             .child(self.footer(window, cx));
         let settled = self.fade.value(frame.now) == 1. && !Theme::global(cx).is_animating(frame.now);
+        let overlay = modal.then(|| self.overlay(&frame, window, cx));
         let mut root = preferences::card()
             .bg(rgb(super::wash::BASE))
             .border_color(p.white(0.13))
@@ -890,62 +906,9 @@ impl Render for SoundWindow {
             .on_key_up(cx.listener(|view, event: &gpui::KeyUpEvent, _, _| {
                 view.keys.press.release(&event.keystroke.key);
             }))
-            .child(self.wash.element(p.accent, settled))
-            .child(content);
-        if modal {
-            let (width, body) = self.overlay(window, cx);
-            let amount = self.sheet.value(frame.now);
-            let lift = if Clock::global(cx).reduce_motion() { 0. } else { (1. - amount) * 7. };
-            let size = sheet_size(window);
-            let sheet = div()
-                .w(px(width).min(size.width))
-                .max_h(size.height)
-                .rounded(px(18.))
-                .bg(rgb(preferences::DIALOG))
-                .border_1()
-                .border_color(p.white(0.11))
-                .shadow_lg()
-                .p(px(17.))
-                .relative()
-                .top(px(lift))
-                .child(body)
-                .when_some(self.message.clone(), |d, message| {
-                    d.child(
-                        div()
-                            .pt(px(9.))
-                            .text_size(px(12.))
-                            .text_color(p.accent_soft)
-                            .when(self.browser.is_some(), |d| d.truncate())
-                            .child(message),
-                    )
-                });
-            root = root.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .occlude()
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(radius::CARD - 1.))
-                            .bg(p.black(0.58))
-                            .opacity(amount)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|v, _, window, cx| {
-                                    cx.stop_propagation();
-                                    v.close_sheet(window, cx);
-                                }),
-                            ),
-                    )
-                    .child(sheet.occlude().opacity(amount))
-                    .when(self.dismissing, |d| d.child(div().absolute().inset_0().occlude())),
-            );
-        }
+            .child(self.wash.element(p.accent, settled, window, cx))
+            .child(content)
+            .children(overlay);
         if self.closing.is_some() {
             root = root.child(div().absolute().inset_0().occlude());
         }
