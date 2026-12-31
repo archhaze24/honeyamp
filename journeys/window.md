@@ -75,7 +75,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** From the grid, press f, then comma and l to open the queue behind lyrics. Esc reveals the queue. Pick a track with ↑ or ↓ and press Enter to play it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L849) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L850) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
 - GIF · [The queue and lyrics each cover the grid until Esc closes the panel](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-narrow.gif)
 - GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
@@ -95,7 +95,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Widen the window while the controls move. One Play button stays visible. Repeat from the queue. It keeps focus.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L900) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L901) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
 - GIF · [Player buttons hide and return smoothly as the window resizes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif)
 - GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
@@ -116,7 +116,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Scroll past the highlight with the wheel. Enter reveals it first. Esc closes the menu. Use gv to include visible tabs too.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L159) · [view](commands.md#view)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L161) · [view](commands.md#view)
 
 - GIF · [More opens a hidden tab](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif)
 - GIF · [Hold j and then k in a long list of hidden tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-more-scroll.gif)
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab takes precedence. The `view` command numbers tabs starting at 1. Check the song and lyrics when another device plays.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3234) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3235) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 
@@ -440,7 +440,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** End selects the last tab. Shrink the window and check that it stays visible. Esc keeps the current tab and filter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L139) · [tab-list](commands.md#tab-list) · [Library](library.md) · [Music services](service.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L141) · [tab-list](commands.md#tab-list) · [Library](library.md) · [Music services](service.md) · [Route 09](routes.md#route-09)
 
 - GIF · [Press gv in Years and choose Albums with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-list.gif)
 - GIF · [Open the list on the last tab and move down to the first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-wrap.gif)

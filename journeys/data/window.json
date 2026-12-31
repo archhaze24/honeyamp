@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L849"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L850"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L900"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L901"
     },
     {
       "id": "W06",
@@ -157,7 +157,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L159",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L161",
       "clips": [
         "window-more.gif",
         "window-more-scroll.gif",
@@ -182,7 +182,7 @@
         "library",
         "service"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L139",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L141",
       "clips": [
         "window-tab-list.gif",
         "window-tab-wrap.gif",
@@ -497,7 +497,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3234",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3235",
       "see": [
         "yandex"
       ],
