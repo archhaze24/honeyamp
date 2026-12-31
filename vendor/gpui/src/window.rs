@@ -1604,6 +1604,7 @@ pub struct Window {
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
     animation_hook: Option<fn(&mut Window, &mut App, bool)>,
+    stable_key_target: Option<fn(&Window, &App) -> Option<EntityId>>,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) focus: Option<FocusId>,
     focus_enabled: bool,
@@ -2812,6 +2813,7 @@ impl Window {
             long_press_capture: None,
             refreshing: false,
             animation_hook: None,
+            stable_key_target: None,
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
             focus_enabled: true,
@@ -7070,8 +7072,32 @@ impl Window {
         }
     }
 
+    /// Allow a fixed keyboard route to handle events before the next paint.
+    /// The callback must return a view only while its keyboard contexts and
+    /// handlers, including those of its ancestors, remain valid. GPUI checks
+    /// the last frame still routes focus to that view. No paint is consumed.
+    pub fn set_stable_key_target(&mut self, target: fn(&Window, &App) -> Option<EntityId>) {
+        self.stable_key_target = Some(target);
+    }
+
+    fn can_dispatch_before_draw(&self, cx: &App) -> bool {
+        let (Some(target), Some(focus)) = (self.stable_key_target, self.focus) else {
+            return false;
+        };
+        !self.refreshing
+            && self.rendered_frame.focus == Some(focus)
+            && self.rendered_frame.window_active == self.active.get()
+            && self.focused_text_input.is_none()
+            && self.pending_input.is_none()
+            && !self.is_inspector_picking(cx)
+            && target(self, cx)
+                .is_some_and(|id| self.rendered_frame.dispatch_tree.focused_view(focus) == Some(id))
+    }
+
     fn dispatch_key_event(&mut self, event: &dyn Any, cx: &mut App) {
-        if self.invalidator.is_dirty() {
+        if self.invalidator.is_dirty()
+            && (event.is::<ModifiersChangedEvent>() || !self.can_dispatch_before_draw(cx))
+        {
             self.draw(cx).clear(cx);
         }
 

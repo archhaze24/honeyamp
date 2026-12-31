@@ -647,6 +647,24 @@ impl MainWindow {
         .detach();
 
         window.focus(&grid.read(cx).focus_handle(cx), cx);
+        // Cursor motion dirties the grid on every key. Its handlers read the
+        // live selection, so the next press or release can use the same route.
+        window.set_stable_key_target(|window, cx| {
+            let root = window.root::<Self>()??;
+            let this = root.read(cx);
+            let grid = this.grid.read(cx);
+            (this.browse_screen() == BrowseScreen::Library
+                && grid.focus_handle(cx).is_focused(window)
+                && !grid.is_empty()
+                && this.can_focus_browser(cx)
+                && !this.screen_shown
+                && this.shell.read(cx).can_share_meter_frame()
+                && !this.context_menu.as_ref().is_some_and(ContextMenu::is_open)
+                && !this.title.read(cx).more_open()
+                && !this.history_card_open()
+                && !this.cache_card.is_open())
+            .then(|| this.grid.entity_id())
+        });
         let mut this = Self {
             shell,
             grid,

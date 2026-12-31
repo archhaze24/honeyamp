@@ -585,6 +585,14 @@ impl DispatchTree {
         focus_path
     }
 
+    pub fn focused_view(&self, focus_id: FocusId) -> Option<EntityId> {
+        let mut node = self.node(self.focusable_node_id(focus_id)?);
+        while node.view_id.is_none() {
+            node = self.node(node.parent?);
+        }
+        node.view_id
+    }
+
     pub fn view_path_reversed(&self, view_id: EntityId) -> impl Iterator<Item = EntityId> {
         let current_node_id = self.view_node_ids.get(&view_id).copied();
 
