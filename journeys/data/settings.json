@@ -274,7 +274,7 @@
       "check": "Esc backs out one level at a time. Ctrl+comma or ⌘+comma closes all of Settings. Press the same shortcut again during the fade. Settings reopens without a flash.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1479",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1471",
       "see": [
         "window"
       ],
