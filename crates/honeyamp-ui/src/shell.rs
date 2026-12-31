@@ -654,6 +654,7 @@ impl CoverFlight {
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
+    title_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     left_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     right_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     bottom_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
@@ -725,6 +726,7 @@ impl Shell {
         .detach();
         Self {
             slots,
+            title_underlay: None,
             left_overlay: None,
             right_overlay: None,
             bottom_overlay: None,
@@ -855,6 +857,11 @@ impl Shell {
     /// the panel's layout on each animation tick.
     pub fn set_right_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
         self.right_overlay = Some(Box::new(overlay));
+    }
+
+    /// Draw the tab highlight below the title text while it moves.
+    pub fn set_title_underlay(&mut self, underlay: impl Fn() -> gpui::AnyElement + 'static) {
+        self.title_underlay = Some(Box::new(underlay));
     }
 
     /// Paint a moving light behind the cached player bar.
@@ -1347,7 +1354,14 @@ impl Render for Shell {
                 ),
             )
             .child(drag_area().w(px(TITLE_AFTER_LEFT_BUTTON)).flex_none())
-            .child(div().flex_1().min_w_0().h_full().child(title_view(self.slots.title.clone())))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .children(self.title_underlay.as_ref().map(|build| build()))
+                    .child(title_view(self.slots.title.clone())),
+            )
             .child(
                 div().flex().flex_none().child(
                     IconButton::new("toggle-right", Icon::PanelRight)

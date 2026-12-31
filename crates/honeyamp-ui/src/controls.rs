@@ -529,6 +529,41 @@ struct Fit {
     on_toggle: ToggleHandler,
 }
 
+/// The active tab moves under a cached title strip. The strip records the
+/// row during prepaint so its text and hitboxes can stay put during the slide.
+#[derive(Clone, Default)]
+pub struct TabHighlight(crate::sized::LiveSlot<Slide>);
+
+#[derive(Clone, Copy)]
+struct Slide {
+    left: Tween,
+    width: Tween,
+    color: Rgba,
+}
+
+impl TabHighlight {
+    /// Mount directly behind the title strip that owns the tabs.
+    pub fn underlay(&self) -> impl Fn() -> AnyElement + use<> {
+        let slot = self.0.clone();
+        move || {
+            slot.underlay(|mut bounds, slide, window, cx| {
+                let now = Clock::global(cx).now();
+                // Match layout's rounding of the left inset and width separately.
+                // Otherwise moving a tab can take a pixel off its width.
+                let offset =
+                    |value: Tween| window.pixel_snap(px(value.value(now))) - window.pixel_snap(px(value.target()));
+                bounds.origin.x += offset(slide.left);
+                bounds.size.width += offset(slide.width);
+                let radius = bounds.size.height.min(bounds.size.width) * 0.5;
+                window.paint_quad(gpui::fill(bounds, slide.color).corner_radii(radius));
+                if !slide.left.done(now) || !slide.width.done(now) {
+                    crate::debug::animate(window, cx, "tabs");
+                }
+            })
+        }
+    }
+}
+
 /// A row of tabs, one of them current.
 ///
 /// Given a width ([`Tabs::fit`]), the tabs that do not fit fold into a `More` chip
@@ -542,6 +577,7 @@ pub struct Tabs {
     on_point: Option<std::rc::Rc<SelectHandler>>,
     on_select: Option<std::rc::Rc<SelectHandler>>,
     fit: Option<Fit>,
+    highlight: Option<(TabHighlight, f32)>,
 }
 
 /// Horizontal padding of a tab, on each side.
@@ -562,12 +598,20 @@ impl Tabs {
             on_point: None,
             on_select: None,
             fit: None,
+            highlight: None,
         }
     }
 
     /// Calls `handler` with the index of a tab when it is clicked.
     pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(std::rc::Rc::new(Box::new(handler)));
+        self
+    }
+
+    /// Let the shell animate the highlight independently of the title strip.
+    pub fn highlight(mut self, slot: TabHighlight, opacity: f32) -> Self {
+        slot.0.clear();
+        self.highlight = Some((slot, opacity));
         self
     }
 
@@ -812,7 +856,9 @@ impl RenderOnce for Tabs {
             }
         });
         let state = tabs.read(cx);
-        if !state.left.done(now) || !state.width.done(now) || !state.menu.done(now) || open && state.highlight.is_some()
+        if self.highlight.is_none() && (!state.left.done(now) || !state.width.done(now))
+            || !state.menu.done(now)
+            || open && state.highlight.is_some()
         {
             crate::debug::animate(window, cx, "tabs");
         }
@@ -824,16 +870,31 @@ impl RenderOnce for Tabs {
             .gap(px(TAB_GAP))
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
-            .child(
-                div()
-                    .absolute()
-                    .left(px(state.left.value(now)))
-                    .top_0()
-                    .bottom_0()
-                    .w(px(state.width.value(now)))
-                    .rounded_full()
-                    .bg(palette.white(0.12)),
-            )
+            .map(|row| match self.highlight {
+                Some((slot, opacity)) => row.child(
+                    slot.0
+                        .placeholder(Slide {
+                            left: state.left,
+                            width: state.width,
+                            color: palette.white(0.12 * opacity),
+                        })
+                        .absolute()
+                        .left(px(state.left.target()))
+                        .top_0()
+                        .bottom_0()
+                        .w(px(state.width.target())),
+                ),
+                None => row.child(
+                    div()
+                        .absolute()
+                        .left(px(state.left.value(now)))
+                        .top_0()
+                        .bottom_0()
+                        .w(px(state.width.value(now)))
+                        .rounded_full()
+                        .bg(palette.white(0.12)),
+                ),
+            })
             .children(kept.iter().map(|&index| {
                 let label = self.labels[index].clone();
                 let (tab, amount) = hover_surface(("tab", index), window, cx, |_, _, _| {});

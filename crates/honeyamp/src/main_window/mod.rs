@@ -470,6 +470,7 @@ impl MainWindow {
                 bottom: player_bar.clone().into(),
             };
             let mut shell = Shell::new(slots, cx);
+            shell.set_title_underlay(title.read(cx).highlight.underlay());
             let overlay = now_playing.read(cx).overlay.clone();
             shell.set_left_overlay(overlay.draw(lyrics.clone().into()));
             shell.set_right_overlay(queue.update(cx, |queue, _| queue.marker_overlay()));

@@ -12,7 +12,7 @@ use honeyamp_core::command::Command;
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart, VisualChanged};
 use honeyamp_ui::command_line::SearchField;
-use honeyamp_ui::controls::{Button, IconButton, TabMenu, Tabs, Tooltip};
+use honeyamp_ui::controls::{Button, IconButton, TabHighlight, TabMenu, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
@@ -37,6 +37,7 @@ mod selection;
 pub(crate) struct TitleView {
     filter: Entity<TextInput>,
     views: Vec<SharedString>,
+    pub(super) highlight: TabHighlight,
     pub(super) source_return: Option<SharedString>,
     pub(super) can_go_back: bool,
     pub(super) source_tabs: Option<(Vec<SharedString>, usize)>,
@@ -101,6 +102,7 @@ impl TitleView {
         Self {
             filter,
             views,
+            highlight: TabHighlight::default(),
             source_return: None,
             can_go_back: false,
             source_tabs: None,
@@ -214,6 +216,7 @@ fn translated_views(names: &[SharedString]) -> Vec<SharedString> {
 impl Render for TitleView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.filter.clone();
+        let highlight = self.highlight.clone();
         let names = self.views.clone();
         let views = self.tab_labels();
         let language = crate::app::language_opacity(window, cx);
@@ -282,6 +285,7 @@ impl Render for TitleView {
             let toggled = entity.clone();
             let pointed = entity.clone();
             let tabs = Tabs::new(views, current)
+                .highlight(highlight, tabs_alpha * language)
                 .menu_cursor(cursor.filter(|_| active.is_some()), scroll.clone(), move |index, _, cx| {
                     pointed.update(cx, |this, cx| {
                         if let Some(more) = &mut this.more

@@ -58,6 +58,26 @@ impl<T: Copy + 'static> LiveSlot<T> {
         )
     }
 
+    /// Paint behind a cached sibling. Its placeholder may be laid out later
+    /// in this frame, so read the placement only once painting starts.
+    pub(crate) fn underlay(
+        &self,
+        paint: impl FnOnce(Bounds<Pixels>, T, &mut Window, &mut App) + 'static,
+    ) -> AnyElement {
+        let slot = self.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                if let Some(Placement { bounds, mask, data }) = slot.0.get() {
+                    window.with_content_mask(Some(mask), |window| paint(bounds, data, window, cx));
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
+    }
+
     /// Mount after the cached sibling with the placeholder's content mask.
     pub fn overlay(&self, build: impl FnOnce(T, &mut Window, &mut App) -> AnyElement + 'static) -> AnyElement {
         let slot = self.clone();
