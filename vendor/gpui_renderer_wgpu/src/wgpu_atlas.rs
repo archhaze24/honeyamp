@@ -362,12 +362,11 @@ impl AtlasBackend for WgpuAtlasTextures {
             .allocate(size, kind, is_image)
             .context("failed to allocate")?;
         self.upload_texture(tile.texture_id, tile.tile_id, tile.bounds, bytes);
-        self.changes.inserted(tile);
+        self.changes.tile_changed(tile);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
-        self.changes.invalidate();
         let id = tile.texture_id;
         let Some(texture_slot) = self.storage[id.kind].textures.get_mut(id.index as usize) else {
             return;
@@ -378,12 +377,14 @@ impl AtlasBackend for WgpuAtlasTextures {
             texture.allocator.deallocate(tile.tile_id.into());
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
+                self.changes.texture_changed(id);
                 self.dropped_textures = true;
                 self.dropped_texture_count = self.dropped_texture_count.wrapping_add(1);
                 self.storage[id.kind]
                     .free_list
                     .push(texture.id.index as usize);
             } else {
+                self.changes.tile_changed(tile);
                 *texture_slot = Some(texture);
             }
         }
@@ -425,9 +426,11 @@ impl WgpuAtlasTextures {
             }
         }
 
-        self.changes.invalidate();
         let texture = self.push_texture(size, texture_kind, dedicated, is_image);
-        texture.allocate(size)
+        let id = texture.id;
+        let tile = texture.allocate(size);
+        self.changes.texture_changed(id);
+        tile
     }
 
     fn push_texture(

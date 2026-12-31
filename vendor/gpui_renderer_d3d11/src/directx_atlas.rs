@@ -152,12 +152,11 @@ impl AtlasBackend for DirectXAtlasTextures {
             .texture(tile.texture_id)
             .ok_or_else(|| anyhow::anyhow!("allocated tile refers to a missing texture"))?;
         texture.upload(&self.device_context, tile.bounds, bytes);
-        self.changes.inserted(tile);
+        self.changes.tile_changed(tile);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
-        self.changes.invalidate();
         let id = tile.texture_id;
 
         let textures = match id.kind {
@@ -174,8 +173,10 @@ impl AtlasBackend for DirectXAtlasTextures {
             texture.allocator.deallocate(tile.tile_id.into());
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
+                self.changes.texture_changed(id);
                 textures.free_list.push(texture.id.index as usize);
             } else {
+                self.changes.tile_changed(tile);
                 *texture_slot = Some(texture);
             }
         }
@@ -219,9 +220,11 @@ impl DirectXAtlasTextures {
             }
         }
 
-        self.changes.invalidate();
         let texture = self.push_texture(size, texture_kind, dedicated, is_image)?;
-        texture.allocate(size)
+        let id = texture.id;
+        let tile = texture.allocate(size);
+        self.changes.texture_changed(id);
+        tile
     }
 
     fn push_texture(

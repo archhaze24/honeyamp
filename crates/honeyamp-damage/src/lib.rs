@@ -199,15 +199,13 @@ impl Damage {
         self.changed.push(region);
     }
 
-    // Only spend time finding a pair for small, local changes. A full scroll
-    // must not run a quadratic search for each successive glyph.
+    // Prefer a cheap merge for the latest glyph once a scroll has needed
+    // many searches. The first cell of a new row may have no neighbour,
+    // but we can still make room by merging cells in an earlier row.
     fn pack_pair(&mut self) -> bool {
-        if self.packed == 32 {
-            return false;
-        }
         let mut best = None;
         let mut cost = self.screen.area() / 96;
-        for (i, &a) in self.changed.iter().enumerate() {
+        for (i, &a) in self.changed.iter().enumerate().rev() {
             for (j, &b) in self.changed[..i].iter().enumerate() {
                 let merged = a.union(b);
                 // The input rectangles are disjoint.
@@ -217,9 +215,12 @@ impl Damage {
                     cost = extra;
                 }
             }
+            if self.packed >= 32 && best.is_some() {
+                break;
+            }
         }
         let Some((i, j, merged)) = best else { return false };
-        self.packed += 1;
+        self.packed = self.packed.saturating_add(1);
         self.changed.swap_remove(i);
         self.changed.swap_remove(j);
         // The gap between the pair can contain another changed rectangle.
@@ -232,7 +233,9 @@ impl Damage {
             return Some("region_limit");
         }
         let pixels = self.changed.iter().map(|r| r.area()).sum::<u64>();
-        (pixels * 2 > self.screen.area()).then_some("area_limit")
+        // The album grid can cover more than half the window. Keep the
+        // side panels and player bar intact during continuous scrolling.
+        (pixels * 5 > self.screen.area() * 4).then_some("area_limit")
     }
 
     fn finish(mut self) -> Result<Self, &'static str> {
@@ -454,7 +457,7 @@ impl Tracker {
         &mut self,
         screen: Rect,
         scene: &Scene,
-        uploads: Option<&[gpui::AtlasTile]>,
+        uploads: Option<&[atlas::Edit]>,
         mut probe: Option<&mut measure::Probe>,
     ) -> Result<Damage, &'static str> {
         if !self.policy.enabled() {
@@ -494,7 +497,9 @@ impl Tracker {
                 }
             )* };
         }
-        track!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
+        // Include moving covers first. Their bounds can absorb rows of
+        // labels before the separate glyphs exhaust the scissor budget.
+        track!(shadows, polychrome_sprites, quads, underlines, monochrome_sprites, subpixel_sprites);
         // A path can change shape within the same bounds. Repaint both
         // extents unless the scene kept the entire canvas untouched.
         let changed = |order| edits.is_none_or(|list| list.iter().any(|r| r.contains(&order)));

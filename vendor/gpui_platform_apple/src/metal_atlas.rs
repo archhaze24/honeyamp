@@ -162,12 +162,11 @@ impl AtlasBackend for MetalAtlasTextures {
             .texture(tile.texture_id)
             .context("looking up allocated atlas texture")?;
         texture.upload(tile.bounds.origin, &upload)?;
-        self.changes.inserted(tile);
+        self.changes.tile_changed(tile);
         Ok(tile)
     }
 
     fn remove(&mut self, tile: AtlasTile) {
-        self.changes.invalidate();
         let id = tile.texture_id;
         let required_frame = self.in_flight_frames.last().copied();
 
@@ -191,9 +190,11 @@ impl AtlasBackend for MetalAtlasTextures {
             }
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
+                self.changes.texture_changed(id);
                 textures.free_list.push(id.index as usize);
                 dropped_generation = Some(texture.generation);
             } else {
+                self.changes.tile_changed(tile);
                 if let Some(required_frame) = required_frame {
                     deferred_deallocation = Some(PendingTileDeallocation {
                         required_frame,
@@ -294,9 +295,11 @@ impl MetalAtlasTextures {
             }
         }
 
-        self.changes.invalidate();
         let texture = self.push_texture(size, texture_kind, dedicated, is_image)?;
-        texture.allocate(size).context("allocating atlas tile")
+        let id = texture.id;
+        let tile = texture.allocate(size).context("allocating atlas tile");
+        self.changes.texture_changed(id);
+        tile
     }
 
     fn push_texture(

@@ -263,6 +263,10 @@ fn traces_ignore_auxiliary_windows_and_count_fullscreen_as_full_draws() {
 #[test]
 fn large_or_fragmented_updates_use_the_full_scene() {
     let screen = Rect::screen(1280, 720);
+    let mut middle = Damage::new(screen);
+    middle.add(bounds(134., 40., 1012., 582.));
+    let Ok(d) = middle.finish() else { panic!("scrolling more than half the window redrew the side panels") };
+    assert_eq!(d.changed, [rect(133, 39, 1014, 584)]);
     let mut big = Damage::new(screen);
     big.add(bounds(-20., 0., 1300., 590.));
     assert_eq!(big.finish().err(), Some("area_limit"));
@@ -273,6 +277,26 @@ fn large_or_fragmented_updates_use_the_full_scene() {
     assert_eq!(tiny.finish().err(), Some("region_limit"));
     assert_eq!(screen.clip(bounds(f32::NAN, 0., 20., 20.)), Some(screen));
     assert_eq!(screen.clip(bounds(1279.9, 719.9, 20., 20.)), Some(rect(1278, 718, 2, 2)));
+}
+
+#[test]
+fn scrolling_many_dense_rows_preserves_both_stationary_panels() {
+    let screen = Rect::screen(4096, 2244);
+    let mut dirty = Damage::new(screen);
+    let mut cells = Vec::new();
+    for row in 0..6 {
+        for column in 0..12 {
+            let b = bounds(672. + column as f32 * 232., 100. + row as f32 * 305., 192., 216.);
+            cells.push(screen.clip(b).unwrap());
+            dirty.add(b);
+        }
+    }
+    let Ok(d) = dirty.finish() else { panic!("moving covers redrew the side panels") };
+    assert!(d.changed.len() <= MAX_REGIONS);
+    assert!(d.changed.iter().all(|r| r.x >= 600 && r.right <= 3500));
+    for cell in cells {
+        assert!(d.changed.iter().any(|r| r.union(cell) == *r));
+    }
 }
 
 #[test]
@@ -508,19 +532,30 @@ fn atlas_writes_repaint_the_sampled_texels_and_linear_filter_neighbours() {
     let mut plan = |atlas: &AtlasChanges| history.plan(&scene, screen, atlas, || Some(0));
     assert!(plan(&atlas).is_none());
     assert!(plan(&atlas).unwrap().damage().is_none());
-    atlas.inserted(tile(0, 16, 0));
+    atlas.tile_changed(tile(0, 16, 0));
     assert!(plan(&atlas).unwrap().damage().unwrap().changed.is_empty());
-    atlas.inserted(tile(0, 8, 8));
-    atlas.inserted(tile(0, 0, 24));
+    atlas.tile_changed(tile(0, 8, 8));
+    atlas.tile_changed(tile(0, 0, 24));
     let frame = plan(&atlas).unwrap();
     let changed = &frame.damage().unwrap().changed;
     assert_eq!(changed.len(), 2);
     assert!(changed.contains(&rect(24, 99, 10, 10)));
     assert!(changed.contains(&rect(149, 99, 10, 10)));
-    atlas.inserted(tile(1, 0, 0));
+    atlas.tile_changed(tile(1, 0, 0));
     assert_eq!(plan(&atlas).unwrap().damage().unwrap().changed, [rect(399, 99, 10, 10)]);
+    // Retiring a different page or a texture of another kind cannot
+    // disturb the window, even if the numeric indices match.
+    atlas.texture_changed(tile(7, 0, 0).texture_id);
+    atlas.texture_changed(gpui::AtlasTextureId { kind: gpui::AtlasTextureKind::Polychrome, index: 0 });
+    assert!(plan(&atlas).unwrap().damage().unwrap().changed.is_empty());
+    atlas.texture_changed(tile(0, 0, 0).texture_id);
+    let frame = plan(&atlas).unwrap();
+    let changed = &frame.damage().unwrap().changed;
+    assert_eq!(changed.len(), 2);
+    assert!(changed.contains(&rect(24, 99, 10, 10)));
+    assert!(changed.contains(&rect(149, 99, 10, 10)));
     atlas.invalidate();
-    atlas.inserted(tile(1, 40, 40));
+    atlas.tile_changed(tile(1, 40, 40));
     assert!(plan(&atlas).is_none());
 }
 
@@ -528,10 +563,10 @@ fn atlas_writes_repaint_the_sampled_texels_and_linear_filter_neighbours() {
 fn windows_that_miss_atlas_updates_rebuild_their_own_baseline() {
     let mut atlas = AtlasChanges::default();
     let old = atlas.revision;
-    atlas.inserted(tile(0, 10, 10));
+    atlas.tile_changed(tile(0, 10, 10));
     let recent = atlas.revision;
     for i in 0..atlas::UPLOADS as i32 {
-        atlas.inserted(tile(0, 20 * i, 50));
+        atlas.tile_changed(tile(0, 20 * i, 50));
     }
     assert!(atlas.since(old).is_none());
     assert_eq!(atlas.since(recent).unwrap().len(), atlas::UPLOADS);
@@ -546,24 +581,24 @@ fn atlas_readers_keep_their_own_snapshot_across_compaction_and_reset() {
     atlas.revision = u64::MAX - 2;
     let original = atlas.revision;
     for i in 0..4 {
-        atlas.inserted(tile(1, i, 0));
+        atlas.tile_changed(tile(1, i, 0));
     }
     let paused = atlas.clone();
     for i in 4..(atlas::UPLOADS as i32 * 4 + 5) {
         let start = atlas.revision.wrapping_sub((i as usize).min(atlas::UPLOADS - 1) as u64);
-        atlas.inserted(tile(1, i, 0));
+        atlas.tile_changed(tile(1, i, 0));
         let updates = atlas.since(start).unwrap();
         assert_eq!(updates.len(), (i as usize + 1).min(atlas::UPLOADS));
         for (j, item) in updates.iter().rev().enumerate() {
-            assert_eq!(item.bounds, tile(1, i - j as i32, 0).bounds);
+            assert_eq!(*item, atlas::Edit::Tile(tile(1, i - j as i32, 0)));
         }
     }
     let loaded = atlas.revision;
     atlas.invalidate();
-    atlas.inserted(tile(2, 0, 0));
+    atlas.tile_changed(tile(2, 0, 0));
     assert!(atlas.since(loaded).is_none());
     assert_eq!(paused.since(original).unwrap().len(), 4);
-    assert_eq!(paused.since(original).unwrap()[3].bounds, tile(1, 3, 0).bounds);
+    assert_eq!(paused.since(original).unwrap()[3], atlas::Edit::Tile(tile(1, 3, 0)));
 }
 
 #[test]
