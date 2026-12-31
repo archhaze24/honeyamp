@@ -154,8 +154,11 @@ fn scissors_and_their_complement_partition_the_window() {
             assert!(r.area() > 0 && screen.union(r) == screen);
             assert!(all[..i].iter().all(|other| !r.overlaps(*other)));
         }
+        // A primitive can straddle two scissors. The partition above must
+        // put every pixel of its footprint on the changed side.
+        assert!(damage.changed.len() <= MAX_REGIONS);
         for r in expected {
-            assert!(damage.changed.iter().any(|&clip| clip.union(r) == clip));
+            assert!(damage.unchanged.iter().all(|&clip| !clip.overlaps(r)));
         }
     }
 }
@@ -341,6 +344,37 @@ fn large_or_fragmented_updates_use_the_full_scene() {
     assert_eq!(tiny.finish().err(), Some("region_limit"));
     assert_eq!(screen.clip(bounds(f32::NAN, 0., 20., 20.)), Some(screen));
     assert_eq!(screen.clip(bounds(1279.9, 719.9, 20., 20.)), Some(rect(1278, 718, 2, 2)));
+}
+
+#[test]
+fn the_glow_can_overlap_the_scrolling_grid_without_redrawing_the_whole_bar() {
+    let screen = Rect::screen(1800, 1000);
+    let grid = rect(259, 43, 1266, 842);
+    let glow = rect(237, 809, 266, 191);
+    for order in [[grid, glow], [glow, grid]] {
+        let mut dirty = Damage::new(screen);
+        for region in order {
+            dirty.include(region);
+        }
+        let d = dirty.finish().unwrap();
+        assert_eq!(d.changed.len(), 2);
+        assert!(d.changed.contains(&rect(237, 885, 266, 115)));
+        assert!(d.changed.contains(&rect(237, 43, 1288, 842)));
+        assert!(d.changed.iter().all(|r| !r.overlaps(rect(520, 890, 1200, 110))));
+        assert!(d.unchanged.iter().all(|r| !r.overlaps(grid) && !r.overlaps(glow)));
+    }
+}
+
+#[test]
+fn widening_a_row_rechecks_an_earlier_change_in_the_margin() {
+    let mut dirty = Damage::new(Rect::screen(1800, 1000));
+    dirty.include(rect(242, 510, 8, 18));
+    dirty.include(rect(259, 115, 1266, 842));
+    dirty.include(rect(237, 0, 266, 191));
+    let d = dirty.finish().unwrap();
+    assert_eq!(d.changed.len(), 2);
+    assert!(d.changed.contains(&rect(237, 0, 266, 115)));
+    assert!(d.changed.contains(&rect(237, 115, 1288, 842)));
 }
 
 #[test]

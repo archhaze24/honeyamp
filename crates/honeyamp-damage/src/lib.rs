@@ -114,6 +114,24 @@ impl Rect {
         }
     }
 
+    // When the grid crosses a glow at its edge, keep the grid in one draw.
+    // Widen it just enough to leave one short strip above or below it.
+    fn split_edge(self, other: Self) -> Option<(Self, Self)> {
+        let (large, small) = if self.area() > other.area() { (self, other) } else { (other, self) };
+        if large.width() <= small.width() {
+            return None;
+        }
+        let edge = if small.y < large.y && small.bottom <= large.bottom {
+            Self { bottom: large.y, ..small }
+        } else if small.bottom > large.bottom && small.y >= large.y {
+            Self { y: large.bottom, ..small }
+        } else {
+            return None;
+        };
+        let span = large.union(small);
+        Some((Self { x: span.x, right: span.right, ..large }, edge))
+    }
+
     fn without(self, cut: Self, out: &mut Vec<Self>) {
         if !self.overlaps(cut) {
             out.push(self);
@@ -201,7 +219,22 @@ impl Damage {
             if joined == other {
                 return;
             }
-            if region.overlaps(other) || joined.area() <= region.area() + other.area() + gap {
+            let overlaps = region.overlaps(other);
+            let area = region.area() + other.area();
+            if overlaps
+                && joined.area() > area + self.screen.area() / 96
+                && let Some((main, edge)) = region.split_edge(other)
+                && joined.area() > main.area() + edge.area() + self.screen.area() / 96
+                && self.changed.iter().enumerate().all(|(j, r)| j == i || !r.overlaps(edge))
+            {
+                // The smaller strip is final. Check the wider region against
+                // the other scissors again in case it now reaches a neighbour.
+                self.changed[i] = edge;
+                region = main;
+                i = 0;
+                continue;
+            }
+            if overlaps || joined.area() <= area + gap {
                 self.changed.swap_remove(i);
                 region = joined;
                 i = 0;
@@ -527,7 +560,7 @@ impl Tracker {
         }
         // Include moving covers first. Their bounds can absorb rows of
         // labels before the separate glyphs exhaust the scissor budget.
-        track!(shadows, polychrome_sprites, quads, underlines, monochrome_sprites, subpixel_sprites);
+        track!(polychrome_sprites, shadows, quads, underlines, monochrome_sprites, subpixel_sprites);
         if let Some(edits) = edits {
             update_canvases(&mut self.paths, &scene.paths, edits, &mut dirty, None);
         } else {
