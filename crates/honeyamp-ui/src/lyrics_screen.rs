@@ -198,6 +198,14 @@ pub fn cover_corner(side: f32) -> f32 {
     (side / 21.0).clamp(10.0, 18.0)
 }
 
+// Linear filtering can reach beyond a small atlas tile. Stay half a
+// scaled texel inside the image, plus two pixels for snapped bounds.
+fn artwork_inset(side: f32, image: &RenderImage) -> Option<Pixels> {
+    let source = image.size(0);
+    let short = source.width.min(source.height).0;
+    (short > 1).then(|| px((0.5 * side / short as f32).ceil() + 2.0))
+}
+
 /// Space from the window's left edge to the cover and the transport row.
 fn edge_pad(width: f32) -> f32 {
     if width >= 1200.0 { 96.0 } else { 40.0 }
@@ -696,6 +704,7 @@ pub struct LyricsScreen {
     swipe: SwipeFeedback,
     /// The cover: a new one fades in over the old one, the same one stays.
     cover: Layers<CoverPicture>,
+    opaque_cover: Option<(gpui::ImageId, bool)>,
     shadow: crate::soft_shadow::SoftShadow,
     pub(crate) flight: shell::CoverFlight,
     /// The title, the artist and the album line: each that differs fades out, then in.
@@ -792,6 +801,7 @@ impl LyricsScreen {
             track: None,
             swipe: SwipeFeedback::content(44.0),
             cover,
+            opaque_cover: None,
             shadow: Default::default(),
             flight: shell::CoverFlight::default(),
             title: Swap::new(SharedString::new_static(tr("ui-nothing-playing"))),
@@ -1484,6 +1494,32 @@ impl LyricsScreen {
             .size(px(side))
             .rounded(corner)
             .opacity(presence * opacity);
+        // Opaque rectangles in GPUI's depth pass hide the clouds and
+        // shadow under the picture. Keep the edges and all transitions clear.
+        if self.flight.reading_shaded.get()
+            && presence * opacity >= 1.0
+            && side >= 128.0
+            && !self.cover.is_animating(now)
+            && let Some(picture) = self.cover.top()
+            && let Some(image) = &picture.image
+            && image.frame_count() == 1
+            && let Some(inset) = artwork_inset(side, image)
+        {
+            if self.opaque_cover.is_none_or(|(id, _)| id != image.id) {
+                self.opaque_cover = Some((image.id, crate::images::opaque_frame(image)));
+            }
+            if self.opaque_cover.is_some_and(|(_, opaque)| opaque) {
+                cover = cover.child(
+                    div()
+                        .absolute()
+                        .left(inset)
+                        .right(inset)
+                        .top(corner + inset)
+                        .bottom(corner + inset)
+                        .bg(picture.color.opaque()),
+                );
+            }
+        }
         for (picture, opacity) in self.cover.frame(now) {
             cover = cover.child(cover_layer(picture, side, corner, opacity / presence.max(1e-3)));
         }
@@ -2293,6 +2329,18 @@ mod tests {
                 assert!(during.origin.x < layout.cover(start, 1400.0, 900.0).origin.x);
             }
         }
+    }
+
+    #[test]
+    fn upscaled_art_leaves_room_for_filtering_at_each_edge() {
+        let inset = |w: u32, h: u32| {
+            let image = crate::images::render_image(w, h, vec![255; (w * h * 4) as usize]).unwrap();
+            artwork_inset(380., &image)
+        };
+        assert_eq!(inset(1, 1), None);
+        assert_eq!(inset(32, 90), Some(px(8.)));
+        assert_eq!(inset(90, 32), Some(px(8.)));
+        assert_eq!(inset(512, 512), Some(px(3.)));
     }
 
     #[test]
