@@ -1368,7 +1368,7 @@ impl LyricsView {
     fn column(
         &mut self,
         bounds: Bounds<Pixels>,
-        moving: Option<&MovingLines>,
+        moving: Option<LineLayout<'_>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<LyricColumn> {
@@ -1478,7 +1478,7 @@ impl LyricsView {
         // Rebuild changed rows before sampling word progress or requesting
         // another frame. Only the layout that gets painted should do either.
         if let Some(previous) = moving
-            && !previous.same_lines(&placed)
+            && !previous.accepts(&placed)
         {
             return None;
         }
@@ -1658,11 +1658,19 @@ impl LyricsView {
         } else {
             schedule(window);
         }
-        Some(LyricColumn { signal, content, rows, style, text_width, font: frame.font })
+        let single = if signal.is_some() && !scrolling && !emphasizing && !Theme::global(cx).is_animating(now) {
+            single_animated_line(&rows, self.current)
+        } else {
+            None
+        };
+        Some(LyricColumn { signal, single, content, rows, style, text_width, font: frame.font })
     }
 
     fn elements(&self, column: LyricColumn, bounds: Bounds<Pixels>, cx: &mut Context<Self>) -> AnyElement {
-        let LyricColumn { mut content, rows, style, text_width, font, .. } = column;
+        let LyricColumn { signal, single, mut content, rows, style, text_width, font } = column;
+        let mut active = single.zip(signal).map(|(index, signal)| {
+            (ActiveLine { index, bounds, style, rows: rows.clone(), view: cx.entity() }, signal)
+        });
         for (placed, looks) in rows {
             let index = placed.index;
             let visible = looks.opacity > 0.0;
@@ -1703,7 +1711,12 @@ impl LyricsView {
                         }),
                     )
                 });
-            content.push(line.into_any_element());
+            let line = line.into_any_element();
+            content.push(if let Some((row, signal)) = active.take_if(|(row, _)| row.index == index) {
+                row.element(signal, line)
+            } else {
+                line
+            });
         }
         div()
             .w(bounds.size.width)
@@ -1724,6 +1737,7 @@ impl LineLooks {
 
 struct LyricColumn {
     signal: Option<Entity<()>>,
+    single: Option<usize>,
     rows: Vec<(Placed, LineLooks)>,
     content: Vec<AnyElement>,
     style: LyricsStyle,
@@ -1735,19 +1749,102 @@ impl LyricColumn {
     // GPUI snaps each absolute length in line_element before layout.
     // Subtracting two snapped coordinates can lose a fraction of a pixel.
     fn rects(&self, bounds: Bounds<Pixels>, window: &Window) -> Vec<Bounds<Pixels>> {
-        let origin = window.pixel_snap_point(bounds.origin);
-        self.rows
-            .iter()
-            .map(|(row, _)| {
-                let mut rect = window.pixel_snap_bounds(Bounds::new(
-                    gpui::point(px(self.style.pad_x), px(row.top)),
-                    gpui::size(px(self.text_width), px(row.height)),
-                ));
-                rect.origin += origin;
-                rect
-            })
-            .collect()
+        self.rows.iter().map(|(row, _)| row.rect(bounds, self.style, self.text_width, window)).collect()
     }
+}
+
+impl Placed {
+    fn rect(&self, bounds: Bounds<Pixels>, style: LyricsStyle, text_width: f32, window: &Window) -> Bounds<Pixels> {
+        let mut rect = window.pixel_snap_bounds(Bounds::new(
+            gpui::point(px(style.pad_x), px(self.top)),
+            gpui::size(px(text_width), px(self.height)),
+        ));
+        rect.origin += window.pixel_snap_point(bounds.origin);
+        rect
+    }
+}
+
+enum LineLayout<'a> {
+    Moving(&'a MovingLines),
+    Settled(&'a [(Placed, LineLooks)]),
+}
+
+impl LineLayout<'_> {
+    fn accepts(&self, rows: &[Placed]) -> bool {
+        match self {
+            Self::Moving(lines) => lines.same_lines(rows),
+            Self::Settled(lines) => lines.iter().map(|(row, _)| row).eq(rows),
+        }
+    }
+}
+
+/// Put the active line in its own paint range only while the whole
+/// column is still. Keep its original place among siblings, including
+/// the hitbox and any glyphs that extend outside the line.
+struct ActiveLine {
+    index: usize,
+    bounds: Bounds<Pixels>,
+    style: LyricsStyle,
+    rows: Vec<(Placed, LineLooks)>,
+    view: Entity<LyricsView>,
+}
+
+impl ActiveLine {
+    fn element(self, signal: Entity<()>, line: AnyElement) -> AnyElement {
+        let bounds = self.bounds;
+        let mut group = div().relative().w(bounds.size.width).h(bounds.size.height).child(line).into_any_element();
+        gpui::canvas(
+            move |_, window, cx| {
+                group.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+                group
+            },
+            move |_, mut group, window, cx| {
+                window.paint_moving_layout(
+                    &signal,
+                    cx,
+                    |window, cx| group.paint(window, cx),
+                    move |window, cx| self.repaint(window, cx),
+                );
+            },
+        )
+        .absolute()
+        .inset_0()
+        .into_any_element()
+    }
+
+    fn repaint(&self, window: &mut Window, cx: &mut App) -> bool {
+        if self.bounds.contains(&window.mouse_position()) {
+            return false;
+        }
+        self.view.update(cx, |view, cx| {
+            let layout = LineLayout::Settled(&self.rows);
+            let Some(column) = view.column(self.bounds, Some(layout), window, cx) else { return false };
+            if column.single != Some(self.index)
+                || column.style != self.style
+                || !same_neighbors(&self.rows, &column.rows, self.index)
+            {
+                return false;
+            }
+            let Some((placed, looks)) = column.rows.into_iter().find(|(placed, _)| placed.index == self.index) else {
+                return false;
+            };
+            let rect = placed.rect(self.bounds, column.style, column.text_width, window);
+            view.paint_line(placed, looks, column.style, self.bounds.origin, rect, window)
+        })
+    }
+}
+
+fn same_neighbors(previous: &[(Placed, LineLooks)], next: &[(Placed, LineLooks)], current: usize) -> bool {
+    previous.len() == next.len()
+        && previous.iter().zip(next).all(|((_, before), (row, after))| row.index == current || before == after)
+}
+
+fn single_animated_line(rows: &[(Placed, LineLooks)], current: Option<usize>) -> Option<usize> {
+    let current = current?;
+    let mut animated =
+        rows.iter().filter(|(row, looks)| looks.sweep.is_some() || (row.index == current && looks.gap.is_some()));
+    let index = animated.next()?.0.index;
+    (index == current && animated.next().is_none()).then_some(current)
 }
 
 struct MovingLines {
@@ -1770,24 +1867,39 @@ impl MovingLines {
         if bounds.contains(&window.mouse_position()) {
             return false;
         }
-        let Some(column) = view.column(bounds, Some(self), window, cx) else { return false };
+        let Some(column) = view.column(bounds, Some(LineLayout::Moving(self)), window, cx) else { return false };
+        if column.single.is_some() {
+            return false;
+        }
         let rects = column.rects(bounds, window);
         if column.signal.is_none() || !window.move_animation_hitboxes(&self.targets, &rects) {
             return false;
         }
-        for ((placed, looks), rect) in column.rows.into_iter().zip(rects) {
-            let emphasis = placed.emphasis.clamp(0.0, 1.0);
-            if let Some(progress) = looks.gap {
-                let dots = GapDots::new(column.style, &looks, progress, emphasis);
-                if !dots.paint(column.style.align, bounds.origin, rect, window) {
-                    return false;
-                }
-                continue;
-            }
-            let color = looks.color(emphasis);
-            let shape = view.shapes[placed.index].as_ref().expect("checked above");
-            draw_line(&placed, column.style, looks, shape, color)(rect, window);
+        column
+            .rows
+            .into_iter()
+            .zip(rects)
+            .all(|((placed, looks), rect)| view.paint_line(placed, looks, column.style, bounds.origin, rect, window))
+    }
+}
+
+impl LyricsView {
+    fn paint_line(
+        &self,
+        placed: Placed,
+        looks: LineLooks,
+        style: LyricsStyle,
+        origin: Point<Pixels>,
+        rect: Bounds<Pixels>,
+        window: &mut Window,
+    ) -> bool {
+        let emphasis = placed.emphasis.clamp(0.0, 1.0);
+        if let Some(progress) = looks.gap {
+            return GapDots::new(style, &looks, progress, emphasis).paint(style.align, origin, rect, window);
         }
+        let color = looks.color(emphasis);
+        let shape = self.shapes[placed.index].as_ref().expect("checked above");
+        draw_line(&placed, style, looks, shape, color)(rect, window);
         true
     }
 }
@@ -1798,7 +1910,7 @@ fn lyric_column(entity: Entity<LyricsView>) -> impl IntoElement {
         move |bounds, window, cx| {
             let (mut element, motion) = source.update(cx, |this, cx| {
                 let column = this.column(bounds, None, window, cx).expect("only motion can request a new layout");
-                let motion = column.signal.clone().map(|signal| {
+                let motion = column.signal.clone().filter(|_| column.single.is_none()).map(|signal| {
                     let indices = column.rows.iter().map(|(row, _)| row.index).collect::<Vec<_>>();
                     (signal, indices, column.rects(bounds, window))
                 });
@@ -1978,6 +2090,7 @@ impl ListScroll {
 
 /// A line on screen in one frame: where it is, how far it is emphasized and how
 /// much the edges of the view fade it.
+#[derive(Clone, Copy, PartialEq)]
 struct Placed {
     fade: EdgeFade,
     index: usize,
@@ -1993,7 +2106,7 @@ struct Placed {
     edge: f32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct EdgeFade {
     height: f32,
     top: f32,
@@ -2083,6 +2196,7 @@ impl Placed {
 }
 
 /// How a line is drawn: its text, its colours dim and emphasized, and its opacity.
+#[derive(Clone, PartialEq)]
 struct LineLooks {
     text: SharedString,
     dim: Rgba,
@@ -2470,6 +2584,48 @@ mod tests {
         assert_eq!(next.len(), original.len());
         assert!(!moving.same_lines(&next));
         assert!(!moving.same_lines(&original[1..]));
+    }
+
+    #[test]
+    fn word_fill_reuses_only_unchanged_neighbors_at_rest() {
+        let normal = vec![Extent { height: 32. }; 20];
+        let geometry = Geometry::new(normal.clone(), normal, 1.25);
+        let rows = |scroll| Placed::all(&geometry, &[], scroll, 120., LyricsStyle::panel(), false);
+        let mut frame: Vec<_> = rows(66.)
+            .into_iter()
+            .map(|row| {
+                (
+                    row,
+                    LineLooks {
+                        text: "la".into(),
+                        dim: gpui::black().into(),
+                        bright: gpui::white().into(),
+                        sweep: None,
+                        opacity: row.edge,
+                        gap: None,
+                    },
+                )
+            })
+            .collect();
+        let current = frame[1].0.index;
+        assert_eq!(single_animated_line(&frame, Some(current)), None);
+        frame[1].1.gap = Some(0.7);
+        assert_eq!(single_animated_line(&frame, Some(current)), Some(current));
+        frame[1].1.gap = None;
+        frame[1].1.sweep = Some(crate::lyric_text::Sweep { words: Vec::new(), ink: gpui::white().into() });
+        let previous = frame.clone();
+        let layout = LineLayout::Settled(&previous);
+        assert!(layout.accepts(&rows(66.)));
+        assert!(!layout.accepts(&rows(67.)));
+        assert!(!layout.accepts(&rows(101.)));
+        assert_eq!(single_animated_line(&frame, Some(current)), Some(current));
+        assert_eq!(single_animated_line(&frame, Some(current + 1)), None);
+        frame[1].1.sweep.as_mut().unwrap().ink.a = 0.3;
+        assert!(same_neighbors(&previous, &frame, current));
+        frame[0].1.opacity = 0.4;
+        assert!(!same_neighbors(&previous, &frame, current));
+        frame[0].1.sweep = frame[1].1.sweep.clone();
+        assert_eq!(single_animated_line(&frame, Some(current)), None);
     }
 
     #[test]

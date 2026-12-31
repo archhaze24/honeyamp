@@ -822,7 +822,7 @@
       "check": "If the opening word has no end and the second starts at least ten seconds later, the dots count down to two seconds before the second word. A blank line prevents a second countdown. The next vocal and LRC timestamps stay in place.",
       "motion": "In both sync modes, press j early in a break. Check that the dots shrink without flashing fully lit, even on pause or a second quick seek. With Lyricsfile, keep the completed line lit for a second before the dots, including at explicit line ends. Count any existing hold toward that second. Seek into the hold and back from the countdown.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2191",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2305",
       "clips": [
         "lyricsfile-gap.gif",
         "focus-full-gap.gif"
@@ -1061,7 +1061,7 @@
       "motion": "The current word rises over its first 40% and settles smoothly unless motion is reduced. Check crowded starts, a long final word, and a line too short for separate fills. With only start times, the player makes room for spans under 50 ms and highlights very short lines as a whole. A gap of at least ten seconds inside a line can be repaired from two matching repeats. For an isolated final word at least 20 seconds late, check the preceding cadence, then a second before the dots. An uncertain tail lights as one line. If the last alternating phrases collapse and then stretch across the outro, earlier cycles can restore line starts. A recovered line with conflicting word times lights up as a whole. Explicit word ends and overlapping lines keep their timings.",
       "check": "Short syllables have a weaker white gleam. Sung text retains the cover tint until the line changes. Surrounding spaces consume no fill time. Reduced motion changes color immediately without the bright accent. In the foreground the maximum rates are 60, 60 and 90 updates per second at 60, 120 and 180 Hz respectively. Unknown rates cap at 60. In an active window at 180 Hz with steady fill and default rates, the spectrum, glow and playhead update on the same frames as the words. Automatic line changes match the active fill rate. Input, manual scrolling, notifications or transitions without fill may add frames. In the background, a lower limit makes the highlight move in larger steps without losing sync. Seeking still updates the words immediately.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2702",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2858",
       "clips": [
         "lyricsfile-panel.gif",
         "lyricsfile-lines.gif",

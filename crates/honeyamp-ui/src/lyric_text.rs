@@ -288,6 +288,7 @@ pub(crate) struct WordFill {
     pub lift: f32,
 }
 
+#[derive(Clone, PartialEq)]
 pub(crate) struct Sweep {
     pub words: Vec<WordFill>,
     pub ink: Rgba,
