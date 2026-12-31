@@ -128,7 +128,7 @@ adding a pause between tracks.
 
 honeyamp converts tracks to the sample rate of the system's default output when needed.
 When the track rate changes, it uses the audio on each side of the join to avoid adding a click.
-Open [Sound](#sound) and press `4`. **Track** shows each file's rate. The output keeps its own rate.
+Open [Sound](#sound) and press `i` for **Signal path**. **Track** shows each file's rate. The output keeps its own rate.
 
 Mono files play on both channels. Files with more channels are mixed down to stereo. FLAC files
 with more than 24 bits and Opus files with more than two channels are not supported.
@@ -137,7 +137,8 @@ with more than 24 bits and Opus files with more than two channels are not suppor
 
 Press `ge` in the player, `g` followed by `e`. You can also choose **⋯ → Sound** at the top right
 or type `:eq` and press Enter. Hold Shift for a capital letter.
-Use `[` and `]` to switch tabs. Move left and right with `h` and `l`, down and up with `j` and `k`.
+Use `[` and `]` to switch tabs. Shortcuts beside a control work on that tab. Those in the header work on every tab.
+Move left and right with `h` and `l`, down and up with `j` and `k`.
 The arrow keys work too. Moving between controls leaves the sound alone.
 Drag a window edge to give the graph more room. Sound remembers the size until you quit honeyamp.
 
@@ -149,7 +150,7 @@ Press Enter to keep the change or Esc to cancel.
 Press Esc again to close Sound. Closing the window discards an unfinished edit and keeps the track playing. Your equalizer (EQ) settings carry over to the next track.
 
 To switch presets without opening Sound, use **Settings → Audio → Preset**.
-Press `s` in Sound to save your edits before choosing another preset.
+On **Equalizer**, press `s` to save your edits before choosing another preset.
 
 Sound affects only audio that honeyamp plays. If you [control Spotify](#playback-on-another-device),
 use Spotify's own sound settings, even when both apps use the same headphones.
@@ -200,7 +201,7 @@ to the previous EQ with the point where you left it.
 
 The preamp sets the level going into the EQ. It starts at 0 dB and stays put as you edit bands.
 Built-in presets can set a lower level to leave room for boosts.
-Press `A` to turn on **Auto**. It lowers the preamp by the highest peak in the combined curve, up to 18 dB.
+Press `A` to turn on **Auto**. It lowers the preamp by up to 18 dB to offset the highest peak in the curve for all bands together.
 For a +4 dB peak, the preamp drops to −4 dB. Press `A` again to keep that level as you edit.
 [ReplayGain](#loudness) adjusts track or album volume independently.
 
@@ -216,9 +217,9 @@ Undo one edit at a time with Ctrl+Z or Command+Z, then redo with Ctrl+Y or Comma
 
 ### Dynamics
 
-Compression makes loud passages quieter. Press `c` to turn it on or off.
-On **Dynamics**, move across the controls with `h` and `l`.
-Press Enter before adjusting a value. The **Threshold** sets the level where compression starts. Lower it until the loud passages sound comfortable.
+Compression makes loud passages quieter. On **Dynamics**, press `c` to turn it on or off.
+Move across the controls with `h` and `l`.
+Type a number directly or press Enter to adjust it with the arrow keys. The **Threshold** sets the level where compression starts. Lower it until the loud passages sound comfortable.
 A higher **Ratio** reduces them more. At 3 to 1, every 3 dB above the threshold becomes 1 dB.
 A longer attack delays the reduction. A longer release brings the level back more slowly. Use **Makeup**
 to raise the level after compression.
@@ -231,18 +232,19 @@ It releases gradually to keep a sustained bass note from changing volume between
 
 ### Presets and headphones
 
-In [Sound](#sound), press `p` to search built-in and saved presets.
+On the **Equalizer** tab in [Sound](#sound), press `p` to search built-in and saved presets.
 Use `Ctrl+j` and `Ctrl+k` to move down and up the results while typing. Press Enter to apply a preset or Esc to close the list.
 [AutoEq](https://github.com/jaakkopasanen/AutoEq)
-uses headphone measurements to suggest a correction for each model. Allow network access in
-**Settings → Network**. Back in **Sound**, choose **Presets → Find headphones** to load the list.
+uses headphone measurements to suggest a correction for each model. In the main window, run `:settings`
+and allow network access under **Network**. Back in **Equalizer**, press `p`, use Tab to reach
+**Find headphones** and press Enter to load the list.
 Matching happens on your computer. Previously downloaded profiles work offline.
 
 If honeyamp recognizes your headphones, it can offer a match for 30 seconds. In the player,
 click the suggestion or press `gE` to preview the curve. The shortcut still works after the suggestion disappears.
 If there is no match, `gE` opens the headphone list. Type your model, select it with `Ctrl+j` or `Ctrl+k`
 and press Enter to preview it. Peaks boost frequencies and dips lower them.
-**Apply** is already selected. Press Enter to save the preset and hear the result.
+Press Enter on **Apply** to save the preset and hear it.
 Press Esc to dismiss the suggestion or cancel the preview. If **Settings → Network → Data Saver** is on, use **Find headphones**
 to download the list manually.
 
@@ -253,7 +255,7 @@ is missing in Sound, switch presets manually with `p`.
 For separate outputs, select your headphones in system settings and check their name at the top
 of Sound. If you see **Use for this output**, the headphones still use the shared EQ.
 Click that button or press `d` to assign the EQ. If you see **Remove assignment**, leave
-the assignment in place. Press `p`, select a preset and press Enter. Later edits stay
+the assignment in place. On **Equalizer**, press `p`, select a preset and press Enter. Later edits stay
 with the headphones across restarts. Switch to your speakers to edit the shared EQ, or repeat
 these steps to give them their own EQ. Press `i` to open **Signal path** and check the **Equalizer** row.
 It shows the preset and number of bands, or **Bypassed** when the EQ is off. Press Esc to return.
@@ -267,30 +269,36 @@ in system settings. Click the main window and press Space to resume.
 If you changed the shared EQ for your headphones, assign it to them before switching outputs
 or quitting. The other unassigned outputs get the EQ you had when you switched to the headphones.
 **Remove assignment** or `d` switches back to the shared EQ and discards edits for this output.
-Save a preset first to keep them. All outputs share the compressor, Mono, speed and pitch.
+Save a preset first to keep your edits. Each preset saves one EQ mode, so save twice if you edited both.
+All outputs share the compressor, Mono, speed and pitch.
 
-Press `s` and choose **Equalizer only** or **All effects**. Type a name of 1 to 128 characters
-on one line, without tabs, then press Enter.
-In the list opened with `p`, presets marked
-**All effects** also change the compressor, Mono, speed and pitch. Other presets leave those settings alone.
-If you save or import different settings under the same name, honeyamp adds a number, as in **Warm bass (2)**.
-It shortens long names to leave room for the number.
-Compare the small curves in the list. Press Enter to apply a preset and see each band's values
-below the [EQ graph](#equalizer). This changes the sound immediately. Undo with Ctrl+Z or Command+Z.
-To delete a preset, highlight it in **My presets** and choose **Delete preset**.
+On **Equalizer**, press `s`. Use `j` or `k` to choose **Equalizer only** or **All effects** and press Enter.
+Type a name of 1 to 128 characters on one line, without tabs, then press Enter.
+Both choices save the preamp level and its **Auto** setting.
+**All effects** also restores the compressor, Mono, speed, pitch and the link between them.
+It remembers whether the EQ and compressor were on.
+**Equalizer only** turns on the EQ and leaves the other effects alone.
+If the name already belongs to different settings, honeyamp adds a number, as in **Warm bass (2)**.
+To reuse the exact name, delete the old preset first. Deleting it leaves the current sound in place.
 
-In Presets, choose **Import** to preview a file. **Apply** adds it to **My presets** and changes
-the sound. Undo restores the previous sound and keeps the saved preset.
+After applying a preset, undo the sound change with Ctrl+Z or Command+Z.
+To delete a saved preset, press `p`, search for it and press Tab until the outline reaches the result.
+Press Delete or click the bin beside it. Press `k` to select **Delete preset**, then Enter to confirm.
+Esc cancels and returns to the same search.
+
+From the preset search field, press Tab to reach **Import** or **Export** and press Enter.
+**Import** shows a preview. **Apply** adds it to **My presets** and changes the sound.
+Undo restores the previous sound and keeps the saved preset.
 
 **Export** saves the active EQ mode, including its settings when switched off. Highlighting a different
-preset in the list does not change the export. To name the preset before sharing it, press `s` and save it.
+preset in the list does not change the export. To name the preset before sharing it, return to **Equalizer**, press `s` and save it.
 JSON files keep that name. For text files, honeyamp takes the name from the filename without `.txt`.
 Keep the same 128-character limit for that name. Save to a new file in your Documents folder.
 
 - For the EQ alone, choose **Export → Equalizer only** and save a `.json` file. Applying it turns on the EQ.
 - To include the compressor, Mono, speed and pitch, choose **Export → All effects** and save a `.json` file.
   Applying it restores the on or off state of both the EQ and compressor. The [output limiter](#dynamics) always stays on.
-- To share the EQ with someone using Equalizer APO, choose **Export → Equalizer only** and end
+- To share the EQ with someone using the Windows equalizer Equalizer APO, choose **Export → Equalizer only** and end
   the filename with `.txt`. Honeyamp can also import stereo text files with `Preamp` and `Filter` lines.
 
 If an import fails, look below the controls in Sound for the line or setting to fix.
@@ -311,9 +319,10 @@ Filter 1: ON PK Fc 250 Hz Gain 2 dB Q 1
 Use `ON` or `OFF` for each filter. Set `Fc` to 20 through 20000 Hz and `Q` to 0.1 through 12.
 Equalizer APO text accepts a decimal point or comma. Write frequencies without thousands separators.
 For cuts and notches, omit `Gain`, as in `Filter 2: ON NO Fc 800 Hz Q 6`.
-For a shelf, a steeper slope makes the transition sharper. Put the slope before `Fc` and omit `Q`, as in
+For a shelf, a steeper slope makes the transition sharper. Use a slope above 0 and up to 12 dB.
+Put it before `Fc` and omit `Q`, as in
 `Filter 2: ON LSC 6 dB Fc 100 Hz Gain 2 dB`.
-The combined preamp can range from −18 to +6 dB. Use `Gain` only for bells and shelves, from −12 to +12 dB.
+The sum of all `Preamp` lines must be between −18 and +6 dB. Use `Gain` only for bells and shelves, from −12 to +12 dB.
 
 | Filter in Sound | Equalizer APO codes |
 | --- | --- |
@@ -326,7 +335,10 @@ The combined preamp can range from −18 to +6 dB. Use `Gain` only for bells and
 
 ### Speed and pitch
 
-In Sound, press `n` for **Nightcore** or `D` for **Daycore**. Nightcore plays at 1.25× speed and
+On **Speed & pitch**, press `x` to link speed and pitch. Faster playback raises the pitch and slower playback lowers it.
+Press `x` again to adjust them separately.
+
+Press `n` for **Nightcore** or `D` for **Daycore**. Nightcore plays at 1.25× speed and
 raises the pitch by about four semitones. Daycore plays at 0.8× and lowers it by the same amount.
 Switch directly between them. Press the active effect again to restore the speed, pitch and link
 setting you had before the first effect.
@@ -334,7 +346,7 @@ setting you had before the first effect.
 In the main window, use `:speed nightcore` or `:speed daycore` to toggle the same effects.
 To change one setting at a time, use `:tempo 1.20`
 for 120% of the original speed or `:pitch +3` for three semitones above the original pitch.
-Either command leaves the other setting unchanged. For example, `:tempo 1.20` after Nightcore
+Either command unlinks speed and pitch and leaves the other setting unchanged. For example, `:tempo 1.20` after Nightcore
 keeps the higher pitch. Use `:speed reset` to return both to normal.
 On streams that cannot seek back, the new speed starts after the buffered audio plays.
 
@@ -345,24 +357,26 @@ in the original track.
 
 ### Sound shortcuts
 
-| Key in Sound | What it does |
-|---|---|
-| `[`, `]` | Previous or next tab |
-| `h`, `j`, `k`, `l` or arrows | Move left, down, up or right |
-| Enter, Esc | Start or accept an edit, or cancel it |
-| `m`, `A` | Switch EQ mode or toggle automatic preamp |
-| `a`, `f`, Delete | Add a parametric band, change its filter type or remove it |
-| `t` | Turn the selected band on or off |
-| `b`, `c`, `o` | Toggle EQ, compression or Mono on any tab |
-| `B` | Compare with EQ and compression off. Press again to restore them |
-| `p`, `s`, `d` | Find a preset, save one or toggle [EQ for this output](#presets-and-headphones) |
-| Ctrl+Z or Command+Z | Undo. Redo with Ctrl+Y or Command+Shift+Z |
-| `n`, `D` | Toggle Nightcore at 1.25× or Daycore at 0.8× |
-| `x`, `M` | In Speed & pitch, toggle linked controls or remember the settings after quitting |
-| `R` | Reset the current tab's EQ, compressor or speed and pitch |
-| `i` | Check the audio output and active effects in Signal path. Scroll with `j` and `k` |
-| Tab, Shift+Tab | Next or previous control |
-| Esc | Cancel the current edit, dismiss a panel or close Sound |
+| Where | Key | What it does |
+|---|---|---|
+| Any tab | `[`, `]` | Previous or next tab |
+| Any tab | `h`, `j`, `k`, `l` or arrows | Move left, down, up or right |
+| Any tab | Tab, Shift+Tab | Next or previous control |
+| Any tab | Enter | Select a control or accept an edit |
+| Any tab | Esc | Cancel an edit, dismiss a panel or close Sound |
+| Any tab | `B` | Compare with EQ and compression off. Press again to restore them |
+| Any tab | `d` | Assign or unassign [EQ for this output](#presets-and-headphones) |
+| Any tab | `i` | Check the audio output and active effects in Signal path. Scroll with `j` and `k` |
+| Any tab | Ctrl+Z or Command+Z | Undo. Redo with Ctrl+Y or Command+Shift+Z |
+| Any tab | `R` | Reset the current tab's EQ, compressor or speed and pitch |
+| Equalizer | `b` | Turn EQ on or off |
+| Equalizer | `p`, `s` | Find a preset or save one |
+| Equalizer | `m`, `A` | Switch EQ mode or toggle automatic preamp |
+| Equalizer | `a`, `f`, Delete | Add a parametric band, change its filter type or remove it |
+| Equalizer | `t` | Turn the selected band on or off |
+| Dynamics | `c`, `o` | Toggle compression or Mono |
+| Speed & pitch | `n`, `D` | Toggle Nightcore at 1.25× or Daycore at 0.8× |
+| Speed & pitch | `x`, `M` | Link or unlink speed and pitch, or remember the settings after quitting |
 
 Sound follows your [close and quit shortcuts](configuration.md#close-and-quit-shortcuts).
 To use a custom close shortcut while typing a preset name, bind it to a function key
