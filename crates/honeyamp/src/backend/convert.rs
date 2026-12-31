@@ -135,7 +135,12 @@ pub(crate) fn group_key(key: &GroupKey) -> AlbumKey {
 
 /// Build only the requested tiles, in result order. Fallback colours belong to the
 /// original positions so a tile keeps its colour as the query changes.
-pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter, places: impl Iterator<Item = usize>) -> Vec<GridAlbum> {
+pub(super) fn tiles(
+    view: &ArrangedView,
+    notes: NoteFilter,
+    colours: &super::colours::Colours,
+    places: impl Iterator<Item = usize>,
+) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     match view.units() {
         Units::Albums(albums) => {
@@ -166,7 +171,7 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter, places: impl Iterato
                     key,
                     title: album_title(album).into(),
                     artist,
-                    colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
+                    colors: colors(album.cover.as_ref().and_then(|cover| colours.get(cover)), place),
                     collage: Vec::new(),
                     notes: lines,
                 });
@@ -177,7 +182,7 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter, places: impl Iterato
             .filter_map(|place| {
                 let group = groups.get(place)?;
                 let albums = || group.albums.iter().filter_map(|id| library.album(*id));
-                let colour = albums().find_map(|album| album.cover.as_ref().and_then(|cover| cover.colour));
+                let colour = albums().find_map(|album| album.cover.as_ref().and_then(|cover| colours.get(cover)));
                 // Each cover of the collage stands for the first album that shows it.
                 let collage = group
                     .covers
@@ -490,7 +495,12 @@ pub(crate) fn match_reasons(found: &AlbumMatch) -> Vec<SharedString> {
 
 /// The panel of an open group: how many albums over which years, and the albums, those
 /// the live filter `matched` with the reasons.
-pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[AlbumMatch]) -> GroupDetails {
+pub(super) fn group_details(
+    library: &Library,
+    group: &ViewGroup,
+    matched: &[AlbumMatch],
+    colours: &super::colours::Colours,
+) -> GroupDetails {
     let albums: Vec<&Album> = group.albums.iter().filter_map(|id| library.album(*id)).collect();
     let mut hits = matched.iter().peekable();
     let years = albums.iter().filter_map(|album| album.year);
@@ -517,7 +527,7 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[Alb
                     Some(year) => format!("{} · {year}", album.artist).into(),
                     None => album.artist.clone().into(),
                 },
-                colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
+                colors: colors(album.cover.as_ref().and_then(|cover| colours.get(cover)), place),
                 reasons: hits.next_if(|found| found.key == album.key).map(match_reasons).unwrap_or_default(),
             })
             .collect(),
@@ -1006,11 +1016,12 @@ mod tests {
             letters: ['A', 'B', 'C'].map(IndexLetter::Latin).into(),
         };
         let notes = NoteFilter::default();
-        let all = tiles(&view, notes, 0..3);
+        let colours = Default::default();
+        let all = tiles(&view, notes, &colours, 0..3);
         let places = [2, 0];
-        assert_eq!(tiles(&view, notes, places.into_iter()), [all[2].clone(), all[0].clone()]);
+        assert_eq!(tiles(&view, notes, &colours, places.into_iter()), [all[2].clone(), all[0].clone()]);
         assert_eq!(letters(&view, places.into_iter()), [("C".into(), 0), ("A".into(), 1)]);
-        assert!(tiles(&view, notes, std::iter::empty()).is_empty());
+        assert!(tiles(&view, notes, &colours, std::iter::empty()).is_empty());
     }
 
     #[test]

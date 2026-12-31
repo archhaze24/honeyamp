@@ -265,8 +265,41 @@ impl VisualCount {
 pub struct VisualChanged;
 impl EventEmitter<VisualChanged> for AlbumGrid {}
 
-/// Albums in playback order for each group tile in the current view.
-pub type GroupMembers = std::collections::HashMap<AlbumKey, Vec<(AlbumKey, SharedString)>>;
+/// The group positions of one view, shared by the grid and the library.
+/// Resolve album labels only for groups touched by a selection.
+#[derive(Clone, Default)]
+pub struct GroupMembers(Option<Rc<Groups>>);
+
+type Members = Vec<(AlbumKey, SharedString)>;
+
+struct Groups {
+    tiles: std::collections::HashMap<AlbumKey, (usize, std::cell::OnceCell<Members>)>,
+    albums: Box<dyn Fn(usize) -> Members>,
+}
+
+impl GroupMembers {
+    /// Keys and album lists use the unfiltered playback order.
+    pub fn new(keys: impl Iterator<Item = AlbumKey>, albums: impl Fn(usize) -> Members + 'static) -> Self {
+        let tiles = keys.enumerate().map(|(i, key)| (key, (i, std::cell::OnceCell::new()))).collect();
+        Self(Some(Rc::new(Groups { tiles, albums: Box::new(albums) })))
+    }
+
+    /// The group's position in the full view.
+    pub fn index(&self, key: AlbumKey) -> Option<usize> {
+        Some(self.0.as_ref()?.tiles.get(&key)?.0)
+    }
+
+    /// Whether this view has any group tiles.
+    pub fn is_empty(&self) -> bool {
+        self.0.as_ref().is_none_or(|groups| groups.tiles.is_empty())
+    }
+
+    fn get(&self, key: &AlbumKey) -> Option<&[(AlbumKey, SharedString)]> {
+        let groups = self.0.as_ref()?;
+        let (index, cache) = groups.tiles.get(key)?;
+        Some(cache.get_or_init(|| (groups.albums)(*index)))
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Visual {
@@ -901,10 +934,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_marked_group_needs_its_albums_and_titles() {
+        let loaded = Rc::new(Cell::new(0));
+        let calls = loaded.clone();
+        let sets = GroupMembers::new([AlbumKey(9), AlbumKey(4)].into_iter(), move |index| {
+            assert_eq!(index, 1);
+            calls.set(calls.get() + 1);
+            vec![(AlbumKey(3), "Hidden".into())]
+        });
+        assert!(!sets.is_empty());
+        assert_eq!(sets.index(AlbumKey(9)), Some(0));
+        assert_eq!(sets.index(AlbumKey(4)), Some(1));
+        assert!(sets.get(&AlbumKey(2)).is_none());
+        assert_eq!(loaded.get(), 0);
+        let grid = sets.clone();
+        assert_eq!(grid.get(&AlbumKey(4)).unwrap()[0].0, AlbumKey(3));
+        assert_eq!(sets.get(&AlbumKey(4)).unwrap()[0].1.as_ref(), "Hidden");
+        assert_eq!(loaded.get(), 1);
+    }
+
+    #[test]
     fn group_badge_follows_the_earliest_pick_after_reordering() {
         let group = AlbumKey(10);
-        let mut visual = Visual::default();
-        visual.members.insert(group, vec![(AlbumKey(1), "A".into()), (AlbumKey(2), "B".into())]);
+        let visual = Visual {
+            members: GroupMembers::new(std::iter::once(group), |_| {
+                vec![(AlbumKey(1), "A".into()), (AlbumKey(2), "B".into())]
+            }),
+            ..Visual::default()
+        };
         let mut s = Selection::new(Scope::Tiles);
         s.set_order(vec![(Scope::Hidden(AlbumKey(1)), 0), (Scope::Hidden(AlbumKey(2)), 0)]);
         assert!(s.edit_order(1, Some(0)));

@@ -11,6 +11,7 @@
 
 mod art;
 pub(crate) use art::render as render_cover;
+mod colours;
 mod convert;
 pub(crate) mod keys;
 mod search_pictures;
@@ -41,7 +42,7 @@ use std::time::{Duration, Instant};
 use gpui::{App, AppContext, RenderImage, WeakEntity};
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{Config, GroupBy};
-use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverRequest, CoverSource, Variant};
+use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverSource, Variant};
 use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey, Rgb as LibraryRgb};
 use honeyamp_core::net::{ArtistWish, cached_picture};
 use honeyamp_core::player::{
@@ -51,7 +52,7 @@ use honeyamp_core::player::{
 use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_core::share_archive::{ArchiveError, ArchivePlan, ArtistArchivePlan, TrackPlan};
 use honeyamp_core::store::PlaylistTrack;
-use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, CoverChange, GroupDetails};
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails, GroupMembers};
 
 use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink, QueueCover};
@@ -213,7 +214,7 @@ struct Shared {
     view: Option<Arc<ArrangedView>>,
     keys: KeyTable,
     /// The group tiles of the current view, by grid key: their places among its groups.
-    groups: HashMap<AlbumKey, usize>,
+    groups: GroupMembers,
     /// The latest live filter, and the group views the links of open albums lead to.
     filter: Option<Arc<ViewFilter>>,
     /// Settings used to build the filtered tiles currently on screen.
@@ -239,11 +240,8 @@ struct Shared {
     /// The latest search results, and what their ids stand for.
     search: SearchResults,
     targets: HashMap<u64, Target>,
-    /// Covers whose colour is being measured in the background, with their album.
-    colours_pending: HashMap<CoverKey, AlbumKey>,
     sink: Option<CoverSink>,
-    /// Measured cover colours the library does not have yet.
-    colours: Vec<(CoverKey, LibraryRgb)>,
+    colours: colours::Colours,
     first_view_logged: bool,
     first_cover_logged: bool,
     /// Whether a batch of colours is about to be sent.
@@ -302,7 +300,7 @@ impl Shared {
             browse_restored: false,
             view: None,
             keys: KeyTable::default(),
-            groups: HashMap::new(),
+            groups: GroupMembers::default(),
             filter: None,
             filtered_notes: None,
             links: HashMap::new(),
@@ -321,9 +319,8 @@ impl Shared {
             art_loading: None,
             search: SearchResults::default(),
             targets: HashMap::new(),
-            colours_pending: HashMap::new(),
             sink: None,
-            colours: Vec::new(),
+            colours: colours::Colours::default(),
             first_view_logged: false,
             first_cover_logged: false,
             colour_flush_pending: false,
@@ -513,7 +510,7 @@ impl Shared {
 
     /// The group of the current view behind a group tile.
     fn group(&self, key: AlbumKey) -> Option<&ViewGroup> {
-        self.view.as_ref()?.groups.get(*self.groups.get(&key)?)
+        self.view.as_ref()?.groups.get(self.groups.index(key)?)
     }
 
     fn queue_source(&self, pick: Pick, facet: Facet) -> Option<LinkTarget> {
@@ -636,7 +633,7 @@ impl Shared {
         let view = self.view.as_ref()?;
         let library = view.catalog.library();
         let album_key = |key: AlbumKey| Some(library.album(self.keys.album(key)?)?.key);
-        let group_key = |key: AlbumKey| Some(view.groups.get(*self.groups.get(&key)?)?.key.clone());
+        let group_key = |key: AlbumKey| Some(view.groups.get(self.groups.index(key)?)?.key.clone());
         let unit = |key: AlbumKey| match group_key(key) {
             Some(group) => Some(UnitKey::Group(group)),
             None => album_key(key).map(UnitKey::Album),
@@ -722,8 +719,8 @@ impl Shared {
             stream_hero.and_then(|hero| hero.colors).or_else(|| art.and_then(|art| art.colors)).unwrap_or_else(|| {
                 let album =
                     self.view.as_ref().and_then(|view| view.catalog.library().album(view.catalog.album(now.album)?));
-                let colour =
-                    album.map_or(now.cover_colour, |album| album.cover.as_ref().and_then(|cover| cover.colour));
+                let colour = album
+                    .map_or(now.cover_colour, |album| album.cover.as_ref().and_then(|cover| self.colours.get(cover)));
                 convert::colors(colour, 0)
             });
         let (codec, detail) = convert::split_format(&now.format);
@@ -852,9 +849,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
             shared.borrow().pool.thumbnail_received(thumbnail.key);
             deliver_cover(shared, thumbnail, cx);
         }
-        Event::ColourFailed(key) => {
-            shared.borrow_mut().colours_pending.remove(&key);
-        }
+        Event::ColourFailed(key) => shared.borrow_mut().colours.failed(key),
         Event::ThumbnailFailed(key) => {
             let mut state = shared.borrow_mut();
             state.pool.thumbnail_received(key);
@@ -870,42 +865,39 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
 }
 
 fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App) {
-    if shared.borrow().view.as_ref().is_none_or(|old| !Arc::ptr_eq(old.catalog.library(), view.catalog.library())) {
+    // Roots can change availability without replacing the library. Grid
+    // keys belong to the catalog, including its choice of album copies.
+    let (library_changed, catalog_changed) = shared.borrow().view.as_ref().map_or((true, true), |old| {
+        (!Arc::ptr_eq(old.catalog.library(), view.catalog.library()), !Arc::ptr_eq(&old.catalog, &view.catalog))
+    });
+    if library_changed {
         crate::api::library_changed(cx);
     }
-    let (table, clashes) = KeyTable::new(&view.catalog);
-    if clashes > 0 {
-        log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
-    }
+    let table = catalog_changed.then(|| {
+        let (table, clashes) = KeyTable::new(&view.catalog);
+        if clashes > 0 {
+            log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
+        }
+        table
+    });
     let tiles = {
         let state = shared.borrow();
         state
             .filter_query
             .trim()
             .is_empty()
-            .then(|| convert::tiles(&view, note_filter(&state, cx), 0..view.unit_count()))
+            .then(|| convert::tiles(&view, note_filter(&state, cx), &state.colours, 0..view.unit_count()))
     };
     // Compare only images the grid actually holds. Switching tabs and sorting
     // reuse the library, so they do not need to touch the image cache.
     {
         let state = shared.borrow();
-        if let Some(old) = &state.view
-            && !Arc::ptr_eq(old.catalog.library(), view.catalog.library())
+        if state.view.is_some()
+            && let Some(table) = &table
         {
             with_window(shared, cx, |window, cx| {
                 window.library_changed(
-                    |key| {
-                        let library = view.catalog.library();
-                        let id = table.album(key);
-                        let next = id.and_then(|id| Some(library.album(id)?.cover.as_ref()?.key));
-                        if next == state.cover_key(key) {
-                            CoverChange::Keep
-                        } else if id.and_then(|id| CoverSource::of_album(library, id)).is_some() {
-                            CoverChange::Reload
-                        } else {
-                            CoverChange::Remove
-                        }
-                    },
+                    |key| colours::cover_change(&view.catalog, table, key, state.cover_key(key)),
                     |key| table.album(key).is_some(),
                     cx,
                 );
@@ -921,16 +913,29 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
             state.first_view_logged = true;
             log::info(format_args!("{} tiles after {} ms", tiles.len(), state.started.elapsed().as_millis()));
         }
-        state.keys = table;
+        if let Some(table) = table {
+            state.keys = table;
+        }
         state.groups = match view.units() {
             Units::Groups(groups) => {
-                groups.iter().enumerate().map(|(index, group)| (convert::group_key(&group.key), index)).collect()
+                let order = view.clone();
+                GroupMembers::new(groups.iter().map(|g| convert::group_key(&g.key)), move |index| {
+                    order.groups[index]
+                        .albums
+                        .iter()
+                        .filter_map(|id| order.catalog.library().album(*id))
+                        .map(|album| (grid_key(&album.key), convert::album_title(album).into()))
+                        .collect()
+                })
             }
-            Units::Albums(_) => HashMap::new(),
+            Units::Albums(_) => GroupMembers::default(),
         };
         state.view = Some(view.clone());
         state.filtered_notes = None;
-        prepare_colours(&mut state, &view);
+        let requests = state.colours.prepare(&view.catalog, catalog_changed);
+        if !requests.is_empty() {
+            state.pool.enqueue(requests);
+        }
         // The group tile the playing album is in belongs to the view: it changes with it.
         let playing = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album);
         let playing_group = playing.and_then(|album| state.group_of(album));
@@ -946,25 +951,10 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
             count: None,
             correction: None,
         });
-        (shown, playing_group)
+        (shown, playing_group, state.groups.clone())
     };
-    let (shown, playing_group) = shown;
+    let (shown, playing_group, members) = shown;
     with_window(shared, cx, |window, cx| {
-        let members = match view.units() {
-            Units::Groups(groups) => groups
-                .iter()
-                .map(|group| {
-                    let albums = group
-                        .albums
-                        .iter()
-                        .filter_map(|id| view.catalog.library().album(*id))
-                        .map(|album| (grid_key(&album.key), convert::album_title(album).into()))
-                        .collect();
-                    (convert::group_key(&group.key), albums)
-                })
-                .collect(),
-            Units::Albums(_) => HashMap::new(),
-        };
         window.set_visual_groups(members, cx);
         window.set_playing_group(playing_group, cx);
         if let Some(shown) = shown {
@@ -1025,7 +1015,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
                 FilterOrder::Relevance => Vec::new(),
                 FilterOrder::View => convert::letters(&view, places.clone()),
             };
-            let tiles = convert::tiles(&view, notes, places);
+            let tiles = convert::tiles(&view, notes, &state.colours, places);
             Filtered {
                 view: view.name.clone(),
                 generation: view.generation,
@@ -1043,7 +1033,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
                 letters: convert::letters(&view, 0..view.unit_count()),
-                tiles: convert::tiles(&view, notes, 0..view.unit_count()),
+                tiles: convert::tiles(&view, notes, &state.colours, 0..view.unit_count()),
                 count: None,
                 correction: None,
             }
@@ -1505,10 +1495,8 @@ fn deliver_grid(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App
         albums.retain(|album| state.cover_key(*album) == Some(thumbnail.key));
         // A colour the library lacks came with the thumbnail: the background job for it
         // has nothing left to do.
-        if let Some(colour) = thumbnail.colour
-            && state.colours_pending.remove(&thumbnail.key).is_some()
-        {
-            state.colours.push((thumbnail.key, colour));
+        if let Some(colour) = thumbnail.colour {
+            state.colours.ready(thumbnail.key, colour);
         }
         if !state.first_cover_logged {
             state.first_cover_logged = true;
@@ -1529,7 +1517,7 @@ fn deliver_grid(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App
 fn flush_colours(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     {
         let mut state = shared.borrow_mut();
-        if state.colours.is_empty() || state.colour_flush_pending {
+        if !state.colours.needs_write() || state.colour_flush_pending {
             return;
         }
         state.colour_flush_pending = true;
@@ -1540,7 +1528,7 @@ fn flush_colours(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
         let _work = cx.update(|cx| honeyamp_ui::debug::ui_work(cx, "timer: cover colour batch"));
         let mut state = shared.borrow_mut();
         state.colour_flush_pending = false;
-        let colours = std::mem::take(&mut state.colours);
+        let colours = state.colours.take_batch();
         state.send(Request::CoverColours(colours));
     })
     .detach();
@@ -1986,12 +1974,12 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let library = shared.view.as_ref()?.catalog.library().clone();
         // The albums of the group the live filter matched, with the reasons.
-        let index = *shared.groups.get(&group)?;
+        let index = shared.groups.index(group)?;
         let matched = shared
             .current_filter()
             .and_then(|filter| filter.units.iter().find(|unit| unit.index == index))
             .map_or(&[][..], |unit| unit.albums.as_slice());
-        Some(convert::group_details(&library, shared.group(group)?, matched))
+        Some(convert::group_details(&library, shared.group(group)?, matched, &shared.colours))
     }
 
     fn save_place(&mut self, place: BrowsePlace, _: &mut App) {
@@ -2347,7 +2335,7 @@ impl Player for LivePlayer {
 
     fn quitting(&mut self, _: &mut App) {
         let mut shared = self.shared.borrow_mut();
-        let colours = std::mem::take(&mut shared.colours);
+        let colours = shared.colours.take_batch();
         if !colours.is_empty() {
             shared.send(Request::CoverColours(colours));
         }
@@ -2510,7 +2498,7 @@ fn artist_picture(
         }
         state.artist_pictures.insert(artist, picture.clone());
         let key = convert::group_key(&GroupKey::Artist(artist));
-        state.groups.contains_key(&key).then_some(key)
+        state.groups.index(key).map(|_| key)
     };
     if let Some(path) = picture {
         if let Some(tile) = tile {
@@ -2550,32 +2538,11 @@ fn load_picture(shared: &Rc<RefCell<Shared>>, tile: AlbumKey, path: PathBuf, cac
     .detach();
 }
 
-/// Asks the cover pool, behind whatever is on screen, for the colours of the covers
-/// the library has no colour for yet: they colour the placeholders of the grid, and the
-/// library keeps them for the next start.
-fn prepare_colours(shared: &mut Shared, view: &ArrangedView) {
-    let library = view.catalog.library();
-    let mut requests = Vec::new();
-    for &id in view.catalog.albums() {
-        let Some(album) = library.album(id) else { continue };
-        if album.cover.as_ref().is_none_or(|cover| cover.colour.is_some()) {
-            continue;
-        }
-        let Some(source) = CoverSource::of_album(library, id) else { continue };
-        if let std::collections::hash_map::Entry::Vacant(slot) = shared.colours_pending.entry(source.key) {
-            slot.insert(grid_key(&album.key));
-            requests.push(CoverRequest::Prepare { source, need_colour: true });
-        }
-    }
-    shared.pool.enqueue(requests);
-}
-
 /// A colour measured in the background: it goes to the grid and to the library.
 fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryRgb, cx: &mut App) {
     let album = {
         let mut state = shared.borrow_mut();
-        let Some(album) = state.colours_pending.remove(&key) else { return };
-        state.colours.push((key, colour));
+        let Some(album) = state.colours.ready(key, colour) else { return };
         if state.cover_key(album) != Some(key) {
             return;
         }
