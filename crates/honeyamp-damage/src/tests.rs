@@ -222,14 +222,21 @@ fn reuse_allocations_but_never_pixels_after_a_full_draw_or_resize() {
     let mut atlas = AtlasChanges::default();
     let unexpected = || -> Option<u32> { panic!("unexpected allocation") };
     assert!(history.plan(&frame, screen, &atlas, unexpected).is_none());
-    assert!(history.plan(&frame, screen, &atlas, || Some(1)).unwrap().damage().is_none());
-    assert!(history.plan(&frame, screen, &atlas, unexpected).unwrap().damage().is_some());
+    let first = history.plan(&frame, screen, &atlas, || Some(1)).unwrap();
+    assert!(first.damage().is_none());
+    let partial = history.plan(&frame, screen, &atlas, unexpected).unwrap();
+    assert!(partial.damage().is_some());
+    assert_eq!(partial.retained(), first.retained());
     atlas.invalidate();
     assert!(history.plan(&frame, screen, &atlas, unexpected).is_none());
-    assert!(history.plan(&frame, screen, &atlas, unexpected).unwrap().damage().is_none());
+    let reseed = history.plan(&frame, screen, &atlas, unexpected).unwrap();
+    assert!(reseed.damage().is_none());
+    assert_eq!(reseed.retained(), first.retained());
     let larger = Rect::screen(1600, 1200);
     assert!(history.plan(&frame, larger, &atlas, unexpected).is_none());
     let seed = history.plan(&frame, larger, &atlas, || Some(2)).unwrap();
+    assert!(seed.damage().is_none());
+    assert_ne!(seed.retained(), first.retained());
     seed.copy_regions(&0, |rect, from, to| assert_eq!((rect, *from, *to), (larger, 0, 2)));
     for size in [Rect::screen(0, 600), Rect::screen(8192, 4096)] {
         assert!(history.plan(&frame, size, &atlas, unexpected).is_none());

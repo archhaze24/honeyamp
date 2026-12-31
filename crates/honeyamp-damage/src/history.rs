@@ -91,6 +91,11 @@ pub struct Repaint<T> {
 }
 
 impl<T> Repaint<T> {
+    /// Target the renderer can seed on the first frame and update in place.
+    pub fn retained(&self) -> &T {
+        &self.previous
+    }
+
     pub fn damage(&self) -> Option<&Damage> {
         self.damage.as_ref()
     }

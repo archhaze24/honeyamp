@@ -127,6 +127,7 @@ pub struct WgpuSurfaceConfig {
 struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     opaque_quads: wgpu::RenderPipeline,
+    clear_region: wgpu::RenderPipeline,
     shadows: wgpu::RenderPipeline,
     path_tiles: wgpu::RenderPipeline,
     underlines: wgpu::RenderPipeline,
@@ -798,7 +799,7 @@ impl WgpuRendererCore {
                                texture_layout: Option<&wgpu::BindGroupLayout>,
                                topology: wgpu::PrimitiveTopology,
                                color_targets: &[Option<wgpu::ColorTargetState>],
-                               depth_write_enabled: bool,
+                               depth_write: Option<wgpu::CompareFunction>,
                                module: &wgpu::ShaderModule| {
             let mut bind_group_layouts = vec![Some(globals_layout), Some(data_layout)];
             bind_group_layouts.extend(texture_layout.map(Some));
@@ -834,8 +835,8 @@ impl WgpuRendererCore {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(depth_write_enabled),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    depth_write_enabled: Some(depth_write.is_some()),
+                    depth_compare: Some(depth_write.unwrap_or(wgpu::CompareFunction::Greater)),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
@@ -854,7 +855,7 @@ impl WgpuRendererCore {
             None,
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target.clone())],
-            false,
+            None,
             &shader_module,
         );
 
@@ -871,7 +872,24 @@ impl WgpuRendererCore {
                 blend: None,
                 write_mask: wgpu::ColorWrites::ALL,
             })],
-            true,
+            Some(wgpu::CompareFunction::Greater),
+            &shader_module,
+        );
+
+        let clear_region = create_pipeline(
+            "clear_region",
+            "vs_clear_region",
+            "fs_opaque_quad",
+            &layouts.globals,
+            &layouts.instances,
+            None,
+            wgpu::PrimitiveTopology::TriangleStrip,
+            &[Some(wgpu::ColorTargetState {
+                format: surface_format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            Some(wgpu::CompareFunction::Always),
             &shader_module,
         );
 
@@ -884,7 +902,7 @@ impl WgpuRendererCore {
             None,
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target.clone())],
-            false,
+            None,
             &shader_module,
         );
 
@@ -897,7 +915,7 @@ impl WgpuRendererCore {
             None,
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target.clone())],
-            false,
+            None,
             &shader_module,
         );
 
@@ -910,7 +928,7 @@ impl WgpuRendererCore {
             None,
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target.clone())],
-            false,
+            None,
             &shader_module,
         );
 
@@ -923,7 +941,7 @@ impl WgpuRendererCore {
             Some(&layouts.texture),
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target.clone())],
-            false,
+            None,
             &shader_module,
         );
 
@@ -954,7 +972,7 @@ impl WgpuRendererCore {
                     blend: Some(subpixel_blend),
                     write_mask: wgpu::ColorWrites::COLOR,
                 })],
-                false,
+                None,
                 subpixel_module,
             ))
         } else {
@@ -970,7 +988,7 @@ impl WgpuRendererCore {
             Some(&layouts.texture),
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target.clone())],
-            false,
+            None,
             &shader_module,
         );
 
@@ -983,13 +1001,14 @@ impl WgpuRendererCore {
             None,
             wgpu::PrimitiveTopology::TriangleStrip,
             &[Some(color_target)],
-            false,
+            None,
             &shader_module,
         );
 
         WgpuPipelines {
             quads,
             opaque_quads,
+            clear_region,
             shadows,
             path_tiles,
             underlines,
@@ -1167,22 +1186,28 @@ impl WgpuRenderer {
             width: DevicePixels(frame.texture.width() as i32),
             height: DevicePixels(frame.texture.height() as i32),
         };
-        let frame_view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
         let repaint = self.history.plan(
             scene,
             &frame.texture,
             &core.resources.device,
             &core.atlas.changes(),
         );
+        let direct;
+        let frame_view = if let Some(plan) = &repaint {
+            plan.target()
+        } else {
+            direct = frame
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor::default());
+            &direct
+        };
         let visible = repaint
             .as_ref()
             .and_then(Repaint::damage)
             .map(|damage| damage.visible(scene));
         if let Err(error) = core.render_frame(
             visible.as_ref().unwrap_or(scene),
-            &frame_view,
+            frame_view,
             size,
             wgpu::Color::TRANSPARENT,
             None,
@@ -1441,7 +1466,8 @@ impl WgpuRendererCore {
             bytemuck::bytes_of(&globals),
         );
         self.prepare_texture_bind_groups(scene);
-        self.ensure_depth_texture(size);
+        let damage = repaint.and_then(Repaint::damage);
+        self.ensure_depth_texture(size, repaint.is_some());
         let depth_view = &self
             .depth_texture
             .as_ref()
@@ -1469,7 +1495,11 @@ impl WgpuRendererCore {
                     view: frame_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear_color),
+                        load: if damage.is_some() {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(clear_color)
+                        },
                         store: wgpu::StoreOp::Store,
                     },
                     depth_slice: None,
@@ -1477,8 +1507,19 @@ impl WgpuRendererCore {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: depth_view,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Discard,
+                        // A partial frame resets depth with the same scissors
+                        // as color. Keep the initialized depth texture across
+                        // those frames, including the first seed.
+                        load: if damage.is_some() {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(0.0)
+                        },
+                        store: if repaint.is_some() {
+                            wgpu::StoreOp::Store
+                        } else {
+                            wgpu::StoreOp::Discard
+                        },
                     }),
                     stencil_ops: None,
                 }),
@@ -1488,10 +1529,16 @@ impl WgpuRendererCore {
                 queries.pass_began(&mut pass);
             }
             pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
-            if let Some(damage) = repaint.and_then(Repaint::damage) {
+            if let Some(damage) = damage {
                 for &rect in &damage.changed {
                     pass.set_scissor_rect(rect.x, rect.y, rect.width(), rect.height());
                     pass.set_viewport(0., 0., size.width.0 as f32, size.height.0 as f32, 0., 1.);
+                    self.draw_instances(
+                        &instance_bindings.quads,
+                        &self.resources().pipelines.clear_region,
+                        0..1,
+                        &mut pass,
+                    );
                     self.draw_region(
                         scene,
                         &instance_bindings,
@@ -1645,16 +1692,24 @@ impl WgpuRendererCore {
         Ok(())
     }
 
-    fn ensure_depth_texture(&mut self, size: Size<DevicePixels>) {
+    fn ensure_depth_texture(&mut self, size: Size<DevicePixels>, keep: bool) {
         let width = size.width.0 as u32;
         let height = size.height.0 as u32;
         if let Some(depth_texture) = &self.depth_texture
             && depth_texture.texture.width() == width
             && depth_texture.texture.height() == height
+            && (!keep
+                || !depth_texture
+                    .texture
+                    .usage()
+                    .contains(wgpu::TextureUsages::TRANSIENT_ATTACHMENT))
         {
             return;
         }
-        let usage = if self.transient_attachments {
+        // Once the first frame is retained, a transient depth attachment
+        // cannot be loaded on the next pass. Reuse the replacement until
+        // the next resize, even across a run of full redraws.
+        let usage = if !keep && self.transient_attachments {
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT
         } else {
             wgpu::TextureUsages::RENDER_ATTACHMENT

@@ -963,6 +963,14 @@ fn fmod(a: f32, b: f32) -> f32 {
 
 // --- opaque quads --- //
 
+// Modified for honeyamp. Erase only the active scissor before compositing
+// the changed layers, including any translucent edges, over it.
+@vertex
+fn vs_clear_region(@builtin(vertex_index) vertex_id: u32) -> OpaqueQuadVarying {
+    let unit = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+    return OpaqueQuadVarying(vec4<f32>(unit * 2.0 - 1.0, 0.0, 1.0), vec4<f32>(0.0));
+}
+
 struct OpaqueQuadVarying {
     @builtin(position) position: vec4<f32>,
     @location(0) @interpolate(flat) color: vec4<f32>,
