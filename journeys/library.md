@@ -268,7 +268,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Open Artists during a build. A failed download keeps the old photo. If no photo matches, even a manual build skips that artist for 30 days.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2486) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2487) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
 
 ### B15
 
@@ -341,7 +341,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Press `gcr` on a guest credited only on tracks. Open the match, then press `gb` to return to the original track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2017) · [goto-cursor](commands.md#goto-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2018) · [goto-cursor](commands.md#goto-cursor)
 
 - GIF · [The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif)
 
@@ -449,7 +449,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Run :filter-order to return to relevance. The player remembers the choice.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L319) · [filter-order](commands.md#filter-order)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L332) · [filter-order](commands.md#filter-order)
 
 ### B25
 

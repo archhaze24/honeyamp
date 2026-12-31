@@ -138,7 +138,7 @@
         "artist-pictures"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2486",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2487",
       "see": [
         "settings"
       ]
@@ -435,7 +435,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2017",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2018",
       "clips": [
         "grid-guest.gif"
       ]
@@ -554,7 +554,7 @@
         "filter-order"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L319"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L332"
     },
     {
       "id": "B25",
