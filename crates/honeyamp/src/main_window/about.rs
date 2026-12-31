@@ -412,6 +412,7 @@ pub(super) struct AboutState {
     /// The time of the last frame drawn, to move `phase` on.
     last_frame: Option<Time>,
     light: MusicLight,
+    shadow: theme::SoftShadow,
 }
 
 impl Default for AboutState {
@@ -432,6 +433,7 @@ impl Default for AboutState {
             phase: 0.0,
             last_frame: None,
             light: MusicLight::default(),
+            shadow: theme::SoftShadow::default(),
         }
     }
 }
@@ -872,7 +874,8 @@ impl MainWindow {
         let [small, large] = state.heights.each_ref().map(|height| height.get());
         let measured = turning && small > 0.0 && large > 0.0;
         let fade = honeyamp_ui::fades::CardFade::new(shown);
-        let mut frame_card = card_frame(width, &palette, ambience.glow(), 1.0 - 0.4 * amount)
+        let mut resizing = turning;
+        let mut frame_card = card_frame(&palette, ambience.glow(), 1.0 - 0.4 * amount)
             .overflow_hidden()
             .when(measured, |surface| surface.h(px(2.0 + small + amount * (large - small))));
         let interactive = self.about && state.accepts_links(visible, now);
@@ -924,6 +927,7 @@ impl MainWindow {
                     let update =
                         state.updates.get_or_insert_with(|| UpdateMotion::new(checking, release.clone(), feedback));
                     if update.update(checking, release, feedback, clock, now) {
+                        resizing = true;
                         honeyamp_ui::debug::animate(window, cx, "about updates");
                     }
                     // Reserve both widths so a brief check leaves the focus ring in place.
@@ -974,6 +978,22 @@ impl MainWindow {
                 .child(content);
             frame_card = frame_card.child(layer);
         }
+        let frame = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .w(px(width))
+            .max_w_full()
+            .mt(px(rise))
+            .opacity(fade.surface)
+            .rounded(px(RADIUS));
+        // The tint changes with the music. Reuse just the drop shadow
+        // while the card stays the same size.
+        let frame = if resizing {
+            frame.shadow(honeyamp_ui::search_popup::popup_shadow())
+        } else {
+            frame.child(honeyamp_ui::search_popup::popup_shadow_layer(&state.shadow, RADIUS))
+        };
         let closer = cx.entity();
         Some(
             div()
@@ -989,10 +1009,7 @@ impl MainWindow {
                     closer.update(cx, |this, cx| this.set_about(false, cx));
                 })
                 .child(
-                    frame_card
-                        .mt(px(rise))
-                        .opacity(fade.surface)
-                        .when(!interactive, |card| card.child(div().absolute().inset_0().occlude())),
+                    frame.child(frame_card.when(!interactive, |card| card.child(div().absolute().inset_0().occlude()))),
                 ),
         )
     }
@@ -1004,21 +1021,15 @@ fn ground(palette: &Palette) -> Rgba {
     Rgba { a: 1.0, ..palette.overlay }
 }
 
-/// The ground, border and shadow both cards share, `width` wide: those of the command
-/// palette.
-///
-/// Around its edge a soft glow in the accent breathes with the glow behind the icon
-/// (`glow`, from [`Ambience::glow`], scaled by `strength`: calmer on the Thanks card),
-/// over the drop shadow.
-fn card_frame(width: f32, palette: &Palette, glow: f32, strength: f32) -> gpui::Div {
-    let mut shadows = honeyamp_ui::search_popup::popup_shadow();
+/// The tinted glow breathes with the light behind the icon. It is
+/// fainter on the Thanks card.
+fn card_frame(palette: &Palette, glow: f32, strength: f32) -> gpui::Div {
     let accent = palette.accent_soft;
-    shadows.extend(theme::glow(Rgba { a: (0.08 + 0.36 * glow) * strength, ..accent }, 12.0 + 14.0 * glow, 0.0));
+    let shadows = theme::glow(Rgba { a: (0.08 + 0.36 * glow) * strength, ..accent }, 12.0 + 14.0 * glow, 0.0);
     div()
         .occlude()
         .relative()
-        .w(px(width))
-        .max_w_full()
+        .w_full()
         .flex()
         .flex_col()
         .rounded(px(RADIUS))

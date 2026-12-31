@@ -2352,10 +2352,15 @@ pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
     theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)
 }
 
+/// The same drop shadow behind a card of settled size.
+pub fn popup_shadow_layer(shadow: &theme::SoftShadow, corner: f32) -> gpui::Div {
+    shadow.drop_layer(corner, SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)
+}
+
 // Use a native shadow during a resize so each new height doesn't need its own texture.
 pub(crate) fn shade_popup(card: gpui::Div, shadow: Option<&theme::SoftShadow>) -> gpui::Div {
     match shadow {
-        Some(shadow) => card.child(shadow.drop_layer(radius::BAR, SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)),
+        Some(shadow) => card.child(popup_shadow_layer(shadow, radius::BAR)),
         None => card.shadow(popup_shadow()),
     }
 }
