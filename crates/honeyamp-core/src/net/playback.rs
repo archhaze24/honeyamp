@@ -736,16 +736,21 @@ impl Source {
     }
 }
 
-/// A user-requested MP3 transfer. The same account checks, range cache and
-/// redirect permissions apply as for playback. No signed URL leaves this module.
+/// A user-requested MP3 transfer with the same account and redirect checks as playback.
+/// No signed URL leaves this module.
 pub struct Mp3Transfer {
-    reader: StreamReader,
+    reader: Box<dyn io::Read + Send + Sync>,
     active: Access,
     cover: Option<Vec<u8>>,
     track: Remote,
 }
 
 impl Mp3Transfer {
+    fn accepts(stream: &Stream) -> bool {
+        // A service may require sequential playback even for a complete file.
+        stream.extension == "mp3" && !stream.sequential
+    }
+
     /// Resolve once on a worker, without touching the playing queue.
     pub fn open(
         source: (String, [u8; 32]),
@@ -773,14 +778,20 @@ impl Mp3Transfer {
         };
         let (stream, allowed, targets) =
             request.resolve(&path, online, &cancelled, Instant::now() + Duration::from_secs(10))?;
-        if stream.extension != "mp3" || stream.sequential || stream.buffered || !allowed() {
+        if !Self::accepts(&stream) || !allowed() {
             return Err(denied());
         }
         let mut track = Remote::new(provider, digest, id, &stream).in_session(session);
         select(&mut track);
         let stop = cancelled.clone();
         let active: Access = Arc::new(move || !stop.load(Ordering::Acquire) && allowed());
-        let reader = StreamReader::open_granted(stream.url, active.clone(), cancelled, targets)?;
+        let reader: Box<dyn io::Read + Send + Sync> = if stream.buffered {
+            // Tag the response as it arrives. Export never seeks or needs
+            // an in-memory copy of the complete recording.
+            Box::new(super::stream::open_export(&stream.url, active.clone(), cancelled, &targets)?)
+        } else {
+            Box::new(StreamReader::open_granted(stream.url, active.clone(), cancelled, targets)?)
+        };
         let cover = track.artwork.as_ref().and_then(|art| {
             let registry = Registry::open(&path).ok()?;
             let host = plugin_http::domain(art.as_str()).ok()?;
@@ -1641,6 +1652,24 @@ pub(super) mod tests {
         output.advance(&player);
         wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == STEP));
         player.shutdown();
+    }
+
+    #[test]
+    fn export_accepts_ranges_and_buffered_mp3s_but_not_sequential_playback() {
+        let mut stream: Stream = serde_json::from_value(json!({
+            "url":"https://audio.example.org/song.mp3", "duration_ms":1000, "extension":"mp3",
+            "artist":"Cloud", "title":"Rain", "album":"Sky"
+        }))
+        .unwrap();
+        assert!(Mp3Transfer::accepts(&stream));
+        stream.buffered = true;
+        assert!(Mp3Transfer::accepts(&stream));
+        stream.extension = "flac".into();
+        assert!(!Mp3Transfer::accepts(&stream));
+        stream.extension = "mp3".into();
+        stream.buffered = false;
+        stream.sequential = true;
+        assert!(!Mp3Transfer::accepts(&stream));
     }
 
     #[test]

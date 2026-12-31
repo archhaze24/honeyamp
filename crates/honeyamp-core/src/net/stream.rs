@@ -8,7 +8,7 @@ pub(super) mod sequential;
 
 pub(super) use framing::Framing;
 use framing::{range_size, strong_etag};
-pub(super) use offline::download;
+pub(super) use offline::{download, open_export};
 pub(super) use probe::probe_seekable;
 
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};

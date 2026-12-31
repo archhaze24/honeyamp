@@ -803,13 +803,13 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 `⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D`
 
-**Start** A nonempty playlist. Service tracks in one archive need the same enabled plugin with MP3 export.
+**Start** A nonempty playlist. Service MP3s can mix buffered and byte range downloads from one enabled plugin.
 
 **Event** Press ⌘/Ctrl+Shift+C on a cover for a ZIP or on a track for one file. Use ⌘/Ctrl+Shift+D to save service MP3s.
 
 **Response** Click Copy ZIP if prompted, or repeat the shortcut. Playlist.m3u8 keeps the order and repeats. For downloads, choose a folder if asked.
 
-**Check** Esc cancels. Reconnect a missing drive. Try `:source local` before export. A different selected service or an outdated package blocks the copy.
+**Check** Esc cancels. Reconnect a missing drive. If another service is selected, use `:source local`. Saved streams require the original plugin package with the same SHA-256 hash.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L97) · [copy-file](commands.md#copy-file) · [download](commands.md#download)
 

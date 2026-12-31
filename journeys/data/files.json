@@ -194,7 +194,7 @@
       "box": [1280, 0, 452, 358],
       "title": "Copy an audio file",
       "trigger": "Copy a single track from a playlist, library, catalog, search or queue.",
-      "state": "A local track or a service track with MP3 export, including in Local library → Playlists.",
+      "state": "A local track or an exportable MP3 from a service, including buffered tracks in Local library → Playlists.",
       "response": "Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.",
       "check": "Esc cancels preparation. If the local copy fails, look for a warning that honeyamp used the original. A failed download leaves no partial file on the clipboard.",
       "keys": "⌘/Ctrl+Shift+C",
@@ -230,9 +230,9 @@
       "box": [1280, 540, 452, 358],
       "title": "Create a ZIP archive",
       "trigger": "Press ⌘/Ctrl+Shift+C on an album, artist or playlist cover.",
-      "state": "Local album, artist or playlist, or an album or playlist with MP3 export.",
+      "state": "Local album, artist or playlist, or a service album or playlist with MP3 export. Tracks may use byte ranges or one buffered download.",
       "response": "The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.",
-      "check": "Repeat to finish the copy. Esc cancels it. For a symbolic link, put originals first in roots and run :reload-config.",
+      "check": "Repeat the shortcut if Copy ZIP appears. For links, put the original folder first in `library.roots` and run `:reload-config`.",
       "keys": "⌘/Ctrl+Shift+C, Esc to cancel",
       "commands": [
         "copy-file"
@@ -268,13 +268,13 @@
       "color": "4",
       "title": "Download to the library",
       "trigger": "Press ⌘/Ctrl+Shift+D on a song, album or playlist. In a local playlist, use the cover for the list or a row for one track.",
-      "state": "Online with MP3 export and a music folder.",
+      "state": "Online with MP3 export and a music folder. Buffered MP3s need a known size of at most 256 MiB.",
       "response": "With several folders, the shortcut selects the first. Check the path, then use ↑ or ↓ and Enter. Esc cancels. Honeyamp saves by release and rescans.",
-      "check": "Esc during transfer keeps finished files. Reconnect a missing drive. With Playlists off, saving a playlist stops. Turn it on and save twice. One list keeps the order and repeats.",
+      "check": "Esc or a broken download keeps only finished files. Enable Settings → Queue → Playlists to save lists. Save twice. Local library → Playlists keeps one list with repeats in order.",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L47",
       "keys": "⌘/Ctrl+Shift+D",
       "commands": ["download"],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
       "see": ["service"],
       "clips": [
         "files-choose-folder.gif"

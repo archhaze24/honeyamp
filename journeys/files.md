@@ -142,7 +142,7 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C`
 
-**Start** A local track or a service track with MP3 export, including in Local library → Playlists.
+**Start** A local track or an exportable MP3 from a service, including buffered tracks in Local library → Playlists.
 
 **Event** Copy a single track from a playlist, library, catalog, search or queue.
 
@@ -178,13 +178,13 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C, Esc to cancel`
 
-**Start** Local album, artist or playlist, or an album or playlist with MP3 export.
+**Start** Local album, artist or playlist, or a service album or playlist with MP3 export. Tracks may use byte ranges or one buffered download.
 
 **Event** Press ⌘/Ctrl+Shift+C on an album, artist or playlist cover.
 
 **Response** The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.
 
-**Check** Repeat to finish the copy. Esc cancels it. For a symbolic link, put originals first in roots and run :reload-config.
+**Check** Repeat the shortcut if Copy ZIP appears. For links, put the original folder first in `library.roots` and run `:reload-config`.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460) · [copy-file](commands.md#copy-file)
 
@@ -366,15 +366,15 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+D`
 
-**Start** Online with MP3 export and a music folder.
+**Start** Online with MP3 export and a music folder. Buffered MP3s need a known size of at most 256 MiB.
 
 **Event** Press ⌘/Ctrl+Shift+D on a song, album or playlist. In a local playlist, use the cover for the list or a row for one track.
 
 **Response** With several folders, the shortcut selects the first. Check the path, then use ↑ or ↓ and Enter. Esc cancels. Honeyamp saves by release and rescans.
 
-**Check** Esc during transfer keeps finished files. Reconnect a missing drive. With Playlists off, saving a playlist stops. Turn it on and save twice. One list keeps the order and repeats.
+**Check** Esc or a broken download keeps only finished files. Enable Settings → Queue → Playlists to save lists. Save twice. Local library → Playlists keeps one list with repeats in order.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L47) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L47) · [download](commands.md#download) · [Music services](service.md)
 
 - Demo · [In search, the folder list opens on music. The selection moves to Studio. A message confirms the save.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5570015fea51a3a8f0a042caa00a05b3a8a501de/clips/files-choose-folder.gif)
 

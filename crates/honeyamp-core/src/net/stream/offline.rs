@@ -1,4 +1,4 @@
-//! Validate the complete HTTP representation before a service pin is committed.
+//! Check complete recordings for service pins and user-requested MP3 exports.
 
 use super::{Access, Allowed, Body, Framing, Response, StreamReader, Targets, buffered, framing, sequential};
 use crate::net::{
@@ -36,29 +36,66 @@ pub(in crate::net) fn download(
     ranges(StreamReader::open_granted(url, allowed, cancelled, targets)?)
 }
 
-fn recording_buffer(expected: u64, expires: Option<u64>) -> Result<(Vec<u8>, u64)> {
+fn recording_deadline(expected: u64, expires: Option<u64>) -> Result<u64> {
     if expected > MAX_BYTES {
         return Err(Error::Restricted(Restriction::TooLarge));
     }
     if expected == 0 {
         return Err(Error::Restricted(Restriction::NotCacheable));
     }
-    let expires = expires.ok_or(Restriction::NotCacheable)?;
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(expected as usize).map_err(|_| io::Error::from(ErrorKind::OutOfMemory))?;
-    Ok((bytes, expires))
+    expires.ok_or(Error::Restricted(Restriction::NotCacheable))
 }
 
-fn whole(response: Response<Body>, access: Access) -> Result<(Vec<u8>, u64)> {
+fn recording_buffer(expected: u64) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(expected as usize).map_err(|_| io::Error::from(ErrorKind::OutOfMemory))?;
+    Ok(bytes)
+}
+
+struct Recording {
+    reader: sequential::Reader,
+    size: u64,
+    expires: u64,
+}
+
+impl Read for Recording {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.expires <= unix_now() {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        self.reader.read(buf)
+    }
+}
+
+pub(in crate::net) fn open_export(
+    url: &str,
+    allowed: Allowed,
+    cancelled: Arc<AtomicBool>,
+    targets: &Targets,
+) -> io::Result<impl Read + use<>> {
+    let access = Access { allowed, cancelled };
+    let response = sequential::response(url, &access, targets)?;
+    recording(response, access).map_err(|error| match error {
+        Error::Transfer(error) => error,
+        _ => ErrorKind::PermissionDenied.into(),
+    })
+}
+
+fn recording(response: Response<Body>, access: Access) -> Result<Recording> {
     // The sequential reader rejects zero or invalid lengths before it exposes remaining().
     if response.status() == 200 && matches!(framing::content_length(response.headers()), Err(Framing::FullLength)) {
         access.check()?;
         return Err(Error::Restricted(Restriction::NotCacheable));
     }
     let expires = buffered::expiry(response.headers(), unix_now(), true);
-    let mut reader = sequential::Reader::from_response(response, access.clone())?;
-    let expected = reader.remaining().ok_or(Restriction::NotCacheable)?;
-    let (mut bytes, expires) = recording_buffer(expected, expires)?;
+    let reader = sequential::Reader::from_response(response, access)?;
+    let size = reader.remaining().ok_or(Restriction::NotCacheable)?;
+    Ok(Recording { reader, size, expires: recording_deadline(size, expires)? })
+}
+
+fn whole(response: Response<Body>, access: Access) -> Result<(Vec<u8>, u64)> {
+    let Recording { mut reader, size: expected, expires } = recording(response, access.clone())?;
+    let mut bytes = recording_buffer(expected)?;
     reader.read_to_end(&mut bytes)?;
     access.check()?;
     if bytes.len() as u64 != expected || expires <= unix_now() {
@@ -70,7 +107,8 @@ fn whole(response: Response<Body>, access: Access) -> Result<(Vec<u8>, u64)> {
 fn ranges(mut reader: StreamReader) -> Result<(Vec<u8>, u64)> {
     reader.access.check()?;
     let expected = reader.len_bytes();
-    let (mut bytes, mut expires) = recording_buffer(expected, reader.chunk.expires)?;
+    let mut expires = recording_deadline(expected, reader.chunk.expires)?;
+    let mut bytes = recording_buffer(expected)?;
     loop {
         if expires <= unix_now() {
             return Err(Error::Incomplete);
@@ -110,6 +148,43 @@ mod tests {
         assert_eq!(buffered::expiry(&headers, now, false), Some(now + 86_355));
         headers.insert("cache-control", "no-store".parse().unwrap());
         assert_eq!(buffered::expiry(&headers, now, true), None);
+    }
+
+    #[test]
+    fn a_single_get_can_be_tagged_without_a_range_or_etag_but_must_finish() {
+        let audio = b"\xff\xfb\x90\x64synthetic test data";
+        for len in [audio.len(), audio.len() + 1] {
+            let reply = Response::builder().header("content-length", len).body(Body::builder().data(audio)).unwrap();
+            let mut input = recording(reply, access()).unwrap();
+            let mut file = vec![];
+            let result = honeyamp_library::export::write_mp3(&mut input, &mut file, None, &[(b"TIT2", "Rain".into())]);
+            if len == audio.len() {
+                assert!(result.unwrap());
+                assert!(file.starts_with(b"ID3"));
+                assert!(file.ends_with(audio));
+            } else {
+                assert_eq!(result.unwrap_err().kind(), ErrorKind::ConnectionAborted);
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_export_stops_on_cancellation_revocation_or_expiry() {
+        use std::sync::atomic::Ordering;
+        for reason in ["cancel", "revoke", "expire"] {
+            let reply = Response::builder().header("content-length", 3).body(Body::builder().data(b"abc")).unwrap();
+            let grant = Arc::new(AtomicBool::new(true));
+            let live = grant.clone();
+            let check = Access { allowed: Arc::new(move || live.load(Ordering::Acquire)), ..access() };
+            let mut file = recording(reply, check.clone()).unwrap();
+            file.read_exact(&mut [0]).unwrap();
+            match reason {
+                "cancel" => check.cancelled.store(true, Ordering::Release),
+                "revoke" => grant.store(false, Ordering::Release),
+                _ => file.expires = unix_now(),
+            }
+            assert_eq!(file.read(&mut [0]).unwrap_err().kind(), ErrorKind::PermissionDenied);
+        }
     }
 
     #[test]

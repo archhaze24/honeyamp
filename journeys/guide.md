@@ -220,7 +220,7 @@
 
 ### [keyboard / copying music files](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files)
 
-[D09 · Copy an audio file](files.md#d09) · [D10 · Copy the original file](files.md#d10) · [D11 · Create a ZIP archive](files.md#d11) · [D12 · Copy an attachment](files.md#d12)
+[D09 · Copy an audio file](files.md#d09) · [D10 · Copy the original file](files.md#d10) · [D11 · Create a ZIP archive](files.md#d11) · [D12 · Copy an attachment](files.md#d12) · [D22 · Download to the library](files.md#d22)
 
 ### [keyboard / copying titles and lyrics](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics)
 
@@ -293,10 +293,6 @@
 ### [library / the same album in two library folders](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders)
 
 [D04 · Duplicate releases](files.md#d04)
-
-### [library / yandex music](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music)
-
-[D22 · Download to the library](files.md#d22)
 
 ### [linux / launch at login](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login)
 
