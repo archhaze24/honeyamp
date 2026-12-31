@@ -219,6 +219,34 @@ fn chunks_and_threads_do_not_change_the_results() {
     assert_eq!((last.total, last.hits[0].track, last.hits[0].time_ms), (1, 599, 49_000));
 }
 
+#[test]
+fn scheduling_samples_never_exclude_an_unsampled_block() {
+    // The last partial block is outside the eight chunks sampled for scheduling.
+    let last = 25 * 128 + 11;
+    let ordinary = [(500, "common phrase")];
+    let rare = [(700, "common phrase"), (950, "quartz lantern")];
+    let songs: Vec<_> = (0..=last)
+        .map(|track| TrackLyrics {
+            track,
+            lines: if track == last { &rare[..] } else { &ordinary[..] },
+            popularity: 0.0,
+        })
+        .collect();
+    for threads in [1, 4] {
+        let engine = engine_with_lyrics(threads, &songs);
+        let cancel = Cancel::new();
+        let query = Query::parse("quartz lantern");
+        let found = engine.search(&query, &SearchOptions::default(), &cancel).unwrap();
+        assert_eq!(found.names.generation, found.lyrics.generation);
+        assert_eq!(found.lyrics.total, 1);
+        assert_eq!(found.lyrics.hits[0].track, last);
+        let matches = engine.match_lyric_tracks(&query, &cancel).unwrap();
+        assert_eq!(matches.tracks, [last]);
+        assert_eq!(matches.first_line_ms, [950]);
+        assert_eq!(lines(&engine, "common").total, songs.len());
+    }
+}
+
 // --- Engine -------------------------------------------------------------------------------
 
 #[test]

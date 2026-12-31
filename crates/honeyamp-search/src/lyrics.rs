@@ -501,6 +501,33 @@ impl LyricIndex {
             + self.blocks.iter().map(|block| block.heap_bytes()).sum::<usize>()
     }
 
+    // A common word needs parallel scans, while an unlikely phrase usually only
+    // needs a few mask lookups per block. Sample up to eight chunks to estimate
+    // the work without scheduling the whole pool for every keypress. This only
+    // affects scheduling. Even an empty sample still searches every block.
+    fn blocks_per_job(&self, search: &Search<'_>) -> usize {
+        const SMALL_JOB: usize = 6;
+        const LARGE_JOB: usize = 256;
+        if self.blocks.len() < 4 * SMALL_JOB {
+            return LARGE_JOB;
+        }
+        let stride = self.blocks.len().div_ceil(8);
+        let mut candidates = 0;
+        for block in self.blocks.iter().step_by(stride) {
+            let Some(first) = block.grams.first() else { continue };
+            for scan in &search.scans {
+                let needle = scan.finder.needle();
+                if block.present.may_contain(needle) {
+                    candidates += first.groups(needle).count_ones();
+                    if candidates >= u64::BITS / 2 {
+                        return SMALL_JOB;
+                    }
+                }
+            }
+        }
+        LARGE_JOB
+    }
+
     pub(crate) fn search(
         &self,
         query: &Query,
@@ -519,6 +546,7 @@ impl LyricIndex {
         let Candidates { total, hits: mut best, .. } = self
             .blocks
             .par_iter()
+            .with_min_len(self.blocks_per_job(&search))
             .enumerate()
             .fold(Candidates::default, |found, (number, block)| block.candidates(number, &search, limit, cancel, found))
             .reduce(Candidates::default, |a, b| a.merge(b, limit));
@@ -551,6 +579,7 @@ impl LyricIndex {
         let mut matches: Vec<_> = self
             .blocks
             .par_iter()
+            .with_min_len(self.blocks_per_job(&search))
             .map(|block| block.matching_tracks(&search, cancel))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
