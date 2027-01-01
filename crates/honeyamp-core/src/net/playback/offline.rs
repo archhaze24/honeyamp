@@ -181,6 +181,7 @@ pub(in crate::net) fn download(
         digest: track.digest,
         session: track.session.ok_or_else(denied)?,
         id: track.id.clone(),
+        artwork: None,
         revoked: Arc::default(),
         media_cache: None,
         server: None,

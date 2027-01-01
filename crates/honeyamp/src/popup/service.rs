@@ -84,6 +84,7 @@ pub(super) struct Service {
     catalog_job: Option<Task<()>>,
     covers: Option<Task<()>>,
     attempted: HashSet<u64>,
+    saved_art: HashSet<String>,
     hits: Vec<Item>,
     // Display order is independent of identity. Even an item first found in
     // the catalog keeps its ID when a later collection page includes it.
@@ -453,6 +454,7 @@ impl Service {
             groups: Vec::new(),
             covers: None,
             attempted: HashSet::new(),
+            saved_art: HashSet::new(),
         }
     }
 
@@ -550,7 +552,7 @@ impl Service {
                         action: primary.label(item),
                         round: item.kind == Kind::Artist,
                         colors: honeyamp_ui::album_grid::fallback_colors(self.ids[index] as usize),
-                        missing_cover: item.artwork.is_none(),
+                        missing_cover: item.artwork.is_none() && !self.saved_art.contains(&item.id),
                         artist_picture: None,
                         covers: Vec::new(),
                         stacked: false,
@@ -714,7 +716,12 @@ impl PopupWindow {
 
     pub(super) fn service_covers(&mut self, ids: &[u64], cx: &mut Context<Self>) {
         let online = crate::main_window::setup::plugin_network(cx);
-        if self.current_service(cx).is_none_or(|s| s.offline) || !online.allowed() {
+        let Some(current) = self.current_service(cx) else { return };
+        if current.offline {
+            self.offline_covers(ids, cx);
+            return;
+        }
+        if !online.allowed() {
             return;
         }
         let Some(service) = self.service.as_mut() else { return };
@@ -1245,6 +1252,15 @@ mod tests {
         assert!(hint(Command::Like).is_none());
         assert!(hint(Command::Download).is_none());
         assert!(hint(Command::CopyFile).is_none());
+    }
+
+    #[test]
+    fn search_never_saves_the_selection_in_the_window_behind_it() {
+        let item = track("one");
+        for cmd in [Command::KeepOffline, Command::KeepListOffline] {
+            assert!(!actions(RESOLVER).supports(Some(&item), &cmd));
+            assert!(!actions(RESOLVER).supports(None, &cmd));
+        }
     }
 
     #[test]

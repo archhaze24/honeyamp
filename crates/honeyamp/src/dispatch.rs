@@ -161,6 +161,8 @@ pub fn route(command: &Command) -> Route {
         | Command::OpenFolder
         | Command::CopyFile
         | Command::Download
+        | Command::KeepOffline
+        | Command::KeepListOffline
         | Command::CopyOriginal
         | Command::ContextMenu
         | Command::TabList
@@ -433,6 +435,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::OpenFolder
         | Command::CopyFile
         | Command::Download
+        | Command::KeepOffline
+        | Command::KeepListOffline
         | Command::CopyOriginal => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
         Command::CommandLine

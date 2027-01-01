@@ -1,3 +1,5 @@
+mod covers;
+
 use super::audio::Cached;
 use super::*;
 use crate::media_cache::{CacheKind, MediaCache};

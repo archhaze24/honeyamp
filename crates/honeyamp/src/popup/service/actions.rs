@@ -106,7 +106,7 @@ impl Actions<'_> {
                 self.track_radio
                     && item.is_some_and(|item| item.kind == Kind::Track && item.play && item.radio_cursor.is_none())
             }
-            Command::OpenFolder | Command::CopyOriginal => false,
+            Command::OpenFolder | Command::CopyOriginal | Command::KeepOffline | Command::KeepListOffline => false,
             Command::Download | Command::CopyFile => item.is_some_and(exportable),
             Command::ShowInWindow(Some(facet)) => item.and_then(|i| related(i, *facet)).is_some(),
             Command::PlayFromLine => item.and_then(|i| self.alternate(i)).is_some(),

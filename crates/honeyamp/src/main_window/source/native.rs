@@ -63,7 +63,7 @@ pub(super) struct View {
     playlists: Option<Playlists>,
     pub(super) after_load: Option<(usize, Command)>,
     pub panel: Option<(AlbumKey, Page)>,
-    origin: Option<Kind>,
+    pub(super) origin: Option<Kind>,
     artist: Option<Launch>,
 }
 
@@ -768,6 +768,24 @@ impl MainWindow {
             }
             loc.page.items.iter().find(|item| item.id == *id).map(|item| item.kind)
         });
+        // A playlist reached from a row can return only tracks. Keep its header
+        // and actions available even when the provider omits the heading.
+        if page.heading.is_none()
+            && matches!(origin, Some(Kind::Album | Kind::Playlist))
+            && let Request::Detail { id, .. } = &req
+            && let Some(loc) = &s.current
+            && s.offline.can_pin()
+        {
+            page.heading = if loc.request == req {
+                loc.page.heading.clone()
+            } else {
+                loc.page.items.iter().find(|row| row.id == *id).map(|row| honeyamp_plugins::source::Heading {
+                    title: row.title.clone(),
+                    subtitle: row.subtitle.clone(),
+                    artwork: row.artwork.clone(),
+                })
+            };
+        }
         // A provider can link to a paged list without repeating the artist heading.
         let artist = s.current.as_ref().and_then(|loc| {
             let Request::Detail { id, .. } = &req else { return None };
@@ -870,6 +888,11 @@ impl MainWindow {
                 Some((key, page.items.get(index)?.artwork.as_ref()?))
             })
             .collect();
+        if super::offline::local(&loc.request) {
+            s.artwork.suspend();
+            s.offline.load_images(s.selected.as_ref(), loc, cx);
+            return;
+        }
         s.artwork.update(s.selected.as_ref(), loc, range.clone(), &tracks, cx);
         if let Some(grid) = &loc.native.grid {
             for (key, url) in tracks {

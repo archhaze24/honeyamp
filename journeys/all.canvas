@@ -318,7 +318,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Upgrade an existing profile\n\n`a · u · Enter · Esc`\n\nStart with a profile from 0.5.0. Try an older profile separately.\n\n**Response** Background tasks asks once about choices you have not made. Automatic cache builds start off. Daily update checks start on only with network access. Older profiles first ask about permissions.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L260) · [[settings.canvas|Settings]] · [[queue.canvas|Queue]] · [[files.canvas|Files and history]]"
+      "text": "### Upgrade an existing profile\n\n`a · u · Enter · Esc`\n\nStart with a profile from 0.5.0. Try an older profile separately.\n\n**Response** Background tasks asks once about choices you have not made. Automatic cache builds start off. Daily update checks start on only with network access. Older profiles first ask about permissions.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L261) · [[settings.canvas|Settings]] · [[queue.canvas|Queue]] · [[files.canvas|Files and history]]"
     },
     {
       "id": "A13",
@@ -907,7 +907,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Expand a group\n\n`Enter · ↓ · j`\n\nPress Enter on an artist, year or genre.\n\n**Response** Press Down to reach the covers. Enter or a click opens one album. A click fades in a dim outline on its cover. Press j to move it to the tracks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-group.gif) · [[library#B12|B12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3187)"
+      "text": "### Expand a group\n\n`Enter · ↓ · j`\n\nPress Enter on an artist, year or genre.\n\n**Response** Press Down to reach the covers. Enter or a click opens one album. A click fades in a dim outline on its cover. Press j to move it to the tracks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-group.gif) · [[library#B12|B12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3190)"
     },
     {
       "id": "B13",
@@ -927,7 +927,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Show artist photos\n\nTurn on Artist photos in Settings → Network and press `gr` in the main window to open Artists.\n\n**Response** The view and the cache build share photo requests. Each photo fades in over the covers. Saved photos work offline.\n\n[[library#B14|B14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2505) · [[settings.canvas|Settings]]"
+      "text": "### Show artist photos\n\nTurn on Artist photos in Settings → Network and press `gr` in the main window to open Artists.\n\n**Response** The view and the cache build share photo requests. Each photo fades in over the covers. Saved photos work offline.\n\n[[library#B14|B14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2506) · [[settings.canvas|Settings]]"
     },
     {
       "id": "library-playlists",
@@ -947,7 +947,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows. Mouse input leaves only the open cover outlined.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2230) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nUse the arrow keys or h, j, k and l to move. Type 3j to move down three rows.\n\n**Response** The outline moves to the next cover. The grid scrolls with it, leaving half a row ahead when space allows. Mouse input leaves only the open cover outlined.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2233) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "B04",
@@ -1004,7 +1004,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open an album\n\n`Enter · j · Esc`\n\nMove to a cover with h or l and press Enter, or click a closed cover.\n\n**Response** A panel opens below the row. Its cover, heading and tracks fade in. A keyboard selection keeps its bright outline. A click leaves a dim outline. Press j to reach the first track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3187) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Open an album\n\n`Enter · j · Esc`\n\nMove to a cover with h or l and press Enter, or click a closed cover.\n\n**Response** A panel opens below the row. Its cover, heading and tracks fade in. A keyboard selection keeps its bright outline. A click leaves a dim outline. Press j to reach the first track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif) · [[library#B08|B08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3190) · [[routes#Route 01|↗01]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "B09",
@@ -1023,7 +1023,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Start at a track\n\n`← ↓ ↑ → · Enter`\n\nPress Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.\n\n**Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [[library#B10|B10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3137) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
+      "text": "### Start at a track\n\n`← ↓ ↑ → · Enter`\n\nPress Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.\n\n**Response** The album replaces the queue and starts at that track. A filled background shows which song is playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-click.gif) · [[library#B10|B10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3140) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "B11",
@@ -1033,7 +1033,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play an album\n\n`p · Shift+Enter`\n\nDouble-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.\n\n**Response** Playback starts as the old queue fades out and the new list fades in. Track shuffle starts with a random song. To start at track one, press s until shuffle is off before choosing the album.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [[library#B11|B11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3137) · [[playback.canvas|Playback and audio]] · [[routes#Route 01|↗01]] · [[routes#Route 14|↗14]]"
+      "text": "### Play an album\n\n`p · Shift+Enter`\n\nDouble-click an album cover or select it with the arrow keys and press `p` or Shift+Enter.\n\n**Response** Playback starts as the old queue fades out and the new list fades in. Track shuffle starts with a random song. To start at track one, press s until shuffle is off before choosing the album.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [[library#B11|B11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3140) · [[playback.canvas|Playback and audio]] · [[routes#Route 01|↗01]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "B15",
@@ -1073,7 +1073,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Explore a selected track\n\n`gca · gcr · gcy · gcn`\n\nThe user enters a jump command on a track row.\n\n**Response** The player finds that recording's album, artist, year or genre.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif) · [[library#B18|B18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2036)"
+      "text": "### Explore a selected track\n\n`gca · gcr · gcy · gcn`\n\nThe user enters a jump command on a track row.\n\n**Response** The player finds that recording's album, artist, year or genre.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif) · [[library#B18|B18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2037)"
     },
     {
       "id": "B19",
@@ -1121,7 +1121,7 @@
       "y": 2130,
       "width": 452,
       "height": 358,
-      "text": "### Select a match\n\n`↑ ↓ · Ctrl+N · Ctrl+P`\n\nThe user moves the selection while editing the filter.\n\n**Response** The outline returns and moves between matches. The field keeps keyboard focus. Moving the text caret alone does not bring back the outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-match.gif) · [[library#B22|B22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1946) · [[routes#Route 02|↗02]] · [[routes#Route 19|↗19]]"
+      "text": "### Select a match\n\n`↑ ↓ · Ctrl+N · Ctrl+P`\n\nThe user moves the selection while editing the filter.\n\n**Response** The outline returns and moves between matches. The field keeps keyboard focus. Moving the text caret alone does not bring back the outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-match.gif) · [[library#B22|B22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1949) · [[routes#Route 02|↗02]] · [[routes#Route 19|↗19]]"
     },
     {
       "id": "B23",
@@ -1131,7 +1131,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Apply the filter\n\n`Enter`\n\nThe user presses Enter in the filter field.\n\n**Response** Focus returns to the grid. The query stays active and the matching cover has a visible outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-result.gif) · [[library#B23|B23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3531) · [[routes#Route 02|↗02]]"
+      "text": "### Apply the filter\n\n`Enter`\n\nThe user presses Enter in the filter field.\n\n**Response** Focus returns to the grid. The query stays active and the matching cover has a visible outline.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-result.gif) · [[library#B23|B23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3534) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "B24",
@@ -1160,7 +1160,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear the filter\n\n`Esc · × · :filter-clear`\n\nThe user erases the query, clicks × or presses Esc.\n\n**Response** Backspace reverses an unfinished fade. `No matches` appears only if results stay empty. The alphabet index returns without flashing `#`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-clear.gif) · [[library#B26|B26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3548) · [[routes#Route 02|↗02]]"
+      "text": "### Clear the filter\n\n`Esc · × · :filter-clear`\n\nThe user erases the query, clicks × or presses Esc.\n\n**Response** Backspace reverses an unfinished fade. `No matches` appears only if results stay empty. The alphabet index returns without flashing `#`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/873fb741447008934f6cc18e4e2e8389ba2ae40d/clips/grid-clear.gif) · [[library#B26|B26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3551) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "B27",
@@ -1170,7 +1170,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play while filtering\n\n`Shift+Enter · ⌘/Alt+Enter`\n\nWhile typing, press Shift+Enter to play the whole album, group or playlist.\n\n**Response** For a lyric match, press Cmd+Enter on Mac or Alt+Enter on PC. The first matching song in the album or group plays from the line if timed, otherwise from the start.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a15096b29d8c86b0a11866d856e9db8f92ae612d/clips/grid-filter-play.gif) · [[library#B27|B27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3490) · [[queue.canvas|Queue]] · [[playlists.canvas|Selections and playlists]] · [[routes#Route 19|↗19]]"
+      "text": "### Play while filtering\n\n`Shift+Enter · ⌘/Alt+Enter`\n\nWhile typing, press Shift+Enter to play the whole album, group or playlist.\n\n**Response** For a lyric match, press Cmd+Enter on Mac or Alt+Enter on PC. The first matching song in the album or group plays from the line if timed, otherwise from the start.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a15096b29d8c86b0a11866d856e9db8f92ae612d/clips/grid-filter-play.gif) · [[library#B27|B27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3493) · [[queue.canvas|Queue]] · [[playlists.canvas|Selections and playlists]] · [[routes#Route 19|↗19]]"
     },
     {
       "id": "library-full",
@@ -1301,7 +1301,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3605) · [[routes#Route 02|↗02]]"
+      "text": "### Search over the player\n\n`,f · :search-popup`\n\nPress comma then f, or type :search-popup and press Enter.\n\n**Response** Search opens over the player. Holding the final `f` leaves the field empty. Type `,f` again to use it as search text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif) · [[search#F02|F02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3608) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "F03",
@@ -1369,7 +1369,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1075) · [[routes#Route 03|↗03]]"
+      "text": "### Select a result\n\n`↑ ↓ · Ctrl+N/P · Ctrl+J/K`\n\nMove with the arrow keys, then scroll the selected row out of sight.\n\n**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [[search#F07|F07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1079) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F08",
@@ -1378,7 +1378,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Page through results\n\n`Page Up · Page Down`\n\nPress Page Down twice, then Page Up.\n\n**Response** The list and highlight move by one page at a time.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F08|F08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1133)"
+      "text": "### Page through results\n\n`Page Up · Page Down`\n\nPress Page Down twice, then Page Up.\n\n**Response** The list and highlight move by one page at a time.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F08|F08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1137)"
     },
     {
       "id": "F09",
@@ -1388,7 +1388,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a numbered result\n\n`⌥/Ctrl + 1…9`\n\nHold Option on macOS or Ctrl on Windows and Linux. Press the number beside the song in Tracks.\n\n**Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F09|F09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1104) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play a numbered result\n\n`⌥/Ctrl + 1…9`\n\nHold Option on macOS or Ctrl on Windows and Linux. Press the number beside the song in Tracks.\n\n**Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif) · [[search#F09|F09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1108) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "search-result",
@@ -1477,7 +1477,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress and hold `:`, then release it.\n\n**Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3910) · [[start.canvas|First launch]]"
+      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress and hold `:`, then release it.\n\n**Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3913) · [[start.canvas|First launch]]"
     },
     {
       "id": "F18",
@@ -1830,7 +1830,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play marked items\n\n`p · Shift+Enter`\n\nThe user presses p with marks active.\n\n**Response** The selection replaces the queue. Playback starts at the first track in selection order.\n\n[[playlists#L16|L16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1845) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play marked items\n\n`p · Shift+Enter`\n\nThe user presses p with marks active.\n\n**Response** The selection replaces the queue. Playback starts at the first track in selection order.\n\n[[playlists#L16|L16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1848) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "L17",
@@ -1840,7 +1840,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play marked tracks next\n\n`i`\n\nThe user chooses Play next.\n\n**Response** Marked tracks follow the current track in selection order. Playback continues.\n\n[[playlists#L17|L17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1845) · [[queue.canvas|Queue]]"
+      "text": "### Play marked tracks next\n\n`i`\n\nThe user chooses Play next.\n\n**Response** Marked tracks follow the current track in selection order. Playback continues.\n\n[[playlists#L17|L17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1848) · [[queue.canvas|Queue]]"
     },
     {
       "id": "L18",
@@ -1850,7 +1850,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Append marked tracks\n\n`a`\n\nThe user chooses Add to queue.\n\n**Response** The player appends the selection to the queue.\n\n[[playlists#L18|L18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1845) · [[queue.canvas|Queue]]"
+      "text": "### Append marked tracks\n\n`a`\n\nThe user chooses Add to queue.\n\n**Response** The player appends the selection to the queue.\n\n[[playlists#L18|L18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1848) · [[queue.canvas|Queue]]"
     },
     {
       "id": "L19",
@@ -2359,7 +2359,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play the first marked track\n\n`Enter`\n\nThe user presses Enter with marks active.\n\n**Response** The topmost marked song starts playing and the marks clear.\n\n[[queue#Q11|Q11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1814) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play the first marked track\n\n`Enter`\n\nThe user presses Enter with marks active.\n\n**Response** The topmost marked song starts playing and the marks clear.\n\n[[queue#Q11|Q11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1817) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "Q12",
@@ -3308,7 +3308,7 @@
       "y": 6486,
       "width": 452,
       "height": 358,
-      "text": "### Focus the lyrics pane\n\n`Ctrl+H · Shift+Tab from grid · Tab from queue`\n\nThe user presses Ctrl+H, Shift+Tab from the grid or Tab from the queue.\n\n**Response** The pane gains focus without a cursor. The first arrow key highlights the current line. Esc returns to the grid.\n\n[[lyrics#T05|T05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2192) · [[routes#Route 06|↗06]]"
+      "text": "### Focus the lyrics pane\n\n`Ctrl+H · Shift+Tab from grid · Tab from queue`\n\nThe user presses Ctrl+H, Shift+Tab from the grid or Tab from the queue.\n\n**Response** The pane gains focus without a cursor. The first arrow key highlights the current line. Esc returns to the grid.\n\n[[lyrics#T05|T05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2195) · [[routes#Route 06|↗06]]"
     },
     {
       "id": "T06",
@@ -3377,7 +3377,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow a library link\n\n`Enter · g b`\n\nClick an artist, album or year, or highlight a link and press Enter. Click a count such as +2 to see all artists.\n\n**Response** The library opens the group or album. An artist without an album of their own opens a filter.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/focus-lyric-jump.gif) · [[lyrics#T18|T18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3216) · [[library.canvas|Library]]"
+      "text": "### Follow a library link\n\n`Enter · g b`\n\nClick an artist, album or year, or highlight a link and press Enter. Click a count such as +2 to see all artists.\n\n**Response** The library opens the group or album. An artist without an album of their own opens a filter.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/focus-lyric-jump.gif) · [[lyrics#T18|T18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3219) · [[library.canvas|Library]]"
     },
     {
       "id": "lyrics-back",
@@ -3504,7 +3504,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open full-screen lyrics\n\n`f`\n\nPress `f` or click the cover in the player bar. Holding `f` keeps lyrics open.\n\n**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2365) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Open full-screen lyrics\n\n`f`\n\nPress `f` or click the cover in the player bar. Holding `f` keeps lyrics open.\n\n**Response** Lyrics fill the window. Play/Pause loses its glow in full screen. To return, press f or Esc or click Back. If you pressed K to focus the links, press Esc twice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2368) · [[queue.canvas|Queue]] · [[window.canvas|Window and focus]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T22",
@@ -3571,7 +3571,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Like the playing track\n\n`L`\n\nPress L or click the heart next to Back.\n\n**Response** The heart fills when the service accepts the like. Press L again to remove it. Lyrics stay open.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/788ed3bbf1ea6c9479a446d9fc1f0154d2ff3214/clips/lyrics-heart.gif) · [[lyrics#T58|T58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1412) · [[service.canvas|Music services]]"
+      "text": "### Like the playing track\n\n`L`\n\nPress L or click the heart next to Back.\n\n**Response** The heart fills when the service accepts the like. Press L again to remove it. Lyrics stay open.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/788ed3bbf1ea6c9479a446d9fc1f0154d2ff3214/clips/lyrics-heart.gif) · [[lyrics#T58|T58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1415) · [[service.canvas|Music services]]"
     },
     {
       "id": "T32",
@@ -3581,7 +3581,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L386) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L388) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "T26",
@@ -3628,7 +3628,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Seek and adjust volume\n\n`m · + · - · Esc`\n\nClick the waveform to seek. Use the speaker or the side mouse buttons for volume.\n\n**Response** Seeking moves the lyrics. The speaker toggles mute or opens the slider. Esc closes the slider first. Forward raises volume and Back lowers it without leaving full screen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-control.gif) · [[lyrics#T30|T30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L632) · [[playback.canvas|Playback and audio]]"
+      "text": "### Seek and adjust volume\n\n`m · + · - · Esc`\n\nClick the waveform to seek. Use the speaker or the side mouse buttons for volume.\n\n**Response** Seeking moves the lyrics. Narrow the window to fade the slider out and extend the waveform. Widen it midway to reverse. The speaker mutes or opens the slider. Esc closes it first. Forward raises volume and Back lowers it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-control.gif) · [[lyrics#T30|T30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L632) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "lyrics-timing",
@@ -4223,7 +4223,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3296) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The previous tab returns with the current song and playback controls. A local tab stays local while music from a service plays.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3299) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "W24",
@@ -6290,7 +6290,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Switch tabs\n\n`gv · gt · gT`\n\nClick a tab, use gt or gT to switch, or press gv to list all tabs.\n\n**Response** The highlight wraps at either end. Sections can fade in unless Reduce Motion is on. Return within 90 seconds to resume the filter and selection unless an action requested a refresh.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif) · [[service#U02|U02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1820) · [[routes#Route 12|↗12]]"
+      "text": "### Switch tabs\n\n`gv · gt · gT`\n\nClick a tab, use gt or gT to switch, or press gv to list all tabs.\n\n**Response** The highlight wraps at either end. Sections can fade in unless Reduce Motion is on. Return within 90 seconds to resume the filter and selection unless an action requested a refresh.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif) · [[service#U02|U02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1834) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U03",
@@ -6328,7 +6328,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Refresh the collection\n\n`:sync`\n\nThe user types `:sync` and presses Enter.\n\n**Response** The player updates the collection. New rows at the end fade in. Existing rows stay visible.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sync.gif) · [[service#U66|U66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1077)"
+      "text": "### Refresh the collection\n\n`:sync`\n\nThe user types `:sync` and presses Enter.\n\n**Response** The player updates the collection. New rows at the end fade in. Existing rows stay visible.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sync.gif) · [[service#U66|U66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1078)"
     },
     {
       "id": "U07",
@@ -6358,7 +6358,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Find the playing album\n\n`gp`\n\nThe user presses gp while a service track plays in another library view.\n\n**Response** The album opens, or the track itself if it has no album. A ring shows progress on slower requests.\n\n[[service#U05|U05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L168) · [[routes#Route 14|↗14]]"
+      "text": "### Find the playing album\n\n`gp`\n\nThe user presses gp while a service track plays in another library view.\n\n**Response** The album opens, or the track itself if it has no album. A ring shows progress on slower requests.\n\n[[service#U05|U05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L183) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "U06",
@@ -6398,7 +6398,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Move between sections\n\n`↑ ↓ ← →`\n\nUse ↑ and ↓ between sections and ← and → between covers in the same row.\n\n**Response** The outline follows the item through grids and rows of different sizes. A notice never takes focus.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sections.gif) · [[service#U08|U08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1322)"
+      "text": "### Move between sections\n\n`↑ ↓ ← →`\n\nUse ↑ and ↓ between sections and ← and → between covers in the same row.\n\n**Response** The outline follows the item through grids and rows of different sizes. A notice never takes focus.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sections.gif) · [[service#U08|U08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1345)"
     },
     {
       "id": "U63",
@@ -6428,7 +6428,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Expand an album\n\n`Enter · Esc`\n\nThe user presses Enter on an album or playlist cover.\n\n**Response** A panel opens with the tracks. Play appears only when the source can play at least one of them.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-album.gif) · [[service#U10|U10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L954)"
+      "text": "### Expand an album\n\n`Enter · Esc`\n\nThe user presses Enter on an album or playlist cover.\n\n**Response** A panel opens with the tracks. Play appears only when the source can play at least one of them.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-album.gif) · [[service#U10|U10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L977)"
     },
     {
       "id": "U11",
@@ -6438,7 +6438,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play from a track\n\n`Enter`\n\nPress Enter on a track.\n\n**Response** An unavailable row never starts another song. On an artist page with shuffle off, choose the second popular track. The third plays next. Check Show All too.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-album-play.gif) · [[service#U11|U11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1105) · [[playback.canvas|Playback and audio]] · [[routes#Route 18|↗18]]"
+      "text": "### Play from a track\n\n`Enter`\n\nPress Enter on a track.\n\n**Response** An unavailable row never starts another song. On an artist page with shuffle off, choose the second popular track. The third plays next. Check Show All too.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-album-play.gif) · [[service#U11|U11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1128) · [[playback.canvas|Playback and audio]] · [[routes#Route 18|↗18]]"
     },
     {
       "id": "U12",
@@ -6458,7 +6458,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Show the full list\n\n`A`\n\nThe user presses A in a section or clicks Show All.\n\n**Response** The list opens. Back returns to the section.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-show-all.gif) · [[service#U09|U09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L159)"
+      "text": "### Show the full list\n\n`A`\n\nThe user presses A in a section or clicks Show All.\n\n**Response** The list opens. Back returns to the section.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-show-all.gif) · [[service#U09|U09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L174)"
     },
     {
       "id": "U67",
@@ -6476,7 +6476,7 @@
       "y": 14024,
       "width": 452,
       "height": 358,
-      "text": "### Select a track\n\n`h j k l · ← ↑ ↓ → · PgUp/Dn · Home · End`\n\nHold j to move down, then k to go back up. Use h and l to move across columns.\n\n**Response** The selection outline follows the cursor even when the next track starts. Hold a key to scroll. Columns fill from left to right.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-rows.gif) · [[service#U13|U13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2512)"
+      "text": "### Select a track\n\n`h j k l · ← ↑ ↓ → · PgUp/Dn · Home · End`\n\nHold j to move down, then k to go back up. Use h and l to move across columns.\n\n**Response** The selection outline follows the cursor even when the next track starts. Hold a key to scroll. Columns fill from left to right.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-rows.gif) · [[service#U13|U13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2530)"
     },
     {
       "id": "U14",
@@ -6514,7 +6514,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open an item menu\n\n`M · Shift+F10 · Right click · Esc`\n\nSelect a track. Press M or Shift+F10, then Esc. Right-click another track.\n\n**Response** The menu offers actions such as Add to playlist…, Start track radio and Keep offline when available. Esc closes it. On playable tiles, `p` plays and `i` or `a` queues the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif) · [[service#U16|U16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2259)"
+      "text": "### Open an item menu\n\n`M · Shift+F10 · Right click · Esc`\n\nSelect a track. Press M or Shift+F10, then Esc. Right-click another track.\n\n**Response** The menu offers actions such as Add to playlist…, Start track radio and Keep offline when available. Esc closes it. On playable tiles, `p` plays and `i` or `a` queues the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e6636a240244a4cdfb8112d64e4e20d70eac479/clips/svc-key-menu.gif) · [[service#U16|U16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2273)"
     },
     {
       "id": "U23",
@@ -6544,7 +6544,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Pause after starting\n\n`Enter → Space`\n\nThe user presses Enter on a track, then Space.\n\n**Response** The triangle beside the duration changes to a pause icon. The spectrum in the player bar settles into dots. Press Space to resume. The triangle returns. Stop clears the icon and shading.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-playback.gif) · [[service#U61|U61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2022) · [[playback.canvas|Playback and audio]]"
+      "text": "### Pause after starting\n\n`Enter → Space`\n\nThe user presses Enter on a track, then Space.\n\n**Response** The triangle beside the duration changes to a pause icon. The spectrum in the player bar settles into dots. Press Space to resume. The triangle returns. Stop clears the icon and shading.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-playback.gif) · [[service#U61|U61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2036) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "U24",
@@ -6554,7 +6554,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a related page\n\n`gca · gcr`\n\nThe user presses gca or gcr on a linked item.\n\n**Response** The selected item's album or artist opens. Without a matching link, the page stays open.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-related.gif) · [[service#U24|U24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2512)"
+      "text": "### Open a related page\n\n`gca · gcr`\n\nThe user presses gca or gcr on a linked item.\n\n**Response** The selected item's album or artist opens. Without a matching link, the page stays open.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-related.gif) · [[service#U24|U24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2530)"
     },
     {
       "id": "U25",
@@ -6564,7 +6564,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Return to an item\n\n`Esc · gb`\n\nThe user presses Esc or gb or clicks Back.\n\n**Response** Back closes an active filter first, then restores the previous page, query and source.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [[service#U25|U25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1962)"
+      "text": "### Return to an item\n\n`Esc · gb`\n\nThe user presses Esc or gb or clicks Back.\n\n**Response** Back closes an active filter first, then restores the previous page, query and source.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [[service#U25|U25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976)"
     },
     {
       "id": "U17",
@@ -6594,7 +6594,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Focus track controls\n\n`↑ then ← or →`\n\nOn the first row, the user presses ↑, then ← or →.\n\n**Response** Focus moves to the available controls. An external device can append a track but cannot play it next.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif) · [[service#U18|U18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L335)"
+      "text": "### Focus track controls\n\n`↑ then ← or →`\n\nOn the first row, the user presses ↑, then ← or →.\n\n**Response** Focus moves to the available controls. An external device can append a track but cannot play it next.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif) · [[service#U18|U18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L362)"
     },
     {
       "id": "U19",
@@ -6603,7 +6603,7 @@
       "y": 16184,
       "width": 452,
       "height": 358,
-      "text": "### Highlight an artist\n\nThe user presses ↑ from the buttons or hovers over the artist name.\n\n**Response** The outline surrounds the link. The name brightens on hover.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif) · [[service#U19|U19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L445)"
+      "text": "### Highlight an artist\n\nThe user presses ↑ from the buttons or hovers over the artist name.\n\n**Response** The outline surrounds the link. The name brightens on hover.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif) · [[service#U19|U19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L472)"
     },
     {
       "id": "U20",
@@ -6613,7 +6613,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open an artist profile\n\n`Enter · Esc`\n\nThe user clicks the name or presses Enter on the link.\n\n**Response** Artists can have a custom header, rows and grids. Albums keep the ordinary layout. Esc cancels loading or returns to the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist.gif) · [[service#U20|U20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L269)"
+      "text": "### Open an artist profile\n\n`Enter · Esc`\n\nThe user clicks the name or presses Enter on the link.\n\n**Response** Artists can have a custom header, rows and grids. Albums keep the ordinary layout. Esc cancels loading or returns to the track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist.gif) · [[service#U20|U20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L284)"
     },
     {
       "id": "U68",
@@ -6623,7 +6623,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play an artist from a list\n\n`Shift+Enter · p`\n\nUse the arrow keys to select an artist. Press Shift+Enter or p, or right-click and choose Play artist.\n\n**Response** Only playable songs shown before Show All replace the queue, in the order on the profile. The artist stays selected.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/332953c89ae96d3819fae1a6ff7c450cf4906dd7/clips/svc-artist-quick.gif) · [[service#U68|U68]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2556) · [[queue.canvas|Queue]]"
+      "text": "### Play an artist from a list\n\n`Shift+Enter · p`\n\nUse the arrow keys to select an artist. Press Shift+Enter or p, or right-click and choose Play artist.\n\n**Response** Only playable songs shown before Show All replace the queue, in the order on the profile. The artist stays selected.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/332953c89ae96d3819fae1a6ff7c450cf4906dd7/clips/svc-artist-quick.gif) · [[service#U68|U68]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2574) · [[queue.canvas|Queue]]"
     },
     {
       "id": "U64",
@@ -6633,7 +6633,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play an artist's songs\n\nThe user chooses Play or Shuffle above the list.\n\n**Response** The player prepares tracks in order or shuffles them.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-shuffle.gif) · [[service#U64|U64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L269) · [[queue.canvas|Queue]]"
+      "text": "### Play an artist's songs\n\nThe user chooses Play or Shuffle above the list.\n\n**Response** The player prepares tracks in order or shuffles them.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-shuffle.gif) · [[service#U64|U64]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L284) · [[queue.canvas|Queue]]"
     },
     {
       "id": "U65",
@@ -6642,7 +6642,7 @@
       "y": 16184,
       "width": 452,
       "height": 358,
-      "text": "### Open the artist menu\n\n`M · Shift+F10 · Right click · Esc`\n\nPress Up on the first track, then M or Shift+F10 on any header button. You can also right-click the profile header.\n\n**Response** The artist menu opens beside the button or at the pointer if the service offers artist actions.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist-menu.gif) · [[service#U65|U65]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L124)"
+      "text": "### Open the artist menu\n\n`M · Shift+F10 · Right click · Esc`\n\nPress Up on the first track, then M or Shift+F10 on any header button. You can also right-click the profile header.\n\n**Response** The artist menu opens beside the button or at the pointer if the service offers artist actions.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist-menu.gif) · [[service#U65|U65]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L128)"
     },
     {
       "id": "U21",
@@ -6652,7 +6652,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play next\n\n`i`\n\nFrom the first row of a track page, press ↑ to focus a button above the list. Press `i`.\n\n**Response** The song named at the top goes next in the active queue, even if a local track is playing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-title-queue.gif) · [[service#U21|U21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L247) · [[queue.canvas|Queue]]"
+      "text": "### Play next\n\n`i`\n\nFrom the first row of a track page, press ↑ to focus a button above the list. Press `i`.\n\n**Response** The song named at the top goes next in the active queue, even if a local track is playing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-title-queue.gif) · [[service#U21|U21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L262) · [[queue.canvas|Queue]]"
     },
     {
       "id": "U22",
@@ -6662,7 +6662,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Append to the queue\n\n`a`\n\nPress ↑ from the first row to focus a button above the list, then press `a`.\n\n**Response** The song named at the top joins the end of the active queue, even if a local track is playing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-title-queue.gif) · [[service#U22|U22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L247) · [[queue.canvas|Queue]]"
+      "text": "### Append to the queue\n\n`a`\n\nPress ↑ from the first row to focus a button above the list, then press `a`.\n\n**Response** The song named at the top joins the end of the active queue, even if a local track is playing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-title-queue.gif) · [[service#U22|U22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L262) · [[queue.canvas|Queue]]"
     },
     {
       "id": "U59",
@@ -6672,7 +6672,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Like the header track\n\n`L`\n\nPress Up from the first row to focus a header button. Press L.\n\n**Response** The header track's heart changes fill after the service responds.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-like.gif) · [[service#U59|U59]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L475)"
+      "text": "### Like the header track\n\n`L`\n\nPress Up from the first row to focus a header button. Press L.\n\n**Response** The header track's heart changes fill after the service responds.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-like.gif) · [[service#U59|U59]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L502)"
     },
     {
       "id": "U60",
@@ -6682,7 +6682,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play the header track\n\n`Enter`\n\nThe user presses Enter on Play in the header.\n\n**Response** The queue highlights the header track. Focus returns to the list.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-play.gif) · [[service#U60|U60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L247) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play the header track\n\n`Enter`\n\nThe user presses Enter on Play in the header.\n\n**Response** The queue highlights the header track. Focus returns to the list.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-play.gif) · [[service#U60|U60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L262) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "U26",
@@ -6789,7 +6789,7 @@
       "y": 12404,
       "width": 452,
       "height": 358,
-      "text": "### Open catalog search\n\n`⌘/Alt+Shift+F`\n\nClick the search icon or run `honeyamp cmd search QUERY`.\n\n**Response** Clicking focuses the field. The command opens the window and submits when the catalog is ready. If a dialog is open, such as a playlist picker, it keeps focus and the command sends nothing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-catalog.gif) · [[service#U34|U34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1919)"
+      "text": "### Open catalog search\n\n`⌘/Alt+Shift+F`\n\nClick the search icon or run `honeyamp cmd search QUERY`.\n\n**Response** Clicking focuses the field. The command opens the window and submits when the catalog is ready. If a dialog is open, such as a playlist picker, it keeps focus and the command sends nothing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-catalog.gif) · [[service#U34|U34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1933)"
     },
     {
       "id": "U35",
@@ -6799,7 +6799,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Submit a catalog query\n\n`Enter`\n\nThe user enters a query and presses Enter or clicks Search.\n\n**Response** Results or a hint appear. Slow requests show a progress ring. Esc before the response cancels the request and restores the previous text.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-catalog.gif) · [[service#U35|U35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1962)"
+      "text": "### Submit a catalog query\n\n`Enter`\n\nThe user enters a query and presses Enter or clicks Search.\n\n**Response** Results or a hint appear. Slow requests show a progress ring. Esc before the response cancels the request and restores the previous text.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-catalog.gif) · [[service#U35|U35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976)"
     },
     {
       "id": "U36",
@@ -6809,7 +6809,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Switch result categories\n\nFrom the first result press Up. Choose a category with Left or Right and press Enter.\n\n**Response** The player shows the first page for the same query in the new category.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-categories.gif) · [[service#U36|U36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L269)"
+      "text": "### Switch result categories\n\nFrom the first result press Up. Choose a category with Left or Right and press Enter.\n\n**Response** The player shows the first page for the same query in the new category.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-categories.gif) · [[service#U36|U36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L284)"
     },
     {
       "id": "U37",
@@ -6839,7 +6839,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Group search results\n\nThe user types a query with a service selected.\n\n**Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif) · [[service#U39|U39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L609)"
+      "text": "### Group search results\n\nThe user types a query with a service selected.\n\n**Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif) · [[service#U39|U39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L611)"
     },
     {
       "id": "U46",
@@ -6849,7 +6849,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Save data\n\n`:data-saver on`\n\nRun `:data-saver on` or turn on Data Saver in Settings → Network.\n\n**Response** The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L609) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Save data\n\n`:data-saver on`\n\nRun `:data-saver on` or turn on Data Saver in Settings → Network.\n\n**Response** The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L611) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U40",
@@ -6859,7 +6859,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Page through results\n\n`Page Down · Page Up`\n\nThe user presses Page Down or Page Up in grouped results.\n\n**Response** Selection and scrolling move together and stop at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [[service#U40|U40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1133)"
+      "text": "### Page through results\n\n`Page Down · Page Up`\n\nThe user presses Page Down or Page Up in grouped results.\n\n**Response** Selection and scrolling move together and stop at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif) · [[service#U40|U40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1137)"
     },
     {
       "id": "U41",
@@ -6878,7 +6878,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Use the primary action\n\n`Enter · Esc`\n\nSelect a service result and press Enter or click it.\n\n**Response** Enter plays or opens a playlist by default. A station appears only with a primary action the service allows for that result.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif) · [[service#U42|U42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L1001) · [[playback.canvas|Playback and audio]]"
+      "text": "### Use the primary action\n\n`Enter · Esc`\n\nSelect a service result and press Enter or click it.\n\n**Response** Enter plays or opens a playlist by default. A station appears only with a primary action the service allows for that result.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif) · [[service#U42|U42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L1008) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "U43",
@@ -6898,7 +6898,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow a result link\n\n`⌘/Alt+O · ⌘/Alt+1 · ⌘/Alt+2`\n\nUse Command on Mac or Alt on Windows and Linux with O, 1 or 2.\n\n**Response** O opens the result in the main window without starting playback. If linked, 1 opens its album and 2 opens its artist.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [[service#U44|U44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L897)"
+      "text": "### Follow a result link\n\n`⌘/Alt+O · ⌘/Alt+1 · ⌘/Alt+2`\n\nUse Command on Mac or Alt on Windows and Linux with O, 1 or 2.\n\n**Response** O opens the result in the main window without starting playback. If linked, 1 opens its album and 2 opens its artist.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [[service#U44|U44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L904)"
     },
     {
       "id": "U45",
@@ -6918,7 +6918,7 @@
       "width": 452,
       "height": 358,
       "color": "1",
-      "text": "### Handle a page failure\n\nLoading fails before any items appear, even if the first group of playlists was empty.\n\n**Response** A failed request shows an error or a sign-in prompt. If the page is too large, press / to search the catalog where supported.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page-error.gif) · [[service#U52|U52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2731) · [[plugins.canvas|Plugins]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
+      "text": "### Handle a page failure\n\nLoading fails before any items appear, even if the first group of playlists was empty.\n\n**Response** A failed request shows an error or a sign-in prompt. If the page is too large, press / to search the catalog where supported.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page-error.gif) · [[service#U52|U52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2749) · [[plugins.canvas|Plugins]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
     },
     {
       "id": "U47",
@@ -7104,7 +7104,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Run an action on a result\n\n`Shift+F10 · Enter · Esc`\n\nRight-click a result or press Shift+F10. Choose the service action.\n\n**Response** The action receives the chosen result. The service can limit actions on each row.\n\n◌ Open the menu on a different result, close it and switch to commands. · [[service#U71|U71]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L850) · [[plugins.canvas|Plugins]]"
+      "text": "### Run an action on a result\n\n`Shift+F10 · Enter · Esc`\n\nRight-click a result or press Shift+F10. Choose the service action.\n\n**Response** The action receives the chosen result. The service can limit actions on each row.\n\n◌ Open the menu on a different result, close it and switch to commands. · [[service#U71|U71]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L857) · [[plugins.canvas|Plugins]]"
     },
     {
       "id": "service-area-9",
@@ -7123,7 +7123,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Keep music offline\n\n`Shift+F10 · Enter`\n\nSelect a track, album or playlist. Open its menu and choose Keep offline.\n\n**Response** Preparing offline music appears during the download. Settings → Network shows the size of saved copies.\n\n◌ Open the menu and stop the transfer after the first track arrives. · [[service#U72|U72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L384) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Keep music offline\n\n`d · Shift+D · Shift+F10 · Enter`\n\nPress d on a track, album or playlist. Or press gca on a song, then Shift+D or Keep offline to save the open album.\n\n**Response** The playback bar shows progress while you browse. The queue stays the same. Pressing Shift+D again leaves the saved list intact.\n\n◌ Open an album from Recently played and press Shift+D. Return to the song list. Click the download count in the playback bar to stop. · [[service#U72|U72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L477) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U73",
@@ -7133,7 +7133,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open Offline\n\n`gt · Enter · Esc`\n\nChoose the Offline tab. Open a saved album or playlist.\n\n**Response** The count drops as copies expire. Missing songs stay dimmed in their original places. An unknown duration stays blank.\n\n◌ Keep the album open until one copy expires. Check the count and selected row. · [[service#U73|U73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L200) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Open Offline\n\n`gt · Enter · Esc`\n\nChoose the Offline tab. Open a saved album or playlist.\n\n**Response** Look for Album and the artist, or Playlist. The count falls as copies expire. Missing songs stay dimmed in place. Unknown durations stay blank.\n\n◌ Open the album offline. The saved cover fades in. Press Esc to return to the same album row. · [[service#U73|U73]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L257) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U74",
@@ -7143,7 +7143,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Play available tracks\n\n`Enter · Esc`\n\nPress Enter on a song. Repeat with `/`, a title and Shift+Enter.\n\n**Response** Esc keeps the current queue. Enter plays the available songs in order, including repeats. Start the list again to include restored songs.\n\n◌ Let a copy expire with the confirmation open. It closes. Choose Play again and check the new count. · [[service#U74|U74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L647) · [[queue.canvas|Queue]] · [[playback.canvas|Playback and audio]] · [[routes#Route 20|↗20]]"
+      "text": "### Play available tracks\n\n`Enter · Esc`\n\nPress Enter on a song. Repeat with `/`, a title and Shift+Enter.\n\n**Response** Esc keeps the current queue. Enter plays the available songs in order, including repeats. Start the list again to include restored songs.\n\n◌ Let a copy expire with the confirmation open. It closes. Choose Play again and check the new count. · [[service#U74|U74]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L777) · [[queue.canvas|Queue]] · [[playback.canvas|Playback and audio]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U75",
@@ -7153,7 +7153,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Search offline\n\n`, f · Tab · Enter`\n\nPress `,` then `f` or open desktop search. Check that Available offline is on before you type a title or artist.\n\n**Response** Only playable copies with readable details appear. Start track radio is absent. Ctrl+Shift+Enter leaves the queue alone.\n\n◌ Switch between offline and online results. Check that the query stays and that only online results can offer track radio. · [[service#U75|U75]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/offline.rs#L26) · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
+      "text": "### Search offline\n\n`, f · Tab · Enter`\n\nPress `,` then `f` or open desktop search. Check that Available offline is on before you type a title or artist.\n\n**Response** Results show playable copies and their saved covers. Start track radio is absent. Ctrl+Shift+Enter leaves the queue alone.\n\n◌ Switch between offline and online results. Check that the query stays and that only online results can offer track radio. · [[service#U75|U75]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service/offline.rs#L26) · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U76",
@@ -7163,7 +7163,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Update a saved playlist\n\n`:data-saver on · :network on`\n\nReconnect. Repeat with Data Saver on and choose Update offline music in Offline.\n\n**Response** Unless Data Saver is on, playlists update automatically. During an update the last row says Stop downloading. The queue stays the same.\n\n◌ The update notice fades in above the playback bar. · [[service#U76|U76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L338) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Update a saved playlist\n\n`:data-saver on · :network on`\n\nReconnect. Repeat with Data Saver on and choose Update offline music in Offline.\n\n**Response** Unless Data Saver is on, playlists update automatically. During an update the last row says Stop downloading. The queue stays the same.\n\n◌ The playback bar shows the count during downloads. Click the indicator to stop. With Data Saver on, an offer to update appears instead. · [[service#U76|U76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L409) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U77",
@@ -7173,7 +7173,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L537) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
+      "text": "### Remove an offline copy\n\n`Shift+F10 · Enter`\n\nOpen the album menu in Offline. Choose Remove from offline.\n\n**Response** The album disappears. The shared song still plays from the playlist.\n\n◌ Watch the row selection after removing the album. · [[service#U77|U77]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L543) · [[settings.canvas|Settings]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U78",
@@ -7193,7 +7193,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Retry an edit after connecting\n\n`L · P`\n\nPress L to like the song or P to add it to another playlist.\n\n**Response** A notice asks you to connect. Nothing waits to be sent.\n\n◌ Try an edit while a song is playing and check that playback continues. · [[service#U79|U79]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L565) · [[playlists.canvas|Selections and playlists]]"
+      "text": "### Retry an edit after connecting\n\n`L · P`\n\nPress L to like the song or P to add it to another playlist.\n\n**Response** A notice asks you to connect. Nothing waits to be sent.\n\n◌ Try an edit while a song is playing and check that playback continues. · [[service#U79|U79]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L695) · [[playlists.canvas|Selections and playlists]]"
     },
     {
       "id": "U80",
@@ -7223,7 +7223,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Retry offline access\n\n`F5 · Enter`\n\nWhile connected, press F5 or Enter, or click Try again.\n\n**Response** Temporary errors preserve unexpired access. An explicit denial hides saved tracks in both searches. The lists return when access resumes.\n\n◌ The old rows disappear. The retry button fades in. After approval, the list fades back in. · [[service#U82|U82]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L362) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
+      "text": "### Retry offline access\n\n`F5 · Enter`\n\nWhile connected, press F5 or Enter, or click Try again.\n\n**Response** Temporary errors preserve unexpired access. An explicit denial hides saved tracks in both searches. The lists return when access resumes.\n\n◌ The old rows disappear. The retry button fades in. After approval, the list fades back in. · [[service#U82|U82]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L456) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "U83",
@@ -7233,7 +7233,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Check a missing download\n\n`Enter · Esc`\n\nTurn off Data Saver. Open Offline, then the album or playlist. Read the message under the missing track.\n\n**Response** A reconnect retries interrupted downloads and skips files with either restriction.\n\n◌ The download notice fades out. The messages under the track titles stay visible. · [[service#U83|U83]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L154) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
+      "text": "### Check a missing download\n\n`Enter · Esc`\n\nTurn off Data Saver. Open Offline, then the album or playlist. Read the message under the missing track.\n\n**Response** A reconnect retries interrupted downloads and skips files with either restriction.\n\n◌ The download notice fades out. The messages under the track titles stay visible. · [[service#U83|U83]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L189) · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]] · [[routes#Route 20|↗20]]"
     },
     {
       "id": "yandex",

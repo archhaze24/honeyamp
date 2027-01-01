@@ -701,6 +701,10 @@ pub enum Command {
     CopyFile,
     /// Download a streaming track, album or playlist to the library.
     Download,
+    /// Keep the selected service item available without a connection.
+    KeepOffline,
+    /// Save the whole open album or playlist without starting it.
+    KeepListOffline,
     /// Copy the selected track without changing its tags.
     CopyOriginal,
     /// Open the menu on the item at the keyboard cursor.
@@ -941,6 +945,8 @@ impl Command {
             Command::CopySelection => "copy-selection",
             Command::CopyFile => "copy-file",
             Command::Download => "download",
+            Command::KeepOffline => "keep-offline",
+            Command::KeepListOffline => "keep-list-offline",
             Command::CopyOriginal => "copy-original",
             Command::ContextMenu => "context-menu",
             Command::Visual => "visual",

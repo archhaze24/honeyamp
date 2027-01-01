@@ -40,6 +40,57 @@ impl PopupWindow {
         }
     }
 
+    pub(super) fn offline_covers(&mut self, ids: &[u64], cx: &mut Context<Self>) {
+        let Some(service) = self.service.as_mut() else { return };
+        let Some(session) = service.session else { return };
+        let source = service.source.clone();
+        let wanted: Vec<_> = ids
+            .iter()
+            .filter_map(|&id| {
+                let item = service.hit(id)?;
+                if !service.saved_art.contains(&item.id)
+                    || service.attempted.contains(&id)
+                    || self.popup.read(cx).result(id).is_some_and(|row| !row.covers.is_empty())
+                {
+                    return None;
+                }
+                Some((id, item.id.clone()))
+            })
+            .collect();
+        let Some(media) = player::with(cx, |p, _| p.media_cache()) else { return };
+        service.covers = Some(cx.spawn(async move |this, cx| {
+            for group in wanted.chunks(8) {
+                let (media, provider, group) = (media.clone(), source.clone(), group.to_vec());
+                let images = cx
+                    .background_spawn(async move {
+                        let keys: Vec<_> = group.iter().map(|(_, key)| key.as_str()).collect();
+                        let images = api::offline::thumbnails(&media, &provider, session, &keys, 64)?;
+                        Some(group.into_iter().zip(images).collect::<Vec<_>>())
+                    })
+                    .await;
+                let Some(images) = images else { break };
+                let _ = this.update(cx, |this, cx| {
+                    if !this
+                        .current_service(cx)
+                        .is_some_and(|s| s.offline && s.source == source && s.session == Some(session))
+                    {
+                        return;
+                    }
+                    let Some(service) = this.service.as_mut() else { return };
+                    for ((id, key), image) in images {
+                        if !service.hit(id).is_some_and(|row| row.id == key) {
+                            continue;
+                        }
+                        service.attempted.insert(id);
+                        if let Some(image) = image {
+                            this.popup.update(cx, |popup, cx| popup.service_cover(id, image, cx));
+                        }
+                    }
+                });
+            }
+        }));
+    }
+
     pub(in crate::popup) fn toggle_offline_filter(&mut self, cx: &mut Context<Self>) -> bool {
         if self.is_hiding() || self.palette.is_some() {
             return false;
@@ -103,7 +154,10 @@ pub(super) fn load(source: SourceId, session: Option<u64>, cx: &mut Context<Popu
     let scope = SearchScope::current(cx);
     let read = api::offline::read(&source, cx);
     let selected = source.clone();
-    let job = cx.background_spawn(async move { Some(index(read()?.available, &selected, session)) });
+    let job = cx.background_spawn(async move {
+        let library = read()?;
+        Some((index(library.available, &selected, session), library.covers))
+    });
     cx.spawn(async move |this, cx| {
         let result = job.await;
         let _ = this.update(cx, |this, cx| {
@@ -117,7 +171,12 @@ pub(super) fn load(source: SourceId, session: Option<u64>, cx: &mut Context<Popu
             let Some(service) = &mut this.service else { return };
             service.indexing = false;
             service.searchable = result.is_some();
-            let rows = result.unwrap_or_default();
+            let (rows, saved_art) = result.unwrap_or_default();
+            if service.saved_art != saved_art {
+                service.covers = None;
+                service.attempted.clear();
+                service.saved_art = saved_art;
+            }
             let ids = row_ids(&service.index, &service.ids, &rows, &mut service.next_id);
             let changed = ids != service.ids;
             service.index = rows;

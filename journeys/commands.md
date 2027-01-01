@@ -172,6 +172,14 @@ These links show where each command matters. A click can have the same effect wi
 
 [T55 · Handle untimed lyrics](lyrics.md#t55)
 
+### keep-list-offline
+
+[U72 · Keep music offline](service.md#u72)
+
+### keep-offline
+
+[U72 · Keep music offline](service.md#u72)
+
 ### language
 
 [A02 · Choose a language](start.md#a02) · [S15 · Change language](settings.md#s15)

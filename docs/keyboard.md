@@ -153,6 +153,10 @@ brings it back into view. On a track cover in a grid, Enter opens its page
 if available and otherwise plays it. With that cover selected, `p` starts a new queue with just that track.
 After opening an album, press ↓ until a track is highlighted. Enter plays the album from that track.
 
+If the service lets you [keep music offline](browsing.md#listen-offline), press `d` to save
+the selected track, album or playlist. Inside an album or playlist, press Shift+D for the whole list.
+For example, select a song in **Recently played**, press `gca` and then Shift+D to save its album.
+
 Press `M` or Shift+F10 to open the selected track's menu, or right-click a track.
 If the track is out of view, press the shortcut once to show the selection and again to open
 the menu. Press Esc to close it. You can also use shortcuts directly on a selected track.

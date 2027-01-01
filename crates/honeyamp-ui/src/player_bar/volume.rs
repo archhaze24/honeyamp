@@ -144,8 +144,21 @@ impl VolumeSlider {
                 }
             }));
         let row = div().flex().flex_none().w(px(Self::BUTTON_SIZE + space)).items_center().child(speaker);
+        row.children(self.track(space, opacity, true, frame, window, cx))
+    }
+
+    /// The inline track can still be fading out while the speaker already opens the popup.
+    pub(crate) fn track<V: VolumeHost>(
+        &self,
+        space: f32,
+        opacity: f32,
+        interactive: bool,
+        frame: &Frame,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Option<Div> {
         if opacity <= 0.0 || space <= 1.0 {
-            return row;
+            return None;
         }
         if !self.level.done(frame.now) {
             crate::debug::animate(window, cx, "volume");
@@ -155,7 +168,7 @@ impl VolumeSlider {
         let empty = frame.palette.white(0.2);
         let entity = cx.entity();
         let slider = canvas(
-            |bounds, window, _| pointer::hitbox(bounds, window),
+            move |bounds, window, _| interactive.then(|| pointer::hitbox(bounds, window)),
             move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
                 // A 4 px line in a taller area that is easier to hit.
                 let line = Bounds {
@@ -166,6 +179,7 @@ impl VolumeSlider {
                 let mut played = line;
                 played.size.width = line.size.width * volume;
                 window.paint_quad(fill(played, filled).corner_radii(px(2.0)));
+                let Some(hitbox) = hitbox else { return };
                 pointer::track(&hitbox, window, move |pointer, _, cx| {
                     entity.update(cx, |this, cx| {
                         let Some(slider) = this.active_volume() else { return };
@@ -183,7 +197,7 @@ impl VolumeSlider {
         .w(px(space - 1.0))
         .h(px(20.0));
         let alpha = (1.0 - 0.6 * self.muted.value(frame.now)) * opacity;
-        row.child(div().ml(px(1.0)).cursor_pointer().opacity(alpha).child(slider))
+        Some(div().ml(px(1.0)).when(interactive, |track| track.cursor_pointer()).opacity(alpha).child(slider))
     }
 }
 

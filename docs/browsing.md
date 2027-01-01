@@ -343,7 +343,8 @@ Track radio needs network access. Local files and offline results do not offer i
 
 While connected, open [Settings → Plugins](plugins.md#open-a-plugin). Select your service
 or install it from **Find plugins**. Sign in if asked and choose **Open service**.
-If the service allows offline use, you'll see an **Offline** tab.
+Offline playback requires honeyamp 0.6.0 or a [development build](getting-started.md#development-builds).
+The **Offline** tab appears when the service and your account allow offline use.
 To return to it without internet, type `:source`, select the service and press Enter.
 Open **Offline**.
 
@@ -352,39 +353,58 @@ Play a song through while connected, then check **Offline**. Clearing the cache 
 for new songs can remove these copies. Use **Keep offline** when available to protect a song
 from cache cleanup. The service can still limit how long you can listen offline.
 Honeyamp shows which songs are ready now. It does not show expiry dates.
-Updating checks access and reuses valid copies. It cannot guarantee access for a whole trip.
+After a plugin update, choose **Keep offline** again for the music you want to save.
 
-1. To keep a copy, right-click a track, album or playlist in the service, or select it and press
-   Shift+F10. Choose **Keep offline** if available. If a download stops, check **Offline**.
-   If the item is missing, reconnect and choose **Keep offline** again.
-   For an item already listed, choose **Update offline music**.
-2. Open **Offline** to check how many tracks are ready. Each album and playlist includes its full
-   track list. If only some tracks are ready, choose **Play** and confirm the number available.
-   Esc cancels and leaves the queue alone. If you select a missing song and confirm, playback
-   starts at the next available one or wraps to the first.
-   When building the queue, honeyamp skips dimmed songs, including copies with unreadable details.
-   If a title is missing, compare that row with the list in the service's online tab.
-   A blank duration means the length is unknown. If a copy expires during confirmation,
-   choose **Play** again to see the new count.
-   To start at a particular track, press `/` in the saved list, type its title and press
-   Shift+Enter. Confirm the count if asked. The queue includes available tracks hidden by the filter.
-   Press Esc to return to **Offline**, even if you reconnected while the list was open.
-3. To retry a download or restore missing track details, choose **Update offline music**
-   in **Offline** while connected. This checks all saved songs and reuses valid recordings.
-   To cancel, choose **Stop downloading** at the bottom of **Offline**. An update leaves
-   your queue alone. Play the list again to include restored songs.
-   Open the album or playlist to see any messages below individual tracks.
-   **File exceeds 256 MiB** and **No copy available to save** mean the current file cannot
-   be saved. You can listen online in another tab of the service. When the service offers
-   a smaller file or allows saving, choose **Update offline music** to retry all missing tracks.
+**Save without changing playback**
 
-When you reconnect, honeyamp checks saved playlists and downloads new or missing songs.
+- To save an album from **Recently played**, use the arrows to highlight a song.
+  Press `g`, then `c`, then `a`.
+  On the album page, press Shift+D or click **Keep offline** beside **Shuffle**.
+  Inside a playlist the same controls save the whole playlist.
+- To save just the selection, press `d` on a track, album or playlist, or right-click
+  and choose **Keep offline**.
+
+The playback bar shows how many tracks have finished downloading. Click the progress indicator to stop.
+Completed tracks stay available. Choose **Resume download** on the album or playlist to continue.
+If the item never appeared in **Offline**, reconnect and choose **Keep offline** again.
+
+**Check your downloads**
+
+Open **Offline** and look for the **Album** or **Playlist** label and the track count.
+Albums also show the artist when known. Press Enter on an album or playlist to check its tracks without playing them.
+Dimmed songs are unavailable. A blank duration means the length is unknown.
+Press Esc to return to **Offline**, even if you reconnected while the list was open.
+
+To retry a download or restore missing track details, choose **Update offline music**
+in **Offline** while connected. This checks all saved songs without changing the queue.
+It reuses valid recordings without extending their expiry dates. To cancel, choose **Stop downloading** at the bottom of **Offline**.
+Open the album or playlist to see messages below individual tracks.
+**File exceeds 256 MiB** and **No copy available to save** mean the current file cannot
+be saved. You can listen online in another tab of the service. When the service offers
+a smaller file or allows saving, choose **Update offline music** to try again.
+
+Saved covers appear in **Offline**, search and the queue even without a connection.
+If older copies lack covers, reconnect or choose **Update offline music**.
+The service can limit how long honeyamp keeps a cover.
+
+When you reconnect, honeyamp resumes interrupted downloads and checks saved playlists for new songs.
 It skips restricted files until their details change, for example the format or bitrate.
 If the connection drops during an update, the previous list stays available.
 
 To prevent automatic downloads, turn on **Settings → Network → Data Saver** before reconnecting.
 Honeyamp still checks access. Choose **Update offline music** to fetch playlist changes and
-retry missing songs, including restricted ones. Valid copies stay in place.
+retry missing songs, including restricted ones.
+
+**Play a saved list**
+
+Choose **Play** to replace the queue with the available songs. If some are missing, confirm
+the count or press Esc to keep your queue. If a copy expires during confirmation, choose
+**Play** again to see the new count. Play the list again to include restored songs.
+
+To start at a particular track, press `/` in the saved list, type its title and press
+Shift+Enter. Confirm the count if asked. The queue includes available tracks hidden by the filter.
+If you select a missing song and confirm, playback starts at the next available one or wraps
+to the first.
 
 If a copy expires after it joins the queue, playback pauses when it reaches that song.
 Losing access during a song also pauses playback. The player keeps your queue and position.
@@ -396,8 +416,8 @@ It never switches to streaming. Press `]` to skip a song or stay on it and recon
 - If the list opens, look for the song in **Offline**, including inside saved albums
   and playlists. An expired copy you chose to keep stays listed as **Unavailable offline**.
   Choose **Update offline music**. If a row is still dimmed without an explanation,
-  check whether the service still offers that song. Search for another version
-  and choose **Keep offline** on it if available.
+  check whether the service still offers that song. Saving a different version
+  won't restore the one in your queue.
 - If the song is missing even from saved albums and playlists, its only copy may have
   expired in the ordinary cache. Find the same track in the service and choose **Keep offline**
   if offered. This leaves your queue intact.
@@ -426,8 +446,7 @@ to stay signed in.
 
 - **Keep copies** saves only tracks you marked **Keep offline**, including those in saved albums
   and playlists. These items have **Remove from offline** in their menus. To play them again, sign
-  in online with the same account. Leave the installed plugin in place until you sign back in.
-  If you update it or replace it with a different build, download the tracks again.
+  in online with the same account and the same plugin build.
 - **Remove copies** signs you out and deletes the downloads. If this is the only action besides
   **Cancel**, the service doesn't currently allow you to keep them.
 

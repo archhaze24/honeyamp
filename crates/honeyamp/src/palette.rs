@@ -361,7 +361,12 @@ impl Palette {
                     row.action.command().is_some_and(|command| !crate::dispatch::needs_local_library(command, building))
                 });
             } else {
-                self.rows.retain(|row| row.action.command() != Some(&Command::Sync));
+                self.rows.retain(|row| {
+                    !matches!(
+                        row.action.command(),
+                        Some(Command::Sync | Command::KeepOffline | Command::KeepListOffline)
+                    )
+                });
             }
             if self.track_station.is_none() {
                 self.rows.retain(|row| row.action.command() != Some(&Command::TrackWave));
@@ -486,7 +491,7 @@ impl Palette {
                 // have a row to pick or open. Use show-window for the window alone.
                 "pick-result" | "open-in-window" | "show-in-window" => false,
                 "resume-library" => selected,
-                "sync" => !local,
+                "sync" | "keep-offline" | "keep-list-offline" => !local,
                 "like" => likes,
                 "like-playing" => playing_like,
                 "track-wave" => self.track_station.is_some(),

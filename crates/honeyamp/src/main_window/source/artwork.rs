@@ -442,6 +442,25 @@ fn queue_allowed(registry: &Registry, source: &api::SourceId, host: &str, sessio
         })
 }
 
+/// The decoded image is for display. Only cacheable responses can also supply
+/// the original encoded bytes for a local copy.
+struct Decoded {
+    image: Arc<RenderImage>,
+    storable: Option<(Vec<u8>, u64)>,
+}
+
+pub(crate) fn for_offline(
+    source: &api::SourceId,
+    url: &ArtworkUrl,
+    active: impl Fn() -> bool,
+) -> Result<Option<(Vec<u8>, u64)>, Duration> {
+    match load_image(source, url, THUMBNAIL, active, None, None) {
+        Ok(image) => Ok(image.and_then(|image| image.storable)),
+        Err(Failure::Transient) => Ok(None),
+        Err(Failure::Throttled(delay)) => Err(delay),
+    }
+}
+
 fn fetch_image(
     source: &api::SourceId,
     url: &ArtworkUrl,
@@ -450,6 +469,17 @@ fn fetch_image(
     server: Option<&plugin_http::PrivateServer>,
     queue_session: Option<u64>,
 ) -> Result<Option<Arc<RenderImage>>, Failure> {
+    Ok(load_image(source, url, side, active, server, queue_session)?.map(|decoded| decoded.image))
+}
+
+fn load_image(
+    source: &api::SourceId,
+    url: &ArtworkUrl,
+    side: u32,
+    active: impl Fn() -> bool,
+    server: Option<&plugin_http::PrivateServer>,
+    queue_session: Option<u64>,
+) -> Result<Option<Decoded>, Failure> {
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
     let registry = Registry::open(&dir.join("plugins.sqlite")).map_err(|_| Failure::Transient)?;
     let Ok(host) = plugin_http::domain(url.as_str()) else { return Ok(None) };
@@ -468,10 +498,10 @@ fn fetch_image(
             }
     };
     if allowed()
-        && let Some(bytes) = cache.as_ref().and_then(|c| c.cover(url, MAX_BYTES))
+        && let Some((bytes, expires)) = cache.as_ref().and_then(|c| c.cover_with_expiry(url, MAX_BYTES))
         && let Some(image) = crate::backend::playlist_image(&bytes, side)
     {
-        return Ok(allowed().then_some(image));
+        return Ok(allowed().then_some(Decoded { image, storable: Some((bytes, expires)) }));
     }
     let (response, retry, lifetime) =
         match plugin_http::fetch_media(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed, server) {
@@ -479,14 +509,15 @@ fn fetch_image(
             Err(_) if !allowed() => return Ok(None),
             Err(_) => return Err(Failure::Transient),
         };
-    let image = decode(&response, retry, side, allowed)?;
-    if image.is_some()
-        && let (Some(cache), Some(ttl)) = (&cache, lifetime)
-        && allowed()
-    {
-        cache.save_cover(url, &response.body, ttl);
-    }
-    Ok(image.filter(|_| allowed()))
+    let Some(image) = decode(&response, retry, side, allowed)? else { return Ok(None) };
+    let storable = lifetime.filter(|_| allowed()).map(|ttl| {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        if let Some(cache) = &cache {
+            cache.save_cover(url, &response.body, ttl);
+        }
+        (response.body, now.saturating_add(ttl).as_secs())
+    });
+    Ok(allowed().then_some(Decoded { image, storable }))
 }
 
 fn decode(

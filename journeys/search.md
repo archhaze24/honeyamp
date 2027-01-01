@@ -36,7 +36,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Esc or a click outside closes search. Clicking Play while search is open leaves playback alone. With an empty query, :search-popup also closes search. Press comma then f during the fade to reopen it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3605) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3608) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
 - GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
 - GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
@@ -123,7 +123,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Try in-player and global search. With Gamepad 0.5.3, the default Start action stays hidden. Assign Shift+Enter to LB and check that the hint shows LB and the result joins the queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1075) · [move](commands.md#move) · [Route 03](routes.md#route-03)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1079) · [move](commands.md#move) · [Route 03](routes.md#route-03)
 
 - GIF · [After scrolling, Enter reveals the selected song and a second press plays it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif)
 - GIF · [The selection moves through results after a search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif)
@@ -142,7 +142,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Hold Option on macOS or Ctrl on Windows and Linux while scrolling. Numbers follow the visible results. Paging stops at both ends.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1133) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1137) · [page](commands.md#page)
 
 - GIF · [Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif)
 - GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)
@@ -161,7 +161,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** The album in the queue stays expanded. Press u to undo. To append a single song instead of playing it, hold Shift with the number shortcut.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1104) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1108) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
 
 - GIF · [Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif)
 - GIF · [Ctrl+Shift+1 adds Grain song 1 to the end of the paused queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-append.gif)
@@ -296,7 +296,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Only active buttons appear below the field. Click Play on the bar to dismiss. A second click during the fade resumes playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3910) · [command-palette](commands.md#command-palette) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3913) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)

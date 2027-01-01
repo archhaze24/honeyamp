@@ -56,13 +56,17 @@ impl<'a> SourceCache<'a> {
     }
 
     fn get(&self, id: &[u8; 32], max: usize) -> Option<Vec<u8>> {
+        self.get_with_expiry(id, max).map(|(bytes, _)| bytes)
+    }
+
+    fn get_with_expiry(&self, id: &[u8; 32], max: usize) -> Option<(Vec<u8>, u64)> {
         let mut bytes = self.store.get(id, max.checked_add(8)?)?;
         let expires = u64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
         if unix_now() >= expires || !self.current() {
             return None;
         }
         bytes.drain(..8);
-        Some(bytes)
+        Some((bytes, expires))
     }
 
     fn put(&self, id: &[u8; 32], bytes: &[u8], lifetime: Duration) {
@@ -76,11 +80,52 @@ impl<'a> SourceCache<'a> {
         key(&[&self.scope, b"art", url.as_str().as_bytes()])
     }
 
+    /// Keep a reference to the normal thumbnail cache with an audio cache entry.
+    /// The two requests may finish in either order. Never store a signed URL.
+    pub(crate) fn cover_reference(&self, url: &ArtworkUrl) -> Option<([u8; 32], [u8; 32])> {
+        url.allowed(self.registry, self.id, self.digest).then(|| (self.scope, self.cover_key(url)))
+    }
+
+    pub(crate) fn cover_scope(&self) -> &[u8; 32] {
+        &self.scope
+    }
+
+    pub(crate) fn referenced_cover(&self, id: &[u8; 32], max: usize) -> Option<(Vec<u8>, u64)> {
+        self.get_with_expiry(id, max)
+    }
+
+    /// Check only the expiry header, once per distinct cover. Decoding and
+    /// recency updates wait until the listener scrolls the image into view.
+    pub(crate) fn fresh_covers(&self, references: &mut std::collections::HashMap<String, [u8; 32]>) -> Option<()> {
+        if references.is_empty() {
+            return Some(());
+        }
+        let generation = self.store.generation();
+        if !self.store.readable() {
+            return None;
+        }
+        let db = self.store.existing_cache(super::PLAYBACK_WAIT).ok()??;
+        let mut query = db.prepare("SELECT substr(data,1,8) FROM entries WHERE id=?1").ok()?;
+        let now = unix_now();
+        let mut seen = std::collections::HashMap::new();
+        references.retain(|_, id| {
+            *seen.entry(*id).or_insert_with(|| {
+                query.query_row([*id], |r| r.get::<_, [u8; 8]>(0)).is_ok_and(|bytes| u64::from_le_bytes(bytes) > now)
+            })
+        });
+        (self.current() && self.store.generation() == generation).then_some(())
+    }
+
     pub fn cover(&self, url: &ArtworkUrl, max: usize) -> Option<Vec<u8>> {
+        self.cover_with_expiry(url, max).map(|(bytes, _)| bytes)
+    }
+
+    /// Copying a thumbnail into the offline library must not restart its HTTP lifetime.
+    pub fn cover_with_expiry(&self, url: &ArtworkUrl, max: usize) -> Option<(Vec<u8>, u64)> {
         if !url.allowed(self.registry, self.id, self.digest) {
             return None;
         }
-        self.get(&self.cover_key(url), max)
+        self.get_with_expiry(&self.cover_key(url), max)
     }
 
     pub fn save_cover(&self, url: &ArtworkUrl, bytes: &[u8], lifetime: Duration) {

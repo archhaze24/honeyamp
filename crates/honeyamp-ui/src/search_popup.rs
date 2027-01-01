@@ -970,7 +970,11 @@ impl SearchPopup {
         let previous: HashMap<_, _> = self.sections.iter().flat_map(|s| &s.rows).map(|r| (r.id, r)).collect();
         for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
             if let Some(old) = previous.get(&row.id) {
-                row.covers.clone_from(&old.covers);
+                if row.missing_cover != old.missing_cover {
+                    self.visible_service_rows.clear();
+                } else {
+                    row.covers.clone_from(&old.covers);
+                }
             }
         }
         let clock = Clock::global(cx);

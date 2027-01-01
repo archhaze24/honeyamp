@@ -713,6 +713,7 @@ impl Source {
             session: self.item.session.ok_or_else(denied)?,
             revoked: self.revoked.clone(),
             id: self.item.id.clone(),
+            artwork: self.item.artwork.clone(),
             media_cache,
             server,
         };
@@ -772,6 +773,7 @@ impl Mp3Transfer {
             digest,
             session,
             id: id.clone(),
+            artwork: None,
             media_cache: cache,
             server: None,
             revoked: Arc::default(),
@@ -849,6 +851,7 @@ struct StreamRequest {
     session: u64,
     revoked: Arc<AtomicBool>,
     id: String,
+    artwork: Option<honeyamp_plugins::source::ArtworkUrl>,
     media_cache: Option<crate::media_cache::MediaCache>,
     server: Option<plugin_http::PrivateServer>,
 }
@@ -939,7 +942,17 @@ impl StreamRequest {
                 cache.resume_offline(&db, &item.provider, item.digest).ok().and_then(|grant| {
                     let scope = grant.cache_key(&scope);
                     let record = super::offline::CacheRecord::new(grant, &track).ok()?;
-                    Some((cache.audio.for_offline(record), scope))
+                    let cover = track.artwork.as_ref().or(item.artwork.as_ref()).and_then(|url| {
+                        crate::media_cache::SourceCache::new(
+                            &db,
+                            &item.provider,
+                            item.digest,
+                            cache,
+                            honeyamp_i18n::locale(),
+                        )?
+                        .cover_reference(url)
+                    });
+                    Some((cache.audio.for_offline(record.with_cover(cover)), scope))
                 })
             } else {
                 Some((cache.audio.clone(), scope))

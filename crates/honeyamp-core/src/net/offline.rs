@@ -1,6 +1,7 @@
-//! Service downloads share the audio database. Only ordinary cache entries participate
-//! in eviction. A saved list owns ordered occurrences, each referring to one recording.
+//! Service downloads share the audio database. The audio cache never evicts pinned recordings.
+//! A saved list owns ordered occurrences, each referring to one recording.
 
+mod artwork;
 mod audio;
 mod cache;
 pub(crate) mod readers;
@@ -406,6 +407,11 @@ impl Offline<'_> {
         if write && !self.grant.rights.pin {
             return Err(Error::Denied);
         }
+        self.transaction(write, action)
+    }
+
+    // Artwork can also belong to a cache entry under a grant that forbids pinning.
+    fn transaction<T>(&mut self, write: bool, action: impl FnOnce(&Connection, &Grant) -> Result<T>) -> Result<T> {
         let tx = self.db.transaction_with_behavior(if write {
             TransactionBehavior::Immediate
         } else {

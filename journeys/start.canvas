@@ -162,7 +162,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Upgrade an existing profile\n\n`a · u · Enter · Esc`\n\nStart with a profile from 0.5.0. Try an older profile separately.\n\n**Response** Background tasks asks once about choices you have not made. Automatic cache builds start off. Daily update checks start on only with network access. Older profiles first ask about permissions.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L260) · [[settings.canvas|Settings]] · [[queue.canvas|Queue]] · [[files.canvas|Files and history]]"
+      "text": "### Upgrade an existing profile\n\n`a · u · Enter · Esc`\n\nStart with a profile from 0.5.0. Try an older profile separately.\n\n**Response** Background tasks asks once about choices you have not made. Automatic cache builds start off. Daily update checks start on only with network access. Older profiles first ask about permissions.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L261) · [[settings.canvas|Settings]] · [[queue.canvas|Queue]] · [[files.canvas|Files and history]]"
     },
     {
       "id": "A13",

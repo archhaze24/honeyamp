@@ -196,6 +196,10 @@ impl MainWindow {
     }
 
     pub(crate) fn source_shortcut_allowed(&self, context: Keys, command: &Command, cx: &mut App) -> bool {
+        if matches!(command, Command::KeepOffline | Command::KeepListOffline) {
+            return matches!(context, Keys::Grid | Keys::Album)
+                && self.source.can_keep(*command == Command::KeepListOffline, cx);
+        }
         if command == &Command::TrackWave {
             return self.track_station(context, cx).is_some();
         }

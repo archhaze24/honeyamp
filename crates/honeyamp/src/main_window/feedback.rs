@@ -146,14 +146,14 @@ impl ToastSlot {
 }
 
 impl super::MainWindow {
-    pub(super) fn show_offline_progress(&mut self, cx: &mut Context<Self>) {
-        self.notify_plugin(tr("offline-working").to_owned(), false, cx);
+    pub(super) fn offline_error(&mut self, message: &str, cx: &mut Context<Self>) {
+        self.notify_error(message.to_owned(), cx);
         if let Some(toast) = &mut self.toast {
             toast.scope = ToastScope::Offline;
         }
     }
 
-    pub(super) fn dismiss_offline_progress(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn dismiss_offline_error(&mut self, cx: &mut Context<Self>) {
         if let Some(toast) = &mut self.toast
             && toast.scope == ToastScope::Offline
         {

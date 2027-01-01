@@ -1,8 +1,13 @@
 //! The service owns its normal pages. A separate local tab presents the listener's
 //! copies with the same rows, focus, filter and keyboard navigation.
 
+mod actions;
+mod covers;
+mod progress;
+
 use super::{Browser, Command, Context, MainWindow, Window, api, player, tr};
 use crate::api::offline::{Change, Library, Worker};
+pub(super) use actions::Save;
 use gpui::{App, AppContext, Task};
 use honeyamp_core::{
     net::{
@@ -31,6 +36,10 @@ const UPDATE: &str = "\u{1f}update";
 #[derive(Default)]
 pub(super) struct State {
     library: Option<Library>,
+    incomplete: HashSet<String>,
+    pub(super) images: covers::Images,
+    saving: Option<(Kind, String)>,
+    progress: Option<progress::Chip>,
     expiry: Option<Task<()>>,
     pub(super) menu: MenuHandle,
     pub(super) describing: bool,
@@ -46,6 +55,10 @@ impl Drop for State {
 }
 
 impl State {
+    pub(super) fn can_pin(&self) -> bool {
+        self.library.as_ref().is_some_and(|lib| lib.can_pin)
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.job.is_some()
     }
@@ -55,10 +68,10 @@ impl State {
         let library = self.library.as_ref()?;
         let (label, subtitle) = if self.busy() {
             ("offline-cancel", None)
-        } else if library.lists.is_empty() {
+        } else if library.lists.is_empty() && !library.needs_covers() {
             return None;
         } else {
-            let subtitle = if library.pending > library.restrictions.len() {
+            let subtitle = if library.pending.len() > library.restrictions.len() {
                 Some(tr("offline-incomplete").into())
             } else {
                 (!library.restrictions.is_empty()).then(|| tr("offline-restricted").into())
@@ -72,8 +85,12 @@ impl State {
         if !self.busy() {
             return Some(change);
         }
+        if let Change::Keep(item) = &change
+            && self.saving(item)
+        {
+            return None;
+        }
         let duplicate = self.queued.iter().any(|queued| match (&change, queued) {
-            (Change::Keep(a), Change::Keep(b)) => a.kind == b.kind && a.id == b.id,
             (Change::Remove(a), Change::Remove(b)) => a.kind == b.kind && a.id == b.id,
             (Change::Update, Change::Update) => true,
             _ => false,
@@ -92,6 +109,8 @@ impl State {
 
     fn cancel(&mut self) {
         self.queued.clear();
+        self.saving = None;
+        self.progress = None;
         if let Some(job) = self.job.take() {
             job.store(true, Ordering::Release);
         }
@@ -131,6 +150,17 @@ impl State {
                 });
             })
         });
+        self.incomplete.clear();
+        if let Some(lib) = &snapshot
+            && !lib.pending.is_empty()
+        {
+            for (pin, tracks) in &lib.lists {
+                if tracks.iter().any(|t| lib.pending.contains(&t.id)) {
+                    self.incomplete.insert(key(pin));
+                }
+            }
+        }
+        self.images.bind(snapshot.as_ref());
         self.library = snapshot;
     }
 }
@@ -144,7 +174,12 @@ pub(super) fn local(req: &Request) -> bool {
 }
 
 fn key(pin: &Pin) -> String {
-    format!("{TAB}/{}/{}", if pin.kind == Kind::Playlist { "playlist" } else { "album" }, pin.id)
+    let kind = match pin.kind {
+        Kind::Playlist => "playlist",
+        Kind::Track => "track",
+        _ => "album",
+    };
+    format!("{TAB}/{kind}/{}", pin.id)
 }
 
 fn count(available: usize, total: usize) -> String {
@@ -197,6 +232,28 @@ fn folder(id: String, kind: Kind, title: String, subtitle: Option<String>) -> It
     }
 }
 
+fn album_artist(tracks: &[Remote]) -> Option<&str> {
+    let tracks = tracks.iter().filter(|t| !t.offline_placeholder());
+    if let Some(name) = tracks.clone().filter_map(|t| t.album_artist.as_deref()).map(str::trim).find(|s| !s.is_empty())
+    {
+        return Some(name);
+    }
+    let mut names = tracks.map(|t| t.artist.trim()).filter(|s| !s.is_empty());
+    let first = names.next()?;
+    Some(if names.all(|name| name == first) { first } else { tr("offline-various") })
+}
+
+fn folder_subtitle(kind: Kind, tracks: &[Remote], ready: usize) -> String {
+    let availability = count(ready, tracks.len());
+    if kind == Kind::Album
+        && let Some(artist) = album_artist(tracks)
+    {
+        format!("{artist} · {availability}")
+    } else {
+        availability
+    }
+}
+
 fn render(library: &Library, req: &Request) -> Option<Reply> {
     let mut page: Page = serde_json::from_value(serde_json::json!({"items":[]})).ok()?;
     let available: HashSet<_> = library.available.iter().map(|t| t.id.as_str()).collect();
@@ -210,7 +267,8 @@ fn render(library: &Library, req: &Request) -> Option<Reply> {
                     }
                 } else {
                     let playable = tracks.iter().filter(|t| ready(t)).count();
-                    page.items.push(folder(key(pin), pin.kind, pin.title.clone(), Some(count(playable, tracks.len()))));
+                    let subtitle = folder_subtitle(pin.kind, tracks, playable);
+                    page.items.push(folder(key(pin), pin.kind, pin.title.clone(), Some(subtitle)));
                 }
             }
             page.items.extend(library.available.iter().map(api::offline::item));
@@ -220,7 +278,7 @@ fn render(library: &Library, req: &Request) -> Option<Reply> {
             let playable = tracks.iter().filter(|t| ready(t)).count();
             page.heading = Some(Heading {
                 title: pin.title.clone(),
-                subtitle: Some(count(playable, tracks.len())),
+                subtitle: Some(folder_subtitle(pin.kind, tracks, playable)),
                 artwork: None,
             });
             page.items.extend(tracks.iter().map(|track| track_item(track, ready(track), library)));
@@ -256,7 +314,7 @@ pub(super) fn load(
         (None, Some(data))
     };
     let Some(data) = data else { return (reply.expect("live reply"), None) };
-    let tab = Tab { id: TAB.into(), title: tr("offline-tab").into() };
+    let tab = offline_tab();
     if let Some(Ok(Reply::Descriptor(descriptor))) = reply.as_mut() {
         descriptor.tabs.push(tab);
     } else {
@@ -269,7 +327,20 @@ pub(super) fn load(
     (reply.expect("offline fallback"), Some(data))
 }
 
+fn offline_tab() -> Tab {
+    Tab { id: TAB.into(), title: tr("offline-tab").into() }
+}
+
 impl Browser {
+    fn append_offline_tab(&mut self) -> bool {
+        let Some(descriptor) = self.descriptor.as_mut() else { return false };
+        if self.offline.library.is_some() || self.offline.busy() || descriptor.tabs.iter().any(|tab| tab.id == TAB) {
+            return false;
+        }
+        descriptor.tabs.push(offline_tab());
+        true
+    }
+
     pub(super) fn showing_offline(&self) -> bool {
         self.current.as_ref().is_some_and(|loc| local(&loc.request))
     }
@@ -350,6 +421,29 @@ impl MainWindow {
         }
     }
 
+    // Only the grant is current. Keep the listener's destination, cursor and
+    // history instead of applying an older descriptor or reopening the tab.
+    pub(super) fn restore_offline_access(&mut self, source: &api::SourceId, library: Library, cx: &mut Context<Self>) {
+        if !self.source.append_offline_tab() {
+            return;
+        }
+        self.source.offline.set(Some(library), cx);
+        if self.source.showing()
+            && let Some(descriptor) = &self.source.descriptor
+        {
+            let names = super::tab_names(descriptor);
+            crate::platform::menu::source_views(Some(&names), cx);
+            let index = self.source.tab;
+            self.title.update(cx, |title, cx| {
+                title.source_tabs = Some((names, index));
+                cx.notify();
+            });
+        }
+        cx.set_global(api::offline::Changed(source.clone()));
+        self.center.update(cx, |_, cx| cx.notify());
+        self.background_offline(cx);
+    }
+
     pub(super) fn restore_offline_tabs(&mut self, cx: &mut Context<Self>) {
         if self.source.take_offline_reconnect()
             && super::super::setup::plugin_network(cx).allowed()
@@ -369,12 +463,11 @@ impl MainWindow {
 
     pub(super) fn background_offline(&mut self, cx: &mut Context<Self>) {
         if self.source.offline.job.is_none()
-            && self
-                .source
-                .offline
-                .library
-                .as_ref()
-                .is_some_and(|lib| lib.pending != 0 || lib.lists.iter().any(|(pin, _)| pin.kind == Kind::Playlist))
+            && self.source.offline.library.as_ref().is_some_and(|lib| {
+                !lib.pending.is_empty()
+                    || lib.lists.iter().any(|(pin, _)| pin.kind == Kind::Playlist)
+                    || !super::super::setup::plugin_network(cx).saving_data() && lib.needs_covers()
+            })
             && super::super::setup::plugin_network(cx).allowed()
         {
             self.change_offline(Change::Resume, cx);
@@ -384,7 +477,7 @@ impl MainWindow {
     fn change_offline(&mut self, change: Change, cx: &mut Context<Self>) {
         let Some(id) = self.source.selected.clone() else { return };
         let Some(session) = api::active_session(&id, cx) else { return };
-        let Some(worker) = Worker::new(&id, cx) else { return };
+        let Some(mut worker) = Worker::new(&id, cx) else { return };
         let automatic = change.automatic();
         let failure = match change {
             Change::Keep(_) => "offline-keep-failed",
@@ -395,44 +488,72 @@ impl MainWindow {
         let cached = matches!(&change, Change::Keep(item) if item.kind == Kind::Track &&
             self.source.offline.library.as_ref().is_some_and(|lib| lib.available.iter().any(|t| t.id == item.id)));
         if !removing && !cached && !super::super::setup::plugin_network(cx).allowed() {
-            self.notify_error(tr("offline-retry").to_owned(), cx);
+            self.offline_error(tr("offline-retry"), cx);
             return;
         }
-        let Some(change) = self.source.offline.queue_if_busy(change) else { return };
+        let Some(change) = self.source.offline.queue_if_busy(change) else {
+            self.refresh_task(cx);
+            self.center.update(cx, |_, cx| cx.notify());
+            return;
+        };
+        if !automatic {
+            self.dismiss_offline_error(cx);
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         self.source.offline.job = Some(cancel.clone());
-        if !automatic && !removing {
-            self.show_offline_progress(cx);
-        }
+        self.source.offline.progress = match &change {
+            Change::Keep(item) => {
+                self.source.offline.saving = Some((item.kind, item.id.clone()));
+                Some(progress::Chip::new(&cancel, Some(item.title.clone())))
+            }
+            Change::Update => Some(progress::Chip::new(&cancel, None)),
+            _ => None,
+        };
+        self.refresh_task(cx);
         let stop = cancel.clone();
         let (tx, rx) = async_channel::bounded(1);
+        let (updates, progress) = async_channel::bounded(1);
         let started = std::thread::Builder::new().name("offline-music".into()).spawn(move || {
             let mut refreshed = Vec::new();
-            let result = worker.run(change, stop, &mut refreshed);
-            let _ = tx.try_send((result, refreshed));
+            let result = worker.run(change, stop, &mut refreshed, |counts| {
+                let _ = updates.force_send(counts);
+            });
+            // Stopping a transfer keeps completed recordings and the pin. A
+            // cancellation during a write can end the worker before its snapshot.
+            let partial =
+                if result.is_err() && !matches!(result, Err(Error::Denied)) { worker.discover(false) } else { None };
+            let _ = tx.try_send((result, refreshed, partial));
         });
         if started.is_err() {
             self.source.offline.cancel();
-            self.dismiss_offline_progress(cx);
+            self.refresh_task(cx);
             self.notify_error(tr(failure).into(), cx);
             return;
         }
         self.source.sync_offline_action();
-        if self.source.showing_offline() {
-            self.center.update(cx, |_, cx| cx.notify());
-        }
+        self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
-            let (outcome, refreshed) = rx.recv().await.unwrap_or_else(|_| (Err(Error::Incomplete), Vec::new()));
+            while let Ok(counts) = progress.recv().await {
+                let _ = this.update(cx, |this, cx| this.offline_progress(&cancel, counts, cx));
+            }
+            let (outcome, refreshed, partial) =
+                rx.recv().await.unwrap_or_else(|_| (Err(Error::Incomplete), Vec::new(), None));
             let _ = this.update(cx, |this, cx| {
                 if !this.source.offline.job.as_ref().is_some_and(|job| Arc::ptr_eq(job, &cancel)) {
                     return;
                 }
                 this.source.offline.job = None;
-                this.dismiss_offline_progress(cx);
                 if this.source.selected.as_ref() != Some(&id) || api::active_session(&id, cx) != Some(session) {
                     this.source.offline.cancel();
+                    this.refresh_task(cx);
                     return;
                 }
+                let stopped = cancel.load(Ordering::Acquire);
+                let success = !stopped
+                    && !automatic
+                    && !removing
+                    && outcome.as_ref().is_ok_and(|r| !r.failed && !r.restricted && !r.offer);
+                this.finish_download(success, cx);
                 for next in &mut this.source.offline.queued {
                     if let Change::Remove(pin) = next
                         && let Some((_, updated)) = refreshed.iter().find(|(old, _)| old == pin)
@@ -442,14 +563,12 @@ impl MainWindow {
                 }
                 if let Ok(result) = outcome {
                     this.source.offline.set(Some(result.library), cx);
-                    if result.offer {
+                    if result.offer && !stopped {
                         this.notify_plugin(tr("offline-offer").into(), false, cx);
-                    } else if result.restricted {
-                        this.notify_error(tr("offline-restricted").into(), cx);
-                    } else if result.failed {
-                        this.notify_error(tr("offline-incomplete").into(), cx);
-                    } else if !automatic {
-                        this.notify_plugin(tr("offline-updated").into(), false, cx);
+                    } else if result.restricted && !stopped {
+                        this.offline_error(tr("offline-restricted"), cx);
+                    } else if result.failed && !stopped {
+                        this.offline_error(tr("offline-incomplete"), cx);
                     }
                 } else if matches!(outcome, Err(Error::Denied)) {
                     this.source.offline.queued.retain(|change| matches!(change, Change::Reconnect));
@@ -459,8 +578,13 @@ impl MainWindow {
                     } else if !this.source.offline_retry() {
                         this.notify_error(tr("offline-unavailable").into(), cx);
                     }
-                } else if !automatic {
-                    this.notify_error(tr(failure).into(), cx);
+                } else {
+                    if partial.is_some() {
+                        this.source.offline.set(partial, cx);
+                    }
+                    if !automatic && !stopped {
+                        this.offline_error(tr(failure), cx);
+                    }
                 }
                 while !this.source.offline.busy() {
                     let Some(next) = this.source.offline.queued.pop_front() else { break };
@@ -502,50 +626,56 @@ impl MainWindow {
     }
 
     fn stop_offline(&mut self, cx: &mut Context<Self>) {
-        self.source.offline.cancel();
-        self.dismiss_offline_progress(cx);
+        let state = &mut self.source.offline;
+        state.queued.clear();
+        state.saving = None;
+        state.progress = None;
+        if let Some(job) = &state.job {
+            job.store(true, Ordering::Release);
+        }
+        self.refresh_task(cx);
         if let Some(source) = self.source.selected.clone() {
             self.reload_offline(&source, cx);
         }
     }
 
-    pub(super) fn offline_menu(&self, item: &Item, cx: &mut Context<Self>) -> Vec<MenuItem> {
+    pub(super) fn offline_menu(
+        &self,
+        item: &Item,
+        hint: Option<gpui::SharedString>,
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
         let Some(lib) = self.source.offline.library.as_ref() else { return Vec::new() };
         let Some(id) = self.source.selected.clone() else { return Vec::new() };
         let Some(session) = api::active_session(&id, cx) else { return Vec::new() };
         let mut menu = Vec::new();
         let local = self.source.showing_offline();
-        let pin = lib
-            .lists
-            .iter()
-            .find(|(pin, _)| {
-                pin.kind == item.kind
-                    && if local && pin.kind != Kind::Track { key(pin) == item.id } else { pin.id == item.id }
-            })
-            .map(|(pin, _)| pin.clone());
-        let can_keep = lib.can_pin
-            && match item.kind {
-                Kind::Track => item.play,
-                Kind::Album | Kind::Playlist => item.open && !local,
-                _ => false,
-            };
+        let pin = self.source.offline.pin(item, local).cloned();
+        let state = self.source.offline.state(item, local);
         let owner = cx.weak_entity();
         let current = move |cx: &App| {
             api::selected_source(cx).as_ref() == Some(&id) && api::active_session(&id, cx) == Some(session)
         };
-        if pin.is_some() || can_keep {
-            let label = if pin.is_some() { "offline-remove" } else { "offline-keep" };
+        if let Some(save) = state.filter(|s| s.can_start()) {
+            let item = item.clone();
             let current = current.clone();
             let owner = owner.clone();
-            let item = item.clone();
-            menu.push(MenuItem::new(tr(label), None, move |_, cx| {
+            menu.push(MenuItem::new(tr(save.label()), hint, move |_, cx| {
                 if current(cx) {
-                    let change = pin.clone().map_or_else(|| Change::Keep(Box::new(item.clone())), Change::Remove);
-                    let _ = owner.update(cx, |this, cx| this.change_offline(change, cx));
+                    let _ = owner.update(cx, |this, cx| this.change_offline(Change::Keep(Box::new(item.clone())), cx));
                 }
             }));
         }
-        if self.source.offline.job.is_some() || !lib.lists.is_empty() && local {
+        if let Some(pin) = pin {
+            let current = current.clone();
+            let owner = owner.clone();
+            menu.push(MenuItem::new(tr("offline-remove"), None, move |_, cx| {
+                if current(cx) {
+                    let _ = owner.update(cx, |this, cx| this.change_offline(Change::Remove(pin.clone()), cx));
+                }
+            }));
+        }
+        if self.source.offline.busy() || local && (!lib.lists.is_empty() || lib.needs_covers()) {
             let busy = self.source.offline.job.is_some();
             menu.push(MenuItem::new(tr(if busy { "offline-cancel" } else { "offline-update" }), None, move |_, cx| {
                 if current(cx) {
@@ -656,6 +786,17 @@ impl MainWindow {
         let Some(source) = self.source.selected.clone() else { return };
         let Some(session) = api::active_session(&source, cx) else { return };
         let Some(library) = &self.source.offline.library else { return };
+        let folder = if item.kind == Kind::Album {
+            Some(&item.id)
+        } else if item.kind == Kind::Track
+            && placement.is_none()
+            && let Request::Detail { id, .. } = &loc.request
+        {
+            Some(id)
+        } else {
+            None
+        };
+        let album = folder.and_then(|id| saved_album(library, id));
         let (title, mut ids, selected) = if item.kind != Kind::Track {
             let Some((pin, tracks)) = library.lists.iter().find(|(pin, _)| key(pin) == item.id) else { return };
             (pin.title.clone(), tracks.iter().map(|t| t.id.clone()).collect(), 0)
@@ -671,7 +812,7 @@ impl MainWindow {
             fastrand::shuffle(&mut ids);
         }
         let selection =
-            Selection { source, session, generation: self.source.generation, title, ids, selected, placement };
+            Selection { source, session, generation: self.source.generation, title, album, ids, selected, placement };
         let ready = selection.ready(library);
         if ready.is_empty() {
             self.notify_error(tr("offline-unavailable").into(), cx);
@@ -715,12 +856,28 @@ impl MainWindow {
                 };
                 let by_id: HashMap<_, _> = library.available.into_iter().map(|t| (t.id.clone(), Arc::new(t))).collect();
                 let start = expected.iter().position(|&i| i >= selection.selected).unwrap_or(0);
-                let tracks =
-                    expected.into_iter().map(|i| PlaylistTrack::Stream(by_id[&selection.ids[i]].clone())).collect();
+                let tracks = expected
+                    .into_iter()
+                    .map(|i| {
+                        let mut remote = by_id[&selection.ids[i]].clone();
+                        if let Some((id, artist)) = &selection.album {
+                            // An older cache entry may have no release ID or album credit.
+                            let track = Arc::make_mut(&mut remote);
+                            track.album_id.get_or_insert_with(|| id.clone());
+                            if track.album.is_empty() {
+                                track.album.clone_from(&selection.title);
+                            }
+                            if track.album_artist.is_none() {
+                                track.album_artist.clone_from(artist);
+                            }
+                        }
+                        PlaylistTrack::Stream(remote)
+                    })
+                    .collect();
                 choice.accepted();
                 let request = PlayerRequest::SourceTracks(
                     selection.source.0,
-                    Some(selection.title),
+                    selection.album.is_none().then_some(selection.title),
                     tracks,
                     start,
                     selection.placement,
@@ -735,12 +892,18 @@ impl MainWindow {
     }
 }
 
+fn saved_album(library: &Library, id: &str) -> Option<(String, Option<String>)> {
+    let (pin, tracks) = library.lists.iter().find(|(pin, _)| pin.kind == Kind::Album && key(pin) == id)?;
+    Some((pin.id.clone(), album_artist(tracks).map(str::to_owned)))
+}
+
 #[derive(Clone)]
 struct Selection {
     source: api::SourceId,
     session: u64,
     generation: u64,
     title: String,
+    album: Option<(String, Option<String>)>,
     ids: Vec<String>,
     selected: usize,
     placement: Option<Placement>,
@@ -777,12 +940,52 @@ mod tests {
     }
 
     #[test]
+    fn album_link_works_without_a_parent_tile_but_never_uses_an_unrelated_detail() {
+        let mut loc = super::super::tests::location(0);
+        loc.page.heading = Some(Heading { title: "Blue".into(), subtitle: Some("Sky".into()), artwork: None });
+        let mut row = api::offline::item(&track("one"));
+        row.album_id = Some("disc".into());
+        loc.page.items.push(row);
+        assert!(loc.offline_heading().is_none());
+        loc.request = Request::Detail { id: "disc".into(), cursor: None };
+        let album = loc.offline_heading().unwrap();
+        assert_eq!((album.kind, album.id.as_str(), album.title.as_str()), (Kind::Album, "disc", "Blue"));
+        loc.request = Request::Detail { id: "mix".into(), cursor: None };
+        assert!(loc.offline_heading().is_none());
+        loc.native.origin = Some(Kind::Playlist);
+        assert_eq!(loc.offline_heading().unwrap().kind, Kind::Playlist);
+        loc.page.subject = Some(Box::new(album));
+        assert!(loc.offline_heading().is_none());
+        loc.page.subject = None;
+        loc.native.origin = Some(Kind::Artist);
+        assert!(loc.offline_heading().is_none());
+        loc.request = Request::Detail { id: format!("{TAB}disc"), cursor: None };
+        loc.native.origin = Some(Kind::Album);
+        assert!(loc.offline_heading().is_none());
+    }
+
+    #[test]
+    fn offline_album_caption_prefers_the_album_artist_and_keeps_the_count() {
+        let mut tracks = [track("one"), track("two")];
+        let caption = folder_subtitle(Kind::Album, &tracks, 1);
+        assert_eq!(caption, format!("Sky · {}", count(1, 2)));
+        assert_eq!(folder_subtitle(Kind::Playlist, &tracks, 1), count(1, 2));
+        tracks[1].artist = "Guest".into();
+        assert_eq!(album_artist(&tracks), Some(tr("offline-various")));
+        tracks[1].album_artist = Some("  The Duo  ".into());
+        assert_eq!(album_artist(&tracks), Some("The Duo"));
+        assert_eq!(album_artist(&[]), None);
+    }
+
+    #[test]
     fn only_missing_copies_show_their_storage_restriction() {
         let library = Library {
+            covers: HashSet::new(),
+            cover_lookup: false,
             available: vec![],
             lists: vec![],
             can_pin: true,
-            pending: 3,
+            pending: HashSet::from(["long".into(), "live".into(), "paused".into()]),
             restrictions: HashMap::from([
                 ("long".into(), Restriction::TooLarge),
                 ("live".into(), Restriction::NotCacheable),
@@ -803,10 +1006,12 @@ mod tests {
     #[test]
     fn missing_provider_rows_keep_one_explanation_and_never_invent_a_duration() {
         let library = Library {
+            covers: HashSet::new(),
+            cover_lookup: false,
             available: vec![],
             lists: vec![],
             can_pin: true,
-            pending: 2,
+            pending: HashSet::from(["one".into(), "two".into()]),
             restrictions: HashMap::new(),
             valid_until: 1,
         };
@@ -827,10 +1032,12 @@ mod tests {
     #[test]
     fn selections_keep_occurrences_and_skip_missing_ids() {
         let mut library = Library {
+            covers: HashSet::new(),
+            cover_lookup: false,
             available: vec![],
             lists: vec![],
             can_pin: true,
-            pending: 0,
+            pending: HashSet::new(),
             restrictions: HashMap::new(),
             valid_until: 1,
         };
@@ -839,6 +1046,7 @@ mod tests {
             session: 3,
             generation: 1,
             title: "Test".into(),
+            album: None,
             ids: ["one", "gone", "two", "one"].map(String::from).into(),
             selected: 1,
             placement: None,
@@ -887,16 +1095,42 @@ mod tests {
         let mut b = super::super::tests::browser();
         for can_pin in [true, false] {
             b.offline.library = Some(Library {
+                covers: HashSet::new(),
+                cover_lookup: false,
                 lists: vec![],
                 available: vec![],
                 can_pin,
-                pending: 0,
+                pending: HashSet::new(),
                 restrictions: HashMap::new(),
                 valid_until: 1,
             });
             let message = if can_pin { "offline-empty" } else { "offline-cache-empty" };
             assert_eq!(b.offline_empty(), tr(message));
         }
+    }
+
+    #[test]
+    fn a_streamed_track_can_refresh_missing_art_without_pinning_or_replaying_it() {
+        let mut b = super::super::tests::browser();
+        b.offline.library = Some(Library {
+            covers: HashSet::new(),
+            cover_lookup: true,
+            lists: vec![],
+            available: vec![track("old")],
+            can_pin: false,
+            pending: HashSet::new(),
+            restrictions: HashMap::new(),
+            valid_until: 1,
+        });
+        let item = api::offline::item(&track("old"));
+        assert!(b.offline.state(&item, true).is_none());
+        assert_eq!(b.offline.action().unwrap().title, tr("offline-update"));
+        b.offline.library.as_mut().unwrap().covers.insert("old".into());
+        assert!(b.offline.action().is_none());
+        let lib = b.offline.library.as_mut().unwrap();
+        lib.covers.clear();
+        lib.cover_lookup = false;
+        assert!(b.offline.action().is_none());
     }
 
     #[test]
@@ -939,6 +1173,22 @@ mod tests {
     }
 
     #[test]
+    fn opening_an_album_during_reconnect_keeps_the_grant_without_reopening_home() {
+        let mut b = super::super::tests::browser();
+        let count = b.descriptor.as_ref().unwrap().tabs.len();
+        let tab = b.tab;
+        b.offline.describing = true;
+        let generation = b.generation;
+        b.cancel_requests();
+        b.finish_offline_request(generation);
+        assert!(b.append_offline_tab());
+        assert_eq!(b.tab, tab);
+        assert_eq!(b.descriptor.as_ref().unwrap().tabs[count].id, TAB);
+        assert!(!b.append_offline_tab());
+        assert!(!b.take_offline_reconnect());
+    }
+
+    #[test]
     fn back_during_reconnect_retries_the_descriptor_once_while_only_offline_is_visible() {
         let mut b = super::super::tests::browser();
         b.descriptor.as_mut().unwrap().tabs[0].id = TAB.into();
@@ -963,10 +1213,12 @@ mod tests {
         use super::super::tests::{browser, location};
         let mut b = browser();
         b.offline.library = Some(Library {
+            covers: HashSet::new(),
+            cover_lookup: false,
             lists: vec![],
             available: vec![],
             can_pin: true,
-            pending: 2,
+            pending: HashSet::from(["one".into(), "two".into()]),
             restrictions: HashMap::new(),
             valid_until: 1,
         });
@@ -1006,6 +1258,9 @@ mod tests {
         assert!(state.queue_if_busy(keep("a")).is_some());
         let active = Arc::new(AtomicBool::new(false));
         state.job = Some(active.clone());
+        state.saving = Some((Kind::Track, "a".into()));
+        assert!(state.queue_if_busy(keep("a")).is_none());
+        assert!(state.queued.is_empty());
         for change in [
             keep("b"),
             keep("c"),

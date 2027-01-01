@@ -1504,6 +1504,7 @@ impl Render for LyricsScreen {
             self.format_shown && width >= 900.0 && self.track.as_ref().is_some_and(|track| !track.format.is_empty());
         if self.layout.is_none() {
             self.format_reveal = Reveal::new(show_format);
+            self.volume.reset_layout(width);
         }
         if self.layout.is_none() || crate::power::still(cx) || clock.reduce_motion() {
             self.bars_reveal = Tween::fixed(self.bars_reveal.target());

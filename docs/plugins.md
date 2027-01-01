@@ -1205,7 +1205,7 @@ If your service permits local storage, add these entries to its manifest.
 {"provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.2.0","honeyamp.offline":"1.0.0"}}
 ```
 
-Honeyamp 0.5.0 was the first release with plugins. It accepts all three versions above
+Honeyamp 0.6.0 adds offline playback. Version 0.5.0 accepts this manifest
 and ignores `honeyamp.offline`.
 To support 0.5.0 in the same package, omit `subscriptions` from the manifest and
 [check the request flags](#describe-a-source-and-its-pages). That player supports
@@ -1284,6 +1284,12 @@ HTTP `Cache-Control: max-age` or `Expires` can make a recording expire before th
 saved recording's deadline. Choose **Update offline music** for expired downloads. For
 cache-only tracks, play them through online again.
 The player cannot save responses marked `no-store`, `no-cache` or `must-revalidate`.
+
+To show covers offline, include `artwork` in track metadata or the track row.
+For albums, the player can also use the heading image. It saves one copy of each
+cacheable image per account. The image expires with the grant or its own cache
+deadline, whichever comes first. Missing artwork never blocks audio playback.
+The player can request missing covers through `metadata` without resolving audio again.
 
 A short read, decoding error or malformed range response shows **Unavailable offline**.
 Examples include HTTP 200 instead of 206, a mismatched range or a missing range total.

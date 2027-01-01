@@ -152,6 +152,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     })?;
 
     let shared = Rc::new(RefCell::new(Shared::new(core, pool, cache, cache_dir.clone(), started)));
+    stream_art::observe_offline(&shared, cx);
     // Every spectrum on screen follows the music while it plays; the views ask for it
     // while they draw.
     let levels = Rc::downgrade(&shared);

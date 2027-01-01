@@ -246,7 +246,7 @@
         "focus-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2192"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2195"
     },
     {
       "id": "T06",
@@ -378,7 +378,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3216",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3219",
       "see": [
         "library"
       ],
@@ -588,7 +588,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2365",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2368",
       "clips": [
         "focus-lyric-full.gif",
         "focus-full-back.gif",
@@ -724,7 +724,7 @@
         "like"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1412",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1415",
       "see": [
         "service"
       ],
@@ -749,7 +749,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L386",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L388",
       "see": [
         "library"
       ]
@@ -835,8 +835,8 @@
       "title": "Seek and adjust volume",
       "trigger": "Click the waveform to seek. Use the speaker or the side mouse buttons for volume.",
       "state": "Full screen lyrics.",
-      "response": "Seeking moves the lyrics. The speaker toggles mute or opens the slider. Esc closes the slider first. Forward raises volume and Back lowers it without leaving full screen.",
-      "check": "Hold the slider at 50%, press m, switch the window to full screen with F11 or Ctrl+⌘+F on Mac and release. Sound stays muted at 50%. Repeat with a waveform drag. The track must not jump. A fresh click seeks even when the song has no lyrics.",
+      "response": "Seeking moves the lyrics. Narrow the window to fade the slider out and extend the waveform. Widen it midway to reverse. The speaker mutes or opens the slider. Esc closes it first. Forward raises volume and Back lowers it.",
+      "check": "With Reduce Motion only the fade remains. Hold the slider at 50%, press m, toggle full screen with F11 or Ctrl+⌘+F on Mac and release. It stays muted at 50%. Repeat with a waveform drag. The song stays put. Click to seek even without lyrics.",
       "keys": "m · + · - · Esc",
       "commands": [
         "volume",

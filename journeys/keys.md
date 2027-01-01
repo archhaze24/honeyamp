@@ -460,7 +460,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `M · Enter · Esc`   [U69 · Add to a service playlist](service.md#u69)
 - `M · → · Enter · Esc`   [U70 · Remove from a service playlist](service.md#u70)
 - `Shift+F10 · Enter · Esc`   [U71 · Run an action on a result](service.md#u71)
-- `Shift+F10 · Enter`   [U72 · Keep music offline](service.md#u72)
+- `d · Shift+D · Shift+F10 · Enter`   [U72 · Keep music offline](service.md#u72)
 - `gt · Enter · Esc`   [U73 · Open Offline](service.md#u73)
 - `Enter · Esc`   [U74 · Play available tracks](service.md#u74)
 - `, f · Tab · Enter`   [U75 · Search offline](service.md#u75)
@@ -648,6 +648,8 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 | `,n` | `,n` | [new-playlist](commands.md#new-playlist) |
 | `o` · `Cmd+Shift+o` | `o` · `Ctrl+Shift+o` | [open-folder](commands.md#open-folder) |
 | `L` | `L` | [like](commands.md#like) |
+| `d` | `d` | [keep-offline](commands.md#keep-offline) |
+| `D` | `D` | [keep-list-offline](commands.md#keep-list-offline) |
 | `W` | `W` | [track-wave](commands.md#track-wave) |
 | `p` | `p` | [play-album](commands.md#play-album) |
 | `Shift+Enter` | `Shift+Enter` | [play-selection](commands.md#play-selection) |
@@ -668,6 +670,8 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 | `,n` | `,n` | [new-playlist](commands.md#new-playlist) |
 | `o` · `Cmd+Shift+o` | `o` · `Ctrl+Shift+o` | [open-folder](commands.md#open-folder) |
 | `L` | `L` | [like](commands.md#like) |
+| `d` | `d` | [keep-offline](commands.md#keep-offline) |
+| `D` | `D` | [keep-list-offline](commands.md#keep-list-offline) |
 | `W` | `W` | [track-wave](commands.md#track-wave) |
 | `Shift+Enter` · `p` | `Shift+Enter` · `p` | [play-album](commands.md#play-album) |
 | `Cmd+Enter` | `Alt+Enter` | [play-from-line](commands.md#play-from-line) |

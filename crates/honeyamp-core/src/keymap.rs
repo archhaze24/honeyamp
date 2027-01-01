@@ -260,6 +260,10 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Queue, "L", "like"),
     (Context::Lyrics, "L", "like"),
     (Context::LyricsFullscreen, "L", "like"),
+    (Context::Grid, "d", "keep-offline"),
+    (Context::Album, "d", "keep-offline"),
+    (Context::Grid, "D", "keep-list-offline"),
+    (Context::Album, "D", "keep-list-offline"),
     (Context::Grid, "W", "track-wave"),
     (Context::Album, "W", "track-wave"),
     (Context::Queue, "W", "track-wave"),
@@ -938,6 +942,10 @@ mod tests {
         assert_eq!(keymap.lookup(Context::Grid, &keys("gt")), KeyMatch::Command(&Command::NextView));
         assert_eq!(keymap.lookup(Context::Grid, &keys("gx")), KeyMatch::None);
         assert_eq!(keymap.lookup(Context::Grid, &keys("<Space>")), KeyMatch::Command(&Command::PlayPause));
+        for area in [Context::Grid, Context::Album] {
+            assert_eq!(keymap.lookup(area, &keys("d")), KeyMatch::Command(&Command::KeepOffline));
+            assert_eq!(keymap.lookup(area, &keys("D")), KeyMatch::Command(&Command::KeepListOffline));
+        }
         assert_eq!(keymap.lookup(Context::Queue, &keys("d")), KeyMatch::Pending);
         assert_eq!(keymap.lookup(Context::Queue, &keys("dd")), KeyMatch::Command(&Command::QueueRemove));
         assert_eq!(keymap.lookup(Context::Grid, &keys("<leader>")), KeyMatch::Pending);

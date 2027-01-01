@@ -4,12 +4,12 @@
 use super::{BrowseHost, Directory, PlayerHost, Remote, SourceId, active_session, batch_metadata, open_registry};
 use gpui::App;
 use honeyamp_core::{
-    media_cache::MediaCache,
+    media_cache::{MediaCache, SourceCache},
     net::offline::{Error, Grant, Pin, Refresh, Restriction, Result},
 };
 use honeyamp_plugins::{
     Registry,
-    source::{Item, Kind, Playback, Reply, Request, TrackMetadata},
+    source::{ArtworkUrl, Item, Kind, Playback, Reply, Request, TrackMetadata},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -19,6 +19,14 @@ use std::{
     },
     time::Instant,
 };
+
+mod artwork;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Progress {
+    Tracks { ready: usize, total: usize },
+    Covers { done: usize, total: usize },
+}
 
 pub(crate) struct LogoutChoice {
     pub(crate) can_keep: bool,
@@ -30,11 +38,56 @@ pub(crate) struct Changed(pub(crate) SourceId);
 
 impl gpui::Global for Changed {}
 
+/// Offline reads never contact the provider, even if the network is available.
+pub(crate) fn cover(media: &MediaCache, source: &SourceId, session: u64, id: &str) -> Option<Vec<u8>> {
+    covers(media, source, session, &[id])?.pop().flatten()
+}
+
+/// Album rows often repeat one image. Decode it once in each visible batch,
+/// after releasing the audio store.
+pub(crate) fn thumbnails(
+    media: &MediaCache,
+    source: &SourceId,
+    session: u64,
+    ids: &[&str],
+    side: u32,
+) -> Option<Vec<Option<Arc<gpui::RenderImage>>>> {
+    let mut decoded = HashMap::new();
+    let images = covers(media, source, session, ids)?.into_iter().map(|bytes| {
+        decoded.entry(bytes?).or_insert_with_key(|data| crate::backend::playlist_image(data, side)).clone()
+    });
+    Some(images.collect())
+}
+
+fn covers(media: &MediaCache, source: &SourceId, session: u64, ids: &[&str]) -> Option<Vec<Option<Vec<u8>>>> {
+    let db = open_registry().ok()?;
+    let grant = media.resume_offline(&db, &source.0, source.1).ok()?;
+    if grant.session() != session {
+        return None;
+    }
+    let cache = SourceCache::new(&db, &source.0, source.1, media, honeyamp_i18n::locale());
+    media
+        .offline(&db, &grant, |store| {
+            ids.iter()
+                .map(|id| {
+                    if let Some(bytes) = store.cover(id)? {
+                        return Ok(Some(bytes));
+                    }
+                    let Some(cache) = &cache else { return Ok(None) };
+                    Ok(store.cached_cover(cache, id)?.map(|(bytes, _)| bytes))
+                })
+                .collect()
+        })
+        .ok()
+}
+
 pub(crate) struct Library {
+    pub(crate) covers: HashSet<String>,
     pub(crate) lists: Vec<(Pin, Vec<Remote>)>,
     pub(crate) available: Vec<Remote>,
     pub(crate) can_pin: bool,
-    pub(crate) pending: usize,
+    pub(crate) cover_lookup: bool,
+    pub(crate) pending: HashSet<String>,
     pub(crate) restrictions: HashMap<String, Restriction>,
     pub(crate) valid_until: u64,
 }
@@ -82,6 +135,8 @@ pub(crate) struct Worker {
     media: MediaCache,
     host: BrowseHost,
     batched: bool,
+    // These are short-lived provider URLs. Only decoded, cacheable images can be saved.
+    artwork: HashMap<String, ArtworkUrl>,
 }
 
 impl Worker {
@@ -95,6 +150,7 @@ impl Worker {
             media: crate::player::with(cx, |p, _| p.media_cache())?,
             host: BrowseHost(PlayerHost::new(cx)),
             batched: batch_metadata(source, cx),
+            artwork: HashMap::new(),
         })
     }
 
@@ -125,9 +181,25 @@ impl Worker {
                 lists.push((pin, tracks));
             }
             let jobs = store.pending()?;
-            let pending = jobs.len();
+            let pending = jobs.iter().map(|job| job.track.id.clone()).collect();
             let restrictions = jobs.into_iter().filter_map(|job| Some((job.track.id, job.restriction?))).collect();
-            Ok(Library { lists, available, can_pin: grant.rights().pin, pending, restrictions, valid_until })
+            let mut covers = store.cover_ids().unwrap_or_default();
+            if available.iter().any(|t| !covers.contains(&t.id))
+                && let Some(cache) =
+                    SourceCache::new(db, &self.source.0, self.source.1, &self.media, honeyamp_i18n::locale())
+            {
+                covers.extend(store.cached_cover_ids(&cache).unwrap_or_default());
+            }
+            Ok(Library {
+                lists,
+                available,
+                covers,
+                can_pin: grant.rights().pin,
+                cover_lookup: self.batched,
+                pending,
+                restrictions,
+                valid_until,
+            })
         })
     }
 
@@ -148,10 +220,11 @@ impl Worker {
 
     // Each playlist commits separately. Keep its revision pair even if a later operation fails.
     pub(crate) fn run(
-        mut self,
+        &mut self,
         change: Change,
         cancelled: Arc<AtomicBool>,
         refreshed: &mut Vec<(Pin, Pin)>,
+        report: impl Fn(Progress),
     ) -> Result<Outcome> {
         let db = open_registry().map_err(|_| Error::Denied)?;
         let automatic = change.automatic();
@@ -198,6 +271,9 @@ impl Worker {
                 };
                 let tracks = if let Some(track) = cached {
                     promote = true;
+                    if let Some(url) = item.artwork.as_ref() {
+                        self.artwork.insert(item.id.clone(), url.clone());
+                    }
                     vec![track]
                 } else {
                     self.resolve(&db, item.kind, &item.id, Some(&item), &active)?
@@ -246,12 +322,20 @@ impl Worker {
             }
         }
         if active() || promote {
-            for mut job in self.media.offline(&db, &grant, |store| store.pending())? {
+            let mut jobs = self.media.offline(&db, &grant, |store| store.pending())?;
+            if let Some(ids) = &only {
+                jobs.retain(|job| ids.contains(&job.track.id));
+            }
+            // Count distinct recordings. A repeat in a playlist uses the same local copy.
+            let total = only.as_ref().map_or(jobs.len(), HashSet::len);
+            let mut ready = total.saturating_sub(jobs.len());
+            if total > 0 && (!automatic || jobs.iter().any(|job| job.restriction.is_none())) {
+                report(Progress::Tracks { ready, total });
+            }
+            for mut job in jobs {
                 if !available() || !promote && !active() {
+                    failed |= !automatic;
                     break;
-                }
-                if only.as_ref().is_some_and(|ids| !ids.contains(&job.track.id)) {
-                    continue;
                 }
                 if automatic && job.restriction.is_some() {
                     // A later stream may have populated the cache. Use it without
@@ -282,7 +366,10 @@ impl Worker {
                     job = updated;
                 }
                 match self.media.download_offline(&grant, &job, active.clone(), cancelled.clone()) {
-                    Ok(()) => {}
+                    Ok(()) => {
+                        ready += 1;
+                        report(Progress::Tracks { ready, total });
+                    }
                     Err(Error::Restricted(reason)) => {
                         self.media.offline_if(&db, &grant, &active, |store| store.record_restriction(&job, reason))?;
                         restricted = true;
@@ -291,8 +378,19 @@ impl Worker {
                 }
             }
         }
-        let library = self.snapshot(&db, &grant)?;
-        offer |= automatic && self.host.0.online.saving_data() && library.pending > library.restrictions.len();
+        let mut library = self.snapshot(&db, &grant)?;
+        // A dropped connection can skip the download loop entirely. Never
+        // signal completion while one of the requested tracks is still missing.
+        if let Some(only) = &only {
+            failed |= !library.pending.is_disjoint(only) && !restricted;
+            self.pin_cached_covers(&db, &grant, only, &library, available);
+        } else if manual {
+            failed |= !library.pending.is_empty() && !restricted;
+        }
+        if active() {
+            self.fill_covers((&db, &grant), &mut library, only.as_ref(), automatic, &active, &report);
+        }
+        offer |= automatic && self.host.0.online.saving_data() && library.pending.len() > library.restrictions.len();
         Ok(Outcome { library, offer, failed, restricted })
     }
 
@@ -308,6 +406,7 @@ impl Worker {
     ) -> Result<Vec<Remote>> {
         let (provider, digest) = &self.source;
         let mut rows = Vec::new();
+        let mut cover = single.and_then(|item| item.artwork.clone());
         match kind {
             Kind::Track => rows.push(single.ok_or(Error::Invalid)?.clone()),
             Kind::Album | Kind::Playlist => {
@@ -330,6 +429,9 @@ impl Worker {
                         || !page.queue_ids.is_empty() && page.items.len() != page.queue_ids.len()
                     {
                         return Err(Error::Incomplete);
+                    }
+                    if kind == Kind::Album && cover.is_none() {
+                        cover = page.heading.and_then(|heading| heading.artwork);
                     }
                     rows.extend(page.items);
                     let Some(next) = page.next_cursor else { break };
@@ -379,6 +481,7 @@ impl Worker {
         rows.into_iter()
             .map(|row| {
                 let explicit = row.explicit;
+                let image = row.artwork.clone();
                 let mut track = if let Some(metadata) = tracks.get(&row.id) {
                     Remote::from_metadata(provider.clone(), *digest, row.id, metadata.clone())
                 } else if kind != Kind::Track {
@@ -387,6 +490,11 @@ impl Worker {
                     return Err(Error::Incomplete);
                 };
                 track.explicit = explicit;
+                if let Some(url) =
+                    track.artwork.take().or(image).or_else(|| (kind == Kind::Album).then(|| cover.clone()).flatten())
+                {
+                    self.artwork.insert(track.id.clone(), url);
+                }
                 Ok(track.in_session(self.session))
             })
             .collect()

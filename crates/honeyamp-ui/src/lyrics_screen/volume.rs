@@ -6,23 +6,33 @@ use honeyamp_i18n::tr;
 use super::LyricsScreen;
 use crate::{
     controls::Tooltip,
+    fades::Reveal,
     motion::{Clock, Motion, Time, Tween},
     player_bar::{VolumeHost, VolumeSlider},
     theme::{self, Frame},
 };
 
 const COMPACT_BELOW: f32 = 824.0;
+const INLINE_WIDTH: f32 = 85.0;
 
 pub(super) struct ScreenVolume {
     slider: VolumeSlider,
     available: bool,
-    compact: bool,
+    inline: Reveal,
     popup: Tween,
 }
 
 impl ScreenVolume {
     pub(super) fn new() -> Self {
-        Self { slider: VolumeSlider::new(), available: true, compact: false, popup: Tween::fixed(0.0) }
+        Self { slider: VolumeSlider::new(), available: true, inline: Reveal::new(true), popup: Tween::fixed(0.0) }
+    }
+
+    pub(super) fn reset_layout(&mut self, width: f32) {
+        self.inline = Reveal::new(width >= COMPACT_BELOW);
+    }
+
+    fn compact(&self) -> bool {
+        !self.inline.wanted()
     }
 
     fn open(&self) -> bool {
@@ -30,11 +40,11 @@ impl ScreenVolume {
     }
 
     fn active(&self) -> bool {
-        self.available && (!self.compact || self.open())
+        self.available && (!self.compact() || self.open())
     }
 
     fn set_open(&mut self, open: bool, clock: &Clock, now: Time) -> bool {
-        if !self.compact || !self.available || self.open() == open {
+        if !self.compact() || !self.available || self.open() == open {
             return false;
         }
         let motion = if open { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
@@ -52,10 +62,14 @@ impl ScreenVolume {
     }
 
     fn layout(&mut self, compact: bool, available: bool, clock: &Clock) {
-        if self.compact != compact || self.available != available {
+        if self.compact() != compact || self.available != available {
             // A release over the old slider must not change the new one.
             self.cancel(clock);
-            self.compact = compact;
+            if available && self.available {
+                self.inline.set(!compact, clock);
+            } else {
+                self.inline = Reveal::new(!compact);
+            }
             self.available = available;
         }
     }
@@ -89,7 +103,7 @@ impl LyricsScreen {
     /// Hide the controls when a connected device cannot adjust volume.
     pub fn set_volume_available(&mut self, available: bool, cx: &mut Context<Self>) {
         if self.volume.available != available {
-            self.volume.layout(self.volume.compact, available, Clock::global(cx));
+            self.volume.layout(self.volume.compact(), available, Clock::global(cx));
             cx.notify();
         }
     }
@@ -129,8 +143,15 @@ impl LyricsScreen {
         if !self.volume.available {
             return None;
         }
-        if !self.volume.compact {
-            return Some(self.volume.slider.controls("lyrics-mute", 85.0, 1.0, frame, window, cx));
+        let inline = self.volume.inline;
+        if inline.is_animating(frame.now) {
+            crate::debug::animate(window, cx, "lyrics volume");
+        }
+        // Keep the time labels in view if a single resize jumps straight to a narrow window.
+        let space = (INLINE_WIDTH * inline.room(frame.now)).min((width - 400.0).max(0.0));
+        let opacity = inline.opacity(frame.now);
+        if !self.volume.compact() {
+            return Some(self.volume.slider.controls("lyrics-mute", space, opacity, frame, window, cx));
         }
         let open = self.volume.open();
         let alpha = self.volume.popup.value(frame.now);
@@ -173,6 +194,10 @@ impl LyricsScreen {
                 .child(self.volume.slider.controls("lyrics-popup-mute", 113.0, 1.0, frame, window, cx));
             slot = slot.child(popup);
         }
+        if space > 0.0 {
+            let track = self.volume.slider.track(space, opacity, false, frame, window, cx);
+            slot = div().flex_none().flex().items_center().child(slot).child(div().w(px(space)).children(track));
+        }
         Some(slot)
     }
 }
@@ -184,6 +209,45 @@ fn popup_bottom(alpha: f32, clock: &Clock) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_frame_uses_the_window_width_and_resizes_fade_without_stale_input() {
+        for reduced in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(reduced);
+            let mut volume = ScreenVolume::new();
+            volume.reset_layout(COMPACT_BELOW - 1.0);
+            assert!(volume.inline.is_closed(clock.now()));
+            assert!(!volume.active());
+            volume.reset_layout(COMPACT_BELOW);
+            assert_eq!(volume.inline.opacity(clock.now()), 1.0);
+            assert!(!volume.inline.is_animating(clock.now()));
+
+            volume.layout(true, true, &clock);
+            assert!(!volume.active());
+            let half = clock.now().after(Motion::FADE.seconds * 0.5);
+            let alpha = volume.inline.opacity(half);
+            assert!(alpha > 0.0 && alpha < 1.0);
+            if !reduced {
+                assert_eq!(volume.inline.room(half), 1.0);
+                let closing = half.after((Motion::FADE.seconds + Motion::SIDEBAR.seconds) * 0.5);
+                assert_eq!(volume.inline.opacity(closing), 0.0);
+                assert!((0.0..1.0).contains(&volume.inline.room(closing)));
+            }
+            assert!(volume.inline.is_closed(half.after(1.0)));
+            assert!(!volume.inline.is_animating(half.after(1.0)));
+
+            volume.reset_layout(COMPACT_BELOW - 1.0);
+            volume.layout(false, true, &clock);
+            let start = clock.now();
+            let delay = if reduced { 0.0 } else { Motion::SIDEBAR.seconds };
+            let mid = start.after(delay + Motion::FADE.seconds * 0.5);
+            assert_eq!(volume.inline.room(mid), 1.0);
+            assert!(volume.inline.opacity(mid) > 0.0 && volume.inline.opacity(mid) < 1.0);
+            assert_eq!(volume.inline.opacity(start.after(1.0)), 1.0);
+            assert!(!volume.inline.is_animating(start.after(1.0)));
+        }
+    }
 
     #[test]
     fn compact_volume_reverses_in_place_and_releases_input_on_escape() {

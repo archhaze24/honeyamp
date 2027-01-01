@@ -792,6 +792,12 @@ static COMMANDS: &[CommandSpec] = &[
     spec("copy-file", &[], App, NO_ARGS, "Copy a track file, album ZIP, or artist ZIP to the clipboard", |_| {
         Ok(Command::CopyFile)
     }),
+    spec("keep-offline", &[], App, NO_ARGS, "Keep the selected track, album or playlist offline", |_| {
+        Ok(Command::KeepOffline)
+    }),
+    spec("keep-list-offline", &[], App, NO_ARGS, "Keep the open album or playlist offline", |_| {
+        Ok(Command::KeepListOffline)
+    }),
     spec("download", &[], App, NO_ARGS, "Download a track, album or playlist to the library", |_| {
         Ok(Command::Download)
     }),
@@ -1155,6 +1161,8 @@ mod tests {
         assert!(matches!(parse("open-folder album"), Err(ParseError::UnexpectedArgument { .. })));
         assert_eq!(ok("copy-file"), Command::CopyFile);
         assert_eq!(ok("download"), Command::Download);
+        assert_eq!(ok("keep-offline"), Command::KeepOffline);
+        assert_eq!(ok("keep-list-offline"), Command::KeepListOffline);
         assert!(matches!(parse("download album"), Err(ParseError::UnexpectedArgument { .. })));
         assert!(matches!(parse("copy-file album"), Err(ParseError::UnexpectedArgument { .. })));
         assert_eq!(ok("play-from-line"), Command::PlayFromLine);

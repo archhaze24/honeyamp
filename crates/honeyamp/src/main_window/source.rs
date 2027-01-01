@@ -1063,6 +1063,7 @@ impl MainWindow {
     pub(crate) fn account_changed(&mut self, cx: &mut Context<Self>) {
         self.dismiss_menu(cx);
         self.source.offline = offline::State::default();
+        self.refresh_task(cx);
         self.source.listened.clear();
         self.forget_station_image(cx);
         self.source.cancel_requests();
@@ -1187,6 +1188,7 @@ impl MainWindow {
         });
         self.source.artwork.clear();
         self.source.offline = offline::State::default();
+        self.refresh_task(cx);
         self.source.listened.clear();
         self.forget_station_image(cx);
         self.source.selected = selected;
@@ -1404,7 +1406,7 @@ impl MainWindow {
         self.source.offline.describing = describes_offline;
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
-            let (result, (position, view), history, library) =
+            let (result, (position, view), history, mut library) =
                 rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), Default::default(), None, None));
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
@@ -1412,6 +1414,18 @@ impl MainWindow {
                     let same_source =
                         api::selected_source(cx).as_ref() == Some(&id) && api::active_session(&id, cx) == Some(session);
                     this.source.finish_offline_request(generation);
+                    // A click on a visible tab can supersede an online descriptor
+                    // while its offline access check is still running.
+                    if describes_offline
+                        && online
+                        && same_source
+                        && this.source.generation != generation
+                        && this.source.selected.as_ref() == Some(&id)
+                        && matches!(result, Ok(Reply::Descriptor(_)))
+                        && let Some(data) = library.take()
+                    {
+                        this.restore_offline_access(&id, data, cx);
+                    }
                     if same_source && this.source.offline.restore_tabs {
                         // Finish the local page (including any pending navigation) before describing the service.
                         cx.defer_in(window, |this, _, cx| this.restore_offline_tabs(cx));
@@ -2360,7 +2374,7 @@ impl MainWindow {
             items.extend(plugin_actions);
             items.extend(shortcuts::export_menu(&source, item, cx));
         }
-        let offline = self.offline_menu(item, cx);
+        let offline = self.offline_menu(item, loc.offline_hint(false, cx), cx);
         let tracks_offline = !offline.is_empty() || self.source.showing_offline();
         items.extend(offline);
         let section = loc.scroll_index();
@@ -2443,6 +2457,10 @@ impl MainWindow {
             && self.reveal_source_cursor(cx)
         {
             honeyamp_ui::keyboard_cursor::show(window, cx);
+            return true;
+        }
+        if matches!(cmd, Command::KeepOffline | Command::KeepListOffline) {
+            self.keep_offline(*cmd == Command::KeepListOffline, cx);
             return true;
         }
         if self.offline_command(cmd, window, cx) {
@@ -2782,12 +2800,19 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     72. * scale
                 };
                 let mut profile = div().flex().items_center().gap_4().pt_3().pb_3().px_3();
-                if artist || heading.artwork.is_some() {
+                let saved = match &loc.request {
+                    Request::Detail { id, .. } if offline::local(&loc.request) => Some(id),
+                    _ => None,
+                };
+                if artist || heading.artwork.is_some() || saved.is_some_and(|id| s.offline.images.has(id)) {
                     let radius = if artist { side / 2. } else { 12. };
                     let mut tile =
                         div().size(px(side)).flex_none().rounded(px(radius)).bg(p.white(0.06)).overflow_hidden();
-                    if let Some((image, opacity)) =
-                        heading.artwork.as_ref().and_then(|url| s.artwork.image(url, window, cx))
+                    if let Some((image, opacity)) = heading
+                        .artwork
+                        .as_ref()
+                        .and_then(|url| s.artwork.image(url, window, cx))
+                        .or_else(|| saved.and_then(|id| s.offline.images.image(id, window, cx)))
                     {
                         tile = tile.child(img(image).size_full().rounded(px(radius)).opacity(opacity));
                     } else if artist {
@@ -2984,7 +3009,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             }
             let body = div().relative().flex_1().min_h_0();
             let mut list = body.id("source-items").overflow_y_scroll().track_scroll(&loc.native.scroll);
-            let artwork = loc.page.items.iter().any(|item| item.artwork.is_some() || item.kind == Kind::Track);
+            let local = offline::local(&loc.request);
+            let artwork = local || loc.page.items.iter().any(|item| item.artwork.is_some() || item.kind == Kind::Track);
             let ranked = loc.page.items.iter().any(|item| item.rank.is_some());
             if count == 0 {
                 let message = match notice {
@@ -3139,9 +3165,12 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                             .rounded_md()
                             .when(featured, |tile| tile.rounded_full())
                             .overflow_hidden();
-                        if let Some((image, opacity)) =
+                        let image = if local {
+                            s.offline.images.image(&item.id, window, cx)
+                        } else {
                             item.artwork.as_ref().and_then(|u| s.artwork.image(u, window, cx))
-                        {
+                        };
+                        if let Some((image, opacity)) = image {
                             tile = tile.child(
                                 img(image)
                                     .size_full()
@@ -3157,10 +3186,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         }
                         row = row.child(tile);
                     }
-                    let unavailable = item.kind == Kind::Track && !item.play && offline::local(&loc.request);
+                    let unavailable = item.kind == Kind::Track && !item.play && local;
+                    let collection = local && matches!(item.kind, Kind::Album | Kind::Playlist);
                     let title = div()
                         .truncate()
-                        .when(playing.is_some(), |title| title.font_weight(FontWeight::SEMIBOLD))
+                        .when(playing.is_some() || collection, |title| title.font_weight(FontWeight::SEMIBOLD))
                         .when(unavailable, |title| title.text_color(p.text_2))
                         .when(subject_row == Some(i), |title| title.text_color(accent));
                     let title = title.when(featured, |title| {
@@ -3171,6 +3201,29 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                             .line_height(px(text::HEADING.line))
                     });
                     let title = rated_title(title.child(item.title.clone()), item.explicit, p.text_2);
+                    let title = if collection {
+                        let label = if item.kind == Kind::Album { "app-album" } else { "queue-playlist" };
+                        div()
+                            .flex()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .rounded(px(4.))
+                                    .px_1()
+                                    .bg(p.white(0.11))
+                                    .text_size(px(10.))
+                                    .line_height(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(accent)
+                                    .child(tr(label)),
+                            )
+                            .child(title)
+                            .into_any_element()
+                    } else {
+                        title.into_any_element()
+                    };
                     let mut labels = div().flex_1().min_w_0().child(title);
                     if let Some(sub) = &item.subtitle
                         && !loc.page.heading.as_ref().is_some_and(|heading| &heading.title == sub)
@@ -3212,7 +3265,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .child(duration(ms as f32 / 1000.0)),
                         );
                     }
-                    if item.kind == Kind::Track || playable && item.kind != Kind::Station {
+                    if collection {
+                        row = row.child(icon(Icon::ChevronRight, 14., p.text_2));
+                    } else if item.kind == Kind::Track || playable && item.kind != Kind::Station {
                         // Reserve the same space on every track so durations stay aligned as playback moves.
                         let glyph = match playing {
                             None if item.kind == Kind::Track => None,

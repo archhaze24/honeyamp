@@ -9,6 +9,11 @@ CREATE TABLE IF NOT EXISTS offline_cache (
     version BLOB NOT NULL UNIQUE, size INTEGER NOT NULL, block INTEGER NOT NULL,
     PRIMARY KEY (scope,id)
 );
+CREATE TABLE IF NOT EXISTS offline_cache_art (
+    version BLOB PRIMARY KEY, source BLOB NOT NULL, image BLOB NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS offline_cache_art_removed AFTER DELETE ON offline_cache
+BEGIN DELETE FROM offline_cache_art WHERE version=OLD.version; END;
 CREATE TABLE IF NOT EXISTS offline_parts (
     entry BLOB PRIMARY KEY, version BLOB NOT NULL, expires INTEGER NOT NULL
 );
@@ -41,6 +46,7 @@ pub(crate) struct CacheRecord {
     grant: Grant,
     id: String,
     metadata: Vec<u8>,
+    cover: Option<([u8; 32], [u8; 32])>,
 }
 
 impl CacheRecord {
@@ -49,7 +55,12 @@ impl CacheRecord {
             return Err(super::Error::Denied);
         }
         let metadata = grant.metadata(track)?;
-        Ok(Self { grant, id: track.id.clone(), metadata })
+        Ok(Self { grant, id: track.id.clone(), metadata, cover: None })
+    }
+
+    pub(crate) fn with_cover(mut self, cover: Option<([u8; 32], [u8; 32])>) -> Self {
+        self.cover = cover;
+        self
     }
 
     pub(crate) fn current(&self, db: &Connection) -> rusqlite::Result<bool> {
@@ -74,17 +85,39 @@ impl CacheRecord {
         // The first range fixes the representation. A late reply for an old
         // version must not replace a more recent first range.
         if part.block == 0 || entry == &super::key(&[&part.version, &0u64.to_le_bytes()]) {
-            db.execute(
-                "DELETE FROM entries WHERE id IN (SELECT entry FROM offline_parts JOIN offline_cache USING(version)
-                    WHERE scope=?1 AND id=?2 AND version!=?3)",
-                params![self.grant.scope, self.id, part.version],
-            )?;
+            let previous: Option<[u8; 32]> = db
+                .query_row(
+                    "SELECT version FROM offline_cache WHERE scope=?1 AND id=?2 AND version!=?3",
+                    params![self.grant.scope, self.id, part.version],
+                    |row| row.get(0),
+                )
+                .optional()?;
             db.execute(
                 "INSERT INTO offline_cache(scope,id,metadata,version,size,block) VALUES(?1,?2,?3,?4,?5,?6)
                  ON CONFLICT(scope,id) DO UPDATE SET metadata=excluded.metadata,version=excluded.version,
                     size=excluded.size,block=excluded.block",
                 params![self.grant.scope, self.id, self.metadata, part.version, part.size as i64, part.block as i64],
             )?;
+            // A library created before cover references were added can still be
+            // resumed without an online grant renewal or a schema upgrade.
+            if (previous.is_some() || self.cover.is_some()) && db.table_exists(None, "offline_cache_art")? {
+                if let Some(old) = previous {
+                    db.execute("DELETE FROM offline_cache_art WHERE version=?1", [old])?;
+                }
+                if let Some((source, image)) = self.cover {
+                    db.execute(
+                        "INSERT OR REPLACE INTO offline_cache_art(version,source,image) VALUES(?1,?2,?3)",
+                        params![part.version, source, image],
+                    )?;
+                }
+            }
+            // Switch versions before retiring the old parts so the track keeps its cover.
+            if let Some(version) = previous {
+                db.execute(
+                    "DELETE FROM entries WHERE id IN (SELECT entry FROM offline_parts WHERE version=?1)",
+                    [version],
+                )?;
+            }
         }
         Ok(db.execute(
             "INSERT INTO offline_parts(entry,version,expires)

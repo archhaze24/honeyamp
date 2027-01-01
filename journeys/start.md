@@ -201,7 +201,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Hold a for automatic builds or u for daily checks. Each press changes just one choice once. Enter saves. Esc declines the offers. Restart. Check both choices, the track, position and volume.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L260) · [Settings](settings.md) · [Queue](queue.md) · [Files and history](files.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L261) · [Settings](settings.md) · [Queue](queue.md) · [Files and history](files.md)
 
 ### A13
 

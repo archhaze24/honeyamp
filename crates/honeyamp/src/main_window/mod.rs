@@ -1404,6 +1404,9 @@ impl MainWindow {
         }
         match command {
             Command::Sync => self.sync_collection(cx),
+            Command::KeepOffline | Command::KeepListOffline => {
+                return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+            }
             Command::TrackWave => {
                 if !self.track_station(self.key_context(window, cx), cx).is_some_and(|station| station.start(cx)) {
                     return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
@@ -4565,6 +4568,7 @@ fn grid_cursor_action(command: &Command) -> bool {
             | Command::OpenFolder
             | Command::CopyFile
             | Command::Download
+            | Command::KeepOffline
             | Command::CopyOriginal
             | Command::CopySelection
             | Command::PlayAlbum

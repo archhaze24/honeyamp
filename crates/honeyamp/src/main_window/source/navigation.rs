@@ -18,6 +18,7 @@ enum Control {
     Destination(usize),
     Play { shuffle: bool },
     Track(Command),
+    Offline(offline::Save),
     Action(String),
 }
 
@@ -54,6 +55,9 @@ impl Browser {
         {
             controls.push((tr("ui-play").into(), Control::Play { shuffle: false }));
             controls.push((tr("platform-shuffle").into(), Control::Play { shuffle: true }));
+        }
+        if let Some(save) = self.save_heading() {
+            controls.push((tr(save.label()).into(), Control::Offline(save)));
         }
         if let Some(item) = loc.page.subject.as_deref()
             && let Some(provider) = &self.selected
@@ -124,7 +128,8 @@ impl MainWindow {
     pub(super) fn subject_menu(&mut self, position: impl Into<MenuAnchor>, cx: &mut Context<Self>) {
         use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
         let Some(loc) = &self.source.current else { return };
-        let Some(subject) = loc.page.subject.as_deref() else { return };
+        let heading = loc.offline_heading();
+        let Some(subject) = loc.page.subject.as_deref().or(heading.as_ref()) else { return };
         let Some(source) = &self.source.selected else { return };
         let mut items = Vec::new();
         if !self.source.showing_offline()
@@ -153,9 +158,19 @@ impl MainWindow {
             honeyamp_core::keymap::Context::Album,
             cx,
         ));
-        items.extend(shortcuts::export_menu(source, subject, cx));
+        if loc.page.subject.is_some() {
+            items.extend(shortcuts::export_menu(source, subject, cx));
+        }
+        let offline =
+            self.offline_menu(heading.as_ref().unwrap_or(subject), loc.offline_hint(heading.is_some(), cx), cx);
+        let tracks_offline = !offline.is_empty();
+        items.extend(offline);
         if !items.is_empty() {
-            ContextMenu::new(position, items).present(&mut self.context_menu, cx);
+            let menu = ContextMenu::new(position, items);
+            if tracks_offline {
+                self.source.offline.menu = menu.handle();
+            }
+            menu.present(&mut self.context_menu, cx);
             cx.notify();
         }
     }
@@ -282,6 +297,18 @@ impl MainWindow {
         } else {
             None
         };
+        if let Control::Offline(save) = control {
+            loc.focus_navigation(Some(index), cx);
+            let anchor = loc.menu_anchor(cx);
+            self.focus_grid(window, cx);
+            self.center.update(cx, |_, cx| cx.notify());
+            if save.can_start() {
+                self.keep_offline(true, cx);
+            } else {
+                self.subject_menu(anchor, cx);
+            }
+            return;
+        }
         loc.focus_navigation(None, cx);
         self.center.update(cx, |_, cx| cx.notify());
         match control {
@@ -320,7 +347,7 @@ impl MainWindow {
                 self.focus_grid(window, cx);
                 return;
             }
-            Control::Destination(_) => {}
+            Control::Destination(_) | Control::Offline(_) => {}
         }
         if let Some(Request::Detail { id, .. }) = destination {
             if let Some(provider) = self.source.selected.clone() {
@@ -351,9 +378,9 @@ impl MainWindow {
         }
         let controls = self.source.controls(cx);
         let count = controls.len();
-        let split = controls
-            .iter()
-            .position(|(_, control)| matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)));
+        let split = controls.iter().position(|(_, control)| {
+            matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_) | Control::Offline(_))
+        });
         let Some(loc) = self.source.current.as_mut() else { return false };
         if count == 0 {
             return false;
@@ -540,8 +567,15 @@ pub(super) fn header(
                 })
                 .into_any_element()
         } else {
-            Button::new(("source-navigation", i), std::mem::take(title))
-                .style(style)
+            let mut button = Button::new(("source-navigation", i), std::mem::take(title)).style(style);
+            if let Control::Offline(save) = control {
+                button = if save.can_start() {
+                    button.icon(Icon::ArrowDown).shortcut(loc.offline_hint(true, cx))
+                } else {
+                    button.icon(Icon::ChevronDown)
+                };
+            }
+            button
                 .on_click(move |_, w, cx| {
                     pick.update(cx, |m, cx| m.follow_navigation(i, w, cx));
                 })

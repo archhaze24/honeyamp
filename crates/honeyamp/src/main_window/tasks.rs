@@ -27,7 +27,7 @@ use super::MainWindow;
 use super::feedback::NOTE_TIME;
 use crate::dispatch::{self, Action, Origin};
 
-fn progress_counts(done: u64, total: u64) -> String {
+pub(super) fn progress_counts(done: u64, total: u64) -> String {
     honeyamp_i18n::format("card-progress", &[("done", task::count(done).into()), ("total", task::count(total).into())])
 }
 
@@ -205,7 +205,8 @@ impl MainWindow {
     }
 
     pub(crate) fn refresh_task(&mut self, cx: &mut Context<Self>) {
-        let chip = crate::api::background_chip(cx).or_else(|| self.player_task.clone());
+        let chip =
+            self.offline_chip(cx).or_else(|| crate::api::background_chip(cx)).or_else(|| self.player_task.clone());
         self.player_bar.update(cx, |bar, cx| bar.set_task(chip, cx));
     }
 
