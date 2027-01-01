@@ -20,6 +20,7 @@ command-seek = 曲の指定時刻に移動、または秒数を指定して早�
 command-seek-line = 同期歌詞の次の行に進むか、現在の行または前の行の先頭に戻る
 command-volume = 音量を0～100で指定、または + と - で調節
 command-mute = 消音のオン・オフを切り替え
+command-mono = モノラル再生のオン・オフを切り替え
 command-shuffle = 曲単位、アルバム単位、オフからシャッフルモードを指定または順に切り替え
 command-repeat = リピートモードを選択または切り替える
 command-play-album = キューを置き換えて選択したアルバムを最初から再生

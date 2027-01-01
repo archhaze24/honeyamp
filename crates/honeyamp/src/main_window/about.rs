@@ -5,8 +5,8 @@
 //! runs it. The mouse works too. Thanks turns the card into the Thanks
 //! card: the friends who tested honeyamp (from `assets/thanks.toml`), what inspired it
 //! and the main libraries it is built with, with a count of the other crates taken
-//! from `Cargo.lock` when it was built. There the keys walk the rows, each a link, and
-//! the list follows; Escape goes back to the About card, and Escape again closes it.
+//! from `Cargo.lock` when it was built. The cursor moves between Back and the links.
+//! Escape returns to About. Press it again to close the card.
 //!
 //! Both cards have the colours of the rest of the window: the ground of the command
 //! palette and the accent of the cover that plays (neutral for a colourless cover),
@@ -379,6 +379,31 @@ impl ThanksRow {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThanksFocus {
+    Back,
+    Link(usize),
+}
+
+impl ThanksFocus {
+    fn step(current: Option<Self>, forward: bool) -> Self {
+        match (current, forward) {
+            (Some(Self::Link(i)), true) => Self::Link((i + 1).min(ThanksRow::all().len() - 1)),
+            (Some(Self::Link(i)), false) if i > 0 => Self::Link(i - 1),
+            (_, true) => Self::Link(0),
+            (_, false) => Self::Back,
+        }
+    }
+
+    // Keep the link slots aligned with the scrollable rows. Back lives in the header.
+    fn slot(self) -> usize {
+        match self {
+            Self::Link(i) => i,
+            Self::Back => ThanksRow::all().len(),
+        }
+    }
+}
+
 /// Which card shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -397,8 +422,7 @@ pub(super) struct AboutState {
     updates: Option<UpdateMotion>,
     /// The action chosen on the About card, initially none.
     link: Option<AboutLink>,
-    /// The row chosen on the Thanks card (into [`ThanksRow::all`]).
-    row: Option<usize>,
+    thanks_focus: Option<ThanksFocus>,
     /// For each row of the Thanks card, its place among the children of the list, to
     /// find it on screen.
     row_children: Vec<usize>,
@@ -429,7 +453,7 @@ impl Default for AboutState {
             heights: Default::default(),
             updates: None,
             link: None,
-            row: None,
+            thanks_focus: None,
             row_children: Vec::new(),
             outlines: Default::default(),
             link_fades: Vec::new(),
@@ -537,7 +561,7 @@ impl AboutState {
             self.link = Some(AboutLink::Thanks);
         } else if at <= 0.5 {
             // A reversal while Thanks is still visible keeps its cursor and scroll.
-            self.row = None;
+            self.thanks_focus = None;
             self.row_children.clear();
             self.row_fades.clear();
             self.glide = None;
@@ -569,7 +593,7 @@ impl AboutState {
     /// Vertical range in list coordinates. The friend links wrap, and their
     /// entire group can be taller than the viewport in a small window.
     fn row_range(&self) -> Option<(f32, f32)> {
-        let row = self.row?;
+        let ThanksFocus::Link(row) = self.thanks_focus? else { return None };
         let child = self.scroll.bounds_for_item(*self.row_children.get(row)?)?;
         let mut top = child.top() - self.scroll.bounds().top();
         let mut height = child.size.height;
@@ -582,6 +606,9 @@ impl AboutState {
     }
 
     fn selected_row_visible(&self) -> bool {
+        if self.thanks_focus == Some(ThanksFocus::Back) {
+            return true;
+        }
         let Some((top, bottom)) = self.row_range() else { return false };
         let offset = f32::from(self.scroll.offset().y);
         row_visible(top + offset, bottom + offset, self.scroll.bounds().size.height.into())
@@ -589,7 +616,7 @@ impl AboutState {
 
     /// Moves the list so that the row chosen shows whole, with some room around it.
     fn follow_row(&mut self, cx: &App) {
-        self.pending_follow = self.row.is_some() && self.row_children.is_empty();
+        self.pending_follow = matches!(self.thanks_focus, Some(ThanksFocus::Link(_))) && self.row_children.is_empty();
         let Some((top, bottom)) = self.row_range() else { return };
         let height = f32::from(self.scroll.bounds().size.height);
         let most = f32::from(self.scroll.max_offset().y).max(0.0);
@@ -602,9 +629,9 @@ impl AboutState {
         let wanted = glide.target().max(bottom + margin - height).min(top - margin);
         // Show the ends of the list without hiding the selection in the edge fades.
         let rows = self.row_children.len();
-        let wanted = match self.row {
-            Some(0) => (bottom + margin.min(28.) - height).clamp(0., top.max(0.)),
-            Some(row) if row + 1 == rows => most.min(top - margin.min(20.)),
+        let wanted = match self.thanks_focus {
+            Some(ThanksFocus::Link(0)) => (bottom + margin.min(28.) - height).clamp(0., top.max(0.)),
+            Some(ThanksFocus::Link(row)) if row + 1 == rows => most.min(top - margin.min(20.)),
             _ => wanted,
         }
         .clamp(0.0, most);
@@ -725,24 +752,19 @@ impl MainWindow {
                 }
             }
             Page::Thanks => {
-                let rows = ThanksRow::all().len();
-                let previous = state.row;
+                let previous = state.thanks_focus;
                 if plain(Key::Escape) {
                     state.turn_to(Page::About, cx);
                 } else if plain(Key::Home) || plain(Key::End) {
-                    state.row = Some(if plain(Key::Home) { 0 } else { rows.saturating_sub(1) });
+                    let index = if plain(Key::Home) { 0 } else { ThanksRow::all().len() - 1 };
+                    state.thanks_focus = Some(ThanksFocus::Link(index));
                     state.follow_row(cx);
                 } else if (back || on) && previous.is_some() && state.glide.is_none() && !state.selected_row_visible() {
                     // The wheel cancels the glide. Let keyboard scrolling finish normally.
                     state.follow_row(cx);
                     cx.default_global::<crate::keyseq::ShortcutPress>().capture(pressed);
                 } else if back || on {
-                    state.row = match (state.row, on) {
-                        (None, true) => Some(0),
-                        (None, false) => None,
-                        (Some(at), true) => Some((at + 1).min(rows.saturating_sub(1))),
-                        (Some(at), false) => Some(at.saturating_sub(1)),
-                    };
+                    state.thanks_focus = Some(ThanksFocus::step(previous, on));
                     state.follow_row(cx);
                 } else if plain(Key::Enter) {
                     // A wheel scroll can hide the chosen link. Reveal it before
@@ -752,10 +774,15 @@ impl MainWindow {
                         || !state.selected_row_visible()
                     {
                         state.follow_row(cx);
-                    } else if let Some(url) =
-                        state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
-                    {
-                        cx.open_url(&url);
+                    } else if let Some(focus) = previous {
+                        match focus {
+                            ThanksFocus::Back => state.turn_to(Page::About, cx),
+                            ThanksFocus::Link(i) => {
+                                if let Some(url) = ThanksRow::all()[i].url() {
+                                    cx.open_url(&url);
+                                }
+                            }
+                        }
                     }
                 } else {
                     return false;
@@ -892,7 +919,9 @@ impl MainWindow {
             }
             let (fades, count, selected) = match page {
                 Page::About => (&mut state.link_fades, AboutLink::ALL.len(), state.link.map(|link| link as usize)),
-                Page::Thanks => (&mut state.row_fades, ThanksRow::all().len(), state.row),
+                Page::Thanks => {
+                    (&mut state.row_fades, ThanksRow::all().len() + 1, state.thanks_focus.map(ThanksFocus::slot))
+                }
             };
             fades.resize(count, Tween::fixed(0.0));
             let clock = Clock::global(cx);
@@ -1414,7 +1443,7 @@ fn thanks_card(
                 if !this.about || !this.about_state.accepts_links(Page::Thanks, Clock::global(cx).now()) {
                     return;
                 }
-                this.about_state.row = at;
+                this.about_state.thanks_focus = at.map(ThanksFocus::Link);
                 this.about_state.glide = None;
                 this.about_state.pending_follow = false;
                 if let Some(url) = target.url() {
@@ -1588,7 +1617,6 @@ fn thanks_card(
                 .pb(px(6.0))
                 .children(children),
         )
-        .children(cursor.overlay(radius, palette))
         .child(div().absolute().left_0().right_0().top_0().h(px(20.0)).opacity(above).bg(linear_gradient(
             180.0,
             linear_color_stop(ground(palette), 0.0),
@@ -1610,8 +1638,12 @@ fn thanks_card(
         .rounded_full()
         .shadow(theme::glow(icon_light(glow, 0.7, palette), 7.0, 2.0 + 2.0 * glow))
         .child(app_icon(image, SMALL_ICON, 8.0, ambience.lift()).absolute().top_0().left_0());
+    let back_slot = ThanksFocus::Back.slot();
+    let back_fill = palette.white(0.045 + 0.06 * cursor.strength(back_slot));
     let back = div()
         .id("thanks-back")
+        .relative()
+        .when(cursor.selected == Some(back_slot), |d| d.child(cursor.outline.marker()))
         .size(px(30.))
         .flex_none()
         .flex()
@@ -1640,7 +1672,7 @@ fn thanks_card(
         .items_center()
         .gap(px(if narrow { 6. } else { 12. }))
         .px(px(8.0))
-        .child(HoverTint::new(back, palette.white(0.045), palette.white(0.105)))
+        .child(HoverTint::new(back, back_fill, palette.white(0.105)))
         .when(!narrow, |header| header.child(small_icon))
         .child(
             div()
@@ -1665,6 +1697,7 @@ fn thanks_card(
                 ),
         );
     let card = div()
+        .relative()
         .flex()
         .flex_col()
         .px(px(14.0))
@@ -1674,6 +1707,7 @@ fn thanks_card(
         .child(header)
         .child(div().mt(px(14.0)).mx(px(8.0)).h(px(1.0)).bg(palette.white(0.08)))
         .child(list)
+        .children(cursor.overlay(radius, palette))
         .child(
             div()
                 .h(px(THANKS_FOOTER))
@@ -1819,13 +1853,13 @@ mod tests {
             let thanks = state.visible_page(late);
             assert_eq!(thanks.0, Page::Thanks);
             assert!(thanks.1 > 0.0 && thanks.1 < 1.0);
-            state.row = Some(3);
+            state.thanks_focus = Some(ThanksFocus::Link(3));
             state.turn_at(Page::About, &clock, late);
             assert_eq!(state.visible_page(late), thanks);
             assert!(!state.accepts_links(Page::Thanks, late));
             assert!(!state.accepts_links(Page::About, late));
             state.turn_at(Page::Thanks, &clock, Time(1.27));
-            assert_eq!(state.row, Some(3));
+            assert_eq!(state.thanks_focus, Some(ThanksFocus::Link(3)));
             assert_eq!(state.visible_page(Time(1.4)), (Page::Thanks, 1.0));
         }
     }
@@ -1885,6 +1919,26 @@ mod tests {
         // The file in the repository reads.
         let shipped = read_friends(include_str!("../../assets/thanks.toml"));
         assert!(shipped.iter().all(|friend| !friend.name.is_empty()));
+    }
+
+    #[test]
+    fn back_is_one_step_above_the_first_link_and_never_scrolls_with_it() {
+        use ThanksFocus::{Back, Link};
+
+        let last = Link(ThanksRow::all().len() - 1);
+        assert_eq!(ThanksFocus::step(None, true), Link(0));
+        assert_eq!(ThanksFocus::step(None, false), Back);
+        assert_eq!(ThanksFocus::step(Some(Link(0)), false), Back);
+        assert_eq!(ThanksFocus::step(Some(Back), false), Back);
+        assert_eq!(ThanksFocus::step(Some(Back), true), Link(0));
+        assert_eq!(ThanksFocus::step(Some(last), true), last);
+        assert_ne!(Back.slot(), last.slot());
+
+        let mut state = AboutState { page: Page::Thanks, thanks_focus: Some(Back), ..Default::default() };
+        assert!(state.selected_row_visible());
+        assert_eq!(state.row_range(), None);
+        state.turn_at(Page::About, &Clock::new(), Time(1.));
+        assert_eq!(state.link, Some(AboutLink::Thanks));
     }
 
     #[test]

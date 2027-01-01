@@ -53,7 +53,7 @@ impl SoundWindow {
         match result {
             Ok(preset) => {
                 self.modal = Some(Modal::Preview(Box::new(preset)));
-                self.index = 0;
+                self.choice_cursor = super::overlay::ChoiceCursor::new(0);
                 self.enter(cx);
             }
             Err(error) => self.message = Some(error),

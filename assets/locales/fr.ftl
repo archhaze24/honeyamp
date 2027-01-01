@@ -20,6 +20,7 @@ command-seek = Aller à un instant précis du morceau ou avancer ou reculer de q
 command-seek-line = Passer à la ligne suivante des paroles synchronisées ou revenir au début de la ligne en cours ou de la précédente
 command-volume = Régler le volume de 0 à 100 ou l’ajuster avec + ou -
 command-mute = Couper ou rétablir le son
+command-mono = Activer ou désactiver le son mono
 command-shuffle = Choisir ou faire défiler les modes de lecture aléatoire par morceau, par album ou désactivée
 command-repeat = Choisir ou changer le mode de répétition
 command-play-album = Remplacer la file et lire l’album sélectionné depuis le début

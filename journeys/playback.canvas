@@ -454,7 +454,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Open Sound\n\n`ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W`\n\nPress ge, choose ⋯ → Sound or run :eq.\n\n**Response** Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.\n\n◌ Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L110) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
+      "text": "### Open Sound\n\n`ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W`\n\nPress ge, choose ⋯ → Sound or run :eq.\n\n**Response** Sound opens separately. Parametric is on the left. On first use, Parametric is selected and Auto is off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.\n\n◌ Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel. · [[playback#R29|R29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L109) · [[window.canvas|Window and focus]] · [[settings.canvas|Settings]] · [[search.canvas|Search and commands]]"
     },
     {
       "id": "R30",
@@ -472,7 +472,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Edit a filter\n\n`m · a · Enter · h j k l · J K · f · t · Del · Esc · A · R`\n\nIn Parametric, press a to add a band. Press Enter on its point.\n\n**Response** A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.\n\n◌ Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. With Reduce Motion the graph jumps to the new value. · [[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72)"
+      "text": "### Edit a filter\n\n`m · a · Enter · h j k l · J K · f · t · Del · Esc · A · R`\n\nIn Parametric, press a to add a band. Press Enter on its point.\n\n**Response** A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.\n\n◌ Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. Press f. Tap j, hold it past Notch and reverse with k. The outline, fill and Enter key move together and wrap at the ends. Enter picks the last row you reached. Esc keeps the previous filter. With Reduce Motion the graph and highlight update immediately. · [[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72)"
     },
     {
       "id": "R32",
@@ -481,7 +481,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Adjust compression and Mono\n\n`] · h j k l · Enter · Esc · c · B · o · R`\n\nPress ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.\n\n**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.\n\n◌ Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L495)"
+      "text": "### Adjust compression and Mono\n\n`] · h j k l · Enter · Esc · c · B · o · R`\n\nPress ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.\n\n**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono or run `:mono` in the player. Press B to compare without EQ and compression.\n\n◌ Press c twice. The chart fades between Preview and Output without showing both labels at once. Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L498)"
     },
     {
       "id": "R33",
@@ -499,7 +499,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Load and save presets\n\n`p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc`\n\nPress p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.\n\n**Response** Use j or k to choose EQ only or all effects. Press Enter, name the preset and press Enter again. All effects also saves the compressor, Mono, speed and pitch.\n\n◌ Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc cancels deletion and keeps the query and row. Reduce Motion skips travel. · [[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L227) · [[settings.canvas|Settings]]"
+      "text": "### Load and save presets\n\n`p · Ctrl+j · Ctrl+k · Enter · s · Ctrl+d · k · Delete · Esc`\n\nPress p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.\n\n**Response** Use j or k to choose EQ only or all effects. Press Enter, name the preset and press Enter again. All effects also saves the compressor, Mono, speed and pitch.\n\n◌ Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. The Ctrl+d hint fades with the highlight. The checkmark stays beside the active preset. Both sides of the outline stay visible at the ends. Press Ctrl+d from search or click the bin. The background stays dim. Esc keeps the query and row. Press Ctrl+d again, then k and Enter. The search stays open with the next match selected, or the previous one at the end. Reduce Motion skips travel. · [[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L236) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R35",
@@ -508,7 +508,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Preview a headphone profile\n\n`gE · Esc · p · Enter`\n\nConnect recognized headphones. Click Preview or press gE.\n\n**Response** The suggestion stays for 30 seconds. After it disappears, gE still previews the match for the current output. With no match, it opens AutoEq search. Only Apply changes playback.\n\n◌ The suggestion rises above the player bar and fades. With Reduce Motion it only fades. · [[playback#R35|R35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/catalogue.rs#L257) · [[settings.canvas|Settings]]"
+      "text": "### Preview a headphone profile\n\n`gE · Esc · p · Ctrl+j · Ctrl+k · Enter`\n\nConnect recognized headphones. Click Preview or press gE.\n\n**Response** The suggestion stays for 30 seconds. After it disappears, gE still previews the match for the current output. With no match, it opens AutoEq search. Only Apply changes playback.\n\n◌ The suggestion rises above the player bar and fades. With Reduce Motion it only fades. In AutoEq search, press Ctrl+j and Ctrl+k. Each row keeps its arrow as the highlight moves. Enter opens the preview. Esc leaves the sound unchanged. · [[playback#R35|R35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/catalogue.rs#L257) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R36",
@@ -526,7 +526,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Check the signal path\n\n`i · j k · Home · End · Esc`\n\nPress ge in the player. Press i or click the output name in Sound.\n\n**Response** Check the format, effects, automatic limiter, output rate, channel count and delay. With no track loaded, Track reads Nothing playing. Press Esc to return to the same control and scroll position.\n\n◌ Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path. Return with i to the same control and scroll position. While comparing, check that Preamp shows Bypassed. · [[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L722)"
+      "text": "### Check the signal path\n\n`i · j k · Home · End · Esc`\n\nPress ge in the player. Press i or click the output name in Sound.\n\n**Response** Check the format, effects, automatic limiter, output rate, channel count and delay. With no track loaded, Track reads Nothing playing. Press Esc to return to the same control and scroll position.\n\n◌ Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path. Return with i to the same control and scroll position. While comparing, check that Preamp shows Bypassed. · [[playback#R37|R37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L720)"
     },
     {
       "id": "R38",
@@ -535,7 +535,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Exchange a preset\n\n`p · Tab · Enter`\n\nPress `p`. Use Tab to reach Export, then Enter. Choose Equalizer only. Export twice to a new folder, first as Test.txt and then as Test.json.\n\n**Response** Use `p` → Import to preview each file. Test.txt shows Test and Test.json shows Amber. Check the band count and preamp. Apply saves a preset and changes the sound. Esc cancels.\n\n[[playback#R38|R38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83)"
+      "text": "### Exchange a preset\n\n`p · j k · Enter · Esc`\n\nPress `p` and click Export. Use j or k to select Equalizer only and press Enter. Export twice to a new folder, first as Test.txt and then as Test.json.\n\n**Response** Use `p` → Import to preview each file. Test.txt shows Test and Test.json shows Amber. Check the band count and preamp. Apply saves a preset and changes the sound. Esc cancels.\n\n◌ Move between Apply and Cancel in the preview. The outline and Enter move together. Press Esc during the transition. Nothing is imported. With Reduce Motion the outline moves instantly. · [[playback#R38|R38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83)"
     },
     {
       "id": "R39",
@@ -563,7 +563,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L798) · [[settings.canvas|Settings]]"
+      "text": "### Dismiss an import error\n\n`p · Esc · Tab`\n\nPress `p` and choose Import. Open a .txt file with two blank lines followed by `Filter 1: ON UNKNOWN`.\n\n**Response** The message says line 3. Music continues with the same EQ. Click the middle of the message. Check the band number and values you noted.\n\n◌ The message fades in with either motion setting. · [[playback#R41|R41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L796) · [[settings.canvas|Settings]]"
     }
   ],
   "edges": [

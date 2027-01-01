@@ -11,7 +11,7 @@
 //!
 //! For a [`Change`], a sign marks a relative step. `seek +10` skips ten seconds ahead,
 //! `seek 10` goes to 0:10. A leading `=` sets an absolute value (`lyrics-offset =-0.5`).
-//! [Sound commands](sound) always set absolute values, including `pitch -3` and `eq gain +2`.
+//! Numeric [sound commands](sound) set absolute values, including `pitch -3` and `eq gain +2`.
 //!
 //! Commands that act on "the selection" (`play-next`, `queue-add`, `open`, `activate`,
 //! `play-from-line`) leave it to the UI to say what is selected in the focused area.

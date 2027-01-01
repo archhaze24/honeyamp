@@ -41,7 +41,7 @@ impl<'a> Values<'a> {
         use Parameter::*;
         let line = line.trim();
         let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-        if !matches!(name, "eq" | "compressor" | "speed" | "dsp" | "tempo" | "pitch" | "rate") {
+        if !matches!(name, "eq" | "compressor" | "mono" | "speed" | "dsp" | "tempo" | "pitch" | "rate") {
             return None;
         }
         let s = &self.session.now.settings;
@@ -86,6 +86,7 @@ impl<'a> Values<'a> {
             ("eq", "gain") if band.kind.uses_gain() => Gain,
             ("eq", "freq") if parametric => Frequency,
             ("eq", "q") if parametric => Q,
+            ("mono", _) => return toggle(action, s.mono),
             ("dsp", "mono") => return toggle(value, s.mono),
             ("compressor", "" | "on" | "off") => return toggle(action, s.compressor.enabled),
             ("compressor", "threshold") => Threshold,
@@ -128,13 +129,23 @@ mod tests {
             ("eq filter bell", "✓"),
             ("eq filter peak", "✓"),
             ("eq parametric", "✓"),
+            ("mono", tr("card-off")),
+            ("mono off", "✓"),
             ("dsp mono off", "✓"),
             ("compressor off", "✓"),
         ] {
             assert_eq!(values.state(line).as_deref(), Some(expected), "{line}");
         }
-        for line in ["eq band 3", "eq graphic", "eq filter notch", "eq assign off", "dsp mono on", "speed nope", "next"]
-        {
+        for line in [
+            "eq band 3",
+            "eq graphic",
+            "eq filter notch",
+            "eq assign off",
+            "mono on",
+            "dsp mono on",
+            "speed nope",
+            "next",
+        ] {
             assert_eq!(values.state(line), None, "{line}");
         }
     }

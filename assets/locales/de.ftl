@@ -20,6 +20,7 @@ command-seek = Zu einer Zeit im Titel oder um Sekunden vor oder zurück springen
 command-seek-line = Zur nächsten synchronisierten Textzeile oder zum Anfang dieser oder der vorherigen Zeile springen
 command-volume = Lautstärke von 0 bis 100 einstellen oder mit + oder - ändern
 command-mute = Ton aus- oder einschalten
+command-mono = Mono-Wiedergabe ein- oder ausschalten
 command-shuffle = Zufallswiedergabe für Titel oder Alben wählen, wechseln oder ausschalten
 command-repeat = Wiederholungsmodus auswählen oder wechseln
 command-play-album = Warteschlange ersetzen und gewähltes Album von Anfang an spielen

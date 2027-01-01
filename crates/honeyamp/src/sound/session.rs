@@ -295,8 +295,27 @@ mod tests {
     use honeyamp_core::command::sound::Parameter;
 
     fn command(session: &mut Session, text: &str) {
-        let (name, args) = text.split_once(' ').unwrap();
+        let (name, args) = text.split_once(' ').unwrap_or((text, ""));
         session.command(&SoundCommand::parse(name, args).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn mono_toggles_the_current_mix_and_shares_history_with_dsp() {
+        let mut s = Session::new(SoundLibrary::default());
+        let original = s.now.settings.clone();
+        command(&mut s, "mono");
+        assert!(s.now.settings.mono);
+        command(&mut s, "mono on");
+        command(&mut s, "eq undo");
+        assert_eq!(s.now.settings, original);
+        command(&mut s, "eq redo");
+        assert!(s.now.settings.mono);
+        command(&mut s, "mono");
+        assert_eq!(s.now.settings, original);
+        command(&mut s, "dsp mono on");
+        assert!(s.now.settings.mono);
+        command(&mut s, "mono off");
+        assert_eq!(s.now.settings, original);
     }
 
     #[test]

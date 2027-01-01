@@ -20,6 +20,7 @@ command-seek = Lompat ke waktu tertentu dalam lagu atau maju atau mundur sekian 
 command-seek-line = Ke baris lirik tersinkron berikutnya atau kembali ke awal baris ini atau baris sebelumnya
 command-volume = Atur volume dari 0 hingga 100 atau ubah dengan + atau -
 command-mute = Bisukan atau nyalakan suara
+command-mono = Aktifkan atau nonaktifkan audio mono
 command-shuffle = Pilih atau ganti mode acak (lagu, album, nonaktif)
 command-repeat = Pilih atau ganti mode pengulangan
 command-play-album = Ganti antrean dan putar album terpilih dari awal

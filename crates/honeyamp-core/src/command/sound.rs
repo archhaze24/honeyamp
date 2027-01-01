@@ -1,11 +1,11 @@
-//! Sound commands use absolute values, including signed gains and semitone offsets.
+//! Numeric sound settings use absolute values, including signed gains and semitone offsets.
 
 use honeyamp_audio::PlaybackSpeed;
 use honeyamp_audio::dsp::{FilterKind, MAX_BANDS, MIN_GRAPHIC_BANDS};
 use honeyamp_i18n::tr;
 use std::fmt;
 
-use super::ArgSpec;
+use super::{ArgSpec, Switch, args};
 use crate::sound::{EqMode, PresetScope, SoundSettings};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,7 +178,7 @@ pub enum SoundCommand {
     Undo,
     Redo,
     Compressor(bool),
-    Mono(bool),
+    Mono(Switch),
     Nightcore,
     Daycore,
     Set(Parameter, Amount),
@@ -263,7 +263,8 @@ impl SoundCommand {
         match self {
             Open(SoundPage::Equalizer) => "eq",
             Open(SoundPage::Speed) | Link(_) | Remember(_) | ResetSpeed | Nightcore | Daycore => "speed",
-            Open(SoundPage::Info) | Mono(_) | Save(PresetScope::Chain, _) | Export(PresetScope::Chain) => "dsp",
+            Open(SoundPage::Info) | Save(PresetScope::Chain, _) | Export(PresetScope::Chain) => "dsp",
+            Mono(_) => "mono",
             Open(SoundPage::Dynamics) | Compressor(_) => "compressor",
             Set(parameter, _) => match parameter.page() {
                 SoundPage::Speed => parameter.key(),
@@ -299,7 +300,9 @@ impl SoundCommand {
             ("speed", "reset") => ResetSpeed,
             ("speed", "nightcore") => Nightcore,
             ("speed", "daycore") => Daycore,
-            ("dsp", _) if verb == "mono" => Mono(toggle(arg)?),
+            ("mono", "") => Mono(Switch::Toggle),
+            ("mono", _) => Mono(args::choice(args::SWITCHES, text)?),
+            ("dsp", _) if verb == "mono" => Mono(if toggle(arg)? { Switch::On } else { Switch::Off }),
             ("speed", _) if verb == "link" => Link(toggle(arg)?),
             ("speed", _) if verb == "remember" => Remember(toggle(arg)?),
             ("rate", _) => numeric(Rate, text)?,
@@ -374,7 +377,7 @@ impl SoundCommand {
             AutoPreamp => settings.eq_mut().auto_preamp = true,
             Flatten => settings.flatten(),
             Compressor(on) => settings.compressor.enabled = on,
-            Mono(on) => settings.mono = on,
+            Mono(switch) => settings.mono = switch.apply(settings.mono),
             Set(p, amount) => p.apply(amount.get(), settings, *selected)?,
             Link(on) => {
                 settings.linked = on;
@@ -394,7 +397,7 @@ impl SoundCommand {
         use SoundCommand::*;
         match self {
             Open(SoundPage::Info) => f.write_str(" info"),
-            Open(_) => Ok(()),
+            Open(_) | Mono(Switch::Toggle) => Ok(()),
             AutoEq => f.write_str(" autoeq"),
             Eq(on) | Compressor(on) => write!(f, " {}", state(*on)),
             Graphic(None) => f.write_str(" graphic"),
@@ -415,7 +418,7 @@ impl SoundCommand {
             Link(on) => write!(f, " link {}", state(*on)),
             Remember(on) => write!(f, " remember {}", state(*on)),
             ResetSpeed => f.write_str(" reset"),
-            Mono(on) => write!(f, " mono {}", state(*on)),
+            Mono(switch) => write!(f, " {}", args::switch_name(*switch)),
             Nightcore => f.write_str(" nightcore"),
             Daycore => f.write_str(" daycore"),
             Preset(name) | Save(_, name) => {
@@ -471,6 +474,10 @@ mod tests {
             "dsp speed",
             "dsp dynamics",
             "dsp info",
+            "mono",
+            "mono on",
+            "mono off",
+            "mono toggle",
             "dsp mono on",
             "dsp mono off",
             "speed nightcore",
@@ -535,6 +542,9 @@ mod tests {
             "compressor ratio 21",
             "speed reset now",
             "dsp export path",
+            "mono yes",
+            "mono on off",
+            "dsp mono",
         ] {
             assert!(parse(text).is_err(), "{text}");
         }

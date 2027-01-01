@@ -20,6 +20,7 @@ command-seek = 跳到曲目中的指定时间，或按秒快进、快退
 command-seek-line = 跳到下一行同步歌词，或回到本行或上一行的开头
 command-volume = 将音量设为 0 到 100，或用 + 和 - 调节
 command-mute = 静音或取消静音
+command-mono = 开启或关闭单声道音频
 command-shuffle = 设置或循环切换随机播放模式（曲目、专辑、关闭）
 command-repeat = 选择或切换循环模式
 command-play-album = 替换队列并从头播放所选专辑

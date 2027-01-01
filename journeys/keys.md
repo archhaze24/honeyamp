@@ -182,11 +182,11 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `m · a · Enter · h j k l · J K · f · t · Del · Esc · A · R`   [R31 · Edit a filter](playback.md#r31)
 - `] · h j k l · Enter · Esc · c · B · o · R`   [R32 · Adjust compression and Mono](playback.md#r32)
 - `[ · n · D · R · x · M`   [R33 · Change speed and pitch](playback.md#r33)
-- `p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc`   [R34 · Load and save presets](playback.md#r34)
-- `gE · Esc · p · Enter`   [R35 · Preview a headphone profile](playback.md#r35)
+- `p · Ctrl+j · Ctrl+k · Enter · s · Ctrl+d · k · Delete · Esc`   [R34 · Load and save presets](playback.md#r34)
+- `gE · Esc · p · Ctrl+j · Ctrl+k · Enter`   [R35 · Preview a headphone profile](playback.md#r35)
 - `d`   [R36 · Remember an output](playback.md#r36)
 - `i · j k · Home · End · Esc`   [R37 · Check the signal path](playback.md#r37)
-- `p · Tab · Enter`   [R38 · Exchange a preset](playback.md#r38)
+- `p · j k · Enter · Esc`   [R38 · Exchange a preset](playback.md#r38)
 - `p · Esc · Tab`   [R41 · Dismiss an import error](playback.md#r41)
 
 ## Lyrics and Now Playing
@@ -242,7 +242,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `Shift+F10 → j k → Enter`   [W08 · Context menu](window.md#w08)
 - `g · , · ge · gE`   [W09 · Shortcut hints](window.md#w09)
 - `5j`   [W10 · Command count](window.md#w10)
-- `:about · Enter · h · Enter · Esc · Esc`   [W11 · About the player](window.md#w11)
+- `:about · Enter · h · Enter · j · k · ↑ · Home · End · Esc`   [W11 · About the player](window.md#w11)
 - `,D · :debug · :debug trace 10`   [W12 · Diagnostics](window.md#w12)
 - `Ctrl+⌘+F / F11`   [W14 · Full screen](window.md#w14)
 - `⌘+M · ⌘+H`   [W15 · Hide on macOS](window.md#w15)

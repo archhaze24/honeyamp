@@ -20,6 +20,7 @@ command-seek = Parçada bir zamana git veya belirtilen saniye kadar ileri ya da 
 command-seek-line = Eşzamanlı şarkı sözlerinde sonraki satıra geç veya bu satırın ya da öncekinin başına dön
 command-volume = Sesi 0 ile 100 arasında ayarla veya + ya da - ile değiştir
 command-mute = Sesi kapat veya aç
+command-mono = Mono sesi aç veya kapat
 command-shuffle = Karışık çalma modunu seç veya değiştir (parçalar, albümler, kapalı)
 command-repeat = Tekrar modunu seç veya değiştir
 command-play-album = Sırayı değiştirip seçili albümü baştan çal

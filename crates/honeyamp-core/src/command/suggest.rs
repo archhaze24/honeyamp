@@ -452,6 +452,7 @@ mod tests {
         );
         assert!(found.iter().all(|s| s.kind == SuggestionKind::Argument && s.usage == "toggle-panel <left|right>"));
         assert_eq!(labels("shuffle al"), ["albums"]);
+        assert_eq!(labels("mono "), ["on", "off", "toggle"]);
         assert_eq!(labels("zoom r"), ["reset"]);
         assert_eq!(
             suggest("artist-pictures ", &[]).iter().map(|s| s.line.as_str()).collect::<Vec<_>>(),

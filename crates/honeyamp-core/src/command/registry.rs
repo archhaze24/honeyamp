@@ -449,6 +449,7 @@ static COMMANDS: &[CommandSpec] = &[
         a.required(args::volume).map(Command::Volume)
     }),
     spec("mute", &[], Playback, NO_ARGS, "Mute or unmute", |_| Ok(Command::ToggleMute)),
+    spec("mono", &[], Playback, SWITCH_ARG, "Turn mono audio on or off", sound_command),
     spec("eq", &[], Playback, EQ_ARGS, "Open or adjust the equalizer", sound_command),
     spec("dsp", &[], Playback, DSP_ARGS, "Open Sound or save and export the full sound chain", sound_command),
     spec("speed", &[], Playback, SPEED_ARGS, "Open speed controls, link tempo and pitch or reset both", sound_command),

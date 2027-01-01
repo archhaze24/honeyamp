@@ -108,10 +108,11 @@ impl Browser {
             }
             // Keep one highlight in the viewport even when the new row is still
             // outside the range mounted by the virtual list.
-            let y = self.results.selected as f32 * ROW + f32::from(self.motion.handle.offset().y);
+            let cursor = self.results.selected as f32 * ROW + slide.unwrap_or_default();
+            let y = cursor + f32::from(self.motion.handle.offset().y);
             let highlight = div()
                 .absolute()
-                .top(px(y + slide.unwrap_or_default() + 1.))
+                .top(px(y + 1.))
                 .w_full()
                 .h(px(ROW - 2.))
                 .rounded(px(radius::ROW))
@@ -128,7 +129,7 @@ impl Browser {
                     count,
                     cx.processor(move |view, range: Range<usize>, window, cx| {
                         let Some(browser) = &view.browser else { return Vec::new() };
-                        range.filter_map(|index| browser.result(index, view.rate, p, window, cx)).collect()
+                        range.filter_map(|index| browser.result(index, cursor, view.rate, p, window, cx)).collect()
                     }),
                 )
                 .track_scroll(&self.scroll)
@@ -256,6 +257,7 @@ impl Browser {
     fn result(
         &self,
         index: usize,
+        cursor: f32,
         rate: u32,
         p: Palette,
         window: &mut Window,
@@ -264,7 +266,9 @@ impl Browser {
         let results = &self.results;
         let item = *results.visible.get(index)?;
         let selected = index == results.selected;
-        let title_color = if selected { p.accent_soft } else { p.text };
+        let distance = (cursor - index as f32 * ROW).abs();
+        let amount = (1. - distance / ROW).max(0.);
+        let title_color = mix(p.text, p.accent_soft, amount);
         let preview = |preset: &super::Preset, source: Filter| {
             let mode = if preset.mode == EqMode::Graphic { tr("sound-graphic") } else { tr("sound-parametric") };
             let mut info = format!("{} · {mode}", source.label());
@@ -295,6 +299,15 @@ impl Browser {
             .min_w_0()
             .child(div().truncate().text_size(px(text::BODY.size)).font_weight(FontWeight::MEDIUM).child(title))
             .child(div().truncate().text_color(p.text_2).text_size(px(11.5)).child(subtitle));
+        let mine = matches!(item, Item::Mine(_));
+        let show_delete_key =
+            mine && amount > 0. && super::delete_shortcut(self.focus, &crate::app::state(cx).config.keymap).is_some();
+        let delete_key = || {
+            div()
+                .flex_none()
+                .opacity(amount)
+                .child(Kbd::new(crate::main_window::key_sheet::chord_text(&super::DELETE_PRESET)))
+        };
         let choice = button_surface(("preset-choice", index), p.white(0.), p.white(0.055), window, cx)
             .flex()
             .flex_1()
@@ -308,8 +321,9 @@ impl Browser {
             .child(row(0.).flex_none().w(px(42.)).justify_center().child(image))
             .child(detail)
             .when(active, |row| row.child(div().text_color(p.accent).child("✓")))
-            .when(remote && selected, |row| row.child(div().text_color(p.accent_soft).child(tr("sound-preview"))))
-            .when(remote && !selected, |row| row.child(icon(Icon::ArrowDown, 14., p.text_3)))
+            // Keep the title and checkmark still. Only the visible key expands the bin's click target.
+            .when(mine && !show_delete_key, |row| row.child(delete_key().invisible()))
+            .when(remote, |row| row.child(icon(Icon::ArrowDown, 14., p.text_3)))
             .when(matches!(item, Item::Model(i) if results.recognized[i]), |row| {
                 row.tooltip(|_, cx| Tooltip::view(tr("sound-model"), cx))
             })
@@ -332,7 +346,9 @@ impl Browser {
             let name = results.mine[i].name.clone();
             result = result.child(
                 button_surface(("preset-delete", index), p.white(0.), p.white(0.1), window, cx)
-                    .size(px(30.))
+                    .h(px(30.))
+                    .px(px(6.))
+                    .gap(px(10.))
                     .mr(px(6.))
                     .flex_none()
                     .flex()
@@ -343,6 +359,7 @@ impl Browser {
                     .border_color(p.white(0.))
                     .when(selected && self.focus == Focus::Delete, |d| d.child(self.cursor.marker()))
                     .tooltip(|_, cx| Tooltip::view(tr("sound-delete"), cx))
+                    .when(show_delete_key, |d| d.child(delete_key()))
                     .child(svg().data(DELETE).size(px(15.)).text_color(p.text_2))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.browser_action(Action::Delete(name.clone()), window, cx);

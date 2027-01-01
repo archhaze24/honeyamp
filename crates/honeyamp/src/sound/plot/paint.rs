@@ -273,7 +273,7 @@ impl<'a> Chart<'a> {
         self.label(format!("{frequency}  ·  {value}{q}"), x, y, TextAlign::Center, color);
     }
 
-    pub fn dynamics(&mut self, comp: Compressor) {
+    pub fn dynamics(&mut self, comp: Compressor, enabled: f32) {
         let p = self.palette;
         let scale = |db: f32| (db + 48.) / 48.;
         for db in [-48, -36, -24, -12, 0] {
@@ -290,8 +290,10 @@ impl<'a> Chart<'a> {
         self.trace(&trace);
         self.rule(knee, at(f32::from(knee.x), self.y(0.)), p.accent_wash(0.55), true);
         self.dot(knee, 6., p.accent, p.ground, 2.);
-        let output = if comp.enabled { tr("sound-output") } else { tr("sound-preview") };
-        self.label(format!("{output}  ·  dB"), self.left + 8., self.top + 10., TextAlign::Left, p.accent_soft);
+        // Swap the caption at zero opacity so the two labels never overlap.
+        let output = if enabled >= 0.5 { tr("sound-output") } else { tr("sound-preview") };
+        let color = p.accent_soft.opacity((2. * enabled - 1.).abs());
+        self.label(format!("{output}  ·  dB"), self.left + 8., self.top + 10., TextAlign::Left, color);
         self.label(
             format!("{}  ·  dB", tr("sound-input")),
             self.x(1.) - 8.,

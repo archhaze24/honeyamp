@@ -20,6 +20,7 @@ command-seek = Vai a un punto del brano o avanza o torna indietro di un numero d
 command-seek-line = Passa alla riga successiva del testo sincronizzato o torna all’inizio di questa riga o della precedente
 command-volume = Imposta il volume da 0 a 100 o regolalo con + o -
 command-mute = Disattiva o riattiva l’audio
+command-mono = Attiva o disattiva l'audio mono
 command-shuffle = Scegli o cambia la riproduzione casuale per brano o album, oppure disattivala
 command-repeat = Scegli o cambia la modalità di ripetizione
 command-play-album = Sostituisci la coda e riproduci l’album selezionato dall’inizio

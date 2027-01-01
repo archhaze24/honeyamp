@@ -20,6 +20,7 @@ command-seek = Set time or tack ± seconds
 command-seek-line = Next line or back to this line’s start or the last
 command-volume = Roar 0–100 or trim with + or -
 command-mute = Gag or free the parrot
+command-mono = Let both ears hear the same tune or sail in stereo
 command-shuffle = Dice for shanties, kegs or neither
 command-repeat = Choose what to play again or switch modes
 command-play-album = Clear deck, tap keg

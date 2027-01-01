@@ -148,7 +148,7 @@ with more than 24 bits and Opus files with more than two channels are not suppor
 ## Sound
 
 Press `ge` in the player, `g` followed by `e`. You can also choose **⋯ → Sound** at the top right
-or type `:eq` and press Enter. Hold Shift for a capital letter.
+or type `:eq` and press Enter. Hold Shift for a single capital letter such as `A`. For shortcuts with Ctrl, use Shift only when listed.
 Use `[` and `]` to switch tabs. Shortcuts beside a control work on that tab. Those in the header work on every tab.
 Move left and right with `h` and `l`, down and up with `j` and `k`.
 The arrow keys work too. Moving between controls leaves the sound alone.
@@ -178,7 +178,7 @@ Press Space in the main window to resume your local queue.
 ### Equalizer
 
 The EQ is off on first use. Each band controls a range of frequencies. Gain makes that range louder or quieter.
-Changing a band's gain, frequency or Q turns the EQ on.
+Changing a band's filter type, gain, frequency or Q turns the EQ on.
 **Parametric** starts with five bands at 0 dB, so the sound is unchanged. Each point controls one band.
 Click **Graphic** for sliders at fixed frequencies. Press `m` to switch between the two modes.
 
@@ -198,7 +198,7 @@ To soften a narrow range, try a **Bell** and lower its gain. Scroll over the poi
 to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value. Click **Apply** to keep it or click outside the dialog to cancel.
 To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
 by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
-for hiss or **Notch** to remove a single ringing frequency.
+for hiss or **Notch** to remove a single ringing frequency. The cut filters and **Notch** have no gain control.
 Only the selected mode affects the sound. Switching modes preserves both sets of edits. [Assigning headphones](#presets-and-headphones)
 keeps both sets for that output. Loading an EQ preset selects its mode and leaves the other mode untouched.
 
@@ -249,7 +249,8 @@ A higher **Ratio** reduces them more. At 3 to 1, every 3 dB above the threshold 
 A longer attack delays the reduction. A longer release brings the level back more slowly. Use **Makeup**
 to raise the level after compression.
 
-Press `o` to toggle **Mono**. Both ears hear the same mix, so you can listen with one earbud.
+Press `o` on **Dynamics** or run `:mono` in the main window to switch between mono and stereo.
+In mono, you can hear both channels through one earbud.
 
 The output limiter works even with the compressor off. If a peak would exceed the digital maximum
 of 0 dBFS, the limiter turns both channels down together to preserve the stereo balance.
@@ -272,10 +273,17 @@ To reuse the exact name, delete the old preset first. Deleting it leaves the cur
 On **Equalizer**, click the preset name above the graph or press `p`. Click a built-in or saved preset to apply it.
 Use `Ctrl+j` and `Ctrl+k` to move down and up the results while typing. Press Enter to apply a preset or Esc to close the list.
 If you scroll the selected preset out of view, the first Enter brings it back. Press Enter again to apply it.
+
+To delete a preset from **My presets**, press `Ctrl+d` while searching or click its bin.
+If `Ctrl+d` brings the row back into view, press it again to open the confirmation.
+Press `k` to select **Delete preset**, then Enter to confirm. Esc cancels and keeps the selection.
+Your search stays open. After deletion, honeyamp selects the next match or the previous one at the end of the list.
+If there are no matches left, edit the search to see other presets.
+
 [AutoEq](https://github.com/jaakkopasanen/AutoEq)
 uses headphone measurements to suggest a correction for each model. In the main window, run `:settings`
-and allow network access under **Network**. Back in **Equalizer**, press `p`, use Tab to reach
-**Find headphones** and press Enter to load the list.
+and allow network access under **Network**. Back in **Equalizer**, press `p` and click
+**Find headphones** to load the list.
 Matching happens on your computer. Previously downloaded profiles work offline.
 
 If honeyamp recognizes your headphones, it can offer a match for 30 seconds. In the player,
@@ -311,11 +319,8 @@ Save a preset first to keep your edits.
 All outputs share the compressor, Mono, speed and pitch.
 
 After applying a preset, undo the sound change with Ctrl+Z or Command+Z.
-To delete a saved preset, press `p`, search for it and press Tab until the outline reaches the result.
-Press Delete or click the bin beside it. Press `k` to select **Delete preset**, then Enter to confirm.
-Esc cancels and returns to the same search.
 
-From the preset search field, press Tab to reach **Import** or **Export** and press Enter.
+Click **Import** or **Export** in Presets, or run `:eq import` or `:eq export` in the main window.
 **Import** shows a preview. **Apply** adds it to **My presets** and changes the sound.
 Undo restores the previous sound and keeps the saved preset.
 
@@ -400,8 +405,11 @@ in the original track.
 | Any tab | `R` | Reset the current tab's EQ, compressor or speed and pitch |
 | Equalizer | `b` | Turn EQ on or off |
 | Equalizer | `p`, `s` | Find a preset or save one |
+| Presets | `Ctrl+j`, `Ctrl+k` | Select the next or previous result while typing |
+| Presets | `Ctrl+d` | Ask to delete the selected preset from **My presets** |
 | Equalizer | `m`, `A` | Switch EQ mode or toggle automatic preamp |
-| Equalizer | `a`, `f`, Delete | Add a parametric band, change its filter type or remove it |
+| Equalizer | `a`, Delete | Add or remove a parametric band |
+| Equalizer | `f` | Choose a filter with `j` or `k`, then press Enter |
 | Equalizer | `t` | Turn the selected band on or off |
 | Dynamics | `c`, `o` | Toggle compression or Mono |
 | Speed & pitch | `n`, `D` | Toggle Nightcore at 1.25× or Daycore at 0.8× |

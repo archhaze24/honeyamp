@@ -85,7 +85,6 @@ impl SoundWindow {
         self.keys = Default::default();
         cx.global_mut::<Sound>().session.end_drag();
         self.dismissing = false;
-        self.choice_cursor.reset();
         let clock = Clock::global(cx);
         let now = clock.now();
         let start = if clock.reduce_motion() { 1. } else { 0. };
@@ -105,7 +104,6 @@ impl SoundWindow {
         }
         self.modal = None;
         self.editor = None;
-        self.index = 0;
         self.dismissing = false;
     }
 
@@ -158,13 +156,14 @@ impl SoundWindow {
         } else {
             self.replace_sheet(window, cx);
         }
-        self.index = match &modal {
+        let index = match &modal {
             Modal::Kind => {
                 FILTERS.iter().position(|f| f.0 == self.settings.eq().bands[self.selected].kind).unwrap_or_default()
             }
             Modal::Delete(_) => 1,
             _ => 0,
         };
+        self.choice_cursor = super::overlay::ChoiceCursor::new(index);
         self.modal = Some(modal);
         self.enter(cx);
     }

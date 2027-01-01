@@ -197,19 +197,19 @@ Panels, focus, shortcuts, window size and background playback.
 
 **About the player**
 
-`:about · Enter · h · Enter · Esc · Esc`
+`:about · Enter · h · Enter · j · k · ↑ · Home · End · Esc`
 
 **Start** Main window.
 
 **Event** Run `:about` or choose ⋯ → About honeyamp. Press j for Check for updates or h for the Thanks credits. Press Enter.
 
-**Response** In Thanks, move between links with j and k or jump to the first or last with Home and End. Enter opens the link. If the selection is hidden, the first Enter reveals it.
+**Response** In Thanks, press j for the first link. Press k or ↑ on entry or on the first link to reach Back. Enter on Back returns to About with Thanks selected. Home and End select the first and last links. Enter opens a link. If hidden, the first Enter reveals it.
 
-**Check** Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow at the top left. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.
+**Check** Open Thanks during a check and press End immediately. The last link and footer stay visible. Press Home, k and Enter. Thanks stays selected in About. Reopen it and click the top left arrow. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L798) · [about](commands.md#about) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L825) · [about](commands.md#about) · [Settings](settings.md)
 
-Motion without a recording · One outline moves between buttons, then between individual links in Thanks. Press j then k before it lands. The logo glow stays clear of the list. With Reduce Motion, the outline jumps, the frame skips resizing and "you" and the signature stay still.
+Motion without a recording · One outline moves between buttons in About. In Thanks, press j, k, then j before it lands. The outline crosses the divider between Back and the first link without a break. The logo glow stays clear of the list. With Reduce Motion, the outline jumps, the frame skips resizing and "you" and the signature stay still.
 
 ### W12
 

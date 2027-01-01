@@ -20,6 +20,7 @@ command-seek = Jump to a time in the track or skip ahead or back by seconds
 command-seek-line = Jump to the next line of synced lyrics or back to the start of this line or the previous one
 command-volume = Set the volume from 0 to 100 or adjust it with + or -
 command-mute = Mute or unmute
+command-mono = Turn mono audio on or off
 command-shuffle = Set or cycle between track shuffle, album shuffle and off
 command-repeat = Repeat the queue, current album or playlist, or one track
 command-play-album = Replace the queue and play the selected album from the start

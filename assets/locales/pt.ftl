@@ -20,6 +20,7 @@ command-seek = Ir para um ponto da faixa ou avançar ou recuar em segundos
 command-seek-line = Ir para o próximo verso da letra sincronizada ou para o início do verso atual ou anterior
 command-volume = Definir o volume de 0 a 100 ou ajustar com + ou -
 command-mute = Silenciar ou ativar o som
+command-mono = Ativar ou desativar o áudio mono
 command-shuffle = Escolher ou alternar a reprodução aleatória por faixa, por álbum ou desativada
 command-repeat = Escolher ou alternar o modo de repetição
 command-play-album = Substituir a fila e tocar o álbum selecionado desde o início

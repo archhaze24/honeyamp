@@ -94,6 +94,15 @@ fn result_keys(map: &Keymap) -> impl Iterator<Item = KeyStroke> + '_ {
     })
 }
 
+const DELETE_PRESET: KeyStroke =
+    KeyStroke { modifiers: Modifiers { ctrl: true, ..Modifiers::NONE }, key: Key::Char('d') };
+
+fn delete_shortcut(focus: Focus, map: &Keymap) -> Option<KeyStroke> {
+    // Keep a custom Ctrl+D search binding for moving through the results.
+    (matches!(focus, Focus::Search | Focus::List | Focus::Delete) && result_move(map, DELETE_PRESET).is_none())
+        .then_some(DELETE_PRESET)
+}
+
 impl Browser {
     pub(super) fn new(query: &str, window: &mut Window, cx: &mut Context<SoundWindow>) -> Self {
         let input = cx.new(|cx| TextInput::new(tr("sound-search"), window, cx));
@@ -235,26 +244,39 @@ impl Browser {
         let (stroke, _) = keyseq::read(&event.keystroke, keyseq::layout(cx), typing)?;
         let mods = stroke.modifiers;
         let key = stroke.key;
-        if mods.ctrl || mods.alt || mods.cmd {
-            let direction = result_move(&app::state(cx).config.keymap, stroke)?;
-            self.results.step(direction == Direction::Down);
-            self.follow(from, window, cx);
-            return Some(Action::Handled);
+        let activate = if mods.ctrl || mods.alt || mods.cmd {
+            let map = &app::state(cx).config.keymap;
+            if Some(stroke) != delete_shortcut(self.focus, map) {
+                let direction = result_move(map, stroke)?;
+                self.results.step(direction == Direction::Down);
+                self.follow(from, window, cx);
+                return Some(Action::Handled);
+            }
+            Some(Focus::Delete)
+        } else {
+            match key {
+                Key::Enter => Some(self.focus),
+                Key::Space if !typing => Some(self.focus),
+                Key::Delete | Key::Backspace if matches!(self.focus, Focus::List | Focus::Delete) => {
+                    Some(Focus::Delete)
+                }
+                _ => None,
+            }
+        };
+        if let Some(target) = activate {
+            if event.is_held {
+                return Some(Action::Handled);
+            }
+            // A wheel scroll can leave the keyboard choice out of sight.
+            if matches!(target, Focus::Search | Focus::List | Focus::Delete) && self.hidden() {
+                self.reveal();
+                return Some(Action::Handled);
+            }
+            return Some(self.activate(target, window, cx));
         }
         match key {
             Key::Escape => return Some(Action::Dismiss),
             Key::Tab => self.focus(self.tab(mods.shift), window, cx),
-            Key::Enter | Key::Space if !typing || key == Key::Enter => {
-                if event.is_held {
-                    return Some(Action::Handled);
-                }
-                // A wheel scroll can leave the keyboard choice out of sight.
-                if matches!(self.focus, Focus::Search | Focus::List | Focus::Delete) && self.hidden() {
-                    self.reveal();
-                } else {
-                    return Some(self.activate(self.focus, window, cx));
-                }
-            }
             Key::Up if matches!(self.focus, Focus::Filter(_)) => self.focus(Focus::Search, window, cx),
             Key::Down if matches!(self.focus, Focus::Filter(_)) => {
                 let focus = if !self.results.visible.is_empty() {
@@ -282,13 +304,6 @@ impl Browser {
                 self.follow(from, window, cx);
             }
             Key::Left | Key::Right => self.focus(self.tab(key == Key::Left), window, cx),
-            Key::Delete | Key::Backspace if matches!(self.focus, Focus::List | Focus::Delete) && !event.is_held => {
-                if self.hidden() {
-                    self.reveal();
-                } else {
-                    return Some(self.results.delete());
-                }
-            }
             Key::Char('/') => self.focus(Focus::Search, window, cx),
             _ => {}
         }
@@ -315,6 +330,17 @@ mod tests {
         assert_eq!(visible_offset(10, 11, height, offset), 6. * ROW);
         assert_eq!(visible_offset(0, 0, height, offset), 0.);
         assert_eq!(visible_offset(0, 3, height, offset), 0.);
+    }
+
+    #[test]
+    fn delete_shortcut_works_from_search_and_yields_to_custom_result_movement() {
+        let map = Keymap::default();
+        for focus in [Focus::Search, Focus::List, Focus::Delete] {
+            assert_eq!(delete_shortcut(focus, &map), Some("<C-d>".parse().unwrap()));
+        }
+        assert_eq!(delete_shortcut(Focus::Import, &map), None);
+        let custom = honeyamp_core::config::Config::from_toml("[keymap.search]\n'<C-d>' = 'move down'").unwrap().config;
+        assert_eq!(delete_shortcut(Focus::Search, &custom.keymap), None);
     }
 
     #[test]

@@ -380,20 +380,20 @@ pub(super) fn dynamics(
     let palette = palette(window, cx);
     let mut comp = view.settings.compressor;
     comp.enabled &= !view.comparing;
-    let [threshold_db, ratio, makeup_db, opacity] = follow(
+    let [threshold_db, ratio, makeup_db, enabled] = follow(
         "compressor-curve",
-        [comp.threshold_db, comp.ratio, comp.makeup_db, if comp.enabled { 1. } else { 0.65 }],
+        [comp.threshold_db, comp.ratio, comp.makeup_db, if comp.enabled { 1. } else { 0. }],
         window,
         cx,
     );
     let compressor = Compressor { threshold_db, ratio, makeup_db, ..comp };
     let fields = if super::view::page_width(window) < 590. { 132. } else { 62. };
     let height = (super::view::page_height(window) - 34. - 3. * 17. - fields - 32.).max(144.);
-    panel(height, palette).opacity(opacity).child(
+    panel(height, palette).opacity(0.65 + 0.35 * enabled).child(
         canvas(
             |_, _, _| (),
             move |bounds, _, window, cx| {
-                Chart::new(bounds, palette, &window.text_style(), window, cx).dynamics(compressor)
+                Chart::new(bounds, palette, &window.text_style(), window, cx).dynamics(compressor, enabled)
             },
         )
         .size_full(),

@@ -7,7 +7,10 @@ mod speed;
 use gpui::{Context, Div, ElementId, FontWeight, MouseButton, Stateful, Window, div, prelude::*, px};
 use honeyamp_core::{
     audio::dsp::{FilterKind, MAX_BANDS},
-    command::sound::{Parameter, SoundCommand, SoundPage},
+    command::{
+        Switch,
+        sound::{Parameter, SoundCommand, SoundPage},
+    },
     sound::{EqMode, SoundSettings},
 };
 use honeyamp_i18n::tr;
@@ -167,7 +170,7 @@ fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) 
             } else {
                 rows.push(fields.into());
             }
-            rows.push(vec![Command(Mono(!settings.mono))]);
+            rows.push(vec![Command(Mono(Switch::Toggle))]);
             rows
         }
         SoundPage::Speed => {
@@ -512,7 +515,7 @@ impl Page<'_, '_> {
         let mono = self.view.settings.mono;
         let output = row(0.).justify_end().child(self.toggle(
             "sound-mono",
-            Command(SoundCommand::Mono(!mono)),
+            Command(SoundCommand::Mono(Switch::Toggle)),
             tr("sound-mono"),
             Kbd::new("o"),
             mono,
@@ -581,7 +584,7 @@ mod tests {
                 }
                 assert_eq!(current, Field(*p));
             }
-            assert_eq!(neighbor(&grid, &current, Key::Down, 10), Some(Command(SoundCommand::Mono(true))));
+            assert_eq!(neighbor(&grid, &current, Key::Down, 10), Some(Command(SoundCommand::Mono(Switch::Toggle))));
         }
     }
 

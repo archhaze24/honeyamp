@@ -109,7 +109,8 @@ This sets the second band's gain to −2.5 dB. Decimal commas work too.
 Your adjustments leave saved presets unchanged. Use `eq save My EQ` to keep a copy before switching presets.
 To try several presets, select a name after `eq preset` and press Shift+Enter.
 The palette clears the field. Type `eq preset` and a space again for the next one.
-In Sound, press `p`, type part of a name and use Ctrl+J or Ctrl+K to select it. Press Enter to apply it or Esc to close the list.
+On the **Equalizer** tab in Sound, press `p`, type part of a name and use `Ctrl+j` or `Ctrl+k` to select a preset.
+Press Enter to apply it or Esc to close the list. `Ctrl+d` asks you to confirm deletion of a saved preset and keeps your search open.
 
 Type `:help eq`, `:help dsp`, `:help compressor` or `:help speed` to browse actions in the palette.
 In a terminal, `honeyamp cmd help eq` lists each action and its arguments.
@@ -125,7 +126,7 @@ You can [bind a command to a key](configuration.md#keymap) or use the [shortcuts
 | `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable it or enable it. In Parametric, find its number below the graph |
 | `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Higher Q narrows the range. Frequency and Q need Parametric |
 | `eq add`, `eq add 300`, `eq remove` | Add a filter in the widest gap or at 300 Hz, or remove the selected filter. Keep at least one filter |
-| `eq filter bell` | Choose `bell`, `low shelf` or `high shelf` to adjust gain. The [filters](playback.md#equalizer) `low cut`, `high cut` and `notch` have no gain control. `peak` also selects Bell |
+| `eq filter bell` | Adjust gain around the chosen frequency with `bell`, below it with `low shelf` or above it with `high shelf`. The [filters](playback.md#equalizer) `low cut`, `high cut` and `notch` have no gain control. `peak` also selects Bell |
 | `eq preamp -4`, `eq preamp auto` | Set the preamp in dB or leave room for boosts automatically |
 | `eq undo`, `eq redo` | Undo or redo a sound edit |
 | `eq autoeq` | Preview a matching headphone profile or search the AutoEq list |
@@ -136,7 +137,8 @@ You can [bind a command to a key](configuration.md#keymap) or use the [shortcuts
 | `compressor`, `compressor on`, `compressor off` | Open Dynamics, enable compression or bypass it |
 | `compressor threshold -18`, `compressor ratio 3` | Set the starting level and ratio. Here, every 3 dB above −18 dB becomes 1 dB |
 | `compressor attack 10`, `compressor release 100`, `compressor makeup 2` | Set [compression](playback.md#dynamics) timing in milliseconds or gain after compression in dB |
-| `dsp mono on`, `dsp mono off` | Mix both channels into each ear or restore stereo |
+| `mono`, `mono toggle` | Switch between mono and stereo |
+| `mono on`, `mono off` | Mix both channels into each ear or restore stereo. `dsp mono on` and `dsp mono off` also work |
 | `speed nightcore`, `speed daycore` | Toggle 1.25× or 0.8× speed with matching pitch. Repeat to restore the previous settings |
 | `speed`, `speed reset` | Open Speed & pitch or restore normal speed and pitch |
 | `rate 1.25` | Change speed and pitch together. Use a multiplier between 0.5 and 2 |
@@ -243,7 +245,7 @@ sync listening history or merge a database.
 | `command-palette` | `command-line` | Open the command palette |
 | `sync` | | Refresh the collection in the selected music service |
 | `data-saver [on\|off\|toggle]` | | [Reduce streaming and search traffic](configuration.md#reduce-data-use). Omit the argument to toggle. |
-| `about` | | Show the app version, project links, update check and credits |
+| `about` | | Show the app version, project links, update check and credits. Press `h` then Enter to open **Thanks**. Press Esc to return, or press `k` on the first link and Enter on the back arrow. |
 | `check-updates` | | Ask GitHub for a [newer stable version](getting-started.md#check-for-updates). Requires network access. |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp in the background at login. Omit the argument to toggle. In Flatpak, a pending reply means you still need to check **Settings → General** for the result. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
 | `network [on\|off\|toggle]` | | Allow or block network access for honeyamp and its sandboxed plugins. [Disable plugins marked External](configuration.md#go-offline) under **Permissions and details** separately. Omit the argument to toggle. |

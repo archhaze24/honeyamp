@@ -508,11 +508,11 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** Press ge, choose ⋯ → Sound or run :eq.
 
-**Response** Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.
+**Response** Sound opens separately. Parametric is on the left. On first use, Parametric is selected and Auto is off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.
 
 **Check** Resize Sound, reopen with ge and check the size. Check p and s appear only by their buttons. Start an edit, close Sound and check that it was discarded. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns. In the main window, try `:dsp equalizer`, `:dsp dynamics` and `:dsp speed`. Each opens the matching page.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L110) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [close-window](commands.md#close-window) · [quit](commands.md#quit) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L109) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [close-window](commands.md#close-window) · [quit](commands.md#quit) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
 
 Motion without a recording · Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel.
 
@@ -550,7 +550,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72) · [eq](commands.md#eq)
 
-Motion without a recording · Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. With Reduce Motion the graph jumps to the new value.
+Motion without a recording · Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. Press f. Tap j, hold it past Notch and reverse with k. The outline, fill and Enter key move together and wrap at the ends. Enter picks the last row you reached. Esc keeps the previous filter. With Reduce Motion the graph and highlight update immediately.
 
 ### R32
 
@@ -558,17 +558,17 @@ Motion without a recording · Hold l past a nearby peak and reverse with h. The 
 
 `] · h j k l · Enter · Esc · c · B · o · R`
 
-**Start** Play a song with steady bass. Press ge. On Equalizer, press b if the EQ is off. Start with the compressor off.
+**Start** For the compression test, play a song with steady bass. Press ge. On Equalizer, press b if the EQ is off. Start with the compressor off.
 
 **Event** Press ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.
 
-**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.
+**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono or run `:mono` in the player. Press B to compare without EQ and compression.
 
-**Check** On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Edit Threshold, click Compare twice and check the draft. Cancel it. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. Scroll an edit out of view. The first arrow reveals the field without changing it. Run `:compressor threshold -18` and `:dsp mono on`. Check both controls. Reject a ratio above 20.
+**Check** On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Edit Threshold, click Compare twice and check the draft. Cancel it. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. Scroll an edit out of view. The first arrow reveals the field without changing it. Run `:compressor threshold -18` and `:dsp mono on`. Run `:mono` twice. Check the switch and both channels after each change. Try `:mono off` and `:mono on`. Reject a ratio above 20.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L495) · [compressor](commands.md#compressor) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L498) · [compressor](commands.md#compressor) · [mono](commands.md#mono) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 
-Motion without a recording · Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately.
+Motion without a recording · Press c twice. The chart fades between Preview and Output without showing both labels at once. Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately.
 
 ### R33
 
@@ -592,7 +592,7 @@ Motion without a recording · Change speed and watch the duration preview. Rever
 
 **Load and save presets**
 
-`p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc`
+`p · Ctrl+j · Ctrl+k · Enter · s · Ctrl+d · k · Delete · Esc`
 
 **Start** Sound, Equalizer.
 
@@ -600,17 +600,17 @@ Motion without a recording · Change speed and watch the duration preview. Rever
 
 **Response** Use j or k to choose EQ only or all effects. Press Enter, name the preset and press Enter again. All effects also saves the compressor, Mono, speed and pitch.
 
-**Check** Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved. Scroll the keyboard selection off screen. The first Enter reveals it, the second applies it. Save `:eq save Warm bass`. Check that the message names a new copy. Type `:eq preset` followed by a space. Select the copy by name and check the curve.
+**Check** Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved. Scroll the keyboard selection off screen. The first Enter reveals it, the second applies it. Save `:eq save Warm bass`. Check that the message names a new copy. Type `:eq preset` followed by a space. Select the copy by name and check the curve. Press p and search for the copy. Backspace edits the query. If the selection is out of view, press Ctrl+d to reveal it and again to open the confirmation. Delete also works when the row has focus. Built-in presets have no delete action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L227) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L236) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Settings](settings.md)
 
-Motion without a recording · Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc cancels deletion and keeps the query and row. Reduce Motion skips travel.
+Motion without a recording · Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. The Ctrl+d hint fades with the highlight. The checkmark stays beside the active preset. Both sides of the outline stay visible at the ends. Press Ctrl+d from search or click the bin. The background stays dim. Esc keeps the query and row. Press Ctrl+d again, then k and Enter. The search stays open with the next match selected, or the previous one at the end. Reduce Motion skips travel.
 
 ### R35
 
 **Preview a headphone profile**
 
-`gE · Esc · p · Enter`
+`gE · Esc · p · Ctrl+j · Ctrl+k · Enter`
 
 **Start** An unassigned output or the preset list.
 
@@ -622,7 +622,7 @@ Motion without a recording · Hold Ctrl+j and reverse with Ctrl+k. One highlight
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/catalogue.rs#L257) · [eq](commands.md#eq) · [Settings](settings.md)
 
-Motion without a recording · The suggestion rises above the player bar and fades. With Reduce Motion it only fades.
+Motion without a recording · The suggestion rises above the player bar and fades. With Reduce Motion it only fades. In AutoEq search, press Ctrl+j and Ctrl+k. Each row keeps its arrow as the highlight moves. Enter opens the preview. Esc leaves the sound unchanged.
 
 ### R36
 
@@ -656,7 +656,7 @@ Motion without a recording · Switch outputs as the number field opens. It fades
 
 **Check** Use j and k to scroll. At 150% interface scale, End shows delay and Home the format. Change the default output in your system sound settings while paused and while playing. Listen for skips or volume jumps. If playback pauses, resume it. For the tone, press Esc once in Sound to show the equalizer. Check that you can hear the tone on both outputs. If the top of Sound shows Remove assignment, that output has its own EQ. On that output, repeat the filter setup below. Turn on the EQ, click Parametric and press a. Choose Notch under Filter. Click Frequency, type 50 and press Enter. Set Q to 12 the same way for a narrow cut. The tone should disappear. Click the main window, type `:tempo 1.5` and press Enter. Run `:tempo 1` to return to normal speed. Repeat the two commands, this time switching outputs between them. The tone should stay silent in both tests. Open Sound with `:eq` and remove the test filter on each output.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L722) · [dsp](commands.md#dsp) · [eq](commands.md#eq) · [tempo](commands.md#tempo) · [rescan-library](commands.md#rescan-library)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L720) · [dsp](commands.md#dsp) · [eq](commands.md#eq) · [tempo](commands.md#tempo) · [rescan-library](commands.md#rescan-library)
 
 Motion without a recording · Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path. Return with i to the same control and scroll position. While comparing, check that Preamp shows Bypassed.
 
@@ -664,17 +664,19 @@ Motion without a recording · Check the dim corner gradients with grey and colou
 
 **Exchange a preset**
 
-`p · Tab · Enter`
+`p · j k · Enter · Esc`
 
 **Start** In the main window run `:eq preset Afterglow`, then `:eq`. In Sound, press `s`, choose Equalizer only and save as Amber.
 
-**Event** Press `p`. Use Tab to reach Export, then Enter. Choose Equalizer only. Export twice to a new folder, first as Test.txt and then as Test.json.
+**Event** Press `p` and click Export. Use j or k to select Equalizer only and press Enter. Export twice to a new folder, first as Test.txt and then as Test.json.
 
 **Response** Use `p` → Import to preview each file. Test.txt shows Test and Test.json shows Amber. Check the band count and preamp. Apply saves a preset and changes the sound. Esc cancels.
 
 **Check** Copy both files elsewhere. Change Gain on the first band and replace only Test.json. Compare with the copies in a text editor. Only Test.json should differ. Update its copy. Preview Test.json and press Esc. Import Test.txt and choose Apply. Both files should now match their copies. Press `p` and select Amber to restore its saved gain. If another output has its own EQ, switch to it in system settings during preview. Cancel and check that its assigned EQ stays active. Export must never replace sound.json, the file that stores all presets.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/files.rs#L83) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
+
+Motion without a recording · Move between Apply and Cancel in the preview. The outline and Enter move together. Press Esc during the transition. Nothing is imported. With Reduce Motion the outline moves instantly.
 
 ### R39
 
@@ -718,7 +720,7 @@ Motion without a recording · Check the dim corner gradients with grey and colou
 
 **Check** Click Dismiss. Retry and press Esc. Both restore the bottom key hints without changing the selected band or its values. Retry and press Tab. The message clears and the + button gets the outline. Check both Reduce Motion settings. Restore your original settings.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L798) · [eq](commands.md#eq) · [ui-scale](commands.md#ui-scale) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L796) · [eq](commands.md#eq) · [ui-scale](commands.md#ui-scale) · [Settings](settings.md)
 
 Motion without a recording · The message fades in with either motion setting.
 

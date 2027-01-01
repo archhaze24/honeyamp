@@ -20,6 +20,7 @@ command-seek = 곡의 특정 시점으로 이동하거나 초 단위로 앞뒤�
 command-seek-line = 동기화된 가사의 다음 줄로 이동하거나 현재 줄 또는 이전 줄의 처음으로 이동
 command-volume = 음량을 0부터 100 사이로 설정하거나 + 또는 -로 조절
 command-mute = 음소거 또는 음소거 해제
+command-mono = 모노 오디오 켜기 또는 끄기
 command-shuffle = 곡별 셔플, 앨범별 셔플, 끄기 중 선택하거나 순서대로 전환
 command-repeat = 반복 모드 선택 또는 전환
 command-play-album = 대기열을 교체하고 선택한 앨범을 처음부터 재생

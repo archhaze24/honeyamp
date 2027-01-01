@@ -13,7 +13,7 @@ use gpui::{
 };
 use honeyamp_core::{
     command::{
-        Command,
+        Command, Switch,
         sound::{Parameter, SoundCommand, SoundPage},
     },
     keymap::{Context as KeyContext, Keymap},
@@ -220,10 +220,11 @@ impl SoundWindow {
             let count = modal.count();
             match key {
                 Key::Escape => self.close_sheet(window, cx),
-                Key::Enter | Key::Space if !event.is_held => self.choose(self.index, window, cx),
+                Key::Enter | Key::Space if !event.is_held => self.choose(self.choice_cursor.index, window, cx),
                 Key::Tab | Key::Up | Key::Left | Key::Down | Key::Right | Key::Char('j' | 'k') => {
                     let back = matches!(key, Key::Up | Key::Left | Key::Char('k')) || (key == Key::Tab && mods.shift);
-                    self.index = (self.index + if back { count - 1 } else { 1 }) % count;
+                    let clock = honeyamp_ui::motion::Clock::global(cx);
+                    self.choice_cursor.step(count, back, event.is_held, clock, clock.now());
                 }
                 _ => {}
             }
@@ -379,7 +380,7 @@ fn tab_shortcut(page: SoundPage, stroke: KeyStroke, settings: &SoundSettings, se
         }
         (Equalizer, Key::Char('R')) => SoundCommand::Flatten,
         (Dynamics, Key::Char('c')) => SoundCommand::Compressor(!settings.compressor.enabled),
-        (Dynamics, Key::Char('o')) => SoundCommand::Mono(!settings.mono),
+        (Dynamics, Key::Char('o')) => SoundCommand::Mono(Switch::Toggle),
         (Dynamics, Key::Char('R')) => return Some(Control::ResetDynamics),
         (Speed, Key::Char('n')) => SoundCommand::Nightcore,
         (Speed, Key::Char('D')) => SoundCommand::Daycore,
