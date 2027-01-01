@@ -1,0 +1,218 @@
+use super::*;
+use gpui::{
+    AtlasKey, AtlasTile, ImageId, MonochromeSprite, PlatformAtlas, PolychromeSprite, Quad,
+    RenderImageParams, RenderSvgParams, point, rgb, rgba,
+};
+use honeyamp_damage::{WindowPolicy, measure};
+use std::borrow::Cow;
+use std::time::{Duration, Instant};
+
+fn patch(x: f32, y: f32) -> Bounds<ScaledPixels> {
+    Bounds::new(
+        point(ScaledPixels(x), ScaledPixels(y)),
+        size(ScaledPixels(24.), ScaledPixels(24.)),
+    )
+}
+
+fn scene(x: Option<f32>, mask: AtlasTile, image: AtlasTile) -> Scene {
+    let mut scene = Scene::default();
+    let content_mask = ContentMask {
+        bounds: Bounds::new(
+            Default::default(),
+            size(ScaledPixels(320.), ScaledPixels(180.)),
+        ),
+    };
+    scene.insert_primitive(Quad {
+        bounds: patch(150., 80.),
+        content_mask,
+        background: rgb(0xff3366).into(),
+        ..Quad::default()
+    });
+    if let Some(x) = x {
+        for y in [12., 135.] {
+            scene.insert_primitive(Quad {
+                bounds: patch(x, y),
+                content_mask,
+                background: rgba(0xff443388).into(),
+                ..Quad::default()
+            });
+            scene.insert_primitive(PolychromeSprite {
+                order: 0,
+                pad: 0,
+                tile: image,
+                grayscale: false.into(),
+                opacity: 0.6,
+                bounds: patch(x + 6., y),
+                content_mask,
+                corner_radii: Default::default(),
+            });
+            scene.insert_primitive(MonochromeSprite {
+                order: 0,
+                animation: Default::default(),
+                tile: mask,
+                bounds: patch(x + 12., y),
+                content_mask,
+                color: rgb(0xaaff22).into(),
+                transformation: Default::default(),
+            });
+        }
+    }
+    scene.finish();
+    scene
+}
+
+#[test]
+fn moving_sprites_redraws_the_old_and_new_positions_but_leaves_the_center_alone() {
+    use gpui::{AtlasTextureKind, TileId};
+    use honeyamp_damage::{AtlasChanges, Damage, History, Rect};
+
+    let tile = |kind| AtlasTile {
+        texture_id: AtlasTextureId { kind, index: 0 },
+        tile_id: TileId(1),
+        padding: 0,
+        bounds: Bounds::new(Default::default(), size(DevicePixels(8), DevicePixels(8))),
+    };
+    let frame = |x| {
+        scene(
+            x,
+            tile(AtlasTextureKind::Monochrome),
+            tile(AtlasTextureKind::Polychrome),
+        )
+    };
+    let mut history = History::default();
+    WindowPolicy::claim().enable(true);
+    let mut plan = |scene: &Scene| {
+        history.plan(
+            scene,
+            Rect::screen(320, 180),
+            &AtlasChanges::default(),
+            || Some(()),
+        )
+    };
+    let start = frame(Some(18.));
+    assert!(plan(&start).is_none());
+    assert!(plan(&start).unwrap().damage().is_none());
+    assert!(plan(&start).unwrap().damage().unwrap().changed.is_empty());
+    let moved = frame(Some(240.));
+    let repaint = plan(&moved).unwrap();
+    let damage = repaint.damage().unwrap();
+    let covers = |x, y| {
+        damage
+            .changed
+            .iter()
+            .any(|r| (r.x..r.x + r.width()).contains(&x) && (r.y..r.y + r.height()).contains(&y))
+    };
+    for y in [12, 158] {
+        assert!(covers(18, y) && covers(53, y) && covers(240, y) && covers(275, y));
+    }
+    assert!(!covers(160, 88));
+    Damage::with_visible(&moved, Some(damage), |visible| {
+        assert_eq!(visible.quads.len(), 2);
+        assert_eq!(visible.monochrome_sprites.len(), 2);
+        assert_eq!(visible.polychrome_sprites.len(), 2);
+    });
+    let removed = frame(None);
+    let repaint = plan(&removed).unwrap();
+    assert!(!repaint.damage().unwrap().changed.is_empty());
+    Damage::with_visible(&removed, repaint.damage(), |visible| {
+        assert!(visible.quads.is_empty());
+    });
+}
+
+fn read_drawable(
+    renderer: &mut MetalRenderer,
+    scene: &Scene,
+    viewport: Size<DevicePixels>,
+) -> Result<RgbaImage> {
+    // Use a fresh output each time. Only the renderer's private texture survives.
+    let descriptor = MTLTextureDescriptor::new();
+    // SAFETY: The test uses a fixed positive viewport.
+    unsafe {
+        descriptor.setWidth(viewport.width.into());
+        descriptor.setHeight(viewport.height.into());
+    }
+    descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+    descriptor.setUsage(MTLTextureUsage::RenderTarget);
+    let shared = cfg!(target_os = "ios") || renderer.is_apple_gpu;
+    descriptor.setStorageMode(if shared {
+        MTLStorageMode::Shared
+    } else {
+        MTLStorageMode::Managed
+    });
+    let target = renderer
+        .device
+        .newTextureWithDescriptor(&descriptor)
+        .context("allocating test drawable")?;
+    let commands = renderer.render_drawable(scene, &target, viewport)?;
+    if !shared {
+        let blit = commands
+            .blitCommandEncoder()
+            .context("synchronizing test drawable")?;
+        blit.synchronizeResource(ProtocolObject::from_ref(&*target));
+        blit.endEncoding();
+    }
+    commands.commit();
+    commands.waitUntilCompleted();
+    assert_eq!(commands.status(), MTLCommandBufferStatus::Completed);
+    read_texture_to_image(&target)
+}
+
+#[test]
+fn partial_frames_match_full_frames_after_moving_and_removing_sprites() -> Result<()> {
+    let Some(device) = MTLCreateSystemDefaultDevice() else {
+        eprintln!("Skipping Metal pixel comparisons because no Metal device is available");
+        return Ok(());
+    };
+    let mut renderer = MetalRenderer::new_internal(device, None, true, Default::default())?;
+    WindowPolicy::claim().enable(true);
+    let tile_size = size(DevicePixels(8), DevicePixels(8));
+    let mask_key = AtlasKey::Svg(RenderSvgParams {
+        path: "mask".into(),
+        size: tile_size,
+    });
+    let image_key = AtlasKey::Image(RenderImageParams {
+        image_id: ImageId(1),
+        frame_index: 0,
+    });
+    let atlas = renderer.sprite_atlas();
+    let mask = atlas
+        .get_or_insert_with(mask_key, &mut || {
+            Ok(Some((tile_size, Cow::Owned(vec![148; 64]))))
+        })?
+        .context("uploading a mask")?;
+    let image = atlas
+        .get_or_insert_with(image_key, &mut || {
+            Ok(Some((tile_size, Cow::Owned([34, 86, 185, 255].repeat(64)))))
+        })?
+        .context("uploading an image")?;
+
+    for transparent in [false, true] {
+        renderer.update_transparency(transparent);
+        let viewport = size(DevicePixels(320), DevicePixels(180));
+        measure::start_trace(Instant::now() + Duration::from_secs(30));
+        for x in [
+            Some(18.),
+            Some(18.),
+            Some(18.),
+            Some(240.),
+            Some(240.),
+            None,
+            None,
+        ] {
+            let frame = scene(x, mask, image);
+            let expected = renderer.render_scene_to_image(&frame, viewport)?;
+            let actual = read_drawable(&mut renderer, &frame, viewport)?;
+            assert_eq!(actual.get_pixel(6, 6)[3], if transparent { 0 } else { 255 });
+            assert_ne!(actual.get_pixel(160, 88), actual.get_pixel(6, 6));
+            assert!(
+                actual == expected,
+                "different pixels for x={x:?}, transparent={transparent}"
+            );
+        }
+        let trace = measure::finish_trace().unwrap();
+        assert!(trace.copied_frames > 0);
+        assert!(trace.partial_frames >= 2);
+        assert!(trace.plans.iter().any(|plan| plan.regions > 1));
+    }
+    Ok(())
+}

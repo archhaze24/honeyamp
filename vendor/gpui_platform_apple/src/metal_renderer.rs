@@ -134,6 +134,7 @@ pub struct MetalRenderer {
     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    clear_region_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -307,6 +308,15 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
             true,
         )?;
+        let clear_region_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "clear_region",
+            "clear_region_vertex",
+            "opaque_quad_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+            false,
+        )?;
         let opaque_quads_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -399,6 +409,7 @@ impl MetalRenderer {
             shadows_pipeline_state,
             quads_pipeline_state,
             opaque_quads_pipeline_state,
+            clear_region_pipeline_state,
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
@@ -497,23 +508,7 @@ impl MetalRenderer {
             (texture.height() as i32).into(),
         );
 
-        let repaint =
-            self.history
-                .plan(scene, &texture, &self.device, &self.sprite_atlas.changes());
-        let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
-        let render = honeyamp_damage::Damage::with_visible(scene, damage, |visible| {
-            self.render_frame(visible, &texture, viewport_size, damage)
-        });
-        let command_buffer = match render.and_then(|buffer| {
-            if let Some(repaint) = &repaint
-                && !self.history.finish(repaint, &texture, &buffer)
-            {
-                // Don't present a frame with holes when the blit encoder is unavailable.
-                self.history.clear();
-                return self.render_frame(scene, &texture, viewport_size, None);
-            }
-            Ok(buffer)
-        }) {
+        let command_buffer = match self.render_drawable(scene, &texture, viewport_size) {
             Ok(command_buffer) => command_buffer,
             Err(error) => {
                 self.history.clear();
@@ -535,6 +530,36 @@ impl MetalRenderer {
                 command_buffer.commit();
             }
         });
+    }
+
+    fn render_drawable(
+        &mut self,
+        scene: &Scene,
+        texture: &Retained<ProtocolObject<dyn MTLTexture>>,
+        viewport_size: Size<DevicePixels>,
+    ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
+        let repaint = self
+            .history
+            .plan(scene, texture, &self.device, &self.sprite_atlas.changes());
+        let Some(repaint) = repaint else {
+            return self.render_frame(scene, texture, viewport_size, None);
+        };
+        let damage = repaint.damage();
+        let buffer = if damage.is_some_and(|d| d.changed.is_empty()) {
+            // The new drawable still needs the last image, but no render pass.
+            self.command_queue
+                .commandBuffer()
+                .context("creating copy command buffer")?
+        } else {
+            honeyamp_damage::Damage::with_visible(scene, damage, |visible| {
+                self.render_frame(visible, repaint.retained(), viewport_size, damage)
+            })?
+        };
+        if !self.history.finish(&repaint, texture, &buffer) {
+            self.history.clear();
+            return self.render_frame(scene, texture, viewport_size, None);
+        }
+        Ok(buffer)
     }
 
     fn render_frame(
@@ -747,7 +772,7 @@ impl MetalRenderer {
         let command_buffer = command_queue
             .commandBuffer()
             .context("creating command buffer")?;
-        let alpha = if self.opaque { 1. } else { 0. };
+        let alpha = if self.opaque { 1.0f32 } else { 0.0 };
         let depth_texture = self.depth_texture_matching(texture)?;
 
         let command_encoder = new_command_encoder_for_texture(
@@ -755,12 +780,12 @@ impl MetalRenderer {
             texture,
             &depth_texture,
             viewport_size,
-            MTLClearColor {
+            damage.is_none().then_some(MTLClearColor {
                 red: 0.,
                 green: 0.,
                 blue: 0.,
-                alpha,
-            },
+                alpha: f64::from(alpha),
+            }),
         )?;
         let depth_scale = quad_depth_scale(scene.quads.len());
         // SAFETY: Metal copies both values, which match every vertex shader's
@@ -778,6 +803,16 @@ impl MetalRenderer {
             );
         }
 
+        if damage.is_some() {
+            // SAFETY: Metal copies the float read by clear_region_vertex.
+            unsafe {
+                command_encoder.setVertexBytes_length_atIndex(
+                    ptr::NonNull::from(&alpha).cast(),
+                    mem::size_of_val(&alpha),
+                    BufferIndex::ClearAlpha as usize,
+                );
+            }
+        }
         instance_bindings.bind(&command_encoder);
         let mut sprites = SpritePipelines {
             monochrome: SpritePipeline {
@@ -811,6 +846,8 @@ impl MetalRenderer {
                     znear: 0.0,
                     zfar: 1.0,
                 });
+                command_encoder.setDepthStencilState(None);
+                draw_instances(&self.clear_region_pipeline_state, 0..1, &command_encoder);
             }
             self.draw_region(
                 scene,
@@ -1049,7 +1086,7 @@ fn new_command_encoder_for_texture(
     texture: &ProtocolObject<dyn MTLTexture>,
     depth_texture: &ProtocolObject<dyn MTLTexture>,
     viewport_size: Size<DevicePixels>,
-    clear_color: MTLClearColor,
+    clear_color: Option<MTLClearColor>,
 ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>> {
     let render_pass_descriptor = MTLRenderPassDescriptor::new();
     // SAFETY: Index zero is within the render pass's color attachment array.
@@ -1060,8 +1097,12 @@ fn new_command_encoder_for_texture(
     };
     color_attachment.setTexture(Some(texture));
     color_attachment.setStoreAction(MTLStoreAction::Store);
-    color_attachment.setLoadAction(MTLLoadAction::Clear);
-    color_attachment.setClearColor(clear_color);
+    if let Some(color) = clear_color {
+        color_attachment.setLoadAction(MTLLoadAction::Clear);
+        color_attachment.setClearColor(color);
+    } else {
+        color_attachment.setLoadAction(MTLLoadAction::Load);
+    }
 
     let depth_attachment = render_pass_descriptor.depthAttachment();
     depth_attachment.setTexture(Some(depth_texture));
@@ -1519,6 +1560,7 @@ enum BufferIndex {
     MonochromeSize = 13,
     PolychromeSize = 14,
     SurfaceSize = 15,
+    ClearAlpha = 16,
 }
 
 #[repr(C)]
@@ -1537,7 +1579,7 @@ pub struct SurfaceBounds {
     pub content_mask: ContentMask<ScaledPixels>,
 }
 
-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+#[cfg(any(feature = "bench-support", feature = "test-support"))]
 pub struct MetalHeadlessRenderer {
     renderer: MetalRenderer,
     /// Frames submitted by `render_scene` whose GPU time hasn't been read yet,
@@ -1580,7 +1622,7 @@ impl MetalHeadlessRenderer {
     }
 }
 
-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+#[cfg(any(feature = "bench-support", feature = "test-support"))]
 impl MetalHeadlessRenderer {
     pub fn new() -> Result<Self> {
         let instance_buffer_pool = Arc::new(Mutex::new(InstanceBufferPool::default()));
@@ -1595,7 +1637,7 @@ impl MetalHeadlessRenderer {
     }
 }
 
-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+#[cfg(any(feature = "bench-support", feature = "test-support"))]
 impl gpui::PlatformHeadlessRenderer for MetalHeadlessRenderer {
     fn render_scene_to_image(
         &mut self,
@@ -1633,6 +1675,9 @@ impl gpui::PlatformHeadlessRenderer for MetalHeadlessRenderer {
         })
     }
 }
+
+#[cfg(test)]
+mod partial_tests;
 
 #[cfg(test)]
 mod tests {

@@ -876,19 +876,17 @@ mod tests {
     };
     use std::sync::Arc;
 
+    // Modified for honeyamp. Read the upstream fixtures only on demand.
+    fn lilex() -> Vec<u8> {
+        std::fs::read("../../assets/fonts/lilex/Lilex-Regular.ttf").unwrap()
+    }
+
     #[test]
+    #[ignore = "requires upstream Lilex and GpuiTestColor fixtures"]
     fn color_glyph_support_is_detected_from_tables() {
         let fonts = AppleTextSystem::new();
-        fonts
-            .add_fonts(vec![
-                std::borrow::Cow::Borrowed(include_bytes!(
-                    "../../../assets/fonts/lilex/Lilex-Regular.ttf"
-                )),
-                std::borrow::Cow::Borrowed(include_bytes!(
-                    "../../gpui/test_fonts/GpuiTestColor.ttf"
-                )),
-            ])
-            .unwrap();
+        let color = std::fs::read("../gpui/test_fonts/GpuiTestColor.ttf").unwrap();
+        fonts.add_fonts(vec![lilex().into(), color.into()]).unwrap();
 
         let monochrome_id = fonts.font_id(&font("Lilex")).unwrap();
         let color_id = fonts.font_id(&font("GpuiTestColor")).unwrap();
@@ -1100,15 +1098,10 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires the upstream Lilex fixture"]
     fn test_layout_line_breaks_ligatures_between_runs() {
         let fonts = AppleTextSystem::new();
-        fonts
-            .add_fonts(vec![
-                include_bytes!("../../../assets/fonts/lilex/Lilex-Regular.ttf")
-                    .as_slice()
-                    .into(),
-            ])
-            .unwrap();
+        fonts.add_fonts(vec![lilex().into()]).unwrap();
         let glyphs = |text: &str, runs: &[(FontId, usize)]| -> Vec<GlyphId> {
             let runs = runs
                 .iter()

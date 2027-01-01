@@ -83,6 +83,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast --locked
       - run: cargo test --workspace --doc --locked
+      - name: Check partial Metal frames on macOS
+        if: runner.os == 'macOS'
+        run: cargo test --locked -p gpui_platform_apple --lib partial_tests -- --nocapture
       - name: Check D3D11 partial redraws with WARP
         if: runner.os == 'Windows'
         run: cargo test --locked -p gpui_renderer_d3d11 --lib partial_tests

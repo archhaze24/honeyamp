@@ -5,7 +5,7 @@ use honeyamp_damage::{Rect, Repaint};
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLDevice,
-    MTLOrigin, MTLPixelFormat, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor,
+    MTLOrigin, MTLPixelFormat, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
 use std::ptr::NonNull;
 use std::sync::{
@@ -82,6 +82,7 @@ impl History {
             }
             descriptor.setPixelFormat(output.pixelFormat());
             descriptor.setStorageMode(MTLStorageMode::Private);
+            descriptor.setUsage(MTLTextureUsage::RenderTarget);
             device.newTextureWithDescriptor(&descriptor)
         })
     }
@@ -95,20 +96,17 @@ impl History {
         let Some(blit) = buffer.blitCommandEncoder() else {
             return false;
         };
-        repaint.copy_regions(output, |rect, from, to| {
-            let origin = MTLOrigin { x: rect.x as usize, y: rect.y as usize, z: 0 };
-            let size = MTLSize {
-                width: rect.width() as usize, height: rect.height() as usize, depth: 1,
-            };
-            // SAFETY: The distinct textures have the same dimensions, format and sample
-            // count. All rectangles fit mip level zero on both. The command queue
-            // orders the copies after drawing and before the next use of the cache.
-            unsafe {
-                blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-                    from, 0, 0, origin, size, to, 0, 0, origin,
-                );
-            }
-        });
+        // A newly acquired drawable has no usable history. Copy one complete
+        // image after all the changed regions have been rendered in place.
+        let origin = MTLOrigin { x: 0, y: 0, z: 0 };
+        let size = MTLSize { width: output.width(), height: output.height(), depth: 1 };
+        // SAFETY: The texture was allocated for this drawable's dimensions and
+        // format. The same command queue orders draws, copies and later updates.
+        unsafe {
+            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                repaint.retained(), 0, 0, origin, size, output, 0, 0, origin,
+            );
+        }
         blit.endEncoding();
         let failed = self.failed.clone();
         let block = RcBlock::new(

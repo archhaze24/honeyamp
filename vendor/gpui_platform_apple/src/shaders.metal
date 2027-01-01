@@ -452,6 +452,16 @@ struct OpaqueQuadFragmentInput {
   float4 color [[flat]];
 };
 
+// Start each changed rectangle with the same background as a full pass.
+// The scissor preserves every other pixel in the retained texture.
+vertex OpaqueQuadFragmentInput clear_region_vertex(
+    uint vertex_id [[vertex_id]],
+    constant float *alpha [[buffer(BufferIndex_ClearAlpha)]]) {
+  float2 unit = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+  return OpaqueQuadFragmentInput{float4(unit * 2.0 - 1.0, 0.0, 1.0),
+                                 float4(0.0, 0.0, 0.0, *alpha)};
+}
+
 vertex OpaqueQuadFragmentInput opaque_quad_vertex(
     uint vertex_id [[vertex_id]], uint instance_id [[instance_id]],
     constant Quad *quads [[buffer(BufferIndex_Quads)]],
