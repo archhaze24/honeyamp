@@ -201,6 +201,7 @@ app-lyrics = Lyrics
 app-artist = Artist
 app-album = Album
 app-track = Track
+app-collection = Collection
 app-group = Group
 app-play-album = Play album
 app-play-artist = Play artist

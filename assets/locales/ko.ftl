@@ -199,6 +199,7 @@ app-lyrics = 가사
 app-artist = 아티스트
 app-album = 앨범
 app-track = 곡
+app-collection = 컬렉션
 app-group = 그룹
 app-play-album = 앨범 재생
 app-play-artist = 아티스트의 곡 재생

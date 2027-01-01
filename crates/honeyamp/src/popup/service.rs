@@ -162,8 +162,8 @@ fn permits_action(item: &Item, action: &str) -> bool {
 // A catalog can offer an item action without a detail page or a playback provider.
 // The descriptor has already dropped actions missing from the source manifest.
 fn accessible(item: &Item, rules: &search_actions::Overrides) -> bool {
-    if item.open || item.play {
-        return item.open || item.kind == Kind::Track;
+    if item.open || (item.play && item.kind == Kind::Track) {
+        return true;
     }
     matches!(
         rules.get(item.kind).and_then(|rule| rule.primary.as_ref()),
@@ -186,7 +186,8 @@ fn category(kind: Kind) -> &'static str {
         Kind::Album => "app-albums",
         Kind::Track => "app-tracks",
         Kind::Playlist => "app-playlists",
-        _ => "source-catalog",
+        Kind::Station => "plugins-radio-title",
+        Kind::Collection => "source-catalog",
     }
 }
 
@@ -205,7 +206,8 @@ fn kind_label(kind: Kind) -> &'static str {
         Kind::Album => "app-album",
         Kind::Track => "app-track",
         Kind::Playlist => "queue-playlist",
-        _ => "ui-open",
+        Kind::Station => "plugins-radio-title",
+        Kind::Collection => "app-collection",
     })
 }
 
@@ -1098,6 +1100,28 @@ mod tests {
         item.kind = Kind::Album;
         item.radio_cursor = None;
         assert!(!service.supports(Some(&item), &Command::TrackWave));
+    }
+
+    #[test]
+    fn a_station_requires_a_permitted_primary_item_action_in_popup_search() {
+        let rules = serde_json::from_value(json!([{"kind":"station","primary":{"item":"visit"}}])).unwrap();
+        let mut service =
+            Actions { rules: &rules, declared: vec![("visit".into(), "Visit".into())], ..actions(RESOLVER) };
+        let mut station = track("mix");
+        station.kind = Kind::Station;
+        station.radio_cursor = Some("start".into());
+        station.actions = Some(vec!["visit".into()]);
+        assert_eq!(kind_label(station.kind), tr("plugins-radio-title"));
+        assert!(!accessible(&station, actions(RESOLVER).rules));
+        assert_eq!(service.command(&station, &Command::Activate), Some(ResultAction::Item("visit", "Visit")));
+        for action in [Command::PlayFromLine, Command::PlayNext, Command::QueueAdd, Command::TrackWave] {
+            assert!(!service.supports(Some(&station), &action));
+        }
+        station.actions = Some(vec![]);
+        assert!(!accessible(&station, &rules));
+        station.actions = Some(vec!["visit".into()]);
+        service.declared.clear();
+        assert_eq!(service.command(&station, &Command::Activate), None);
     }
 
     #[test]

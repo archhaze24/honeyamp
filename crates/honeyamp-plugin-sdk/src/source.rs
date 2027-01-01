@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 pub fn track_radio(params: &Value, descriptor: &mut Value) {
     if params["track_radio"] == true && descriptor["external_service"].is_null() {
         descriptor["track_radio"] = true.into();
+    } else if let Some(fields) = descriptor.as_object_mut() {
+        fields.remove("track_radio");
     }
 }
 
@@ -16,6 +18,11 @@ pub fn track_radio(params: &Value, descriptor: &mut Value) {
 pub fn external_service(params: &Value, descriptor: &mut Value, action: &str) {
     if params["external_service"] == true {
         descriptor["external_service"] = action.into();
+        if let Some(fields) = descriptor.as_object_mut() {
+            fields.remove("track_radio");
+        }
+    } else if let Some(fields) = descriptor.as_object_mut() {
+        fields.remove("external_service");
     }
 }
 
@@ -53,6 +60,27 @@ impl Navigation<'_> {
 
     /// Add supported navigation fields to a music source's describe reply.
     pub fn apply(&self, params: &Value, descriptor: &mut Value) {
+        // A plugin can reuse the previous describe reply after a change of player.
+        let query = params["collection_query"] == true && descriptor["search"] == true;
+        if let Some(fields) = descriptor.as_object_mut() {
+            if params["roles"] != true {
+                fields.remove("roles");
+            } else if (!query || params["collection_tracks"] != true)
+                && let Some(roles) = fields.get_mut("roles").and_then(Value::as_object_mut)
+            {
+                roles.remove("collection_tracks");
+            }
+            if params["roles"] != true || params["links"] != true || self.playlists.is_none() {
+                fields.remove("playlists_detail");
+                fields.remove("saved_playlists_link");
+            }
+            if !query {
+                fields.remove("collection_query");
+            }
+            if params["release_separator"] != true {
+                fields.remove("release_separator");
+            }
+        }
         if params["roles"] == true {
             for (role, id) in [
                 ("home", self.home),
@@ -75,10 +103,7 @@ impl Navigation<'_> {
                 }
             }
         }
-        if params["collection_query"] == true
-            && descriptor["search"] == true
-            && let Some(q) = self.collection_query
-        {
+        if query && let Some(q) = self.collection_query {
             descriptor["collection_query"] = json!(q);
         }
         if params["release_separator"] == true
@@ -228,6 +253,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cached_playback_flags_follow_each_describe_request() {
+        let local = json!({"track_radio":true});
+        let external = json!({"track_radio":true,"external_service":true});
+        let mut reply = json!({"name":"Shelf"});
+        track_radio(&local, &mut reply);
+        assert_eq!(reply["track_radio"], true);
+        track_radio(&json!({}), &mut reply);
+        assert_eq!(reply, json!({"name":"Shelf"}));
+
+        track_radio(&local, &mut reply);
+        external_service(&external, &mut reply, "send");
+        assert_eq!(reply, json!({"name":"Shelf","external_service":"send"}));
+        track_radio(&external, &mut reply);
+        assert!(reply.get("track_radio").is_none());
+        external_service(&local, &mut reply, "send");
+        track_radio(&local, &mut reply);
+        assert_eq!(reply, json!({"name":"Shelf","track_radio":true}));
+    }
+
+    #[test]
     fn track_radio_requires_host_support_and_local_playback() {
         let support = json!({"track_radio":true});
         let mut reply = json!({});
@@ -285,6 +330,19 @@ mod tests {
         );
         assert_eq!(d["roles"]["collection_tracks"], "starred");
         assert_eq!(d["collection_query"], "other");
+        let mut disabled = d.clone();
+        disabled["search"] = json!(false);
+        nav.apply_with_tracks(
+            &json!({"roles":true,"collection_query":true,"collection_tracks":true}),
+            &mut disabled,
+            "starred",
+            "other",
+        );
+        assert_eq!(disabled, json!({"search":false,"roles":{"favorites":"starred"}}));
+        nav.apply_with_tracks(&json!({"roles":true,"collection_query":true}), &mut d, "starred", "other");
+        assert_eq!(d, json!({"search":true,"roles":{"favorites":"starred"},"collection_query":"saved"}));
+        nav.apply(&json!({}), &mut d);
+        assert_eq!(d, json!({"search":true}));
     }
 
     #[test]

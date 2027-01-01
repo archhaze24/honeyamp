@@ -789,6 +789,9 @@ Choose `"open"`, `"play"` or an item action declared by this plugin.
 An omitted or unavailable action keeps the [default for that result](search.md#music-service-results).
 If both shortcuts resolve to Open, both open the page and the footer shows Open once.
 A rule never changes the separate queue or open shortcuts.
+A [station](#radio-queues) appears in a search popup only if its primary action is an item action
+that the plugin declares and the result allows. For example, use `{"kind":"station","primary":{"item":"visit"}}`
+and include `"actions":["visit"]` on the station. The popup runs `visit` without starting a radio queue.
 
 For a track with only [a browser link](#open-a-link), add `visit` alongside your other manifest actions.
 
@@ -800,7 +803,9 @@ For a track with only [a browser link](#open-a-link), add `visit` alongside your
 }
 ```
 
-Allow the host in `permissions`. Return `open_url` when the listener runs `visit`.
+Add `{"open_url":"music.example.org"}` to `permissions`. When `action.run` receives `visit`,
+read the track ID from `request.params["context"]["selection"]["id"]`. For track `a`,
+return `{"open_url":"https://music.example.org/song/a"}`.
 Set `{"kind":"track","primary":{"item":"visit"}}` in `search_actions` and omit `open` and `play` on the track.
 Both popups show the label for `visit` on Enter. The alternate shortcut has no action.
 Players without `search_actions` skip this result. The link still works in a tab's item menu.
@@ -815,9 +820,13 @@ If the search request includes `params.item_actions: true`, try this reply.
 ]}
 ```
 
-[Build and install](#build-the-shelf-example) your plugin and search for `rain`.
-Only the first two tracks appear. A secondary action alone cannot make a track appear.
-If the flag is absent, omit `actions` and check access in `action.run`.
+[Build and install](#build-the-shelf-example) your plugin and open its service.
+Run `:search-popup` and type `rain`. Repeat with the [desktop shortcut](search.md#search).
+Only Rain and Rainbow appear. A secondary action alone cannot make a track appear.
+The service's own `:search` page does not use these rules.
+With source 1.3, honeyamp sends `params.item_actions` on search requests. If a player omits
+that flag, omit `actions`. This allows all declared item actions. In `action.run`, reject
+an ineligible selection with an error such as `Err("No link for this track.".into())`.
 
 The SDK's `search_actions::Overrides::apply` checks `params.search_actions` and adds the rules.
 To test the fallback, restore the `bookmark` rule above. When `params.item_actions` is true, return one track with
@@ -893,6 +902,9 @@ source calls. Return `choices` for `Command::Choices` and `edited` for `Command:
 Declare one `honeyamp.music-source` version under `provides`. Hosts that support music sources
 accept stable 1.x versions of this interface. A single package can declare `1.3.0` and check
 the request flags to work on hosts with fewer features.
+Ignore unrecognized request flags. If you reuse a `describe` reply, remove fields the current
+player did not request. Call `source::track_radio` and `search_actions::Overrides::apply`
+on each request if you use those features.
 Starting with `1.1.0`, the player supplies the interface language in
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
@@ -905,7 +917,7 @@ Version `1.3.0` enables navigation and the `collection_query` and `collection_tr
 
 - When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
 - On `search` with `params.links: true`, you can group results into sections. Give each link the title of its section to show **Show All** beside it. Selecting a link calls `detail` with its ID only. Link IDs allow 256 characters. For longer queries (up to 512 characters), use a short ID that lets your plugin recover the query. Omit `categories` when returning links.
-- With `params.roles: true`, map navigation roles to your tab IDs in `describe`, for example `"roles":{"home":"start","favorites":"stars","discover":"mixes"}`. These open with `g o`, `g f` and `g u`. The roles `albums`, `artists` and `playlists` connect the corresponding library shortcuts. With links enabled, set `saved_playlists_link` to the detail link ID for saved playlists to append them below your own playlist grid. The grid must contain only playlists and have no sections. Otherwise the link stays separate. The SDK builds this grid with `Page::playlist_grid(items, Some(("saved", "Saved playlists")), None)` when the saved link ID is `saved`. Set `playlists_detail` if a detail link also opens that grid.
+- With `params.roles: true`, map navigation roles to your tab IDs in `describe`, for example `"roles":{"home":"start","favorites":"stars","discover":"mixes"}`. These open with `g o`, `g f` and `g u`. The roles `albums`, `artists` and `playlists` connect the corresponding library shortcuts. With links enabled, set `saved_playlists_link` to the detail link ID for saved playlists to append them below your own playlist grid. The grid must contain only playlists and have no sections. Otherwise the link stays separate. The SDK builds this grid with `Page::playlist_grid(items, Some(("saved", "Saved playlists")), None)` when the saved link ID is `saved`. If a detail link also opens that grid, set `playlists_detail` to its ID.
 - On `describe` with `params.collection_query: true`, return `"search":true,"collection_query":"saved"` to load saved items in the search popup. Reserve a distinct string for this query. A listener typing the same text also triggers it. On `search`, read `params.query` and return paged items for local filtering. Set `on_error` on the `account.request` call and return an empty page for `params.error.code` of `sign_in_required` on `resume`. Handle the same error when browsing saved tracks.
 - If the player also sends `params.collection_tracks: true`, you can add `"collection_tracks":"likes"` to `roles`, where `likes` is the ID of your saved tracks tab. Omit those tracks from `collection_query` results. The popup browses that tab separately and can reuse its index if you supply `queue_ids` and `liked_collection` on the first page. Without IDs or when a new ID is missing from the index, the player loads more pages. The index lasts up to 24 hours. To test it, add a track on another device and reopen search once the service returns fresh IDs. Without the flag, include tracks in the query results. The SDK handles both cases with `nav.apply_with_tracks(params, &mut descriptor, "likes", "other")` when `nav.collection_query` names the full query and `other` selects everything except tracks.
 - With `params.release_separator: true`, return `"release_separator":":"` to open an album on its artist's page. Use a single line of up to 16 characters with at least one nonspace character. The player joins the stream's `artist_id` and `album_id` with your separator and calls `detail` with the result. Include the album on the first page so the player can select it.
@@ -923,7 +935,7 @@ Version `1.3.0` enables navigation and the `collection_query` and `collection_tr
 - With `params.liked_sections: true`, set `"liked_collection":true` on individual sections of favorites, such as liked albums on a home page. Other sections keep their usual heart indicators.
 - When `params.rank` is true, add a positive integer `rank` to each chart item. Keep the chart positions across pages.
 - With `params.queue_metadata: true`, a playable track can include `queue_metadata` with the same fields as the `stream` object in a playback metadata reply. This saves a second lookup when queuing a list. Never include a playback URL.
-- Every initial `browse` gets `params.queue_ids: true` regardless of tab role. For a list of liked tracks you can return `"liked_collection":true,"queue_ids":["t1","t2","t3"]`. List every track ID in playback order, including repeats, even if only the first page has metadata. Omit the list on later pages, when incomplete or above 10,000 entries. Keep IDs stable across requests and distinct for different editions.
+- Only send `queue_ids` if the initial `browse` includes `params.queue_ids: true`. For a list of liked tracks you can return `"liked_collection":true,"queue_ids":["t1","t2","t3"]`. List every track ID in playback order, including repeats, even if only the first page has metadata. Omit the list on later pages, when incomplete or above 10,000 entries. Keep IDs stable across requests and distinct for different editions.
 - With `params.release_metadata: true`, you can include positive integers `year`, `disc` and `number` in a track's `queue_metadata` or playback `stream`. Keep the selected edition when resolving its ID.
 - When `params.buffered_audio` is true, you can [buffer a finite track](#tracks-without-byte-ranges) that the service delivers in one response.
 - With `params.download_metadata: true` (source 1.3 or playback 1.2 and later, including `resolve`), you can add `album_artist` and `genre` to `queue_metadata` or `stream`. Each accepts one line of up to 512 characters. Honeyamp writes these MP3 tags and groups downloads by album artist, falling back to the track artist.
@@ -989,9 +1001,10 @@ Handle `interface.call` with these methods. You can [try them from the command l
 
 ### Lay out a service page
 
-For a home tab or an artist profile, build the usual page with `items` and `sections`.
+For a tab or an artist profile, build the usual page with `items` and `sections`.
 With `honeyamp.music-source` 1.3.0, check `params.components` on the first `browse` or `detail` request.
-If true, you can add a `components` array. Here is a home page.
+If true, you can add a `components` array to a tab or an artist profile.
+Other detail pages, including albums and playlists, use the ordinary layout even when the flag is true.
 
 ```json
 {
@@ -1014,9 +1027,9 @@ If true, you can add a `components` array. Here is a home page.
 }
 ```
 
-For an artist profile, check that `params.links` and `params.subject` are also true.
-If any flag is missing, keep the ordinary page. Otherwise add `"heading":{"title":"Sky"}` and
-`"subject":{"kind":"artist","id":"sky","title":"Sky"}` to the page. Use the requested artist ID in place of `sky`.
+For an artist profile with `params.links`, add `"heading":{"title":"Sky"}`. If `params.subject` is also true,
+add `"subject":{"kind":"artist","id":"sky","title":"Sky"}` with the requested artist ID.
+Send `components` on that profile only when all three flags are true.
 
 Give each component a stable ID unique on the page. Use 1 to 64 ASCII letters, digits, underscores or hyphens.
 Honeyamp uses it to restore selection. List one `grid` or `rows` component per section.
@@ -1192,6 +1205,13 @@ If your service permits local storage, add these entries to its manifest.
 {"provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.2.0","honeyamp.offline":"1.0.0"}}
 ```
 
+Honeyamp 0.5.0 was the first release with plugins. It accepts all three versions above
+and ignores `honeyamp.offline`.
+To support 0.5.0 in the same package, omit `subscriptions` from the manifest and
+[check the request flags](#describe-a-source-and-its-pages). That player supports
+playback 1.2, including `buffered_audio`, but does not request `components`,
+`search_actions` or `track_radio`.
+
 When the listener opens the service online, the player checks access after `describe`.
 To test renewal or revocation, save a track, change the test account's access on your server
 and choose **Update offline music** in **Offline**. Both checks send this request.
@@ -1202,9 +1222,22 @@ and choose **Update offline music** in **Offline**. Both checks send this reques
 
 In your `interface.call` handler, match `params.interface` and `params.method`.
 Use the current [sign-in](#account-sign-in) to verify the account and its storage rights.
-For example, call `account.request` with `{"path":"/me"}` if your service exposes that
-endpoint. Return this value with `Ok(...)` in the Rust SDK. On the wire, wrap it in
-`{"result":...}`. A successful reply grants access until `expires`.
+If your service exposes `/me`, return this call as the result of `access`.
+Set `on_error` so the plugin can distinguish a signed-out listener from a connection failure.
+
+```json
+{"$call":{"method":"account.request","params":{"path":"/me"},"state":"offline","on_error":true}}
+```
+
+On `resume` with `params.state` set to `"offline"`, check `params.error` first.
+If `params.error.code` is `sign_in_required`, return the denial below. For a connection
+failure, return an error. If you got a response, check `params.result.status`.
+Return a denial for a confirmed sign-out or loss of rights, such as a 401 or 403 from `/me`.
+Return an error for a temporary outage such as a 503.
+On success, read `params.result.text` and verify the account's rights.
+
+For example, return this grant with `Ok(...)` in the Rust SDK. On the wire, wrap it in
+`{"result":...}`. Access ends at `expires`.
 
 ```json
 {"account":"listener42","expires":1999999999,"cache":true,"pin":true,"retain_on_logout":true}
@@ -1222,11 +1255,16 @@ endpoint. Return this value with `Ok(...)` in the Rust SDK. On the wire, wrap it
 To revoke access, send `{"account":"listener42","expires":0,"cache":false,"pin":false}`
 with the same account ID. The player blocks saved copies and shows **Unavailable offline**.
 If nobody is signed in, return the same denial. Use a reserved ID such as `signed-out` if
-the account ID is unknown. A new sign-in requires another check.
+the account ID is unknown. A denial blocks playback immediately. Pinned files can remain on disk.
+On sign-out the player removes them unless the listener
+chooses to keep them under a valid grant with `retain_on_logout`. A new sign-in requires another check.
 
 For a temporary connection failure, return `Err("Connection lost".into())` in the Rust SDK
 or `{"error":"Connection lost"}` on the wire. Any call error leaves the previous grant
-in effect until it expires. The player ignores the wording and needs no error code.
+in effect until it expires for the same installed package and sign-in. Restarting honeyamp,
+refreshing a token or reconnecting alone does not end the session. Signing out or disabling
+the plugin does. Without `on_error`, a failed `account.request` ends the call before
+your plugin can return a denial.
 
 To test cancellation, delay a positive reply to **Update offline music**. Open a saved
 item's menu, choose **Stop downloading** and start a new update. Revoke access in the
@@ -1241,8 +1279,8 @@ Downloads use the plugin's normal metadata and stream methods. Each recording mu
 256 MiB. [Sequential and buffered streams](#tracks-without-byte-ranges) need `Content-Length`.
 For byte ranges, return
 HTTP 206 and a matching `Content-Range` with the total size. The player checks the byte
-count and decodes the recording before saving it. The grant sets the deadline.
-HTTP `Cache-Control: max-age` or `Expires` can shorten it. Renewing a grant never extends a
+count and decodes the recording before saving it.
+HTTP `Cache-Control: max-age` or `Expires` can make a recording expire before the grant. Renewing a grant never extends a
 saved recording's deadline. Choose **Update offline music** for expired downloads. For
 cache-only tracks, play them through online again.
 The player cannot save responses marked `no-store`, `no-cache` or `must-revalidate`.

@@ -5,7 +5,8 @@ use serde_json::json;
 const LIMIT: usize = 30;
 
 #[derive(Deserialize)]
-#[serde(tag = "method", content = "params", rename_all = "lowercase", deny_unknown_fields)]
+// The host can advertise additional capabilities in params. Check the fields we use.
+#[serde(tag = "method", content = "params", rename_all = "lowercase")]
 enum Call {
     Describe {},
     Browse { tab: String, cursor: Option<String> },
@@ -103,6 +104,18 @@ fn tracks(cursor: Option<String>, query: Option<String>, album: Option<&str>) ->
     Ok(json!({"$call":{"method":"library.tracks","params":params,"state":null}}))
 }
 
+// Library tags can be empty or span several lines. A source label must fit one line.
+fn label(tag: &Value) -> Option<String> {
+    let line: String = tag
+        .as_str()?
+        .trim()
+        .chars()
+        .take(512)
+        .map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c })
+        .collect();
+    (!line.trim().is_empty()).then_some(line)
+}
+
 fn page(result: &Value, albums: bool) -> Result<Value, String> {
     let offset = result["offset"].as_u64().ok_or("missing offset")?;
     let total = result["total"].as_u64().ok_or("missing total")?;
@@ -112,26 +125,26 @@ fn page(result: &Value, albums: bool) -> Result<Value, String> {
     }
     let next = offset.checked_add(rows.len() as u64).ok_or("invalid offset")?;
     let cursor = (!rows.is_empty() && next < total).then(|| next.to_string());
-    if albums {
-        let mut items = Vec::new();
-        for row in rows {
-            let id = row["id"].as_str().filter(|key| local_key(key)).ok_or("invalid album")?;
-            items.push(json!({
-                "id":format!("album:{id}"),"kind":"album","title":row["title"],"subtitle":row["artist"],"open":true
-            }));
-        }
-        return Ok(json!({"layout":"grid","items":items,"next_cursor":cursor}));
-    }
-    let items: Vec<_> = rows
-        .iter()
-        .map(|row| {
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id = row["id"].as_str().filter(|key| local_key(key)).ok_or("invalid library ID")?;
+        let title = label(&row["title"]).unwrap_or_else(|| "Untitled".into());
+        let subtitle = label(&row["artist"]);
+        let item = if albums {
+            json!({"id":format!("album:{id}"),"kind":"album","title":title,"subtitle":subtitle,"open":true})
+        } else {
             json!({
-                "id":row["id"],"kind":"track","title":row["title"],"subtitle":row["artist"],
+                "id":id,"kind":"track","title":title,"subtitle":subtitle,
                 "duration_ms":row["duration_ms"],"open":false,"play":true
             })
-        })
-        .collect();
-    Ok(json!({"items":items,"next_cursor":cursor}))
+        };
+        items.push(item);
+    }
+    let mut page = json!({"items":items,"next_cursor":cursor});
+    if albums {
+        page["layout"] = json!("grid");
+    }
+    Ok(page)
 }
 
 export!(handle);
@@ -168,6 +181,33 @@ mod tests {
         })
         .unwrap();
         assert_eq!(page["items"], json!([selection]));
+    }
+
+    #[test]
+    fn capability_flags_do_not_change_library_requests() {
+        let source = "honeyamp.music-source";
+        let describe = json!({"locale":"en","item_actions":true,"external_service":true,
+            "search_actions":true,"links":true,"playlist_add_for_recent":true,"collection_query":true,
+            "collection_tracks":true,"roles":true,"release_separator":true});
+        assert_eq!(call(source, "describe", describe).unwrap(), call(source, "describe", json!({})).unwrap());
+        for (method, mut params) in [
+            ("browse", json!({"tab":"albums"})),
+            ("search", json!({"query":"Sky"})),
+            ("detail", json!({"id":"album:h:0123456789abcdef0123456789abcdef"})),
+        ] {
+            let expected = call(source, method, params.clone()).unwrap();
+            params["locale"] = json!("de");
+            params["item_actions"] = json!(true);
+            params["external_service"] = json!(true);
+            params["track_columns"] = json!(true);
+            if method != "search" {
+                params["components"] = json!(true);
+            }
+            if method == "detail" {
+                params["subject"] = json!(true);
+            }
+            assert_eq!(call(source, method, params).unwrap(), expected);
+        }
     }
 
     #[test]
@@ -221,6 +261,23 @@ mod tests {
         assert_eq!(detail["$call"]["params"], json!({"album_id":id,"limit":30,"offset":30,"query":null}));
         assert!(detail["$call"]["state"].is_null());
         assert!(call("honeyamp.playback", "resolve", json!({"id":card["id"]})).is_err());
+    }
+
+    #[test]
+    fn blank_artists_and_multiline_titles_do_not_break_a_whole_page() {
+        let id = "h:0123456789abcdef0123456789abcdef";
+        let result = json!({"offset":0,"total":2,"items":[
+            {"id":id,"title":"Side\nA","artist":"   "},
+            {"id":id,"title":" ","artist":"É".repeat(513)}
+        ]});
+        for albums in [false, true] {
+            let result = page(&result, albums).unwrap();
+            let items = &result["items"];
+            assert!(items[0]["subtitle"].is_null());
+            assert_eq!(items[0]["title"], "Side A");
+            assert_eq!(items[1]["title"], "Untitled");
+            assert_eq!(items[1]["subtitle"].as_str().unwrap().chars().count(), 512);
+        }
     }
 
     #[test]

@@ -201,6 +201,7 @@ app-lyrics = Verses
 app-artist = Crew
 app-album = Keg
 app-track = Shanty
+app-collection = Hoard
 app-group = Fleet
 app-play-album = Tap keg
 app-play-artist = Play crew

@@ -201,6 +201,7 @@ app-lyrics = Şarkı sözleri
 app-artist = Sanatçı
 app-album = Albüm
 app-track = Parça
+app-collection = Koleksiyon
 app-group = Grup
 app-play-album = Albümü çal
 app-play-artist = Sanatçıyı çal

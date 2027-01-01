@@ -89,6 +89,8 @@ For example, Enter may open an artist's profile and Alt+Enter may play their son
 Check the labels at the bottom or right-click the result. Clicking a result or using
 its number does the same as Enter. Your bindings stay the same in both popups.
 Some services offer a link to a song in the browser. Opening it leaves playback in honeyamp unchanged.
+For a station under **Radio**, Enter runs the action in the footer. To play the station,
+open it in the service's own tab.
 
 In online search, when honeyamp plays the music, Enter normally replaces that service's queue. The selected song
 plays first, followed by songs from the artist's page when available. To keep the current song playing,

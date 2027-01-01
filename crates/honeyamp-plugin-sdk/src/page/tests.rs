@@ -57,7 +57,22 @@ fn partial_artist_profile_keeps_duplicate_tracks_and_host_actions() {
     ]))
     .unwrap();
     let original = profile.clone();
-    layout.apply(&json!({"components":true}), &mut profile).unwrap();
+    let params = json!({"id":"artist:7","components":true,"subject":true});
+    layout.apply(&params, &mut profile).unwrap();
+    for (field, value) in [
+        ("subject", json!({"kind":"album","id":"artist:7","title":"Sky"})),
+        ("subject", json!({"kind":"artist","id":"artist:8","title":"Sky"})),
+        ("subject", Value::Null),
+        ("heading", Value::Null),
+    ] {
+        let mut invalid = profile.clone();
+        invalid[field] = value;
+        assert!(layout.apply(&params, &mut invalid).is_err());
+        assert!(invalid.get("components").is_none());
+    }
+    let mut unsupported = profile.clone();
+    assert!(layout.apply(&json!({"id":"artist:7","components":true}), &mut unsupported).is_err());
+    assert!(unsupported.get("components").is_none());
     assert_eq!(profile["items"], original["items"]);
     assert_eq!(profile["subject"], original["subject"]);
     assert_eq!(layout.heading().unwrap().size, Size::Compact);

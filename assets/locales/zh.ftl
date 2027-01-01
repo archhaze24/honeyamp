@@ -199,6 +199,7 @@ app-lyrics = 歌词
 app-artist = 艺人
 app-album = 专辑
 app-track = 曲目
+app-collection = 合集
 app-group = 分组
 app-play-album = 播放专辑
 app-play-artist = 播放该艺人的歌曲

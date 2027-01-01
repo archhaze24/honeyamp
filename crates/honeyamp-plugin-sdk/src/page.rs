@@ -267,6 +267,17 @@ impl Composition {
         if params["components"] != true || params.get("cursor").is_some() {
             return Ok(());
         }
+        // Only artist detail pages can carry components. A browse request has no id.
+        if let Some(id) = params.get("id") {
+            let subject = page.get("subject").ok_or(INVALID)?;
+            if params["subject"] != true
+                || identity(subject)? != (Kind::Artist, id.as_str().ok_or(INVALID)?)
+                || !page.get("heading").is_some_and(Value::is_object)
+                || subject["play"] == true
+            {
+                return Err(INVALID);
+            }
+        }
         let items = page.get("items").and_then(Value::as_array).ok_or(INVALID)?;
         if items.len() > MAX_ITEMS || page.contains_key("form") {
             return Err(INVALID);

@@ -210,6 +210,7 @@ app-lyrics = Текст песни
 app-artist = Исполнитель
 app-album = Альбом
 app-track = Трек
+app-collection = Подборка
 app-group = Группа
 app-play-album = Включить альбом
 app-play-artist = Слушать исполнителя

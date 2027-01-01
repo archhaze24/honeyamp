@@ -199,6 +199,7 @@ app-lyrics = Lirik
 app-artist = Artis
 app-album = Album
 app-track = Lagu
+app-collection = Koleksi
 app-group = Grup
 app-play-album = Putar album
 app-play-artist = Putar artis

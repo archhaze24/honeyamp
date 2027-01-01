@@ -56,7 +56,7 @@
       "trigger": "Type `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.",
       "state": "A music service plugin is enabled.",
       "response": "Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.",
-      "check": "After sign-in, Open service has focus. A paused track stays paused. A dialog or plugin panel blocks `:source local` in global search.",
+      "check": "Open service has focus after sign-in. A paused track stays paused. Dialogs block `:source local` in global search. Shelf lists tracks without artists.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L832",
       "see": [
@@ -706,7 +706,7 @@
       "title": "Open an artist profile",
       "trigger": "The user clicks the name or presses Enter on the link.",
       "state": "Artist link.",
-      "response": "An artist can have a custom header, rows and grids. Esc cancels loading or returns to the track.",
+      "response": "Artists can have a custom header, rows and grids. Albums keep the ordinary layout. Esc cancels loading or returns to the track.",
       "check": "Open the profile after a thumbnail loads. Check the full cover and controls. Cancel a delayed request. A late reply keeps focus on the track.",
       "keys": "Enter · Esc",
       "commands": [
@@ -1175,9 +1175,9 @@
       "trigger": "The user types a query with a service selected.",
       "state": "In-player search.",
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
-      "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
+      "check": "Try bjork for Björk and tkrf for Ёлка. Restart. Saved tracks use the index after ID checks. An exact album match moves its group up. Stations appear under Radio.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L609",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1197,7 +1197,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L609",
       "see": [
         "settings"
       ],
@@ -1252,14 +1252,14 @@
       "title": "Use the primary action",
       "trigger": "Select a service result and press Enter or click it.",
       "state": "Music service selected.",
-      "response": "A playlist normally plays or opens. Enter can also run a service action, such as opening a song in a browser.",
-      "check": "Open a song link. The queue stays intact. Disable the only action on the song and search again. The song disappears. Switching accounts invalidates old results.",
+      "response": "Enter plays or opens a playlist by default. A station appears only with a primary action the service allows for that result.",
+      "check": "Open a song link. The queue stays intact. Disable its only action and search again. The song disappears. Changing accounts invalidates old results.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L999",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L1001",
       "see": [
         "playback"
       ],
@@ -1303,7 +1303,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L895",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L897",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1554,14 +1554,14 @@
       "trigger": "Right-click a result or press Shift+F10. Choose the service action.",
       "state": "Search popup or separate window.",
       "response": "The action receives the chosen result. The service can limit actions on each row.",
-      "check": "Find two songs with links. Select the second. Open commands with Command+Shift+P on Mac or Alt+Shift+P elsewhere. Run the link action. It receives the second song.",
+      "check": "In each popup, select the second of two links. Press Command+Shift+P on Mac or Alt+Shift+P elsewhere. Run its action. It receives the second item. Check the same with a station.",
       "keys": "Shift+F10 · Enter · Esc",
       "commands": [
         "plugin",
         "command-palette"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L848",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L850",
       "see": [
         "plugins"
       ],
@@ -1783,7 +1783,7 @@
       "title": "Retry offline access",
       "trigger": "While connected, press F5 or Enter, or click Try again.",
       "state": "Offline shows Unavailable offline in place of the entire list.",
-      "response": "The lists return if the service grants access. Otherwise check the account and its offline permissions.",
+      "response": "Temporary errors preserve unexpired access. An explicit denial hides saved tracks in both searches. The lists return when access resumes.",
       "check": "If access ends during playback, press Space. The song stays paused at the same position. Retry access. When the song is available offline again, press Space to resume.",
       "keys": "F5 · Enter",
       "commands": [

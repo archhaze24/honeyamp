@@ -16,7 +16,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Response** Service tabs open without interrupting playback. A progress ring appears only if loading takes more than 150 ms.
 
-**Check** After sign-in, Open service has focus. A paused track stays paused. A dialog or plugin panel blocks `:source local` in global search.
+**Check** Open service has focus after sign-in. A paused track stays paused. Dialogs block `:source local` in global search. Shelf lists tracks without artists.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L832) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12) · [Route 18](routes.md#route-18)
 
@@ -355,7 +355,7 @@ Motion without a recording · Tab moves
 
 **Event** The user clicks the name or presses Enter on the link.
 
-**Response** An artist can have a custom header, rows and grids. Esc cancels loading or returns to the track.
+**Response** Artists can have a custom header, rows and grids. Albums keep the ordinary layout. Esc cancels loading or returns to the track.
 
 **Check** Open the profile after a thumbnail loads. Check the full cover and controls. Cancel a delayed request. A late reply keeps focus on the track.
 
@@ -693,9 +693,9 @@ Motion without a recording · Tab moves
 
 **Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.
 
-**Check** Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.
+**Check** Try bjork for Björk and tkrf for Ёлка. Restart. Saved tracks use the index after ID checks. An exact album match moves its group up. Stations appear under Radio.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L609)
 
 - Demo · [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif)
 
@@ -746,11 +746,11 @@ Motion without a recording · Tab moves
 
 **Event** Select a service result and press Enter or click it.
 
-**Response** A playlist normally plays or opens. Enter can also run a service action, such as opening a song in a browser.
+**Response** Enter plays or opens a playlist by default. A station appears only with a primary action the service allows for that result.
 
-**Check** Open a song link. The queue stays intact. Disable the only action on the song and search again. The song disappears. Switching accounts invalidates old results.
+**Check** Open a song link. The queue stays intact. Disable its only action and search again. The song disappears. Changing accounts invalidates old results.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L999) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L1001) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - Demo · [Enter starts Dawn Glow in the search popup and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif)
 - Demo · [Enter plays Morning Set in playlist order and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/fdc40c308aad9856682205bde5bd11aa26fdb53f/clips/svc-popup-playlist.gif)
@@ -787,7 +787,7 @@ Motion without a recording · Tab moves
 
 **Check** Try a playlist. With Super selected, use Super for all three. With Ctrl selected, use Ctrl+O and Alt+1 or Alt+2. Ctrl+1 in search uses the first result.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L895) · [open-in-window](commands.md#open-in-window)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L897) · [open-in-window](commands.md#open-in-window)
 
 - Demo · [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif)
 
@@ -824,7 +824,7 @@ Motion without a recording · Tab moves
 
 **Check** Upcoming songs do not preload. A paused track can still download in full. Offline playlists wait for a manual update. Run `:data-saver off` to restore automatic loading.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L607) · [data-saver](commands.md#data-saver) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L609) · [data-saver](commands.md#data-saver) · [Settings](settings.md) · [Route 20](routes.md#route-20)
 
 - Demo · [The command palette turns on data saver](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif)
 
@@ -1268,9 +1268,9 @@ Motion without a recording · Press Shift+Tab in the first of six fields. The bu
 
 **Response** The action receives the chosen result. The service can limit actions on each row.
 
-**Check** Find two songs with links. Select the second. Open commands with Command+Shift+P on Mac or Alt+Shift+P elsewhere. Run the link action. It receives the second song.
+**Check** In each popup, select the second of two links. Press Command+Shift+P on Mac or Alt+Shift+P elsewhere. Run its action. It receives the second item. Check the same with a station.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L848) · [plugin](commands.md#plugin) · [command-palette](commands.md#command-palette) · [Plugins](plugins.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-search-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L850) · [plugin](commands.md#plugin) · [command-palette](commands.md#command-palette) · [Plugins](plugins.md)
 
 Motion without a recording · Open the menu on a different result, close it and switch to commands.
 
@@ -1464,7 +1464,7 @@ Motion without a recording · Watch the queue change while the seek bar stays in
 
 **Event** While connected, press F5 or Enter, or click Try again.
 
-**Response** The lists return if the service grants access. Otherwise check the account and its offline permissions.
+**Response** Temporary errors preserve unexpired access. An explicit denial hides saved tracks in both searches. The lists return when access resumes.
 
 **Check** If access ends during playback, press Space. The song stays paused at the same position. Retry access. When the song is available offline again, press Space to resume.
 

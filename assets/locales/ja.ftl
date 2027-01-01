@@ -199,6 +199,7 @@ app-lyrics = 歌詞
 app-artist = アーティスト
 app-album = アルバム
 app-track = 曲
+app-collection = コレクション
 app-group = グループ
 app-play-album = アルバムを再生
 app-play-artist = アーティストの曲を再生

@@ -201,6 +201,7 @@ app-lyrics = Letra
 app-artist = Artista
 app-album = Álbum
 app-track = Faixa
+app-collection = Coleção
 app-group = Grupo
 app-play-album = Tocar álbum
 app-play-artist = Tocar artista
