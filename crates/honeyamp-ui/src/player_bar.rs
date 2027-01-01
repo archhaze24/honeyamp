@@ -149,6 +149,7 @@ pub struct PlayerBar {
     available: TransportAvailability,
     position: f32,
     time_width: Option<Tween>,
+    elapsed_tick: crate::clock_text::ClockTick,
     volume: VolumeSlider,
     modes: modes::Modes,
     waveform: Entity<Waveform>,
@@ -297,6 +298,7 @@ impl PlayerBar {
             available: TransportAvailability::ALL,
             position: 0.0,
             time_width: None,
+            elapsed_tick: Default::default(),
             volume: VolumeSlider::new(),
             modes: modes::Modes::default(),
             waveform,
@@ -467,7 +469,7 @@ impl PlayerBar {
         let second_changed = position.floor() != self.position.floor();
         self.position = position;
         if second_changed {
-            crate::power::notify_playback(cx);
+            self.elapsed_tick.notify(cx);
         }
     }
 
@@ -697,9 +699,17 @@ impl PlayerBar {
             crate::debug::animate(window, cx, "player bar time");
         }
         let chip_width = (px(time_width.value(now)) + time_pad * 2.0).min(slot);
-        let time_chip = |label: SharedString, color: Rgba| {
+        let same_length = elapsed.len() == total.len();
+        let elapsed =
+            if window.animation_paint_enabled() && duration > 0. && pointer_at.is_none() && time_width.done(now) {
+                self.elapsed_tick.element(elapsed, |bar| format::position(bar.position).into(), cx)
+            } else {
+                self.elapsed_tick.clear();
+                elapsed.into_any_element()
+            };
+        let time_chip = |label: AnyElement, color: Rgba, matches_duration: bool| {
             // A jump straight from minutes to hours may need more than the old padding.
-            let opacity = if label.len() == total.len() && !time_width.done(now) {
+            let opacity = if matches_duration && !time_width.done(now) {
                 span(f32::from(chip_width) - target, 4.0, 12.0)
             } else {
                 1.0
@@ -867,9 +877,9 @@ impl PlayerBar {
                 .top(px(10.0))
                 .flex()
                 .items_center()
-                .child(time_chip(elapsed, elapsed_color))
+                .child(time_chip(elapsed, elapsed_color, same_length))
                 .child(waveform)
-                .child(time_chip(total.clone(), palette.text_2)),
+                .child(time_chip(total.into_any_element(), palette.text_2, true)),
         );
         if let Some(chip) = self.task.element(now, &palette, task_width) {
             seek = seek.child(div().absolute().right_0().top_0().bottom_0().flex().items_center().child(chip));

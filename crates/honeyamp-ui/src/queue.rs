@@ -660,6 +660,7 @@ pub struct QueueView {
     playing: Option<(u64, usize)>,
     remaining: SharedString,
     heading: ChangingLabel,
+    remaining_tick: crate::clock_text::ClockTick,
     mode: Swap<&'static str>,
     empty_shown: Tween,
     browse_shown: Tween,
@@ -747,6 +748,7 @@ impl QueueView {
             playing: None,
             remaining: SharedString::default(),
             heading: ChangingLabel::default(),
+            remaining_tick: Default::default(),
             mode: Swap::new(""),
             empty_shown: Tween::fixed(0.0),
             browse_shown: Tween::fixed(0.0),
@@ -1390,7 +1392,7 @@ impl QueueView {
         let remaining = remaining.into();
         if self.remaining != remaining {
             self.remaining = remaining;
-            crate::power::notify_playback(cx);
+            self.remaining_tick.notify(cx);
         }
     }
 
@@ -2100,6 +2102,17 @@ impl Render for QueueView {
         if !self.empty_shown.done(frame.now) || !self.browse_shown.done(frame.now) {
             crate::debug::animate(window, cx, "empty queue");
         }
+        let heading = if window.animation_paint_enabled()
+            && has_time
+            && !self.showing_marks
+            && !self.heading.is_animating(frame.now)
+            && self.replacement.done(frame.now)
+        {
+            self.remaining_tick.element(self.remaining.clone(), |queue| queue.remaining.clone(), cx)
+        } else {
+            self.remaining_tick.clear();
+            self.heading.element(frame.now).into_any_element()
+        };
         let panel = div()
             // The focus handle lives on the parent. Suppress its automatic pointer focus.
             .on_any_mouse_down(|_, window, _| window.prevent_default())
@@ -2152,7 +2165,7 @@ impl Render for QueueView {
                                     ),
                                 )
                             })
-                            .child(self.heading.element(frame.now)),
+                            .child(heading),
                     ),
             )
             .child(

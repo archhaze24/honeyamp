@@ -39,6 +39,7 @@ pub use scale::{factor as ui_scale, set_ui_scale};
 
 pub mod album_grid;
 pub mod backdrop;
+mod clock_text;
 pub mod command_line;
 pub mod command_palette;
 pub mod confirm_card;
