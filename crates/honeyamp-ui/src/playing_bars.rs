@@ -43,12 +43,18 @@ impl Default for PlayingBars {
 }
 
 impl PlayingBars {
+    /// Clear the row's visibility before placing any markers. An inline
+    /// canvas samples the music later, when the row actually paints.
+    pub(crate) fn begin_frame(&self) -> bool {
+        self.drawn.replace(false)
+    }
+
     /// The heights of the bars for the frame `window` draws, as shares of the tallest.
     /// Call it once per frame of the view, before the marker is drawn. While the
     /// marker was on screen in the last frame it follows the music and keeps the view
     /// drawing; otherwise it stands as it was.
     pub fn frame(&mut self, window: &Window, cx: &App) -> [f32; BARS] {
-        self.was_drawn = self.drawn.replace(false);
+        self.was_drawn = self.begin_frame();
         if self.was_drawn {
             return self.heights(window, cx);
         }

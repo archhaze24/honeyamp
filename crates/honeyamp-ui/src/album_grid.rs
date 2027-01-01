@@ -879,10 +879,10 @@ pub struct AlbumGrid {
     marquee_left: Vec<(AlbumKey, Time)>,
     /// The tile under the pointer.
     pointer_tile: Option<AlbumKey>,
-    /// The marker of the playing track in an open album and its heights in the frame
-    /// being built: the music moves it only while it is on screen.
-    bars: PlayingBars,
-    bars_frame: [f32; playing_bars::BARS],
+    /// Keep the three bars in the track row, but tick them independently
+    /// of the grid. A track change still rebuilds the row and its title.
+    bars: Rc<PlayingBars>,
+    marker_tick: Entity<()>,
     /// The last cursor shape and target, including the open cover where
     /// keyboard navigation can resume after a click.
     cursor_mark: cursor::Mark,
@@ -1012,8 +1012,8 @@ impl AlbumGrid {
             marquee_tiles: Vec::new(),
             marquee_left: Vec::new(),
             pointer_tile: None,
-            bars: PlayingBars::default(),
-            bars_frame: playing_bars::REST,
+            bars: Rc::default(),
+            marker_tick: cx.new(|_| ()),
             cursor_mark: cursor::Mark::default(),
             cursor_target: None,
             cursor_origin: px(0.),
@@ -2064,7 +2064,7 @@ impl AlbumGrid {
             Clock::global(cx),
             now,
         );
-        self.bars_frame = self.bars.frame(window, cx);
+        self.bars.begin_frame();
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
         let model::CursorFrame { focus, target, tile: ring, group_album } = if self.cursor_enabled {
@@ -2512,7 +2512,6 @@ impl AlbumGrid {
         if animating || inline_ring {
             crate::debug::animate(window, cx, "grid");
         }
-        self.bars.finish(window, cx);
 
         let content = div()
             .size_full()
@@ -3392,9 +3391,10 @@ impl AlbumGrid {
                         let track_index = *track_index;
                         let menu = GridMenuTarget::Track { album: key, track: track_index };
                         let cursor = in_tracks && body.cursor == track_index;
-                        if body.details.playing == Some(track_index) {
+                        let marker = (body.details.playing == Some(track_index)).then(|| {
                             self.bars.drew();
-                        }
+                            playing_bars::animated(self.bars.clone(), self.marker_tick.clone(), 12.0, white(1.0))
+                        });
                         // While the cursor glides in, its stand-in is the outline.
                         let drawn = cursor && !morphing;
                         let marked = self.visual_track_alpha(key, track_index, frame.now);
@@ -3424,7 +3424,7 @@ impl AlbumGrid {
                             body,
                             track_index,
                             (drawn, marked, hover),
-                            self.bars_frame,
+                            marker,
                             dim_shift,
                             palette,
                             info,
@@ -3947,7 +3947,7 @@ fn track_line(
     body: &AlbumBody,
     track_index: usize,
     (cursor, marked, hover): (bool, f32, f32),
-    bars: [f32; playing_bars::BARS],
+    marker: Option<Div>,
     dim_shift: f32,
     palette: &Palette,
     info: Option<(&TrackSource, Div, f32)>,
@@ -3956,7 +3956,7 @@ fn track_line(
 ) -> gpui::Stateful<Div> {
     let white = |alpha: f32| palette.white(alpha);
     let track = &body.details.tracks[track_index];
-    let playing = body.details.playing == Some(track_index);
+    let playing = marker.is_some();
     let number = div()
         .w(px(16.0))
         .flex_none()
@@ -3965,8 +3965,8 @@ fn track_line(
         .text_size(px(text::SMALL.size))
         .font_features(tabular())
         .text_color(white(ink::NUMBER));
-    let number = if playing {
-        number.child(playing_bars::marker(bars, 12.0, white(1.0)))
+    let number = if let Some(marker) = marker {
+        number.child(marker)
     } else {
         number.relative().top(px(dim_shift)).child(track.number.clone())
     };
