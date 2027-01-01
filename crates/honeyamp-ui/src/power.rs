@@ -337,7 +337,7 @@ pub struct Power {
     pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
     timers: FrameTimers,
     refreshes: RefCell<HashMap<WindowId, Weak<RefreshBatch>>>,
-    meter_refresh: Cell<Option<(WindowId, u64, Duration)>>,
+    shared_refresh: Cell<Option<(WindowId, u64, Duration)>>,
     playback: RefCell<Option<PlaybackFrame>>,
 }
 
@@ -523,18 +523,26 @@ impl RefreshBatch {
     }
 }
 
+fn fast_enough(period: Duration, target: Duration) -> bool {
+    // A 119.88 Hz display reports a slightly longer period than 120 Hz.
+    period <= target + target / 200
+}
+
 impl Power {
-    // The play button can paint before the spectrum. In that case the
-    // previous frame's meter request is the one that woke us.
-    fn meter_period(&self, id: WindowId, draw: u64) -> Option<Duration> {
-        let (window, frame, period) = self.meter_refresh.get()?;
-        (window == id && draw.wrapping_sub(frame) <= 1).then_some(period)
+    // A follower can paint before the view that requested this refresh.
+    // Keep that request through the paint it triggered.
+    fn shared_period(&self, id: WindowId, draw: u64, refresh: Duration, target: Duration) -> Option<Duration> {
+        let (window, frame, period) = self.shared_refresh.get()?;
+        (window == id
+            && draw.wrapping_sub(frame) <= 1
+            && fast_enough(period, target)
+            && (period == refresh || period == refresh * 2))
+            .then_some(period)
     }
 
     fn upcoming(&self, id: WindowId, period: Duration, now: Instant) -> Option<Rc<RefreshBatch>> {
         let batch = self.refreshes.borrow().get(&id)?.upgrade()?;
-        // A 119.88 Hz display reports a slightly longer period than 120 Hz.
-        (batch.period <= period + period / 200 && now.duration_since(batch.started) <= batch.period).then_some(batch)
+        (fast_enough(batch.period, period) && now.duration_since(batch.started) <= batch.period).then_some(batch)
     }
 
     // A view starting one refresh later must join the existing phase too.
@@ -694,14 +702,14 @@ impl FrameReminder {
         }
     }
 
-    // Only while a meter is already using every display refresh. On a
-    // delayed callback, notify once at the closest frame to the next tick.
-    fn on_meter_refresh(self, window: &Window, period: Duration) {
+    // Reuse a live display callback. At half refresh rate, notify() can
+    // join the pending batch on the intermediate refresh too.
+    fn on_shared_refresh(self, window: &Window, period: Duration) {
         window.on_next_frame(move |window, cx| {
             if nearest_refresh(Instant::now(), period, self.deadline) {
                 self.notify(cx);
             } else if self.is_current() {
-                self.on_meter_refresh(window, period);
+                self.on_shared_refresh(window, period);
             }
         });
     }
@@ -741,8 +749,8 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
     let Some(mut reminder) = FrameReminder::reserve(window.current_view(), now + delay, &power.pending) else { return };
     let id = window.window_handle().window_id();
     if let Some(count) = refreshes {
-        // A 60 Hz window with a running visualizer already requests every
-        // refresh. Position updates can ride the same callback as the bars.
+        // A scrolling title can request every second refresh on a fast
+        // display. Its callbacks can drive the meters and markers as well.
         let shared = if count == 2 && interval <= Duration::from_millis(17) {
             Some(interval)
         } else if count == 1 && window.animation_paint_enabled() {
@@ -753,8 +761,8 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
             None
         };
         let batch = if let Some(period) = shared.filter(|_| window.is_window_active()) {
-            if count == 1 {
-                power.meter_refresh.set(Some((id, window.draw_info().0, period)));
+            if window.animation_paint_enabled() {
+                power.shared_refresh.set(Some((id, window.draw_info().0, period)));
             }
             let Some(batch) = power.begin_refresh(id, period, now, reminder.view) else { return };
             Some(batch)
@@ -771,18 +779,17 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
             batch.add(reminder.view);
             return;
         }
-        if matches!(pace, Pace::Marker | Pace::Playing)
+        reminder.timer = Some((id, interval));
+        if matches!(pace, Pace::Marker | Pace::Playing | Pace::Visual | Pace::Spectrum)
             && interval <= Duration::from_millis(34)
             && window.animation_paint_enabled()
             && window.is_window_active()
-            && let Some(period) = power.meter_period(id, window.draw_info().0)
-            && period <= interval
-            && window.refresh_interval(cx) == Some(period)
+            && let Some(refresh) = window.refresh_interval(cx)
+            && let Some(period) = power.shared_period(id, window.draw_info().0, refresh, interval)
         {
-            reminder.on_meter_refresh(window, period);
+            reminder.on_shared_refresh(window, period);
             return;
         }
-        reminder.timer = Some((id, interval));
     }
     let timers = power.timers.clone();
     let deadline = reminder.deadline;
@@ -910,16 +917,32 @@ mod tests {
     }
 
     #[test]
-    fn only_a_meter_in_this_paint_or_the_last_one_can_drive_the_marker() {
+    fn only_a_recent_request_in_this_window_can_drive_other_views() {
         let power = Power::default();
         let id = WindowId::from(1);
         let period = interval(60);
-        assert!(power.meter_period(id, 4).is_none());
-        power.meter_refresh.set(Some((id, 4, period)));
-        assert_eq!(power.meter_period(id, 4), Some(period));
-        assert_eq!(power.meter_period(id, 5), Some(period));
-        assert!(power.meter_period(WindowId::from(2), 5).is_none());
-        assert!(power.meter_period(id, 6).is_none());
+        let for_marker = |window, draw| power.shared_period(window, draw, period, interval(30));
+        assert!(for_marker(id, 4).is_none());
+        power.shared_refresh.set(Some((id, 4, period)));
+        assert_eq!(for_marker(id, 4), Some(period));
+        assert_eq!(for_marker(id, 5), Some(period));
+        assert!(for_marker(WindowId::from(2), 5).is_none());
+        assert!(for_marker(id, 6).is_none());
+    }
+
+    #[test]
+    fn a_half_rate_title_can_drive_meters_only_while_its_cadence_matches() {
+        let power = Power::default();
+        let id = WindowId::from(1);
+        for hz in [119.88, 120., 144., 180., 240.] {
+            let refresh = Duration::from_secs_f64(1.0 / hz);
+            let title = refresh * 2;
+            power.shared_refresh.set(Some((id, 7, title)));
+            assert_eq!(power.shared_period(id, 8, refresh, interval(60)), Some(title));
+            assert_eq!(power.shared_period(id, 8, refresh, interval(30)), Some(title));
+            assert!(power.shared_period(id, 8, refresh, interval(144)).is_none());
+            assert!(power.shared_period(id, 8, interval(75), interval(60)).is_none());
+        }
     }
 
     #[test]
