@@ -99,7 +99,8 @@ impl MediaCache {
         Ok(Some((grant, has_pins)))
     }
 
-    pub(crate) fn check_offline(&self, registry: &Registry, grant: &Grant) -> Result<()> {
+    /// Check the current grant again before handling a saved track on a worker.
+    pub fn check_offline(&self, registry: &Registry, grant: &Grant) -> Result<()> {
         let db = self.audio.existing_cache(PLAYBACK_WAIT)?.ok_or(Error::Denied)?;
         grant.check(&db, registry)
     }

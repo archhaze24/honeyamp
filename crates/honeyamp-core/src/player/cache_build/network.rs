@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use honeyamp_library::{AlbumId, Artist, TrackKey};
 use crate::command::CacheBuildAction;
 #[cfg(test)]
 use crate::net::lrclib::Found;
-use crate::net::lrclib::{self, Query};
+use crate::net::lrclib::Query;
 use crate::net::lyrics::LyricsCache;
 use crate::net::pictures::PictureCache;
 use crate::net::{ArtistWish, BULK_LYRICS_SPACING, Gate, HttpError, unix_now};
@@ -149,7 +149,7 @@ impl Jobs {
             let mut failures = self.lyric_failures;
             workers.lyrics =
                 Worker::start("ha-cache-lyrics", gate.clone(), self.lyrics, move |gate, (track, query)| {
-                    let result = fetch_lyrics(gate, &cache, track, &query, &foreground);
+                    let result = cache.fetch_bulk(gate, track, &query, &foreground, || true);
                     let answer = result.inspect_err(|error| {
                         if gate.lyrics_allowed() && !gate.instrumental(&track) {
                             failures.record(track.0, error);
@@ -163,29 +163,6 @@ impl Jobs {
         workers.gate = Some(gate);
         workers
     }
-}
-
-/// Playback can fill a gap after the survey, even while the builder waits for LRCLIB.
-/// Return whether the new entry is synced, or `None` if the cache did not change.
-fn fetch_lyrics(
-    gate: &Gate,
-    cache: &LyricsCache,
-    track: TrackKey,
-    query: &Query,
-    foreground: &AtomicBool,
-) -> Result<Option<bool>, HttpError> {
-    let needed = || !gate.instrumental(&track) && cache.needs_lyricsfile(&track, unix_now());
-    let Some(_lookup) = gate.claim_bulk_lyrics(track, foreground, needed)? else { return Ok(None) };
-    let found = lrclib::fetch(gate, query)?;
-    if !gate.lyrics_allowed() {
-        return Err(HttpError::Offline);
-    }
-    if gate.instrumental(&track) {
-        return Ok(None);
-    }
-    let written =
-        cache.write_bulk(&track, &found, unix_now()).map_err(|error| HttpError::Transport(error.to_string()))?;
-    Ok(written.then(|| found.synced()))
 }
 
 pub(super) fn estimate_time(pictures: usize, lyrics: usize) -> Duration {
@@ -521,12 +498,10 @@ mod tests {
     #[test]
     fn marking_a_track_instrumental_during_a_lookup_discards_the_response() {
         use crate::net::{Http, HttpResponse};
-        use std::sync::Mutex;
-
-        struct MarkOnRequest(TrackKey, Arc<Mutex<HashSet<TrackKey>>>);
+        struct MarkOnRequest(TrackKey, crate::net::LyricChoices);
         impl Http for MarkOnRequest {
             fn get(&self, _: &str) -> Result<HttpResponse, HttpError> {
-                self.1.lock().unwrap().insert(self.0);
+                self.1.lock().unwrap().insert(self.0, (false, true));
                 Ok(HttpResponse { status: 404, body: Vec::new() })
             }
         }
@@ -539,9 +514,12 @@ mod tests {
         let query = Query { title: "Test".into(), artist: "Artist".into(), album: "One".into(), duration_s: None };
         let request = Arc::new(MarkOnRequest(track, Arc::clone(&marks)));
         let mut gate = Gate::unspaced(request, NetworkSwitch::new(true));
-        gate.instrumental = marks;
+        gate.lyric_choices = marks;
 
-        assert_eq!(fetch_lyrics(&gate, &cache, track, &query, &AtomicBool::new(false)).unwrap(), None);
+        assert_eq!(
+            cache.fetch_bulk(&gate, track, &query, &std::sync::atomic::AtomicBool::new(false), || true).unwrap(),
+            None
+        );
         assert!(gate.instrumental(&track));
         assert!(cache.read(&track).is_none());
     }

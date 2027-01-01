@@ -158,7 +158,7 @@
 
 ## Route 20
 
-**Keep a playlist offline**. Use a service that allows saved copies. Press d on a playlist with a repeated song. Open an album with that song and press Shift+D. Disconnect while one track is still missing, play the others and find a saved song in search.
+**Keep a playlist offline**. Press d on a playlist with a repeated song. Open an album with that song and press Shift+D. Disconnect before the last download. Play the others, change songs without replacing the queue and find a saved song in search.
 
 [U72 · Keep music offline](service.md#u72) → [S47 · Network access](settings.md#s47) → [U73 · Open Offline](service.md#u73) → [U74 · Play available tracks](service.md#u74) → [U75 · Search offline](service.md#u75)
 

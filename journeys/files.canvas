@@ -251,7 +251,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Cache photos or lyrics\n\n`:build-caches lyrics · :build-caches pictures`\n\nType either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.\n\n**Response** The summary counts failures. Repeat the command to retry them now, including failed automatic lookups. A reply with no photo starts a 30-day wait.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L170)"
+      "text": "### Cache photos or lyrics\n\n`:build-caches lyrics · :build-caches pictures`\n\nType either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.\n\n**Response** The summary counts failures. Repeat the command to retry them now, including failed automatic lookups. A reply with no photo starts a 30-day wait.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L152)"
     },
     {
       "id": "D17",

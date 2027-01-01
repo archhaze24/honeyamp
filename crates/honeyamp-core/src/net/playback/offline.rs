@@ -1,12 +1,16 @@
 //! A local queue entry never falls through to the service resolver.
 
-use super::{Access, MediaSource, Registry, Remote, Source, StreamRequest};
-use crate::net::{offline, stream, unix_now};
+use super::{Access, Analysis, MediaSource, Registry, Remote, Source, StreamRequest};
+use crate::{
+    net::{offline, stream, unix_now},
+    player::Waveform,
+    queue::EntryId,
+};
 use std::{
     io::{self, Read, Seek, SeekFrom},
     path::Path,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -90,6 +94,30 @@ impl Source {
         })
     }
 
+    /// Restore the paused entry without loading the audio or resolving a URL.
+    pub(crate) fn saved_waveform(&self, entry: EntryId) -> Option<Waveform> {
+        let gate = self.gate.as_ref()?;
+        let cache = gate.media_cache.as_ref()?;
+        let track = &self.item;
+        if !track.offline_only() || gate.server_revoked.load(Ordering::Acquire) {
+            return None;
+        }
+        let registry = Registry::open(gate.registry.as_ref()?).ok()?;
+        let grant = cache.resume_offline(&registry, &track.provider, track.digest).ok()?;
+        let generation = cache.audio.generation();
+        let (version, expires) = cache.offline(&registry, &grant, |store| store.recording_version(track)).ok()??;
+        let peaks = stream::WaveformCache::new(
+            &cache.metadata,
+            cache.metadata.generation(),
+            &grant.cache_key(&version),
+            &track.extension,
+        );
+        let wave = peaks.read(entry)?;
+        cache.check_offline(&registry, &grant).ok()?;
+        (generation == cache.audio.generation() && !gate.server_revoked.load(Ordering::Acquire) && unix_now() < expires)
+            .then_some(wave)
+    }
+
     pub(super) fn open_saved(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let gate = self.gate.as_ref().ok_or_else(denied)?;
@@ -105,16 +133,26 @@ impl Source {
             .offline(&registry, &grant, |store| store.recording(track))
             .map_err(|_| denied())?
             .ok_or(io::ErrorKind::NotFound)?;
+        // Keep derived peaks in the metadata budget. Writing them must never
+        // evict a block of the very song the listener just saved.
+        let peaks = stream::WaveformCache::new(
+            &cache.metadata,
+            cache.metadata.generation(),
+            &grant.cache_key(&audio.version),
+            &track.extension,
+        );
         let permit = cache.readers.watch(&grant);
         let expires = audio.expires.min(grant.rights().expires);
         let registry = Mutex::new(registry);
         let revoked = self.revoked.clone();
         let server = gate.server_revoked.clone();
+        let active = permit.clone();
         let allowed: Access = Arc::new(move || {
             if cancelled.load(Ordering::Acquire) {
                 return false;
             }
             if unix_now() < expires
+                && !active.retired()
                 && !server.load(Ordering::Acquire)
                 && registry.lock().is_ok_and(|db| cache.check_offline(&db, &grant).is_ok())
             {
@@ -126,16 +164,61 @@ impl Source {
         if !allowed() {
             return Err(denied());
         }
+        let data = Arc::new(audio.data);
         let mut live = self.live.lock().map_err(|_| denied())?;
         live.reset_analysis();
         live.saved = Some(Saved { check: allowed.clone(), permit, expires });
-        Ok(Box::new(Reader { data: io::Cursor::new(audio.data), allowed }))
+        live.pending = Some(Analysis::Saved(Pending { data: Arc::downgrade(&data), allowed: allowed.clone(), peaks }));
+        Ok(Box::new(Reader::new(data, allowed)))
+    }
+}
+
+// A queued successor can be discarded before it plays. Only the decoder
+// keeps its recording alive until the waveform worker actually starts.
+pub(super) struct Pending {
+    data: Weak<Vec<u8>>,
+    allowed: Access,
+    peaks: stream::WaveformCache,
+}
+
+impl Pending {
+    pub(super) fn analyse(self, extension: &str, entry: EntryId, cancel: &AtomicBool) -> Option<Waveform> {
+        let active = || !cancel.load(Ordering::Acquire) && (self.allowed)();
+        if !active() {
+            return None;
+        }
+        if let Some(wave) = self.peaks.read(entry) {
+            return active().then_some(wave);
+        }
+        let reader = Reader::new(self.data.upgrade()?, self.allowed.clone());
+        let peaks = honeyamp_audio::stream_peaks(Box::new(reader), extension, stream::WaveformCache::N, cancel).ok()?;
+        if peaks.frames == 0 || !active() {
+            return None;
+        }
+        let wave = Waveform { entry, path: Default::default(), min: peaks.min, max: peaks.max, rms: peaks.rms };
+        self.peaks.save(&wave, || !cancel.load(Ordering::Acquire));
+        active().then_some(wave)
+    }
+}
+
+// Give each cursor its own position without copying the recording into an Arc<[u8]>.
+struct Bytes(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
     }
 }
 
 struct Reader {
-    data: io::Cursor<Vec<u8>>,
+    data: io::Cursor<Bytes>,
     allowed: Access,
+}
+
+impl Reader {
+    fn new(data: Arc<Vec<u8>>, allowed: Access) -> Self {
+        Self { data: io::Cursor::new(Bytes(data)), allowed }
+    }
 }
 
 impl MediaSource for Reader {
@@ -144,7 +227,7 @@ impl MediaSource for Reader {
     }
 
     fn byte_len(&self) -> Option<u64> {
-        Some(self.data.get_ref().len() as u64)
+        Some(self.data.get_ref().as_ref().len() as u64)
     }
 }
 

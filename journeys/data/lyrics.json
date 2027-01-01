@@ -149,14 +149,15 @@
       "box": [-2560, 1080, 452, 358],
       "color": "5",
       "title": "Look up lyrics in LRCLIB",
-      "trigger": "A track starts in Auto with network and LRCLIB access enabled.",
+      "trigger": "Start a song in Auto with network and LRCLIB access. Try Keep offline on an album.",
       "state": "New track.",
-      "response": "The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.",
+      "response": "Playback checks the current and next local tracks or the current stream or device track. Saving music checks missing lyrics. Instrumental marks block requests.",
       "check": "Wait for the reply before showing a missing lyrics label. Devices must report a track ID. A guest can move between artist and title if the length and artists match.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1207",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1217",
       "see": [
-        "settings"
+        "settings",
+        "service"
       ]
     },
     {
@@ -165,15 +166,15 @@
       "color": "6",
       "title": "Use local lyrics",
       "trigger": "Choose Use local lyrics in the line menu if available, or run :lyrics-source local.",
-      "state": "A local file with lyrics, a stream or a track on another device.",
+      "state": "A local file with lyrics, a stream, an Offline copy or a track on another device.",
       "response": "The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.",
-      "check": "A pending request continues. Check that cached lines disappear from search. If no local text can show, the player explains why.",
+      "check": "A request already sent can finish. Offline skips new lookups. Cached lines disappear from search. If no local text can show, the player explains why.",
       "keys": ":lyrics-source local",
       "commands": [
         "lyrics-source"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3606",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625",
       "clips": [
         "lyrics-credit-fade.gif",
         "lyricsfile-choice.gif"
@@ -187,13 +188,13 @@
       "trigger": "The user chooses Use automatic lyrics.",
       "state": "Online lyrics are off for this track.",
       "response": "Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.",
-      "check": "Switch back midfade without a flash. Online lyrics return on the device. For local files, search and playback use cached lyrics offline.",
+      "check": "Switch back midfade without a flash. Online lyrics return on the device. Restart without a connection. Local files and saved songs show cached lyrics.",
       "keys": ":lyrics-source auto",
       "commands": [
         "lyrics-source"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3606",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625",
       "clips": [
         "lyricsfile-choice.gif",
         "lyrics-credit-fade.gif",
@@ -214,7 +215,7 @@
         "lyrics-fetch"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1316"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1328"
     },
     {
       "id": "T49",
@@ -230,7 +231,7 @@
         "lyrics-fetch"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1373"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1385"
     },
     {
       "id": "T05",
@@ -516,7 +517,7 @@
         "lyrics-offset"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3650",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3666",
       "clips": [
         "focus-lyric-offset.gif"
       ]
@@ -535,7 +536,7 @@
         "lyrics-offset"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3650",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3666",
       "clips": [
         "focus-lyric-offset.gif"
       ]
@@ -554,7 +555,7 @@
         "output-delay"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3489",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3510",
       "see": [
         "settings"
       ]
@@ -1129,13 +1130,13 @@
       "title": "Mark a track as instrumental",
       "state": "A song plays locally or on a device that reports its track ID.",
       "trigger": "Press ,i or run :force-instrumental.",
-      "response": "Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.",
+      "response": "Instrumental replaces the lyrics. LRCLIB skips the song in cache builds, album lookups and offline downloads.",
       "check": "Mark during lookup. A late reply must not restore lyrics in search or playback. Restart and press ,i again. The previous source returns. Files stay unchanged.",
       "keys": ",i · :force-instrumental",
       "commands": ["force-instrumental"],
       "motion": "The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3567"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3599"
     },
     {
       "id": "T57",
@@ -1145,10 +1146,10 @@
       "state": "A local track, stream or track on another device has lyrics without timestamps.",
       "trigger": "Turn on Synced lyrics only in Settings → Playback.",
       "response": "The panel says No synced lyrics. The player keeps files and cached lyrics. Tracks marked Instrumental keep that label.",
-      "check": "Turn it off. Plain lyrics return in search and playback, even offline for local files. Turn it back on. A synced line at 00:00 still matches.",
+      "check": "Turn it off. Plain lyrics return in search and playback for local files and during playback in Offline. Turn it back on. A synced line at 00:00 still matches.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1207",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1217",
       "see": [
         "settings",
         "search"

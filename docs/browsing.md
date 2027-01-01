@@ -344,16 +344,26 @@ Track radio needs network access. Local files and offline results do not offer i
 While connected, open [Settings → Plugins](plugins.md#open-a-plugin). Select your service
 or install it from **Find plugins**. Sign in if asked and choose **Open service**.
 Offline playback requires honeyamp 0.6.0 or a [development build](getting-started.md#development-builds).
-The **Offline** tab appears when the service and your account allow offline use.
+[Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#listen-offline)
+supports downloads with plugin 0.6.0-beta.33 or later. For other plugins, check the plugin's guide.
+The **Offline** tab means the service allows offline playback for your account.
+Right-click a song. **Keep offline** means you can save it beyond the ordinary cache.
 To return to it without internet, type `:source`, select the service and press Enter.
 Open **Offline**.
 
 Some services only let you replay complete songs in the [music cache](configuration.md#clear-streamed-music-and-covers).
 Play a song through while connected, then check **Offline**. Clearing the cache or making room
 for new songs can remove these copies. Use **Keep offline** when available to protect a song
-from cache cleanup. The service can still limit how long you can listen offline.
-Honeyamp shows which songs are ready now. It does not show expiry dates.
-After a plugin update, choose **Keep offline** again for the music you want to save.
+from cache cleanup.
+
+Before a trip, choose **Update offline music** while connected, then check the track counts.
+Only the service can extend access. Honeyamp shows what's ready now, with no expiry dates
+or guarantee that a song will stay available for the whole trip.
+
+Updating honeyamp leaves installed service plugins in place.
+Updating a service plugin makes its previous downloads unavailable. Install plugin updates before
+downloading music for a trip. Choose **Keep offline** again for each album, playlist or song
+you want. **Update offline music** cannot recover downloads from a previous plugin version.
 
 **Save without changing playback**
 
@@ -361,17 +371,22 @@ After a plugin update, choose **Keep offline** again for the music you want to s
   Press `g`, then `c`, then `a`.
   On the album page, press Shift+D or click **Keep offline** beside **Shuffle**.
   Inside a playlist the same controls save the whole playlist.
-- To save just the selection, press `d` on a track, album or playlist, or right-click
+- To save one item, press `d` on the highlighted track, album or playlist, or right-click
   and choose **Keep offline**.
 
-The playback bar shows how many tracks have finished downloading. Click the progress indicator to stop.
+The playback bar counts downloaded tracks, then shows when honeyamp saves covers or looks up lyrics.
+You can play the music while the lyrics load. Click the progress indicator to stop.
 Completed tracks stay available. Choose **Resume download** on the album or playlist to continue.
+To retry a single song, select it in the service and press `d`.
 If the item never appeared in **Offline**, reconnect and choose **Keep offline** again.
 
 **Check your downloads**
 
 Open **Offline** and look for the **Album** or **Playlist** label and the track count.
-Albums also show the artist when known. Press Enter on an album or playlist to check its tracks without playing them.
+The count includes songs that can still disappear when the cache fills up. To check a whole
+album or playlist, open its page in the service outside **Offline**. **Saved offline** means
+all its tracks are protected from cache cleanup. **Resume download** means some still need saving.
+Press Enter on an album or playlist in **Offline** to check its tracks without playing them.
 Dimmed songs are unavailable. A blank duration means the length is unknown.
 Press Esc to return to **Offline**, even if you reconnected while the list was open.
 
@@ -383,16 +398,21 @@ Open the album or playlist to see messages below individual tracks.
 be saved. You can listen online in another tab of the service. When the service offers
 a smaller file or allows saving, choose **Update offline music** to try again.
 
-Saved covers appear in **Offline**, search and the queue even without a connection.
-If older copies lack covers, reconnect or choose **Update offline music**.
-The service can limit how long honeyamp keeps a cover.
+Saved covers appear in **Offline**, search and the queue. When you reconnect, honeyamp tries
+to fill gaps even for older tracks in the music cache. The service can limit how long a cover stays available.
 
-When you reconnect, honeyamp resumes interrupted downloads and checks saved playlists for new songs.
+If you [allow LRCLIB](playback.md#lyrics-from-lrclib), **Keep offline** also looks up missing lyrics.
+This includes songs in albums and playlists you save. Playing a song in **Offline** uses lyrics already
+on your computer. To fill gaps in saved songs, reconnect or choose **Update offline music**.
+You can still play a song if the service has no cover or LRCLIB has no match.
+
+When you reconnect, honeyamp resumes downloads, including ones you stopped, and checks saved playlists for new songs.
 It skips restricted files until their details change, for example the format or bitrate.
 If the connection drops during an update, the previous list stays available.
 
 To prevent automatic downloads, turn on **Settings → Network → Data Saver** before reconnecting.
-Honeyamp still checks access. Choose **Update offline music** to fetch playlist changes and
+Honeyamp still checks access but waits to fetch missing covers and lyrics for your downloads.
+Choose **Update offline music** to fetch playlist changes and
 retry missing songs, including restricted ones.
 
 **Play a saved list**
@@ -405,6 +425,9 @@ To start at a particular track, press `/` in the saved list, type its title and 
 Shift+Enter. Confirm the count if asked. The queue includes available tracks hidden by the filter.
 If you select a missing song and confirm, playback starts at the next available one or wraps
 to the first.
+
+Click another track in the same list or select it and press Enter to jump to it in the queue.
+This keeps your edits and shuffle order. If the available tracks change, honeyamp starts a new queue.
 
 If a copy expires after it joins the queue, playback pauses when it reaches that song.
 Losing access during a song also pauses playback. The player keeps your queue and position.
@@ -446,7 +469,7 @@ to stay signed in.
 
 - **Keep copies** saves only tracks you marked **Keep offline**, including those in saved albums
   and playlists. These items have **Remove from offline** in their menus. To play them again, sign
-  in online with the same account and the same plugin build.
+  in online with the same account before updating the plugin.
 - **Remove copies** signs you out and deletes the downloads. If this is the only action besides
   **Cancel**, the service doesn't currently allow you to keep them.
 

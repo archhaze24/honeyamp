@@ -1,4 +1,4 @@
-use super::{Gate, Registry, Remote, StreamSource, tests};
+use super::{Gate, Registry, Remote, Source, StreamSource, tests};
 use crate::{
     media_cache::{CacheKind, MediaCache},
     net::{
@@ -7,12 +7,18 @@ use crate::{
         offline::{Error, Grant, Rights},
         unix_now,
     },
+    player::Input,
+    queue::EntryId,
 };
 use honeyamp_plugins::source::Kind;
 use serde_json::json;
 use std::{
     io::{ErrorKind, Read, Seek, SeekFrom},
-    sync::{Arc, atomic::AtomicBool},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -70,6 +76,87 @@ impl Service {
     fn available(&self, grant: &Grant) -> Vec<Remote> {
         self.cache.offline(&self.registry, grant, |store| store.available()).unwrap()
     }
+
+    fn cache_track(&self, grant: &Grant) -> Remote {
+        self.play();
+        let end = Instant::now() + Duration::from_secs(8);
+        loop {
+            if let Some(track) = self.available(grant).pop() {
+                return track;
+            }
+            assert!(Instant::now() < end, "completed response never reached the offline index");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+fn check_waveform(source: &Source, analyse_streams: bool) {
+    let entry = EntryId(7);
+    let (input, updates) = mpsc::channel();
+    assert!(source.waveform(entry, analyse_streams, &input).is_none());
+    // Disabling downloads while the job runs must leave local analysis alone.
+    source.cancel_analysis();
+    let Input::WaveformReady(cancel, wave) = updates.recv_timeout(Duration::from_secs(8)).unwrap() else {
+        panic!("expected a full waveform");
+    };
+    assert_eq!(wave.entry, entry);
+    assert!(wave.path.as_os_str().is_empty());
+    assert_eq!(wave.rms.len(), 1024);
+    assert!(wave.rms.iter().all(|v| *v > 0.01));
+    assert_eq!(source.saved_waveform(entry).as_ref(), Some(wave.as_ref()));
+    assert!(!cancel.load(Ordering::Acquire));
+    assert!(source.waveform(entry, true, &input).is_none());
+    drop(input);
+    assert!(matches!(updates.recv_timeout(Duration::from_secs(8)), Err(mpsc::RecvTimeoutError::Disconnected)));
+    source.clear_peaks();
+    assert!(cancel.load(Ordering::Acquire));
+}
+
+#[test]
+fn offline_waveform_reads_the_whole_copy_once_without_moving_playback() {
+    for buffered in [false, true] {
+        let service = Service::new(buffered, true);
+        let grant = service.grant(true).unwrap();
+        let track = Arc::new(service.cache_track(&grant));
+        service.gate.switch.set(false);
+        let source = track.source(Some(service.gate.clone()));
+        let mut reader = source.open().unwrap();
+        reader.seek(SeekFrom::Start(4)).unwrap();
+        check_waveform(&source, false);
+        assert_eq!(reader.stream_position().unwrap(), 4);
+        let mut bytes = [0; 4];
+        reader.rewind().unwrap();
+        reader.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"RIFF");
+        // Clearing just the metadata must not remove the recording. Restoring
+        // a paused session on a miss must not trigger another decode.
+        service.cache.clear(CacheKind::Metadata).unwrap();
+        assert!(source.saved_waveform(EntryId(7)).is_none());
+        assert_eq!(service.available(&grant).len(), 1);
+    }
+}
+
+#[test]
+fn offline_waveform_stops_after_decoder_cancellation_or_sign_out() {
+    let mut service = Service::new(false, true);
+    let grant = service.grant(true).unwrap();
+    let track = Arc::new(service.cache_track(&grant));
+    let source = track.source(Some(service.gate.clone()));
+    let no_result = || {
+        let (input, updates) = mpsc::channel();
+        assert!(source.waveform(EntryId(1), true, &input).is_none());
+        drop(input);
+        assert!(matches!(updates.recv_timeout(Duration::from_secs(8)), Err(mpsc::RecvTimeoutError::Disconnected)));
+    };
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let _first = source.open_cancellable(cancelled.clone()).unwrap();
+    cancelled.store(true, Ordering::Release);
+    no_result();
+    assert!(!source.session_revoked());
+    let _second = source.open().unwrap();
+    service.registry.sign_out("music", service.track.digest).unwrap();
+    no_result();
+    assert!(source.session_revoked());
 }
 
 #[test]
@@ -82,7 +169,7 @@ fn offline_download_uses_the_resolver_without_an_ordinary_cache_and_stops_at_log
         let job = service
             .cache
             .offline(&service.registry, &grant, |store| {
-                store.pin(Kind::Track, "a", "Day", std::slice::from_ref(&service.track))?;
+                store.pin(Kind::Album, "blue", "Blue", std::slice::from_ref(&service.track))?;
                 Ok(store.pending()?.pop().unwrap())
             })
             .unwrap();
@@ -107,7 +194,10 @@ fn offline_download_uses_the_resolver_without_an_ordinary_cache_and_stops_at_log
         assert_eq!(&bytes, b"RIFF");
         assert_eq!(reader.seek(SeekFrom::End(-2)).unwrap(), 960042);
         source.check_access().unwrap();
+        check_waveform(&source, true);
+        assert_eq!(cache.usage().unwrap().audio_bytes, 0);
         service.registry.sign_out("music", service.track.digest).unwrap();
+        assert!(source.saved_waveform(EntryId(7)).is_none());
         assert!(source.check_access().is_err());
         assert!(source.session_revoked());
         assert!(reader.rewind().is_err() && reader.read(&mut bytes).is_err());
@@ -127,12 +217,7 @@ fn offline_cache_requires_a_grant_and_preserves_a_complete_copy_through_promotio
         let saved = Arc::new(service.track.clone().for_offline());
         // No network fallback, even when the ordinary resolver would work.
         assert!(saved.source(Some(service.gate.clone())).open().is_err());
-        service.play();
-        let end = Instant::now() + Duration::from_secs(8);
-        while service.available(&grant).is_empty() {
-            assert!(Instant::now() < end, "completed response never reached the offline index");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        service.cache_track(&grant);
         service.gate.switch.set(false);
         let path = service.root.path().join("plugins.sqlite");
         let restored = MediaCache::new(service.root.path(), 5);
@@ -272,6 +357,122 @@ fn offline_is_opt_in_for_providers_with_an_existing_online_cache() {
 }
 
 #[test]
+fn saved_tracks_use_the_stream_lyric_cache_without_resolving_or_streaming_again() {
+    use crate::{
+        command::{Command, LyricsChoice},
+        config::Config,
+        net::{NetworkPermissions, lyrics::LyricsCache},
+        player::{OutputChoice, Player, PlayerOptions, Request, StreamGrant, Update},
+    };
+    let service = Service::new(false, true);
+    let grant = service.grant(true).unwrap();
+    let saved = service.cache_track(&grant);
+    assert_eq!(saved.key(), service.track.key());
+    let root = service.root.path();
+    let cache = LyricsCache::new(root);
+    let http = Arc::new(Fixtures::default());
+    http.answer("https://lrclib.net/api/get?", 200, r#"{"syncedLyrics":"[00:02] Test line"}"#);
+    let grants = NetworkPermissions::new(false, false);
+    let start = |online| {
+        let mut config = Config::default();
+        config.library.roots.clear();
+        config.network.enabled = online;
+        let mut options = PlayerOptions::with_paths(config, root.into(), root.join("user.sqlite"));
+        options.http = Some(http.clone());
+        options.permissions = Some(grants.clone());
+        options.test_registry = Some(root.join("plugins.sqlite"));
+        options.output = OutputChoice::Null;
+        options.watch = false;
+        options.search_threads = Some(1);
+        options.restore_session = false;
+        let (player, updates) = Player::with_channel(options).unwrap();
+        player.send(Request::StreamGrants(vec![("music".into(), StreamGrant::new(saved.digest, grant.session()))]));
+        player.send(Request::Stream(Arc::new(saved.clone()), None));
+        (player, updates)
+    };
+    let wait = |updates: &mpsc::Receiver<Update>, ready: fn(&Update) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !ready(&updates.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap()) {}
+    };
+    let has_lyrics = |u: &Update| matches!(u, Update::Lyrics(Some(lyrics)) if lyrics.is_synced() && lyrics.lines.iter().any(|l| l.text == "Test line"));
+    let (player, updates) = start(true);
+    wait(&updates, |u| matches!(u, Update::Position { position, .. } if !position.is_zero()));
+    let no_jobs = |_: usize, _: usize| panic!("unexpected lookup");
+    let worker = player.offline_lyrics();
+    worker.save([&saved].into_iter(), false, Arc::default(), || true, no_jobs);
+    grants.set(true, false);
+    worker.save([&saved].into_iter(), false, Arc::new(AtomicBool::new(true)), || true, no_jobs);
+    worker.save([&saved].into_iter(), false, Arc::default(), || false, no_jobs);
+    player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
+    worker.save([&saved].into_iter(), false, Arc::default(), || true, no_jobs);
+    player.command(Command::LyricsSource(LyricsChoice::Auto)).unwrap();
+    player.command(Command::ForceInstrumental).unwrap();
+    worker.save([&saved].into_iter(), false, Arc::default(), || true, no_jobs);
+    player.command(Command::ForceInstrumental).unwrap();
+    assert!(http.asked().is_empty());
+    assert!(cache.read(&saved.key()).is_none());
+    let mut unsafe_track = saved.clone();
+    unsafe_track.id = "b".into();
+    unsafe_track.title = "https://example.invalid".into();
+    worker.save(
+        [&service.track, &unsafe_track, &saved].into_iter(),
+        true,
+        Arc::default(),
+        || true,
+        |done, total| assert_eq!((done, total), (0, 1)),
+    );
+    assert!(cache.read(&service.track.key()).unwrap().found.synced());
+    wait(&updates, has_lyrics);
+    worker.save([&saved].into_iter(), false, Arc::default(), || true, no_jobs);
+    assert_eq!(http.asked().len(), 1);
+    player.shutdown();
+
+    grants.set(false, false);
+    let (player, updates) = start(false);
+    wait(&updates, has_lyrics);
+    assert_eq!(http.asked().len(), 1);
+    player.shutdown();
+}
+
+#[test]
+fn a_lyric_outage_pauses_bulk_requests_but_does_not_cache_a_miss_or_block_manual_retry() {
+    use crate::{
+        config::Config,
+        net::lyrics::LyricsCache,
+        player::{OutputChoice, Player, PlayerOptions},
+    };
+    let service = Service::new(false, true);
+    let root = service.root.path();
+    let mut config = Config::default();
+    config.network.enabled = true;
+    config.library.roots.clear();
+    let mut options = PlayerOptions::with_paths(config, root.into(), root.join("user.sqlite"));
+    let http = Arc::new(Fixtures::default());
+    http.answer("https://lrclib.net/api/get?", 503, "busy");
+    options.http = Some(http.clone());
+    options.output = OutputChoice::Null;
+    options.watch = false;
+    options.search_threads = Some(1);
+    let (player, _updates) = Player::with_channel(options).unwrap();
+    let tracks: Vec<_> = (0..5)
+        .map(|id| {
+            let mut track = service.track.clone().for_offline();
+            track.id = id.to_string();
+            track
+        })
+        .collect();
+    let worker = player.offline_lyrics();
+    worker.save(tracks.iter(), true, Arc::default(), || true, |_, _| {});
+    assert_eq!(http.asked().len(), 3);
+    assert!(tracks.iter().all(|t| LyricsCache::new(root).read(&t.key()).is_none()));
+    worker.save(tracks[..3].iter(), true, Arc::default(), || true, |_, _| panic!("retry too soon"));
+    assert_eq!(http.asked().len(), 3);
+    worker.save(tracks[..1].iter(), false, Arc::default(), || true, |_, _| {});
+    assert_eq!(http.asked().len(), 4);
+    player.shutdown();
+}
+
+#[test]
 fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_changes() {
     use crate::{
         config::Config,
@@ -309,6 +510,7 @@ fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_c
         config.library.roots.clear();
         config.network.enabled = false;
         config.network.data_saver = true;
+        config.network.stream_analysis = false;
         let mut options = PlayerOptions::with_paths(config, root.into(), store.clone());
         options.http = Some(Arc::new(Fixtures::default()));
         options.test_registry = Some(root.join("plugins.sqlite"));
@@ -322,6 +524,10 @@ fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_c
     let (player, updates) = start();
     wait(&updates, |update| matches!(update, Update::View(_)));
     player.send(Request::Stream(Arc::new(saved.clone()), None));
+    wait(
+        &updates,
+        |update| matches!(update, Update::Waveform(wave) if wave.rms.len() == 1024 && wave.rms.iter().all(|v| *v > 0.01)),
+    );
     wait(&updates, |update| matches!(update, Update::Position { position, .. } if !position.is_zero()));
     player.shutdown();
 
@@ -330,6 +536,11 @@ fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_c
         matches!(update, Update::State(state)
             if state.playback == Playback::Paused && !state.position.is_zero() && state.queue.track_count == 1)
     });
+    // The paused session should show the last complete waveform before resuming.
+    wait(
+        &updates,
+        |update| matches!(update, Update::Waveform(wave) if wave.rms.len() == 1024 && wave.rms.iter().all(|v| *v > 0.01)),
+    );
     player.send(Request::ResumeLibrary(Some("music".into())));
     wait(&updates, |update| matches!(update, Update::Position { position, .. } if !position.is_zero()));
     // Changing the lifetime retires the reader, even though a fresh open still

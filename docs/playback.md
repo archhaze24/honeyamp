@@ -536,6 +536,10 @@ lets honeyamp load ahead to draw the waveform, even on pause. To limit downloads
 turn off analysis and turn on **Data Saver**. You can still seek within the loaded audio.
 If a saved position hasn't loaded when you reopen the player and resume, the track starts at zero.
 
+For music played from [Offline](browsing.md#listen-offline), honeyamp calculates the full waveform
+from the saved copy, even with stream analysis off. When you reopen the player on pause, it shows
+the cached waveform if available.
+
 Press `,v` to toggle the spectrum on the right. Each bar responds to changes in its frequency band
 over the last few seconds, so it moves even in quiet passages. The playing track marker, search popup
 and menu bar or tray panel use the same spectrum. They stop moving when you pause playback.
@@ -684,7 +688,7 @@ If you have local words and the online ones are wrong, right-click the lyrics an
 Choose **Use automatic lyrics** to let honeyamp pick a version again. If there are no lines to click,
 press `:`, type `lyrics-source auto` and press Enter. Neither mode lets you force an online version.
 Local mode hides cached online lyrics and skips lookups during playback. An album fetch or cache build can
-still update the cache. In automatic mode, local tracks can use cached lyrics offline.
+still update the cache. In automatic mode, local files and songs in **Offline** can use cached lyrics.
 
 Lyrics early or late? In the grid, an open album or the lyrics, press `>` to show synced lyrics 0.1 seconds later
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
@@ -761,9 +765,11 @@ Going to the library with `gp`, `/`, a library tab or **Open in window** also cl
 Automatic mode is the default. To use [LRCLIB](https://lrclib.net), a free and open database of synced
 lyrics, turn on [Network access](configuration.md#network) in **Settings → Network**. In
 **Plugins → Installed**, select **LRCLIB** under **Built in**. If disabled, press `p` and choose **Allow and enable**.
-For local files, it checks the current and next track even if you have a synced `.lrc` file. For streaming services, it looks up only the
-current track. Requests include the artist, title, album and duration. To prevent all requests, select LRCLIB
-under **Built in**, press `p` and choose **Revoke and disable** before playback. Cached lyrics can still appear for local files.
+For local files, honeyamp checks the current and next track even if you have a synced `.lrc` file.
+While streaming, it looks up the current track. [Keep offline](browsing.md#listen-offline) also looks
+up songs you save. Each request includes the artist, title, album and duration. To stop requests, select
+LRCLIB under **Built in**, press `p` and choose **Revoke and disable**. Local files and songs in **Offline**
+can still show cached lyrics.
 For a stream or a file with its own lyrics, `:lyrics-source local` hides LRCLIB lyrics and
 stops automatic lookups for the playing track. It cannot recall a request already sent. Use `:lyrics-source auto`
 to resume automatic lookups. Honeyamp remembers this choice per track. There is no library-wide local-only setting.
@@ -792,8 +798,9 @@ before it says it has no lyrics.
   or after 90 days for an instrumental track. A cache build can also check for better timings after a week
   if only LRC was available.
 - If the service doesn't respond, playback waits 15 minutes before asking again in the same session.
-  [Automatic cache builds](commands.md#building-the-caches) skip failed requests for 24 hours across restarts.
-- Playback and `:lyrics-fetch` send at most one LRCLIB request a second. A [cache build](commands.md#building-the-caches) sends at most one every two seconds.
+  [Automatic cache builds](commands.md#building-the-caches) and automatic updates to saved music skip failed requests for 24 hours across restarts.
+- Playback and `:lyrics-fetch` send at most one LRCLIB request a second. Cache builds and offline downloads
+  send at most one every two seconds.
 - To retry the playing track now, type `:lyrics-fetch` in the main window and press Enter. In automatic mode this skips the wait
   after a failed request or an empty result. If you [marked the track as instrumental](#lyrics),
   press `,i` again first.

@@ -363,7 +363,7 @@
         "build-caches"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L170"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L152"
     },
     {
       "id": "D17",

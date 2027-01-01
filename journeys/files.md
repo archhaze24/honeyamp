@@ -276,7 +276,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Run `:network off`. Open Artists to check photos. Play a track and press `gl` for lyrics. For plain text, disable "Synced lyrics only" in Settings → Playback. Run `:search-popup` and type a line. Run `:network on`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L170) · [build-caches](commands.md#build-caches)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L152) · [build-caches](commands.md#build-caches)
 
 ### D17
 

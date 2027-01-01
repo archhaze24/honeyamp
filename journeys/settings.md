@@ -615,7 +615,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2990) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3011) · [Playback and audio](playback.md)
 
 - GIF · [Turn on Pause at zero volume and reset it with r](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e38b748dd50a6590bf50daa0fc7fc88a6d38bdab/clips/settings-toggle-reset.gif)
 
@@ -841,9 +841,9 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Response** The player can download the whole current track for the waveform and spectrum, even on pause.
 
-**Check** With Data Saver on, restore a paused queue. It stays paused. Play a new track and pause it. Watch the waveform fill. Turn analysis off and play a new track. Only peaks from playback should appear.
+**Check** With Data Saver on, pause a new stream. Watch the waveform fill. Turn analysis off. New streams show played peaks. Songs in Offline still get full waveforms.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35)
 
 ### S50
 
@@ -855,11 +855,11 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Event** The user enables data saver.
 
-**Response** The player pauses daily update checks and preloads fewer tracks and lists. It waits longer to search while you type.
+**Response** The player pauses daily update checks and automatic offline downloads, including covers and lyrics. It preloads fewer tracks and lists and waits longer to search.
 
 **Check** Playlist pages and likes load as you scroll. Search waits 550 ms. AutoEq skips background downloads. Try Find headphones manually. Disable Analyse full streamed tracks to stop waveform downloads while paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [data-saver](commands.md#data-saver) · [Playback and audio](playback.md) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35) · [data-saver](commands.md#data-saver) · [Playback and audio](playback.md) · [Window and focus](window.md)
 
 ### S51
 
@@ -1196,7 +1196,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** At startup, an invalid file keeps cached folders, disables network and pauses history sync. A missing or empty file uses the defaults, including network on after setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3967) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
 
 ### S71
 
@@ -1262,7 +1262,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Press `,o` to open the file. Fix the line and save. Here, delete `[unfinished`. In honeyamp, repeat `:network off`, then `,o`. Check for `enabled = false` under `[network]`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3176) · [network](commands.md#network)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3197) · [network](commands.md#network)
 
 - GIF · [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif)
 

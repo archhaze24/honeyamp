@@ -19,13 +19,18 @@ pub(super) struct Chip {
 impl Chip {
     pub(super) fn new(job: &Arc<AtomicBool>, title: Option<String>) -> Self {
         // The previous job can still be showing its completion when the next
-        // one starts. Give audio and covers their own progress ranges per job.
+        // one starts. Give each phase its own progress range.
         static NEXT: AtomicU64 = AtomicU64::new(u64::MAX);
-        Self { key: NEXT.fetch_sub(2, Ordering::Relaxed), job: job.clone(), title, counts: None, finished: false }
+        Self { key: NEXT.fetch_sub(3, Ordering::Relaxed), job: job.clone(), title, counts: None, finished: false }
     }
 
     fn progress_key(&self) -> u64 {
-        self.key - u64::from(matches!(self.counts, Some(Progress::Covers { .. })))
+        self.key
+            - match self.counts {
+                Some(Progress::Lyrics { .. }) => 2,
+                Some(Progress::Covers { .. }) => 1,
+                _ => 0,
+            }
     }
 
     fn title(&self) -> &str {
@@ -39,7 +44,7 @@ impl Chip {
         let Some(counts) = self.counts else { return (self.title().into(), None) };
         let (ready, total) = match counts {
             Progress::Tracks { ready, total } => (ready, total),
-            Progress::Covers { done, total } => (done, total),
+            Progress::Covers { done, total } | Progress::Lyrics { done, total } => (done, total),
         };
         let fraction = ready.min(total) as f32 / total.max(1) as f32;
         (progress_counts(ready as u64, total as u64), Some(fraction))
@@ -58,10 +63,16 @@ fn progress_keeps_the_title_until_the_totals_arrive_and_after_completion() {
     assert_eq!(chip.detail(), (progress_counts(1, 2), Some(0.5)));
     let covers = chip.progress_key();
     assert_ne!(covers, download);
+    chip.counts = Some(Progress::Lyrics { done: 2, total: 5 });
+    assert_eq!(chip.detail(), (progress_counts(2, 5), Some(0.4)));
+    let lyrics = chip.progress_key();
+    assert_ne!(lyrics, covers);
+    assert_ne!(lyrics, download);
     chip.finished = true;
-    assert_eq!(chip.progress_key(), covers);
+    assert_eq!(chip.progress_key(), lyrics);
     assert_eq!(chip.detail(), ("Blue".into(), Some(1.0)));
     let next = Chip::new(&Arc::new(AtomicBool::new(false)), None);
+    assert_ne!(next.progress_key(), lyrics);
     assert_ne!(next.progress_key(), covers);
     assert_ne!(next.progress_key(), download);
 }
@@ -71,13 +82,14 @@ impl MainWindow {
         let offline = &self.source.offline;
         let progress = offline.progress.as_ref()?;
         let (detail, fraction) = progress.detail();
-        let covers = matches!(progress.counts, Some(Progress::Covers { .. })) && !progress.finished;
         let label = tr(if progress.finished {
             if progress.title.is_some() { "offline-saved" } else { "offline-updated" }
-        } else if covers {
-            "offline-covers"
         } else {
-            "offline-working"
+            match progress.counts {
+                Some(Progress::Covers { .. }) => "offline-covers",
+                Some(Progress::Lyrics { .. }) => "offline-lyrics",
+                _ => "offline-working",
+            }
         });
         let mut tooltip = format!("{label} · {}", progress.title());
         if progress.counts.is_some() && !progress.finished {
@@ -111,8 +123,14 @@ impl MainWindow {
         let state = &mut self.source.offline;
         if !job.load(Ordering::Acquire) && state.job.as_ref().is_some_and(|current| Arc::ptr_eq(current, job)) {
             let progress = state.progress.get_or_insert_with(|| Chip::new(job, None));
+            let audio_ready =
+                matches!(counts, Progress::Lyrics { .. }) && !matches!(progress.counts, Some(Progress::Lyrics { .. }));
             progress.counts = Some(counts);
             self.refresh_task(cx);
+            // The recording and cover are usable while optional lyrics are still pending.
+            if audio_ready && let Some(id) = self.source.selected.clone() {
+                self.reload_offline(&id, cx);
+            }
         }
     }
 

@@ -70,7 +70,7 @@ Installation, setup, permissions and the first track.
 
 **Event** Choose whether to allow network access.
 
-**Response** Allow network access to see the daily update check start checked. Lyrics and photos each need separate permission. Nothing connects until confirmation.
+**Response** Allow network access. The daily update check starts checked. Lyrics and photos each need permission. Check that LRCLIB mentions songs saved offline. Nothing connects yet.
 
 **Check** Turn checks off. Go back and return. The choice stays off. Try :network on. It leaves setup alone. A later refusal elsewhere wins. Both catalog options save your choices.
 

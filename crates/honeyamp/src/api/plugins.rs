@@ -434,9 +434,9 @@ struct Directory {
     loaded: bool,
     changes: rules::Changes,
     search_revision: u64,
-    // A rescan invalidates edits based on old track IDs, but a notification
-    // can still read the current playlists until the selected source changes.
-    listener_scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    // A local rescan invalidates edits based on old library IDs. Offline
+    // downloads and notifications belong to the selected service instead.
+    source_scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
     rules: Option<SourceId>,
     local: bool,
     background: background::Actions,
@@ -464,7 +464,7 @@ type Approved = BTreeMap<String, ([u8; 32], u64)>;
 impl Directory {
     fn invalidate_source(&mut self) {
         self.search_revision = self.search_revision.wrapping_add(1);
-        std::mem::take(&mut self.listener_scope).store(true, std::sync::atomic::Ordering::Release);
+        std::mem::take(&mut self.source_scope).store(true, std::sync::atomic::Ordering::Release);
     }
 
     fn session(&self, id: &str, digest: [u8; 32]) -> Option<u64> {
@@ -805,14 +805,14 @@ impl Directory {
 fn rescanning_keeps_playlist_listeners_live_but_switching_sources_cancels_them() {
     use std::sync::atomic::Ordering;
     let mut directory = Directory::default();
-    let reader = directory.listener_scope.clone();
+    let reader = directory.source_scope.clone();
     let writer = directory.changes.revisions.scope.lock().unwrap().clone();
     directory.changes.invalidate();
     assert!(writer.load(Ordering::Acquire));
     assert!(!reader.load(Ordering::Acquire));
     directory.invalidate_source();
     assert!(reader.load(Ordering::Acquire));
-    assert!(!directory.listener_scope.load(Ordering::Acquire));
+    assert!(!directory.source_scope.load(Ordering::Acquire));
     assert_eq!(directory.search_revision, 1);
 }
 

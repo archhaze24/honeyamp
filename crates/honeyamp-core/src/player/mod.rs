@@ -87,6 +87,7 @@ mod library;
 mod listen;
 mod loudness;
 mod lyrics;
+mod offline_lyrics;
 mod peaks;
 mod picks;
 mod preload;
@@ -134,6 +135,7 @@ pub struct HistorySync {
 pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine, LyricWord, LyricsSource};
+pub use self::offline_lyrics::OfflineLyrics;
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
 pub use self::state::{
     GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings,
@@ -704,6 +706,7 @@ pub(crate) enum Input {
     LyricsFetched(crate::net::lyrics::LyricsDone),
     PlayingLyrics(honeyamp_library::TrackId, honeyamp_library::LyricsStore),
     CacheLyrics(honeyamp_library::TrackKey),
+    OfflineLyrics(Sender<offline_lyrics::Batch>),
     Shutdown,
     /// Makes the player thread panic, to test what follows.
     #[cfg(test)]
@@ -742,6 +745,11 @@ pub struct PlaybackProgress {
 impl Player {
     pub fn media_cache(&self) -> crate::media_cache::MediaCache {
         self.media_cache.clone()
+    }
+
+    /// Access to the player's lyric cache for the offline download worker.
+    pub fn offline_lyrics(&self) -> OfflineLyrics {
+        OfflineLyrics(self.input.clone())
     }
 
     /// Starts the player. `on_update` is called from the player's threads and must not

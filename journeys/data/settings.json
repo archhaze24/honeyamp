@@ -642,7 +642,7 @@
       "check": "Return to the same setting. Press `r` to switch it off. The outline should shrink without crossing the text.",
       "keys": "Enter · Esc · - · + · Space · m · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2990",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3011",
       "clips": [
         "settings-toggle-reset.gif"
       ],
@@ -878,10 +878,10 @@
       "trigger": "Turn on Analyse full streamed tracks.",
       "state": "Settings → Network. The audio cache has room for a streamed track.",
       "response": "The player can download the whole current track for the waveform and spectrum, even on pause.",
-      "check": "With Data Saver on, restore a paused queue. It stays paused. Play a new track and pause it. Watch the waveform fill. Turn analysis off and play a new track. Only peaks from playback should appear.",
+      "check": "With Data Saver on, pause a new stream. Watch the waveform fill. Turn analysis off. New streams show played peaks. Songs in Offline still get full waveforms.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35"
     },
     {
       "id": "S50",
@@ -889,14 +889,14 @@
       "title": "Data saver",
       "trigger": "The user enables data saver.",
       "state": "Network section.",
-      "response": "The player pauses daily update checks and preloads fewer tracks and lists. It waits longer to search while you type.",
+      "response": "The player pauses daily update checks and automatic offline downloads, including covers and lyrics. It preloads fewer tracks and lists and waits longer to search.",
       "check": "Playlist pages and likes load as you scroll. Search waits 550 ms. AutoEq skips background downloads. Try Find headphones manually. Disable Analyse full streamed tracks to stop waveform downloads while paused.",
       "keys": "Enter",
       "commands": [
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35",
       "see": [
         "playback",
         "window"
@@ -1230,7 +1230,7 @@
       "see": [
         "automation"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3951"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3967"
     },
     {
       "id": "S74",
@@ -1246,7 +1246,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#go-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3176",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3197",
       "clips": [
         "network-save-session.gif"
       ]

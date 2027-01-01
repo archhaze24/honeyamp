@@ -4749,7 +4749,7 @@
     },
     "20": {
       "title": "Keep a playlist offline",
-      "description": "Use a service that allows saved copies. Press d on a playlist with a repeated song. Open an album with that song and press Shift+D. Disconnect while one track is still missing, play the others and find a saved song in search.",
+      "description": "Press d on a playlist with a repeated song. Open an album with that song and press Shift+D. Disconnect before the last download. Play the others, change songs without replacing the queue and find a saved song in search.",
       "branch": "Refresh with Data Saver, retry after a denial and sign out",
       "main": [
         "U72",

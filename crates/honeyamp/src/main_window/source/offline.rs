@@ -12,10 +12,10 @@ use gpui::{App, AppContext, Task};
 use honeyamp_core::{
     net::{
         offline::{Error, Pin, Restriction},
-        playback::Remote,
+        playback::{QueueList, Remote},
     },
-    player::Request as PlayerRequest,
-    queue::Placement,
+    player::{QueueView, Request as PlayerRequest},
+    queue::{EntryId, Placement},
     store::PlaylistTrack,
 };
 use honeyamp_plugins::source::{Heading, Item, Kind, Page, Reply, Request, Tab};
@@ -46,6 +46,7 @@ pub(super) struct State {
     pub(super) restore_tabs: bool,
     job: Option<Arc<AtomicBool>>,
     queued: VecDeque<Change>,
+    stop_metadata: Arc<AtomicBool>,
 }
 
 impl Drop for State {
@@ -102,18 +103,32 @@ impl State {
                 self.queued.push_front(change);
             }
         } else if !duplicate && !change.automatic() {
-            self.queued.push_back(change);
+            let at = self.queued.iter().position(|c| matches!(c, Change::Metadata { .. })).unwrap_or(self.queued.len());
+            self.queued.insert(at, change);
         }
+        self.update_priority();
         None
     }
 
-    fn cancel(&mut self) {
+    fn update_priority(&self) {
+        let waiting = self.job.as_ref().is_some_and(|job| job.load(Ordering::Acquire))
+            || self.queued.iter().any(|change| !matches!(change, Change::Metadata { .. }));
+        self.stop_metadata.store(waiting, Ordering::Release);
+    }
+
+    fn stop(&mut self) {
         self.queued.clear();
         self.saving = None;
         self.progress = None;
-        if let Some(job) = self.job.take() {
+        if let Some(job) = &self.job {
             job.store(true, Ordering::Release);
         }
+        self.stop_metadata.store(true, Ordering::Release);
+    }
+
+    fn cancel(&mut self) {
+        self.stop();
+        self.job = None;
     }
 
     pub(super) fn set(&mut self, snapshot: Option<Library>, cx: &mut Context<MainWindow>) {
@@ -473,7 +488,8 @@ impl MainWindow {
             && self.source.offline.library.as_ref().is_some_and(|lib| {
                 !lib.pending.is_empty()
                     || lib.lists.iter().any(|(pin, _)| pin.kind == Kind::Playlist)
-                    || !super::super::setup::plugin_network(cx).saving_data() && lib.needs_covers()
+                    || !super::super::setup::plugin_network(cx).saving_data()
+                        && (lib.needs_covers() || !lib.lists.is_empty())
             })
             && super::super::setup::plugin_network(cx).allowed()
         {
@@ -485,7 +501,9 @@ impl MainWindow {
         let Some(id) = self.source.selected.clone() else { return };
         let Some(session) = api::active_session(&id, cx) else { return };
         let Some(mut worker) = Worker::new(&id, cx) else { return };
-        let automatic = change.automatic();
+        // A deferred lyrics pass can outlive a partial download. It must not
+        // clear that error or announce that the missing audio was saved.
+        let requested = matches!(change, Change::Keep(_) | Change::Update | Change::Remove(_));
         let failure = match change {
             Change::Keep(_) => "offline-keep-failed",
             Change::Remove(_) => "offline-remove-failed",
@@ -495,6 +513,9 @@ impl MainWindow {
         let cached = matches!(&change, Change::Keep(item) if item.kind == Kind::Track &&
             self.source.offline.library.as_ref().is_some_and(|lib| lib.available.iter().any(|t| t.id == item.id)));
         if !removing && !cached && !super::super::setup::plugin_network(cx).allowed() {
+            if matches!(change, Change::Metadata { .. }) {
+                return;
+            }
             self.offline_error(tr("offline-retry"), cx);
             return;
         }
@@ -503,11 +524,13 @@ impl MainWindow {
             self.center.update(cx, |_, cx| cx.notify());
             return;
         };
-        if !automatic {
+        if requested {
             self.dismiss_offline_error(cx);
         }
         let cancel = Arc::new(AtomicBool::new(false));
         self.source.offline.job = Some(cancel.clone());
+        self.source.offline.stop_metadata = worker.stop_metadata.clone();
+        self.source.offline.update_priority();
         self.source.offline.progress = match &change {
             Change::Keep(item) => {
                 self.source.offline.saving = Some((item.kind, item.id.clone()));
@@ -534,7 +557,9 @@ impl MainWindow {
         if started.is_err() {
             self.source.offline.cancel();
             self.refresh_task(cx);
-            self.notify_error(tr(failure).into(), cx);
+            if requested {
+                self.notify_error(tr(failure).into(), cx);
+            }
             return;
         }
         self.source.sync_offline_action();
@@ -557,7 +582,7 @@ impl MainWindow {
                 }
                 let stopped = cancel.load(Ordering::Acquire);
                 let success = !stopped
-                    && !automatic
+                    && requested
                     && !removing
                     && outcome.as_ref().is_ok_and(|r| !r.failed && !r.restricted && !r.offer);
                 let target = this.source.offline.saving.take();
@@ -570,6 +595,9 @@ impl MainWindow {
                     }
                 }
                 if let Ok(result) = outcome {
+                    if !stopped && let Some(deferred) = result.deferred {
+                        this.source.offline.queued.push_back(deferred);
+                    }
                     this.source.offline.set(Some(result.library), cx);
                     if result.offer && !stopped {
                         this.notify_plugin(tr("offline-offer").into(), false, cx);
@@ -590,7 +618,7 @@ impl MainWindow {
                     if partial.is_some() {
                         this.source.offline.set(partial, cx);
                     }
-                    if !automatic && !stopped {
+                    if requested && !stopped {
                         this.offline_error(tr(failure), cx);
                     }
                 }
@@ -634,13 +662,7 @@ impl MainWindow {
     }
 
     fn stop_offline(&mut self, cx: &mut Context<Self>) {
-        let state = &mut self.source.offline;
-        state.queued.clear();
-        state.saving = None;
-        state.progress = None;
-        if let Some(job) = &state.job {
-            job.store(true, Ordering::Release);
-        }
+        self.source.offline.stop();
         self.refresh_task(cx);
         if let Some(source) = self.source.selected.clone() {
             self.reload_offline(&source, cx);
@@ -766,49 +788,40 @@ impl MainWindow {
         } else if item.kind != Kind::Track && matches!(cmd, Command::Activate | Command::Open) {
             self.fetch_source(Request::Detail { id: item.id, cursor: None }, cx);
         } else {
-            let placement = match cmd {
-                Command::QueueAdd => Some(Placement::End),
-                Command::PlayNext => Some(Placement::Next),
-                _ => None,
+            let launch = match cmd {
+                Command::QueueAdd => Launch::Add(Placement::End),
+                Command::PlayNext => Launch::Add(Placement::Next),
+                _ if item.kind == Kind::Track => Launch::Track,
+                _ => Launch::Play,
             };
-            self.play_offline(&item, index, placement, false, cx);
+            self.play_offline(&item, index, launch, cx);
         }
         true
     }
 
     pub(super) fn play_offline_heading(&mut self, shuffle: bool, cx: &mut Context<Self>) {
         if let Some(item) = self.source.current.as_ref().and_then(|loc| loc.page.items.first()).cloned() {
-            self.play_offline(&item, 0, None, shuffle, cx);
+            self.play_offline(&item, 0, if shuffle { Launch::Shuffle } else { Launch::Play }, cx);
         }
     }
 
-    fn play_offline(
-        &mut self,
-        item: &Item,
-        index: usize,
-        placement: Option<Placement>,
-        shuffle: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn play_offline(&mut self, item: &Item, index: usize, launch: Launch, cx: &mut Context<Self>) {
         let Some(loc) = self.source.current.as_ref() else { return };
         let Some(source) = self.source.selected.clone() else { return };
         let Some(session) = api::active_session(&source, cx) else { return };
         let Some(library) = &self.source.offline.library else { return };
-        let folder = if item.kind == Kind::Album {
-            Some(&item.id)
-        } else if item.kind == Kind::Track
-            && placement.is_none()
-            && let Request::Detail { id, .. } = &loc.request
-        {
-            Some(id)
+        let list = if item.kind == Kind::Track {
+            let Some(list) = loc.queue_list(Some(session), index) else { return };
+            list
         } else {
-            None
+            super::collection::detail_list(&item.id, session)
         };
-        let album = folder.and_then(|id| saved_album(library, id));
-        let (title, mut ids, selected) = if item.kind != Kind::Track {
+        let single = item.kind == Kind::Track && launch.placement().is_some();
+        let album = if single || list.tab { None } else { saved_album(library, &list.id) };
+        let (title, ids, selected) = if item.kind != Kind::Track {
             let Some((pin, tracks)) = library.lists.iter().find(|(pin, _)| key(pin) == item.id) else { return };
             (pin.title.clone(), tracks.iter().map(|t| t.id.clone()).collect(), 0)
-        } else if placement.is_some() {
+        } else if single {
             (item.title.clone(), vec![item.id.clone()], 0)
         } else {
             let tracks = loc.page.items.iter().filter(|i| i.kind == Kind::Track).map(|i| i.id.clone()).collect();
@@ -816,11 +829,8 @@ impl MainWindow {
             let name = loc.page.heading.as_ref().map_or_else(|| tr("offline-tab").to_owned(), |h| h.title.clone());
             (name, tracks, start)
         };
-        if shuffle {
-            fastrand::shuffle(&mut ids);
-        }
         let selection =
-            Selection { source, session, generation: self.source.generation, title, album, ids, selected, placement };
+            Selection { source, list, generation: self.source.generation, title, album, ids, selected, launch };
         let ready = selection.ready(library);
         if ready.is_empty() {
             self.notify_error(tr("offline-unavailable").into(), cx);
@@ -846,7 +856,8 @@ impl MainWindow {
             return;
         }
         let read = api::offline::read(&selection.source, cx);
-        let (choice, previous, done) = cx.default_global::<api::PlaylistOrder>().reserve(selection.placement);
+        let placement = selection.launch.placement();
+        let (choice, previous, done) = cx.default_global::<api::PlaylistOrder>().reserve(placement);
         cx.spawn(async move |this, cx| {
             let _done = done;
             let resolved = cx.background_spawn(async move { read() }).await;
@@ -857,41 +868,22 @@ impl MainWindow {
                 if choice.superseded() || !selection.current(this, cx) {
                     return;
                 }
-                let Some(library) = resolved.filter(|lib| selection.ready(lib) == expected) else {
+                let Some(library) = resolved.filter(|lib| selection.confirmed(lib, &expected)) else {
                     this.notify_error(tr("offline-unavailable").into(), cx);
                     this.reload_offline(&selection.source, cx);
                     return;
                 };
-                let by_id: HashMap<_, _> = library.available.into_iter().map(|t| (t.id.clone(), Arc::new(t))).collect();
-                let start = expected.iter().position(|&i| i >= selection.selected).unwrap_or(0);
-                let tracks = expected
-                    .into_iter()
-                    .map(|i| {
-                        let mut remote = by_id[&selection.ids[i]].clone();
-                        if let Some((id, artist)) = &selection.album {
-                            // An older cache entry may have no release ID or album credit.
-                            let track = Arc::make_mut(&mut remote);
-                            track.album_id.get_or_insert_with(|| id.clone());
-                            if track.album.is_empty() {
-                                track.album.clone_from(&selection.title);
-                            }
-                            if track.album_artist.is_none() {
-                                track.album_artist.clone_from(artist);
-                            }
-                        }
-                        PlaylistTrack::Stream(remote)
-                    })
-                    .collect();
+                let snapshot = player::with(cx, |p, _| p.snapshot())
+                    .filter(|s| s.state.playing_library.as_ref() == Some(&selection.source.0));
+                let queue = snapshot.as_ref().map(|s| s.state.queue.as_ref());
+                let request = selection.request(&library.available, &expected, queue);
+                if let PlayerRequest::JumpTo(entry) = request {
+                    api::jump_playlist(entry, cx);
+                    return;
+                }
                 choice.accepted();
-                let request = PlayerRequest::SourceTracks(
-                    selection.source.0,
-                    selection.album.is_none().then_some(selection.title),
-                    tracks,
-                    start,
-                    selection.placement,
-                );
                 player::with(cx, |p, _| p.source_request(request));
-                if let Some(place) = selection.placement {
+                if let Some(place) = placement {
                     this.show_feedback(super::super::feedback::queued(place, None), cx);
                 }
             });
@@ -905,16 +897,30 @@ fn saved_album(library: &Library, id: &str) -> Option<(String, Option<String>)> 
     Some((pin.id.clone(), album_artist(tracks).map(str::to_owned)))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Launch {
+    Track,
+    Play,
+    Shuffle,
+    Add(Placement),
+}
+
+impl Launch {
+    fn placement(self) -> Option<Placement> {
+        if let Self::Add(place) = self { Some(place) } else { None }
+    }
+}
+
 #[derive(Clone)]
 struct Selection {
     source: api::SourceId,
-    session: u64,
+    list: QueueList,
     generation: u64,
     title: String,
     album: Option<(String, Option<String>)>,
     ids: Vec<String>,
     selected: usize,
-    placement: Option<Placement>,
+    launch: Launch,
 }
 
 impl Selection {
@@ -922,7 +928,8 @@ impl Selection {
         let playback = api::service_playback(&self.source, cx);
         main.source.generation == self.generation
             && api::active_library(cx).as_ref() == Some(&self.source)
-            && api::active_session(&self.source, cx) == Some(self.session)
+            && api::active_session(&self.source, cx) == Some(self.list.session)
+            && api::offline::supported(&self.source, cx)
             && playback.resolver
             && !playback.other_device
             && !playback.external
@@ -932,6 +939,79 @@ impl Selection {
         let ids: HashSet<_> = library.available.iter().map(|t| t.id.as_str()).collect();
         self.ids.iter().enumerate().filter_map(|(i, id)| ids.contains(id.as_str()).then_some(i)).collect()
     }
+
+    fn confirmed(&self, library: &Library, expected: &[usize]) -> bool {
+        // A saved playlist can change while the confirmation or an earlier request is pending.
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        now < library.valid_until
+            && self.ready(library) == expected
+            && (self.list.tab
+                || self.launch.placement().is_some()
+                || library.lists.iter().any(|(pin, tracks)| {
+                    key(pin) == self.list.id && pin.title == self.title && tracks.iter().map(|t| &t.id).eq(&self.ids)
+                }))
+    }
+
+    fn queued_entry(&self, queue: &QueueView, ids: &[String], start: usize) -> Option<EntryId> {
+        let id = &ids[start];
+        let occurrence = ids[..start].iter().filter(|other| *other == id).count();
+        queue
+            .albums
+            .iter()
+            .filter(|album| !album.playlist || album.title == self.title)
+            .flat_map(|album| &album.tracks)
+            .find_map(|row| {
+                let track = row.remote.as_deref()?;
+                let (list, n) = track.queue_origin.as_ref()?;
+                (track.offline_only()
+                    && track.provider == self.source.0
+                    && track.digest == self.source.1
+                    && track.session == Some(self.list.session)
+                    && track.id == *id
+                    && *n == occurrence
+                    && **list == self.list)
+                    .then_some(row.entry)
+            })
+    }
+
+    fn request(mut self, available: &[Remote], expected: &[usize], queue: Option<&QueueView>) -> PlayerRequest {
+        let start = expected.iter().position(|&i| i >= self.selected).unwrap_or(0);
+        let ids: Arc<[String]> = expected.iter().map(|&i| std::mem::take(&mut self.ids[i])).collect();
+        self.list.tracks = Some(ids.clone());
+        if self.launch == Launch::Track
+            && let Some(entry) = queue.and_then(|queue| self.queued_entry(queue, &ids, start))
+        {
+            return PlayerRequest::JumpTo(entry);
+        }
+        let placement = self.launch.placement();
+        let list = placement.is_none().then(|| Arc::new(self.list));
+        let by_id: HashMap<_, _> = available.iter().map(|track| (&track.id, track)).collect();
+        // Record each playable occurrence before shuffling so the page can still identify it.
+        let occurrences = super::collection::occurrences(ids.iter().map(String::as_str));
+        let mut tracks: Vec<_> = ids
+            .iter()
+            .zip(occurrences)
+            .map(|(id, occurrence)| {
+                let mut track = by_id[id].clone();
+                track.queue_origin = list.as_ref().map(|list| (list.clone(), occurrence));
+                if let Some((id, artist)) = &self.album {
+                    // An older cache entry may have no release ID or album credit.
+                    track.album_id.get_or_insert_with(|| id.clone());
+                    if track.album.is_empty() {
+                        track.album.clone_from(&self.title);
+                    }
+                    if track.album_artist.is_none() {
+                        track.album_artist.clone_from(artist);
+                    }
+                }
+                PlaylistTrack::Stream(Arc::new(track))
+            })
+            .collect();
+        if self.launch == Launch::Shuffle {
+            fastrand::shuffle(&mut tracks);
+        }
+        PlayerRequest::SourceTracks(self.source.0, self.album.is_none().then_some(self.title), tracks, start, placement)
+    }
 }
 
 #[cfg(test)]
@@ -939,12 +1019,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn track(id: &str) -> Remote {
+    fn stream(id: &str) -> Remote {
         let metadata = serde_json::from_value(json!({
             "title":id, "artist":"Sky", "album":"Blue", "duration_ms":1000, "extension":"flac"
         }))
         .unwrap();
-        Remote::from_metadata("demo".into(), [1; 32], id.into(), metadata).in_session(3).for_offline()
+        Remote::from_metadata("demo".into(), [1; 32], id.into(), metadata).in_session(3)
+    }
+
+    fn track(id: &str) -> Remote {
+        stream(id).for_offline()
     }
 
     #[test]
@@ -1045,6 +1129,33 @@ mod tests {
         assert!(!known.play && known.duration_ms == Some(9000));
     }
 
+    fn selection(selected: usize) -> Selection {
+        Selection {
+            source: ("demo".into(), [1; 32]),
+            list: super::super::collection::detail_list(&format!("{TAB}/playlist/mix"), 3),
+            generation: 1,
+            title: "Test".into(),
+            album: None,
+            ids: ["one", "gone", "two", "one"].map(String::from).into(),
+            selected,
+            launch: Launch::Track,
+        }
+    }
+
+    fn queue(request: PlayerRequest) -> QueueView {
+        let PlayerRequest::SourceTracks(_, title, tracks, start, None) = request else {
+            panic!("expected a new queue")
+        };
+        let rows = tracks
+            .into_iter()
+            .map(|row| match row {
+                PlaylistTrack::Stream(track) => track,
+                _ => panic!("expected a saved track"),
+            })
+            .collect();
+        QueueView::for_device(rows, start, title)
+    }
+
     #[test]
     fn selections_keep_occurrences_and_skip_missing_ids() {
         let mut library = Library {
@@ -1057,21 +1168,92 @@ mod tests {
             restrictions: HashMap::new(),
             valid_until: 1,
         };
-        let selection = Selection {
-            source: ("demo".into(), [1; 32]),
-            session: 3,
-            generation: 1,
-            title: "Test".into(),
-            album: None,
-            ids: ["one", "gone", "two", "one"].map(String::from).into(),
-            selected: 1,
-            placement: None,
-        };
+        let mut selection = selection(1);
+        selection.list.tab = true;
+        selection.list.id = TAB.into();
         assert!(selection.ready(&library).is_empty());
         library.available = vec![track("two"), track("one")];
         assert_eq!(selection.ready(&library), [0, 2, 3]);
+        assert!(!selection.confirmed(&library, &[0, 2, 3]));
+        library.valid_until = u64::MAX;
+        assert!(selection.confirmed(&library, &[0, 2, 3]));
         library.available.push(track("gone"));
+        assert!(!selection.confirmed(&library, &[0, 2, 3]));
         assert_eq!(selection.ready(&library), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn picking_another_offline_row_jumps_to_its_original_occurrence_after_queue_edits() {
+        let tracks = [track("two"), track("one")];
+        let ready = [0, 2, 3];
+        let mut queue = queue(selection(0).request(&tracks, &ready, None));
+        let rows = &mut queue.albums[0].tracks;
+        let [first, middle, last] = rows.as_slice() else { panic!("expected three songs") };
+        let entries = [first.entry, middle.entry, last.entry];
+        rows.reverse();
+        for (index, expected) in [(0, entries[0]), (1, entries[1]), (2, entries[1]), (3, entries[2])] {
+            let request = selection(index).request(&tracks, &ready, Some(&queue));
+            assert!(matches!(request, PlayerRequest::JumpTo(entry) if entry == expected));
+        }
+        queue.albums[0].tracks.remove(0);
+        let request = selection(3).request(&tracks, &ready, Some(&queue));
+        assert!(matches!(request, PlayerRequest::SourceTracks(_, _, _, 2, None)));
+    }
+
+    #[test]
+    fn offline_jumps_require_the_same_source_list_and_playable_order() {
+        let tracks = [track("two"), track("one"), track("gone")];
+        let ready = [0, 2, 3];
+        let mut queue = queue(selection(0).request(&tracks, &ready, None));
+        let replace = |pick: Selection, expected: &[usize]| {
+            assert!(matches!(pick.request(&tracks, expected, Some(&queue)), PlayerRequest::SourceTracks(..)));
+        };
+        replace(selection(2), &[0, 1, 2, 3]);
+        let mut changed = selection(2);
+        changed.ids.swap(0, 2);
+        replace(changed, &ready);
+        let mut other = selection(2);
+        other.list.id = format!("{TAB}/playlist/other");
+        replace(other, &ready);
+        let mut newer = selection(2);
+        newer.list.session += 1;
+        replace(newer, &ready);
+        let mut package = selection(2);
+        package.source.1 = [2; 32];
+        replace(package, &ready);
+        let row = Arc::make_mut(&mut queue.albums[0].tracks[1]);
+        let mut online = stream("two");
+        online.queue_origin = row.remote.as_ref().unwrap().queue_origin.clone();
+        row.remote = Some(Arc::new(online));
+        assert!(matches!(selection(2).request(&tracks, &ready, Some(&queue)), PlayerRequest::SourceTracks(..)));
+    }
+
+    #[test]
+    fn offline_play_shuffle_and_queue_commands_keep_their_own_behavior() {
+        let tracks = [track("one"), track("two")];
+        let ready = [0, 2, 3];
+        let initial = queue(selection(0).request(&tracks, &ready, None));
+        for launch in [Launch::Play, Launch::Shuffle] {
+            let next = Selection { launch, ..selection(0) };
+            let queue = queue(next.request(&tracks, &ready, Some(&initial)));
+            let entry = queue.albums[0]
+                .tracks
+                .iter()
+                .find(|row| row.remote.as_ref().unwrap().queue_origin.as_ref().unwrap().1 == 1)
+                .unwrap()
+                .entry;
+            let request = selection(3).request(&tracks, &ready, Some(&queue));
+            assert!(matches!(request, PlayerRequest::JumpTo(id) if id == entry));
+        }
+        for place in [Placement::Next, Placement::End] {
+            let add = Selection { launch: Launch::Add(place), ids: vec!["one".into()], ..selection(0) };
+            let PlayerRequest::SourceTracks(_, _, rows, 0, Some(target)) = add.request(&tracks, &[0], Some(&initial))
+            else {
+                panic!("expected one addition");
+            };
+            assert_eq!(place, target);
+            assert!(matches!(&rows[..], [PlaylistTrack::Stream(t)] if t.id == "one" && t.queue_origin.is_none()));
+        }
     }
 
     #[test]
@@ -1265,6 +1447,28 @@ mod tests {
         }
         b.offline.cancel();
         assert!(b.offline.action().is_none());
+    }
+
+    #[test]
+    fn new_audio_precedes_the_rest_of_a_lyric_lookup_without_stopping_the_previous_save() {
+        let active = Arc::new(AtomicBool::new(false));
+        let mut state = State::default();
+        state.job = Some(active.clone());
+        state.queued.push_back(Change::Metadata { only: None, automatic: true });
+        state.update_priority();
+        assert!(!state.stop_metadata.load(Ordering::Acquire));
+        assert!(state.queue_if_busy(Change::Keep(Box::new(api::offline::item(&track("b"))))).is_none());
+        assert!(state.stop_metadata.load(Ordering::Acquire));
+        assert!(!active.load(Ordering::Acquire));
+        assert!(matches!(state.queued.pop_front(),Some(Change::Keep(item)) if item.id=="b"));
+        state.update_priority();
+        assert!(!state.stop_metadata.load(Ordering::Acquire));
+        assert!(matches!(state.queued.pop_front(), Some(Change::Metadata { .. })));
+        state.stop();
+        assert!(active.load(Ordering::Acquire));
+        assert!(state.stop_metadata.load(Ordering::Acquire));
+        assert!(state.queue_if_busy(Change::Resume).is_none());
+        assert!(state.stop_metadata.load(Ordering::Acquire));
     }
 
     #[test]

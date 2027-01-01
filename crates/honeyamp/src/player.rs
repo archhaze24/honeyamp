@@ -262,6 +262,11 @@ pub trait Player: 'static {
         None
     }
 
+    /// Background access to lyrics for tracks saved by the listener.
+    fn offline_lyrics(&self) -> Option<honeyamp_core::player::OfflineLyrics> {
+        None
+    }
+
     /// Search and artwork handles for album suggestions on a worker.
     fn album_search(&self) -> Option<(honeyamp_core::player::AlbumSearch, honeyamp_core::library::covers::CoverCache)> {
         None

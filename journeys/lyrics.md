@@ -732,7 +732,7 @@ Motion without a recording · Track change
 
 **Check** Run :lyrics-offset +0.5. Try > in the grid. Repeat in honeyamp while controlling a device. The paused local song keeps its own timing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3650) · [lyrics-offset](commands.md#lyrics-offset)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3666) · [lyrics-offset](commands.md#lyrics-offset)
 
 - GIF · [The lyrics offset changes and resets to zero](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif)
 
@@ -750,7 +750,7 @@ Motion without a recording · Track change
 
 **Check** Reset one song, then reopen it. Its offset stays at zero. The offset of a different track in the paused queue stays unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3650) · [lyrics-offset](commands.md#lyrics-offset)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3666) · [lyrics-offset](commands.md#lyrics-offset)
 
 - GIF · [The lyrics offset changes and resets to zero](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif)
 
@@ -768,7 +768,7 @@ Motion without a recording · Track change
 
 **Check** The :output-delay reset command restores the system value. A fixed output_delay takes priority.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3489) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3510) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
 
 ### T44
 
@@ -790,13 +790,13 @@ Motion without a recording · Track change
 
 **Start** New track.
 
-**Event** A track starts in Auto with network and LRCLIB access enabled.
+**Event** Start a song in Auto with network and LRCLIB access. Try Keep offline on an album.
 
-**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.
+**Response** Playback checks the current and next local tracks or the current stream or device track. Saving music checks missing lyrics. Instrumental marks block requests.
 
 **Check** Wait for the reply before showing a missing lyrics label. Devices must report a track ID. A guest can move between artist and title if the length and artists match.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1207) · [Settings](settings.md) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1217) · [Settings](settings.md) · [Music services](service.md) · [Route 07](routes.md#route-07)
 
 ### T46
 
@@ -804,15 +804,15 @@ Motion without a recording · Track change
 
 `:lyrics-source local`
 
-**Start** A local file with lyrics, a stream or a track on another device.
+**Start** A local file with lyrics, a stream, an Offline copy or a track on another device.
 
 **Event** Choose Use local lyrics in the line menu if available, or run :lyrics-source local.
 
 **Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.
 
-**Check** A pending request continues. Check that cached lines disappear from search. If no local text can show, the player explains why.
+**Check** A request already sent can finish. Offline skips new lookups. Cached lines disappear from search. If no local text can show, the player explains why.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3606) · [lyrics-source](commands.md#lyrics-source) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625) · [lyrics-source](commands.md#lyrics-source) · [Route 07](routes.md#route-07)
 
 - GIF · [The LRCLIB credit fades and returns before a track change](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif)
 - GIF · [The line menu switches to local lyrics and back to automatic selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)
@@ -829,9 +829,9 @@ Motion without a recording · Track change
 
 **Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.
 
-**Check** Switch back midfade without a flash. Online lyrics return on the device. For local files, search and playback use cached lyrics offline.
+**Check** Switch back midfade without a flash. Online lyrics return on the device. Restart without a connection. Local files and saved songs show cached lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3606) · [lyrics-source](commands.md#lyrics-source) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625) · [lyrics-source](commands.md#lyrics-source) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
 
 - GIF · [The line menu switches to local lyrics and back to automatic selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)
 - GIF · [The LRCLIB credit fades and returns before a track change](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif)
@@ -851,7 +851,7 @@ Motion without a recording · Track change
 
 **Check** Manual retry skips the wait of 15 minutes after a network error or one week after a miss. The player keeps timed lyrics if the reply has none.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1316) · [lyrics-fetch](commands.md#lyrics-fetch)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1328) · [lyrics-fetch](commands.md#lyrics-fetch)
 
 ### T49
 
@@ -867,7 +867,7 @@ Motion without a recording · Track change
 
 **Check** Repeat while busy. Check the original total and one completion message. Search and filter now match the lyrics chosen for playback, even offline.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1373) · [lyrics-fetch](commands.md#lyrics-fetch)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1385) · [lyrics-fetch](commands.md#lyrics-fetch)
 
 ### T50
 
@@ -991,11 +991,11 @@ Motion without a recording · Track change
 
 **Event** Press ,i or run :force-instrumental.
 
-**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.
+**Response** Instrumental replaces the lyrics. LRCLIB skips the song in cache builds, album lookups and offline downloads.
 
 **Check** Mark during lookup. A late reply must not restore lyrics in search or playback. Restart and press ,i again. The previous source returns. Files stay unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3567) · [force-instrumental](commands.md#force-instrumental) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3599) · [force-instrumental](commands.md#force-instrumental) · [Route 07](routes.md#route-07)
 
 Motion without a recording · The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.
 
@@ -1011,9 +1011,9 @@ Motion without a recording · The lyrics give way to the selected instrumental a
 
 **Response** The panel says No synced lyrics. The player keeps files and cached lyrics. Tracks marked Instrumental keep that label.
 
-**Check** Turn it off. Plain lyrics return in search and playback, even offline for local files. Turn it back on. A synced line at 00:00 still matches.
+**Check** Turn it off. Plain lyrics return in search and playback for local files and during playback in Offline. Turn it back on. A synced line at 00:00 still matches.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1207) · [Settings](settings.md) · [Search and commands](search.md) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1217) · [Settings](settings.md) · [Search and commands](search.md) · [Route 07](routes.md#route-07)
 
 - GIF · [Hide untimed lyrics from a paused track in Settings → Playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d15ecf619632ae886e0f42e81f01d4fad02911e4/clips/synced-lyrics.gif)
 

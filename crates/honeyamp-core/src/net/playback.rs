@@ -414,6 +414,7 @@ fn lookup_reply(
 
 enum Analysis {
     Ranges(Box<StreamReader>),
+    Saved(offline::Pending),
     // The engine owns the response. A pending waveform must not keep an old
     // connection open when the listener leaves the track.
     Buffered(std::sync::Weak<Buffer>),
@@ -533,14 +534,17 @@ impl Source {
     pub(crate) fn waveform(
         &self,
         entry: crate::queue::EntryId,
-        enabled: bool,
+        analyse_streams: bool,
         input: &std::sync::mpsc::Sender<crate::player::Input>,
     ) -> Option<crate::player::Waveform> {
         let mut live = self.live.try_lock().ok()?;
         if live.complete {
             return None;
         }
-        if enabled && let Some(reader) = live.pending.take() {
+        // The network setting controls downloads. Saved copies are already complete.
+        if (analyse_streams || self.item.offline_only())
+            && let Some(reader) = live.pending.take()
+        {
             // Start only once the player is listening, never for a queued successor.
             let state = Arc::downgrade(&self.live);
             let input = input.clone();
@@ -549,6 +553,7 @@ impl Source {
             let _ = std::thread::Builder::new().name("ha-stream-wave".into()).spawn(move || {
                 let result = match reader {
                     Analysis::Ranges(reader) => reader.analyse(&extension, entry, false),
+                    Analysis::Saved(reader) => reader.analyse(&extension, entry, &cancel),
                     Analysis::Buffered(weak) => {
                         weak.upgrade().and_then(|b| b.analyse(&extension, entry, cancel.clone()))
                     }
@@ -569,8 +574,10 @@ impl Source {
         live.peaks.snapshot(entry)
     }
 
+    /// Stop downloads after the user disables stream analysis or the audio cache.
     pub(crate) fn cancel_analysis(&self) {
-        if let Ok(live) = self.live.lock()
+        if !self.item.offline_only()
+            && let Ok(live) = self.live.lock()
             && live.pending.is_none()
         {
             live.cancel.store(true, Ordering::Release);

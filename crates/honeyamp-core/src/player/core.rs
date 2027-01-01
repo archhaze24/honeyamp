@@ -504,7 +504,7 @@ impl Core {
         let mut tabs = ViewCache::default();
         let view = arrange_tab(&mut tabs, &config, view_index, catalog.clone(), &HashMap::new());
         let waiting = data.waiting_for_store();
-        data.restore_instrumentals(setup.gate.as_ref());
+        data.restore_lyric_choices(setup.gate.as_ref());
         let (volume, muted) = load_volume(&mut data);
         let repeat = load_repeat(&mut data);
         let (ui, file_preferences) = preferences::load(&mut data, &mut config, setup.config_file.as_deref(), &publish);
@@ -671,7 +671,7 @@ impl Core {
             return;
         }
         self.next_settings_try = None;
-        self.data.restore_instrumentals(self.gate.as_ref());
+        self.data.restore_lyric_choices(self.gate.as_ref());
         self.restore_history_sync();
         let (volume, muted) = load_volume(&mut self.data);
         self.volume = volume;
@@ -771,6 +771,7 @@ impl Core {
                         if !cancel.load(std::sync::atomic::Ordering::Acquire)
                             && self.engine_active
                             && self.shown_entry() == Some(wave.entry)
+                            && !self.streams.get_mut().get(&wave.entry).is_some_and(|source| source.saved_expired())
                         {
                             self.send(Update::Waveform(wave));
                         }
@@ -785,6 +786,15 @@ impl Core {
                             // Recheck the current track: it may have changed during the read.
                             self.publish_lyrics();
                             self.state_dirty = true;
+                        }
+                    }
+                    Input::OfflineLyrics(reply) => {
+                        if let Some(gate) = self.gate.as_ref().filter(|gate| gate.lyrics_allowed()) {
+                            let _ = reply.send(super::offline_lyrics::Batch {
+                                gate: gate.clone(),
+                                cache_dir: self.cache_dir.clone(),
+                                foreground: self.fetching_lyrics.clone(),
+                            });
                         }
                     }
                     Input::CacheLyrics(track) => {
@@ -936,7 +946,7 @@ impl Core {
         let result = report
             .map(|report| {
                 self.data.take_merged_data(revision);
-                self.data.restore_instrumentals(self.gate.as_ref());
+                self.data.restore_lyric_choices(self.gate.as_ref());
                 self.refresh_history();
                 self.picks = Picks::new(self.data.search_picks());
                 self.search.set_picks(Arc::new(self.picks.clone()));
@@ -1213,27 +1223,29 @@ impl Core {
             return Some(CurrentLyrics::instrumental(entry, queued.key.parse().ok()?));
         }
         if let Some(remote) = &queued.remote {
-            if self.lyrics_local_only
-                || remote.offline_only()
-                || !self.stream_enabled(remote)
-                || !self.gate.as_ref()?.lyrics_allowed()
-            {
+            if self.lyrics_local_only || !self.stream_enabled(remote) {
                 return None;
             }
             let key = remote.key();
-            let online = self.online_lyrics.as_mut()?;
-            online.want(key, || LyricsQuery::for_stream(remote), Urgency::Now);
-            self.state_dirty = true;
+            let cached = if remote.offline_only() {
+                // Both copies use the same recording key. Playing from Offline
+                // only reads the cache, even when the network is available.
+                if let Some(online) = &mut self.online_lyrics {
+                    online.cached(&key)
+                } else {
+                    LyricsCache::new(&self.cache_dir).read(&key).map(Arc::new)
+                }
+            } else {
+                if !self.gate.as_ref()?.lyrics_allowed() {
+                    return None;
+                }
+                let online = self.online_lyrics.as_mut()?;
+                online.want(key, || LyricsQuery::for_stream(remote), Urgency::Now);
+                self.state_dirty = true;
+                online.cached(&key)
+            }?;
             let offset = self.data.lyric_offset(&key.to_string());
-            return CurrentLyrics::online(
-                entry,
-                key,
-                &online.cached(&key)?.found,
-                offset,
-                None,
-                self.ui.lyrics_sync,
-                synced_only,
-            );
+            return CurrentLyrics::online(entry, key, &cached.found, offset, None, self.ui.lyrics_sync, synced_only);
         }
         let (id, track) = self.catalog.queued(queued)?;
         let key = track.key;
@@ -1338,7 +1350,7 @@ impl Core {
             return;
         }
         let (key, query) = if let Some(remote) = &queued.remote {
-            if self.lyrics_local_only || remote.offline_only() || !self.stream_enabled(remote) {
+            if self.lyrics_local_only || !self.stream_enabled(remote) {
                 self.notice(
                     tr(if self.lyrics_local_only { "player-lyrics-local" } else { "plugins-stream-unavailable" })
                         .into(),
@@ -1672,6 +1684,15 @@ impl Core {
     }
 
     fn schedule_preload(&mut self) {
+        if let Some((entry, _)) = self.deferred_start
+            && self.shown_entry() == Some(entry)
+            && let Some(item) = self.queue.current().and_then(|track| track.remote.as_ref())
+            && item.offline_only()
+            && self.stream_enabled(item)
+        {
+            self.preload.restore_waveform(item.clone(), entry, self.gate.clone(), &self.input);
+            return;
+        }
         let network = &self.config.network;
         if !self.preload_requested
             || network.audio_cache_gib == 0
@@ -3553,6 +3574,17 @@ impl Core {
         Some((key, local_only, forced))
     }
 
+    fn lyric_choice_changed(&mut self, target: &str, local: bool, forced: bool) {
+        let key = target.parse::<TrackKey>().ok();
+        if let (Some(gate), Some(key)) = (&self.gate, key) {
+            gate.lyric_choices.lock().unwrap_or_else(PoisonError::into_inner).insert(key, (local, forced));
+        }
+        self.lyrics_edited(target);
+        if let Some(key) = key {
+            self.lyric_change(key, false);
+        }
+    }
+
     fn lyrics_edited(&mut self, key: &str) {
         if self.external_session.is_some() {
             self.publish_external_lyrics(true);
@@ -3577,20 +3609,7 @@ impl Core {
             self.error(honeyamp_i18n::format("player-lyrics-source-error", &[("error", error.to_string().into())]));
             return;
         }
-        if let Some(gate) = &self.gate
-            && let Ok(key) = track.parse::<TrackKey>()
-        {
-            let mut keys = gate.instrumental.lock().unwrap_or_else(PoisonError::into_inner);
-            if forced {
-                keys.remove(&key);
-            } else {
-                keys.insert(key);
-            }
-        }
-        self.lyrics_edited(&track);
-        if let Ok(key) = track.parse() {
-            self.lyric_change(key, false);
-        }
+        self.lyric_choice_changed(&track, local_only, !forced);
         self.notice(
             tr(if !forced {
                 "app-instrumental"
@@ -3636,10 +3655,7 @@ impl Core {
                 self.error(honeyamp_i18n::format("player-lyrics-source-error", &[("error", error.to_string().into())]));
                 return;
             }
-            self.lyrics_edited(&target);
-            if let Ok(key) = target.parse() {
-                self.lyric_change(key, false);
-            }
+            self.lyric_choice_changed(&target, choice == LyricsChoice::Local, false);
         }
         self.notice(match choice {
             LyricsChoice::Local => tr("player-lyrics-local").into(),
@@ -4179,10 +4195,10 @@ impl Core {
             }
         }
         if let Some(gate) = &self.gate {
-            let mut keys = gate.instrumental.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut choices = gate.lyric_choices.lock().unwrap_or_else(PoisonError::into_inner);
             for (old, new) in &moves.tracks {
-                if keys.remove(old) {
-                    keys.insert(*new);
+                if let Some(choice) = choices.remove(old) {
+                    choices.insert(*new, choice);
                 }
             }
         }

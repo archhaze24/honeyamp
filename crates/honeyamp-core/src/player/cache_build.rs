@@ -38,7 +38,7 @@ use super::{Input, Publish, Request, Update, waveform};
 
 pub(super) mod automatic;
 mod network;
-mod retry;
+pub(super) mod retry;
 
 /// How many threads build: on mains power (`fast`) half of the cores, at least 2 and at
 /// most 6; otherwise a quarter of them, 1 or 2. Never most of the processor.

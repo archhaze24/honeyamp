@@ -131,7 +131,7 @@
       "title": "Network permissions",
       "trigger": "Choose whether to allow network access.",
       "state": "Second step. Network access starts off.",
-      "response": "Allow network access to see the daily update check start checked. Lyrics and photos each need separate permission. Nothing connects until confirmation.",
+      "response": "Allow network access. The daily update check starts checked. Lyrics and photos each need permission. Check that LRCLIB mentions songs saved offline. Nothing connects yet.",
       "check": "Turn checks off. Go back and return. The choice stays off. Try :network on. It leaves setup alone. A later refusal elsewhere wins. Both catalog options save your choices.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L498",

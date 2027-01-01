@@ -21,6 +21,8 @@ use ureq::http::{HeaderMap, Response, Uri};
 
 use super::{offline::Part, plugin_http};
 use crate::media_cache::{Store, key};
+use crate::player::Waveform;
+use crate::queue::EntryId;
 
 type RangeCache = (Store, [u8; 32]);
 
@@ -136,14 +138,46 @@ impl CachedRanges {
         self.store.generation() == self.generation
     }
 
-    fn put(&self, id: &[u8; 32], data: &[u8], access: &Access) -> bool {
-        self.store.put_if(id, data, || self.current() && access.active())
-    }
-
     fn put_chunk(&self, id: &[u8; 32], chunk: &Chunk, access: &Access) -> bool {
         let Some(expires) = chunk.expires else { return false };
         let part = Part { version: self.version, size: chunk.total, block: CHUNK, expires };
         self.store.put_audio(id, &chunk.data, part, || self.current() && access.check().is_ok())
+    }
+}
+
+pub(super) struct WaveformCache {
+    store: Store,
+    generation: u64,
+    id: [u8; 32],
+}
+
+impl WaveformCache {
+    pub(super) const N: usize = 1024;
+
+    pub(super) fn new(store: &Store, generation: u64, version: &[u8; 32], extension: &str) -> Self {
+        let id = key(&[version, b"stream-waveform-v1", extension.as_bytes()]);
+        Self { store: store.clone(), generation, id }
+    }
+
+    pub(super) fn read(&self, entry: EntryId) -> Option<Waveform> {
+        let size = Self::N * 12;
+        let bytes = self.store.get(&self.id, size)?;
+        if bytes.len() != size || self.generation != self.store.generation() {
+            return None;
+        }
+        let mut values = bytes.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes);
+        Some(Waveform {
+            entry,
+            path: Default::default(),
+            min: values.by_ref().take(Self::N).collect(),
+            max: values.by_ref().take(Self::N).collect(),
+            rms: values.collect(),
+        })
+    }
+
+    pub(super) fn save(&self, wave: &Waveform, active: impl Fn() -> bool) {
+        let bytes: Vec<_> = wave.min.iter().chain(&wave.max).chain(&wave.rms).flat_map(|v| v.to_le_bytes()).collect();
+        self.store.put_if(&self.id, &bytes, || self.store.generation() == self.generation && active());
     }
 }
 
@@ -551,36 +585,27 @@ impl StreamReader {
         entry: crate::queue::EntryId,
         preload: bool,
     ) -> Option<crate::player::Waveform> {
-        const N: usize = 1024;
-        const SIZE: usize = N * 12;
-        let cache = self.cache.clone()?;
-        let id = key(&[&cache.version, b"stream-waveform-v1", extension.as_bytes()]);
+        let cache = self.cache.as_ref()?;
+        let peaks = WaveformCache::new(&cache.store, cache.generation, &cache.version, extension);
         let access = self.access.clone();
         access.check().ok()?;
-        let mut wave =
-            crate::player::Waveform { entry, path: Default::default(), min: vec![], max: vec![], rms: vec![] };
-        if let Some(bytes) = cache.store.get(&id, SIZE).filter(|bytes| bytes.len() == SIZE) {
-            let mut values = bytes.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes);
-            wave.min.extend(values.by_ref().take(N));
-            wave.max.extend(values.by_ref().take(N));
-            wave.rms.extend(values);
+        let wave = if let Some(wave) = peaks.read(entry) {
             // Waveform and audio ranges are evicted independently.
             if preload {
                 self.fill_cache();
             }
+            wave
         } else {
-            let peaks = honeyamp_audio::stream_peaks(Box::new(self), extension, N, &access.cancelled).ok()?;
-            if peaks.frames == 0 {
+            let data =
+                honeyamp_audio::stream_peaks(Box::new(self), extension, WaveformCache::N, &access.cancelled).ok()?;
+            if data.frames == 0 {
                 return None;
             }
-            wave.min = peaks.min;
-            wave.max = peaks.max;
-            wave.rms = peaks.rms;
-            let bytes: Vec<_> =
-                wave.min.iter().chain(&wave.max).chain(&wave.rms).flat_map(|v| v.to_le_bytes()).collect();
+            let wave = Waveform { entry, path: Default::default(), min: data.min, max: data.max, rms: data.rms };
             access.check().ok()?;
-            cache.put(&id, &bytes, &access);
-        }
+            peaks.save(&wave, || access.active());
+            wave
+        };
         access.check().ok()?;
         Some(wave)
     }

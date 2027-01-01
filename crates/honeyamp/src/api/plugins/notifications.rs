@@ -202,7 +202,7 @@ impl Host for Reader {
 
 fn pump(cx: &mut App) {
     while let Some((key, event)) = cx.default_global::<Delivery>().take() {
-        let scope = cx.default_global::<super::Directory>().listener_scope.clone();
+        let scope = cx.default_global::<super::Directory>().source_scope.clone();
         let mut host = Reader { player: PlayerHost::with_scope(cx, scope), stream_feedback: false };
         let (tx, rx) = async_channel::bounded(1);
         let (id, digest) = key.clone();

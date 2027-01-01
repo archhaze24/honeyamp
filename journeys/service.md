@@ -1280,17 +1280,17 @@ Motion without a recording · Open the menu on a different result, close it and 
 
 `d · Shift+D · Shift+F10 · Enter`
 
-**Start** Signed in to a service that allows downloads.
+**Start** Start with a service that allows downloads. Check that Keep offline appears even if the local library is still loading.
 
 **Event** Press d on a track, album or playlist. Or press gca on a song, then Shift+D or Keep offline to save the open album.
 
-**Response** The playback bar shows progress while you browse. The queue stays the same. Pressing Shift+D again leaves the saved list intact.
+**Response** The playback bar counts tracks, then covers and permitted lyrics. Shift+D again keeps the saved list. Playback and the queue stay put.
 
-**Check** Click progress to stop. The album shows how many tracks are available. Choose Resume download or press Shift+D. If no item appeared, choose Keep offline again.
+**Check** Click progress to stop. Choose Resume download or Shift+D. If no item appeared, use Keep offline. Save a second album while lyrics load. Audio goes first.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L484) · [keep-offline](commands.md#keep-offline) · [keep-list-offline](commands.md#keep-list-offline) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L500) · [keep-offline](commands.md#keep-offline) · [keep-list-offline](commands.md#keep-list-offline) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Lyrics and Now Playing](lyrics.md) · [Route 20](routes.md#route-20)
 
-Motion without a recording · Open an album from Recently played and press Shift+D. Return to the song list. Click the download count in the playback bar to stop.
+Motion without a recording · Save an open album with Shift+D. Return to the song list. Watch progress restart for covers and lyrics. Click to stop, then resume.
 
 ### U73
 
@@ -1298,15 +1298,15 @@ Motion without a recording · Open an album from Recently played and press Shift
 
 `gt · Enter · Esc`
 
-**Start** The service has cached music or saved downloads.
+**Start** Start on a signed-in service with cached or saved music. Let a local scan finish as the tabs load.
 
 **Event** Choose the Offline tab. Open a saved album or playlist.
 
 **Response** Look for Album and the artist, or Playlist. The count falls as copies expire. Missing songs stay dimmed in place. Unknown durations stay blank.
 
-**Check** Restart offline. Check saved covers in the list and the queue. Reconnect while opening a list. Esc returns to Offline. Cache-only services omit Keep offline.
+**Check** Reconnect with over 24 older songs missing covers. Restart offline and check the last cover in the list and queue. Esc returns from a saved list. Some services only cache.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L265) · [network](commands.md#network) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L280) · [network](commands.md#network) · [Settings](settings.md) · [Lyrics and Now Playing](lyrics.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · Open the album offline. The saved cover fades in. Press Esc to return to the same album row.
 
@@ -1318,15 +1318,15 @@ Motion without a recording · Open the album offline. The saved cover fades in. 
 
 **Start** Some tracks in an offline list are missing or expired.
 
-**Event** Press Enter on a song. Repeat with `/`, a title and Shift+Enter.
+**Event** Press Enter on a song. Try `/`, a title and Shift+Enter. Click another track in the same list.
 
-**Response** Esc keeps the current queue. Enter plays the available songs in order, including repeats. Start the list again to include restored songs.
+**Response** Esc cancels. Enter plays available tracks, including repeats and filtered rows. Choosing another song in that list keeps edits and shuffle order.
 
-**Check** A filter keeps hidden songs in play order. Check Play and Shuffle on repeats. If the current copy expires, playback pauses. Press `]` to skip it.
+**Check** Append a song, then change tracks. Check the queue and the full waveform. Play and Shuffle start fresh. If a copy expires, press `]` to skip it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L785) · [Queue](queue.md) · [Playback and audio](playback.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L808) · [Queue](queue.md) · [Playback and audio](playback.md) · [Lyrics and Now Playing](lyrics.md) · [Route 20](routes.md#route-20)
 
-Motion without a recording · Let a copy expire with the confirmation open. It closes. Choose Play again and check the new count.
+Motion without a recording · Watch the playing marker move within the existing queue on click and Enter. Let a copy expire during confirmation. The menu closes. Choose Play again and check the count.
 
 ### U75
 
@@ -1356,11 +1356,11 @@ Motion without a recording · Switch between offline and online results. Check t
 
 **Event** Reconnect. Repeat with Data Saver on and choose Update offline music in Offline.
 
-**Response** Unless Data Saver is on, playlists update automatically. During an update the last row says Stop downloading. The queue stays the same.
+**Response** Unless Data Saver is on, playlists update and missing covers and lyrics can load. Stop downloading appears during work. The queue stays the same.
 
-**Check** Add the same track twice. Both copies appear. Stop the next update while loading more tracks. The old list stays. Retry to restore missing details.
+**Check** Add a song twice. Both copies appear. Stop during refresh. The old list stays. Retry. Verify that only songs you chose to keep trigger lyric lookups.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L416) · [data-saver](commands.md#data-saver) · [network](commands.md#network) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L431) · [data-saver](commands.md#data-saver) · [network](commands.md#network) · [Settings](settings.md) · [Lyrics and Now Playing](lyrics.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · The playback bar shows the count during downloads. Click the indicator to stop. With Data Saver on, an offer to update appears instead.
 
@@ -1414,7 +1414,7 @@ Motion without a recording · Let access expire with Keep copies selected. The w
 
 **Check** Reconnect and open the song outside Offline. Only a new edit changes the account.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L703) · [like](commands.md#like) · [add-to-playlist](commands.md#add-to-playlist) · [network](commands.md#network) · [Selections and playlists](playlists.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L725) · [like](commands.md#like) · [add-to-playlist](commands.md#add-to-playlist) · [network](commands.md#network) · [Selections and playlists](playlists.md)
 
 Motion without a recording · Try an edit while a song is playing and check that playback continues.
 
@@ -1468,7 +1468,7 @@ Motion without a recording · Watch the queue change while the seek bar stays in
 
 **Check** If access ends during playback, press Space. The song stays paused at the same position. Retry access. When the song is available offline again, press Space to resume.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L463) · [network](commands.md#network) · [Settings](settings.md) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L478) · [network](commands.md#network) · [Settings](settings.md) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · The old rows disappear. The retry button fades in. After approval, the list fades back in.
 
@@ -1486,6 +1486,6 @@ Motion without a recording · The old rows disappear. The retry button fades in.
 
 **Check** Restart offline. The reasons remain. Reconnect, supply files the player can save and choose Update offline music.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L197) · [activate](commands.md#activate) · [close](commands.md#close) · [Settings](settings.md) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L212) · [activate](commands.md#activate) · [close](commands.md#close) · [Settings](settings.md) · [Search and commands](search.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · The download notice fades out. The messages under the track titles stay visible.

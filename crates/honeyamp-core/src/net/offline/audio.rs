@@ -50,10 +50,11 @@ impl<'a> Cached<'a> {
         match self {
             Self::Buffered { entry, size, .. } => {
                 const PREFIX: usize = size_of::<u64>();
-                let mut data = read(db, &entry, size.checked_add(PREFIX).ok_or(Error::Incomplete)?, &mut visit)?;
+                let (mut data, version) =
+                    read(db, &entry, size.checked_add(PREFIX).ok_or(Error::Incomplete)?, &mut visit)?;
                 let end = u64::from_le_bytes(data[..PREFIX].try_into().unwrap());
                 data.drain(..PREFIX);
-                Ok(Recording { data, expires: expires.min(end) })
+                Ok(Recording { data, expires: expires.min(end), version })
             }
             Self::Ranges { version, size, block, .. } if block > 0 => {
                 let mut data = Vec::new();
@@ -61,10 +62,10 @@ impl<'a> Cached<'a> {
                 while data.len() < size {
                     let start = (data.len() as u64).to_le_bytes();
                     let id = key(&[&version, &start]);
-                    let part = read(db, &id, (size - data.len()).min(block), &mut visit)?;
+                    let (part, _) = read(db, &id, (size - data.len()).min(block), &mut visit)?;
                     data.extend_from_slice(&part);
                 }
-                Ok(Recording { data, expires })
+                Ok(Recording { data, expires, version })
             }
             _ => Err(Error::Incomplete),
         }
@@ -73,6 +74,7 @@ impl<'a> Cached<'a> {
 
 pub(in crate::net) struct Recording {
     pub(in crate::net) data: Vec<u8>,
+    pub(in crate::net) version: [u8; 32],
     pub(in crate::net) expires: u64,
 }
 
@@ -154,6 +156,44 @@ impl Offline<'_> {
         })
     }
 
+    // A paused session needs only the key for its peaks. Do not copy the audio
+    // blob or open a decoder. Buffered URLs can outlive a particular response.
+    pub(in crate::net) fn recording_version(&mut self, track: &Remote) -> Result<Option<([u8; 32], u64)>> {
+        let cache = self.cache;
+        self.run(false, |db, grant| {
+            if !grant.owns(track) {
+                return Err(Error::Denied);
+            }
+            if grant.rights.pin
+                && let Some(pin) = db
+                    .query_row(
+                        "SELECT checksum,expires,metadata FROM offline_tracks JOIN offline_audio USING(ticket)
+                     WHERE scope=?1 AND id=?2 AND expires>?3 AND size BETWEEN 1 AND ?4 AND size=length(data)
+                     AND length(checksum)=32",
+                        params![grant.scope, track.id, unix_now() as i64, super::MAX_BYTES as i64],
+                        |r| {
+                            let valid = grant.playable_metadata(&track.id, &r.get::<_, Vec<u8>>(2)?).is_some();
+                            Ok(valid.then_some((r.get(0)?, r.get::<_, i64>(1)? as u64)))
+                        },
+                    )
+                    .optional()?
+                    .flatten()
+            {
+                return Ok(Some(pin));
+            }
+            if !cache.readable() {
+                return Ok(None);
+            }
+            let Some((_, part)) = cache::lookup(db, grant, &track.id)? else { return Ok(None) };
+            let version = if part.block == 0 {
+                db.query_row("SELECT checksum FROM entries WHERE id=?1", [part.version], |r| r.get(0))?
+            } else {
+                part.version
+            };
+            Ok(Some((version, part.expires)))
+        })
+    }
+
     pub(in crate::net) fn recording(&mut self, track: &Remote) -> Result<Option<Recording>> {
         let cache = self.cache;
         let generation = cache.generation();
@@ -175,7 +215,7 @@ impl Offline<'_> {
                             let data: Vec<u8> = r.get(3)?;
                             let checksum: [u8; 32] = r.get(2)?;
                             let expires = r.get::<_, i64>(0)? as u64;
-                            Ok((key(&[&data]) == checksum).then_some(Recording { data, expires }))
+                            Ok((key(&[&data]) == checksum).then_some(Recording { data, expires, version: checksum }))
                         },
                     )
                     .optional()?
@@ -307,7 +347,7 @@ impl Offline<'_> {
         verify: impl FnOnce(Vec<u8>) -> Result<Arc<[u8]>>,
     ) -> Result<()> {
         let mut entries = Vec::new();
-        let Recording { data, expires } = self.run(false, |db, grant| {
+        let Recording { data, expires, .. } = self.run(false, |db, grant| {
             let (Cached::Buffered { track, .. } | Cached::Ranges { track, .. }) = &cached;
             if !grant.rights.pin || !grant.rights.cache || !grant.owns(track) || track.id != job.track.id || !current()
             {
@@ -400,7 +440,7 @@ fn read(
     id: &[u8; 32],
     expected: usize,
     visit: &mut impl FnMut([u8; 32], [u8; 32]),
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, [u8; 32])> {
     let (checksum, data): ([u8; 32], Vec<u8>) = db
         .query_row(
             "SELECT checksum,data FROM entries WHERE id=?1 AND size=?2 AND length(data)=?2",
@@ -413,5 +453,5 @@ fn read(
         return Err(Error::Incomplete);
     }
     visit(*id, checksum);
-    Ok(data)
+    Ok((data, checksum))
 }

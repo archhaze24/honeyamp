@@ -20,6 +20,27 @@ impl Library {
     }
 }
 
+#[derive(Default)]
+struct Requests {
+    groups: HashMap<ArtworkUrl, Vec<String>>,
+    missing: Vec<String>,
+}
+
+impl Requests {
+    fn plan<'a>(ids: impl Iterator<Item = &'a String>, known: &mut HashMap<String, ArtworkUrl>, batched: bool) -> Self {
+        let mut requests = Self::default();
+        let mut seen = HashSet::new();
+        for id in ids.filter(|id| seen.insert(*id)) {
+            if let Some(url) = known.remove(id) {
+                requests.groups.entry(url).or_default().push(id.clone());
+            } else if batched {
+                requests.missing.push(id.clone());
+            }
+        }
+        requests
+    }
+}
+
 impl Worker {
     // A cached recording can be pinned after disconnecting. Keep its existing
     // picture with it when the ordinary LRU eventually evicts the audio.
@@ -66,19 +87,12 @@ impl Worker {
         report: &impl Fn(Progress),
     ) {
         let (db, grant) = access;
-        let mut seen = HashSet::new();
-        let wanted = library.missing_covers().filter(|id| only.is_none_or(|ids| ids.contains(*id)) && seen.insert(*id));
-        let mut missing = Vec::new();
-        let mut groups = HashMap::<ArtworkUrl, Vec<String>>::new();
-        for id in wanted {
-            if let Some(url) = self.artwork.remove(id) {
-                groups.entry(url).or_default().push(id.clone());
-            } else if self.batched && (!automatic || missing.len() < 24) {
-                missing.push(id.clone());
-            }
-        }
+        let wanted = library.missing_covers().filter(|id| only.is_none_or(|ids| ids.contains(*id)));
+        let Requests { mut groups, missing } = Requests::plan(wanted, &mut self.artwork, self.batched);
         let (provider, digest) = &self.source;
-        for batch in missing.chunks(24) {
+        // The limit applies to one provider call. Stopping after the first page
+        // strands older recordings behind entries that never have a picture.
+        for batch in missing.chunks(super::METADATA_BATCH) {
             if !active() {
                 return;
             }
@@ -120,4 +134,16 @@ impl Worker {
             }
         }
     }
+}
+
+#[test]
+fn older_artwork_requests_continue_across_metadata_batches_and_skip_duplicates() {
+    let ids: Vec<_> = (0..51).map(|id| id.to_string()).collect();
+    let requests = Requests::plan(ids.iter().chain(&ids), &mut HashMap::new(), true);
+    let mut batches = requests.missing.chunks(super::METADATA_BATCH);
+    assert_eq!(batches.next().unwrap(), &ids[..24]);
+    assert_eq!(batches.next().unwrap(), &ids[24..48]);
+    assert_eq!(batches.next().unwrap(), &ids[48..]);
+    assert!(batches.next().is_none());
+    assert!(Requests::plan(ids.iter(), &mut HashMap::new(), false).missing.is_empty());
 }

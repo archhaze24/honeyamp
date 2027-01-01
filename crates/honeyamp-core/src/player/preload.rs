@@ -1,4 +1,4 @@
-//! One speculative reader per player. New queue choices supersede old ones.
+//! One worker for speculative streams and cached peaks of the paused entry.
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -22,7 +22,9 @@ pub(super) struct Job {
 
 impl PartialEq for Job {
     fn eq(&self, other: &Self) -> bool {
-        self.wave == other.wave && same(&self.item, &other.item)
+        self.wave == other.wave
+            && self.item.offline_only() == other.item.offline_only()
+            && same(&self.item, &other.item)
     }
 }
 
@@ -80,12 +82,27 @@ impl Worker {
         self.jobs.clear();
     }
 
+    pub(super) fn restore_waveform(
+        &mut self,
+        item: Arc<Remote>,
+        entry: EntryId,
+        gate: Option<Gate>,
+        input: &Sender<Input>,
+    ) {
+        debug_assert!(item.offline_only());
+        self.submit(vec![Job { item, wave: Some(entry) }], gate, input);
+    }
+
     pub(super) fn schedule(&mut self, jobs: Vec<Job>, gate: Option<Gate>, input: &Sender<Input>) {
+        self.submit(jobs, gate.and_then(Gate::for_preload), input);
+    }
+
+    fn submit(&mut self, jobs: Vec<Job>, gate: Option<Gate>, input: &Sender<Input>) {
         if self.jobs == jobs {
             return;
         }
         self.cancel();
-        let Some(gate) = gate.filter(|_| !jobs.is_empty()).and_then(Gate::for_preload) else { return };
+        let Some(gate) = gate.filter(|_| !jobs.is_empty()) else { return };
         if self.sender.is_none() {
             let (tx, rx) = mpsc::channel();
             let input = input.clone();
@@ -111,6 +128,15 @@ fn run(rx: Receiver<Batch>, input: Sender<Input>) {
     let Ok(mut batch) = rx.recv() else { return };
     'batch: loop {
         'jobs: for job in &batch.jobs {
+            if job.item.offline_only() {
+                if !batch.cancel.load(Ordering::Acquire)
+                    && let Some(entry) = job.wave
+                    && let Some(wave) = job.item.source(Some(batch.gate.clone())).saved_waveform(entry)
+                {
+                    let _ = input.send(Input::Preloaded(batch.cancel.clone(), Arc::new(wave)));
+                }
+                continue;
+            }
             // Debounce skips and leave time for playback to open or seek first.
             loop {
                 if batch.cancel.load(Ordering::Acquire) || !batch.gate.is_on() {

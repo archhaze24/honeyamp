@@ -13,7 +13,7 @@ const DAY: u64 = 24 * 60 * 60;
 const MAX_FAILURES: usize = 4096;
 
 #[derive(Default)]
-pub(super) struct Failures {
+pub(in crate::player) struct Failures {
     path: Option<PathBuf>,
     recent: HashMap<StableKey, u64>,
 }
@@ -26,7 +26,7 @@ impl Failures {
         Self::load(setup.cache_dir.join(folder).join("automatic-retries-v1"), now)
     }
 
-    fn load(path: PathBuf, now: u64) -> Self {
+    pub(in crate::player) fn load(path: PathBuf, now: u64) -> Self {
         let recent = std::fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Vec<(StableKey, u64)>>(&bytes).ok())
@@ -38,11 +38,11 @@ impl Failures {
         Self { path: Some(path), recent }
     }
 
-    pub(super) fn ready(&self, key: StableKey) -> bool {
+    pub(in crate::player) fn ready(&self, key: StableKey) -> bool {
         !self.recent.contains_key(&key)
     }
 
-    pub(super) fn record(&mut self, key: StableKey, error: &HttpError) {
+    pub(in crate::player) fn record(&mut self, key: StableKey, error: &HttpError) {
         if matches!(error, HttpError::Transport(_)) {
             self.defer(key, unix_now());
         }

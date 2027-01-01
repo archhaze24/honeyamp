@@ -326,6 +326,8 @@ impl Drop for LookupPermit<'_> {
     }
 }
 
+pub(crate) type LyricChoices = Arc<Mutex<HashMap<honeyamp_library::TrackKey, (bool, bool)>>>;
+
 /// The way every request goes: refused while the network is off, spaced per service.
 #[derive(Clone)]
 pub(crate) struct Gate {
@@ -339,7 +341,8 @@ pub(crate) struct Gate {
     server_revoked: Arc<AtomicBool>,
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
     active: Arc<Mutex<HashSet<LookupKey>>>,
-    pub(crate) instrumental: Arc<Mutex<HashSet<honeyamp_library::TrackKey>>>,
+    // Shared with lookups already waiting on service pacing or playback.
+    pub(crate) lyric_choices: LyricChoices,
     /// A build stays stopped after any network switch, even if it is switched back on.
     build: Option<(u64, Arc<AtomicBool>)>,
     /// An artist lookup belongs to one generation of the artist pictures setting.
@@ -364,7 +367,7 @@ impl Gate {
             server_revoked: Arc::default(),
             timing: Arc::default(),
             active: Arc::default(),
-            instrumental: Arc::default(),
+            lyric_choices: Arc::default(),
             build: None,
             pictures: None,
             preload: None,
@@ -393,7 +396,16 @@ impl Gate {
     }
 
     pub(crate) fn instrumental(&self, key: &honeyamp_library::TrackKey) -> bool {
-        self.instrumental.lock().unwrap_or_else(PoisonError::into_inner).contains(key)
+        self.lyric_choices.lock().unwrap_or_else(PoisonError::into_inner).get(key).is_some_and(|&(_, forced)| forced)
+    }
+
+    pub(crate) fn allow_saved_lyrics(&self, key: &honeyamp_library::TrackKey) -> bool {
+        !self
+            .lyric_choices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .is_some_and(|&(local, forced)| local || forced)
     }
 
     pub(crate) fn pictures_allowed(&self) -> bool {

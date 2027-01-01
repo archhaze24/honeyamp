@@ -1,7 +1,7 @@
 //! Offline access is tied to the selected package and sign-in. All database
 //! and provider calls run on a worker, with no network fallback on local reads.
 
-use super::{BrowseHost, Directory, PlayerHost, Remote, SourceId, active_session, batch_metadata, open_registry};
+use super::{BrowseHost, Directory, PlayerHost, Remote, SourceId, batch_metadata, open_registry};
 use gpui::App;
 use honeyamp_core::{
     media_cache::{MediaCache, SourceCache},
@@ -22,10 +22,13 @@ use std::{
 
 mod artwork;
 
+const METADATA_BATCH: usize = 24;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Progress {
     Tracks { ready: usize, total: usize },
     Covers { done: usize, total: usize },
+    Lyrics { done: usize, total: usize },
 }
 
 pub(crate) struct LogoutChoice {
@@ -92,17 +95,29 @@ pub(crate) struct Library {
     pub(crate) valid_until: u64,
 }
 
+impl Library {
+    /// Only recordings the listener chose to keep may trigger a background
+    /// lyric lookup. The regular cache also contains recent listening history.
+    fn kept_tracks(&self, only: Option<&HashSet<String>>) -> impl Iterator<Item = &Remote> {
+        let kept: HashSet<_> = self.lists.iter().flat_map(|(_, tracks)| tracks.iter().map(|t| &t.id)).collect();
+        self.available.iter().filter(move |t| kept.contains(&t.id) && only.is_none_or(|ids| ids.contains(&t.id)))
+    }
+}
+
 pub(crate) enum Change {
     Keep(Box<Item>),
     Remove(Pin),
     Update,
     Reconnect,
     Resume,
+    // Resume optional work after more urgent changes, without refreshing the
+    // playlist or starting a second audio transfer.
+    Metadata { only: Option<HashSet<String>>, automatic: bool },
 }
 
 impl Change {
     pub(crate) fn automatic(&self) -> bool {
-        matches!(self, Self::Reconnect | Self::Resume)
+        matches!(self, Self::Reconnect | Self::Resume | Self::Metadata { automatic: true, .. })
     }
 }
 
@@ -111,12 +126,44 @@ pub(crate) struct Outcome {
     pub(crate) offer: bool,
     pub(crate) failed: bool,
     pub(crate) restricted: bool,
+    pub(crate) deferred: Option<Change>,
+}
+
+impl Directory {
+    fn offline_session(&self, source: &SourceId) -> Option<(u64, Arc<AtomicBool>)> {
+        if !self.offline_provider || self.source.as_ref() != Some(source) {
+            return None;
+        }
+        let session = self.session(&source.0, source.1)?;
+        Some((session, self.source_scope.clone()))
+    }
+}
+
+fn session(source: &SourceId, cx: &App) -> Option<(u64, Arc<AtomicBool>)> {
+    if crate::main_window::setup::plugin_network(cx).server(&source.0).is_some() {
+        return None;
+    }
+    cx.try_global::<Directory>()?.offline_session(source)
 }
 
 pub(crate) fn supported(source: &SourceId, cx: &App) -> bool {
-    cx.try_global::<Directory>().is_some_and(|d| d.offline_provider && d.source.as_ref() == Some(source))
-        && active_session(source, cx).is_some()
-        && crate::main_window::setup::plugin_network(cx).server(&source.0).is_none()
+    session(source, cx).is_some()
+}
+
+#[test]
+fn loading_the_local_library_during_sign_in_does_not_cancel_offline_access() {
+    let source = ("music".to_owned(), [1; 32]);
+    let mut directory = Directory { offline_provider: true, source: Some(source.clone()), ..Default::default() };
+    assert!(directory.offline_session(&source).is_none());
+    directory.approved.insert(source.0.clone(), (source.1, 7));
+    let (session, scope) = directory.offline_session(&source).unwrap();
+    assert_eq!(session, 7);
+    directory.changes.invalidate();
+    assert!(!scope.load(Ordering::Acquire));
+    directory.invalidate_source();
+    assert!(scope.load(Ordering::Acquire));
+    directory.source = None;
+    assert!(directory.offline_session(&source).is_none());
 }
 
 pub(crate) fn read(source: &SourceId, cx: &mut App) -> impl FnOnce() -> Option<Library> + Send + 'static {
@@ -133,6 +180,8 @@ pub(crate) struct Worker {
     source: SourceId,
     session: u64,
     media: MediaCache,
+    lyrics: Option<honeyamp_core::player::OfflineLyrics>,
+    pub(crate) stop_metadata: Arc<AtomicBool>,
     host: BrowseHost,
     batched: bool,
     // These are short-lived provider URLs. Only decoded, cacheable images can be saved.
@@ -141,14 +190,14 @@ pub(crate) struct Worker {
 
 impl Worker {
     pub(crate) fn new(source: &SourceId, cx: &mut App) -> Option<Self> {
-        if !supported(source, cx) {
-            return None;
-        }
+        let (session, scope) = session(source, cx)?;
         Some(Self {
             source: source.clone(),
-            session: active_session(source, cx)?,
+            session,
             media: crate::player::with(cx, |p, _| p.media_cache())?,
-            host: BrowseHost(PlayerHost::new(cx)),
+            lyrics: crate::player::with(cx, |p, _| p.offline_lyrics()),
+            stop_metadata: Arc::default(),
+            host: BrowseHost(PlayerHost::with_scope(cx, scope)),
             batched: batch_metadata(source, cx),
             artwork: HashMap::new(),
         })
@@ -229,7 +278,8 @@ impl Worker {
         let db = open_registry().map_err(|_| Error::Denied)?;
         let automatic = change.automatic();
         let network = self.host.0.online.clone();
-        let grant = if matches!(change, Change::Remove(_)) || !network.allowed() {
+        let metadata_only = matches!(change, Change::Metadata { .. });
+        let grant = if metadata_only || matches!(change, Change::Remove(_)) || !network.allowed() {
             self.resume(&db)?
         } else if matches!(change, Change::Update | Change::Reconnect) {
             self.access(&db, Some(&cancelled))?
@@ -257,7 +307,7 @@ impl Worker {
         match change {
             Change::Remove(pin) => {
                 self.media.offline_if(&db, &grant, available, |store| store.unpin(&pin))?;
-                return Ok(Outcome { library: self.snapshot(&db, &grant)?, offer, failed, restricted });
+                return Ok(Outcome { library: self.snapshot(&db, &grant)?, offer, failed, restricted, deferred: None });
             }
             Change::Keep(item) => {
                 if !grant.rights().pin {
@@ -289,6 +339,7 @@ impl Worker {
                 )?;
                 only = Some(tracks.into_iter().map(|t| t.id).collect::<HashSet<_>>());
             }
+            Change::Metadata { only: ids, .. } => only = ids,
             Change::Update | Change::Reconnect | Change::Resume => {
                 let online = &self.host.0.online;
                 match self.media.offline(&db, &grant, |store| {
@@ -321,7 +372,7 @@ impl Worker {
                 }
             }
         }
-        if active() || promote {
+        if !metadata_only && (active() || promote) {
             let mut jobs = self.media.offline(&db, &grant, |store| store.pending())?;
             if let Some(ids) = &only {
                 jobs.retain(|job| ids.contains(&job.track.id));
@@ -381,17 +432,43 @@ impl Worker {
         let mut library = self.snapshot(&db, &grant)?;
         // A dropped connection can skip the download loop entirely. Never
         // signal completion while one of the requested tracks is still missing.
-        if let Some(only) = &only {
+        if let Some(only) = &only
+            && !metadata_only
+        {
             failed |= !library.pending.is_disjoint(only) && !restricted;
             self.pin_cached_covers(&db, &grant, only, &library, available);
         } else if manual {
             failed |= !library.pending.is_empty() && !restricted;
         }
-        if active() {
-            self.fill_covers((&db, &grant), &mut library, only.as_ref(), automatic, &active, &report);
+        let stop_metadata = self.stop_metadata.clone();
+        let idle = || !stop_metadata.load(Ordering::Acquire);
+        // Keep the short-lived cover URLs for an explicit save. Background
+        // repair can yield between requests and recover URLs from the service.
+        let covers = || active() && (!automatic || idle());
+        if covers() && (!metadata_only || automatic) {
+            self.fill_covers((&db, &grant), &mut library, only.as_ref(), automatic, &covers, &report);
         }
-        offer |= automatic && self.host.0.online.saving_data() && library.pending.len() > library.restrictions.len();
-        Ok(Outcome { library, offer, failed, restricted })
+        if active()
+            && idle()
+            && !library.lists.is_empty()
+            && let Some(lyrics) = &self.lyrics
+        {
+            lyrics.save(
+                library.kept_tracks(only.as_ref()),
+                automatic,
+                // Interrupt even a long provider cooldown when the next
+                // recording is requested or the whole batch is stopped.
+                stop_metadata.clone(),
+                || active() && idle() && self.media.check_offline(&db, &grant).is_ok(),
+                |done, total| report(Progress::Lyrics { done, total }),
+            );
+        }
+        offer |= !metadata_only
+            && automatic
+            && self.host.0.online.saving_data()
+            && library.pending.len() > library.restrictions.len();
+        let deferred = (active() && !idle()).then_some(Change::Metadata { only, automatic });
+        Ok(Outcome { library, offer, failed, restricted, deferred })
     }
 
     // Preserve every occurrence, even if a playlist uses one recording twice. Commit
@@ -455,7 +532,7 @@ impl Worker {
             }
         }
         missing.retain(|id| !tracks.contains_key(id));
-        for batch in missing.chunks(if self.batched { 24 } else { 1 }) {
+        for batch in missing.chunks(if self.batched { METADATA_BATCH } else { 1 }) {
             if !active() {
                 return Err(Error::Stale);
             }

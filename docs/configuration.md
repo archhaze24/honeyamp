@@ -164,11 +164,11 @@ honeyamp shows a preview while it refreshes the page. Both caches discard the le
 In **Settings → Network**, choose **Clear cached music** to free space once.
 To clear and disable the ordinary cache, select **Music cache limit (GiB)**, press Enter, type `0`
 and press Tab. Both options keep the current track playing. You can still seek within the part held in memory.
-Pending cache writes cannot refill it. The size of copies saved with **Keep offline** appears separately.
+The size of copies saved with **Keep offline** appears separately.
 Clearing or disabling the cache leaves those copies in place. If you have an album or playlist
 open in **Offline**, its count updates when the player removes cached tracks.
-**Clear cached covers and metadata** removes service covers and page previews. Cached lyrics and artist
-photos stay on disk. The service cache fills again as you browse.
+**Clear cached covers and metadata** removes cached service covers, page previews and waveforms
+for tracks in **Offline**. Cached lyrics and artist photos stay on disk. The service cache fills again as you browse.
 
 ### Go offline
 
@@ -247,8 +247,9 @@ The built-in services send the following data.
   `release-check.json` in [the cache](library.md#the-cache).
 - **LRCLIB** (`lrclib.net`) gets the artist, title, album and duration of the playing track,
   even if you have synced lyrics. It also gets these details for the next track in the queue
-  if that track is a local file. If the file lacks a title or album tag, honeyamp can use
-  the file name for the title and the folder name for the album.
+  if that track is a local file. Honeyamp can use the file and folder names for missing title and album tags.
+  [Keep offline](browsing.md#listen-offline) can send the same details for every song you save,
+  including when you reconnect. Honeyamp skips songs that are only in the music cache during this check.
   [Choosing `:lyrics-source local`](playback.md#lyrics-from-lrclib) for a track stops automatic lookups
   and `:lyrics-fetch` for that track. For local files, `:lyrics-fetch album` and
   [manual and automatic cache builds](commands.md#building-the-caches) can still send those details.

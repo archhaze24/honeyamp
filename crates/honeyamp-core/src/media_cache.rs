@@ -36,7 +36,7 @@ pub struct CacheUsage {
 pub struct MediaCache {
     pub(crate) audio: Store,
     pub(crate) readers: Arc<crate::net::offline::readers::Readers>,
-    metadata: Store,
+    pub(crate) metadata: Store,
 }
 
 #[derive(Clone)]

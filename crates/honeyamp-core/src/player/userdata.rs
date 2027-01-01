@@ -188,12 +188,10 @@ impl UserData {
         self.reader().and_then(|store| store.lyric_offset(track).ok()).unwrap_or(0)
     }
 
-    pub(crate) fn restore_instrumentals(&mut self, gate: Option<&crate::net::Gate>) {
+    pub(crate) fn restore_lyric_choices(&mut self, gate: Option<&crate::net::Gate>) {
         let Some(gate) = gate else { return };
         let preferences = self.lyrics_preferences();
-        let mut keys = gate.instrumental.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        keys.clear();
-        keys.extend(preferences.into_iter().filter_map(|(key, (_, forced))| forced.then_some(key)));
+        *gate.lyric_choices.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = preferences;
     }
 
     /// Read all source choices in one query, including edits still waiting for the writer.

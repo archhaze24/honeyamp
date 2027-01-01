@@ -22,7 +22,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
@@ -30,7 +30,7 @@ use honeyamp_library::TrackKey;
 use serde::{Deserialize, Serialize};
 
 use super::lrclib::{self, Found, LineEdition, Lyricsfile, Query};
-use super::{Gate, LookupKey, file_stem, unix_now, write_atomically};
+use super::{Gate, HttpError, LookupKey, file_stem, unix_now, write_atomically};
 
 /// The folder of the cache, below the cache folder.
 pub(crate) const CACHE_FOLDER: &str = "lyrics-lrclib";
@@ -220,6 +220,30 @@ impl LyricsCache {
 
     pub(crate) fn needs_lyricsfile(&self, track: &TrackKey, now: u64) -> bool {
         self.read(track).is_none_or(|cached| cached.needs_lyricsfile(now))
+    }
+
+    /// Cache builds and offline downloads both yield to the playing track.
+    /// After waiting, check again in case playback already filled the gap.
+    pub(crate) fn fetch_bulk(
+        &self,
+        gate: &Gate,
+        track: TrackKey,
+        query: &Query,
+        foreground: &AtomicBool,
+        active: impl Fn() -> bool,
+    ) -> Result<Option<bool>, HttpError> {
+        let needed = || active() && !gate.instrumental(&track) && self.needs_lyricsfile(&track, unix_now());
+        let Some(_lookup) = gate.claim_bulk_lyrics(track, foreground, needed)? else { return Ok(None) };
+        let found = lrclib::fetch(gate, query)?;
+        if !active() || !gate.lyrics_allowed() {
+            return Err(HttpError::Offline);
+        }
+        if gate.instrumental(&track) {
+            return Ok(None);
+        }
+        let written =
+            self.write_bulk(&track, &found, unix_now()).map_err(|error| HttpError::Transport(error.to_string()))?;
+        Ok(written.then(|| found.synced()))
     }
 
     /// Make a fallback available offline without suppressing a playback upgrade.
