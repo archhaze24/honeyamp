@@ -3212,12 +3212,12 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .child(duration(ms as f32 / 1000.0)),
                         );
                     }
-                    if playing.is_some() || playable && item.kind != Kind::Station {
-                        // Keep durations aligned when the row highlight takes the place of the play icon.
+                    if item.kind == Kind::Track || playable && item.kind != Kind::Station {
+                        // Reserve the same space on every track so durations stay aligned as playback moves.
                         let glyph = match playing {
-                            Some(true) => None,
+                            None if item.kind == Kind::Track => None,
                             Some(false) => Some(Icon::Pause),
-                            None => Some(Icon::Play),
+                            _ => Some(Icon::Play),
                         };
                         let opacity = loading.map_or(1., |i| 1. - i.alpha);
                         row = row.child(

@@ -316,9 +316,9 @@ Album pages, cover grids, lists with other items and pages with sections keep th
 
 Use the [arrow keys](keyboard.md#going-places-g) to select a track. Left and right stop at the
 edges of a row. If the last row is short, ↓ lands on the last track in place of a missing cell.
-Press Enter to play a track. Only the current song has a shaded background and bold title.
-When you pause, a pause icon appears beside its duration.
-The outline stays on your selection. Shift+L likes the selected song even when another song plays.
+Press Enter to play a track. A triangle appears beside the duration of the playing song.
+The song also has a bold title and a shaded background. When you pause, the triangle changes to a pause icon.
+The outline stays on your selection. Shift+L toggles the heart on the selected song, even if another song plays.
 
 If the track has its own page, its menu includes **Open**.
 Press `o` to open that page directly. Press Esc or `gb` to go back.

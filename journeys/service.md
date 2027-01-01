@@ -231,7 +231,7 @@ Motion without a recording · Tab moves
 
 **Response** The selection outline follows the cursor even when the next track starts. Hold a key to scroll. Columns fill from left to right.
 
-**Check** At either edge, h or l stops. Page Down moves up to ten rows. Resize and check your selection. Start a track and advance playback. The shading and bold title move to the next song. Durations stay aligned. Shift+L still likes the selected song.
+**Check** At either edge, h or l stops. Page Down moves up to ten rows. Resize and check your selection. Start a track and advance playback. The triangle and shading move to the next song. Durations stay aligned. Shift+L still likes the selected song.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2512) · [bottom](commands.md#bottom) · [half-page](commands.md#half-page) · [move](commands.md#move) · [page](commands.md#page) · [top](commands.md#top)
 
@@ -1087,9 +1087,9 @@ Motion without a recording · Press Shift+Tab in the first of six fields. The bu
 
 **Event** The user presses Enter on a track, then Space.
 
-**Response** The current song has a shaded row. On pause, a pause icon appears beside its duration and the spectrum in the player bar settles into dots. Press Space to resume. The icon disappears. Stop clears the shading.
+**Response** The triangle beside the duration changes to a pause icon. The spectrum in the player bar settles into dots. Press Space to resume. The triangle returns. Stop clears the icon and shading.
 
-**Check** Check Recently played and Liked tracks. No bars appear beside the duration during playback. A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.
+**Check** In Recently played and Liked tracks, only the current song has an icon beside its duration. A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2022) · [activate](commands.md#activate) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
 
