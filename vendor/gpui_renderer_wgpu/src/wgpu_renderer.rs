@@ -128,6 +128,7 @@ struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     opaque_quads: wgpu::RenderPipeline,
     clear_region: wgpu::RenderPipeline,
+    clear_depth: wgpu::RenderPipeline,
     shadows: wgpu::RenderPipeline,
     path_tiles: wgpu::RenderPipeline,
     underlines: wgpu::RenderPipeline,
@@ -299,6 +300,7 @@ struct WgpuRendererCore {
     transient_attachments: bool,
     adapter_info: wgpu::AdapterInfo,
     depth_texture: Option<DepthTexture>,
+    backdrop: honeyamp_damage::BackdropCache<wgpu::Texture>,
     /// Read by the headless renderer to create its render target.
     #[cfg(all(
         not(target_family = "wasm"),
@@ -963,6 +965,22 @@ impl WgpuRendererCore {
             Some(wgpu::CompareFunction::Always),
             &shader_module,
         );
+        let clear_depth = create_pipeline(
+            "clear_depth",
+            "vs_clear_region",
+            "fs_opaque_quad",
+            &layouts.globals,
+            &layouts.instances,
+            None,
+            wgpu::PrimitiveTopology::TriangleStrip,
+            &[Some(wgpu::ColorTargetState {
+                format: surface_format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::empty(),
+            })],
+            Some(wgpu::CompareFunction::Always),
+            &shader_module,
+        );
 
         let shadows = create_pipeline(
             "shadows",
@@ -1080,6 +1098,7 @@ impl WgpuRendererCore {
             quads,
             opaque_quads,
             clear_region,
+            clear_depth,
             shadows,
             path_tiles,
             underlines,
@@ -1420,6 +1439,7 @@ impl WgpuRendererCore {
             transient_attachments: context.supports_transient_attachments(),
             adapter_info: context.adapter.get_info(),
             depth_texture: None,
+            backdrop: Default::default(),
             #[cfg(all(
                 not(target_family = "wasm"),
                 any(test, feature = "bench-support", feature = "test-support")
@@ -1558,7 +1578,20 @@ impl WgpuRendererCore {
                     label: Some("main_encoder"),
                 });
 
-        {
+        let backdrop = if let Some((frame, damage)) = repaint.zip(damage) {
+            frame.backdrop(&mut self.backdrop, scene, damage, &self.resources.device)
+        } else {
+            self.backdrop.clear();
+            None
+        };
+        use honeyamp_damage::BackdropPass;
+        for stage in BackdropPass::for_frame(backdrop.as_ref()) {
+            if let BackdropPass::Main(Some(layer)) = stage {
+                crate::retained::move_patch(layer, frame_view.texture(), &mut encoder);
+            }
+            let mut queries = queries
+                .as_deref_mut()
+                .filter(|_| matches!(stage, BackdropPass::Main(_)));
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("main_pass"),
                 timestamp_writes: queries
@@ -1604,11 +1637,18 @@ impl WgpuRendererCore {
             pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
             if let Some(damage) = damage {
                 for &rect in &damage.changed {
+                    let Some(region) = stage.region(rect) else {
+                        continue;
+                    };
                     pass.set_scissor_rect(rect.x, rect.y, rect.width(), rect.height());
                     pass.set_viewport(0., 0., size.width.0 as f32, size.height.0 as f32, 0., 1.);
                     self.draw_instances(
                         &instance_bindings.quads,
-                        &self.resources().pipelines.clear_region,
+                        if region.clears_color() {
+                            &self.resources().pipelines.clear_region
+                        } else {
+                            &self.resources().pipelines.clear_depth
+                        },
                         0..1,
                         &mut pass,
                     );
@@ -1617,7 +1657,7 @@ impl WgpuRendererCore {
                         &instance_bindings,
                         size,
                         depth_scale,
-                        Some(rect),
+                        Some(region),
                         &mut pass,
                     )?;
                 }
@@ -1651,7 +1691,7 @@ impl WgpuRendererCore {
         instance_bindings: &InstanceBindings,
         size: Size<DevicePixels>,
         depth_scale: f32,
-        region: Option<honeyamp_damage::Rect>,
+        region: Option<honeyamp_damage::Region>,
         pass: &mut wgpu::RenderPass<'_>,
     ) -> Result<()> {
         let opaque = region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene));

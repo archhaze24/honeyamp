@@ -2,6 +2,7 @@
 //! No colour, font, shadow or time information is approximated.
 
 mod atlas;
+mod backdrop;
 mod history;
 pub mod measure;
 #[cfg(test)]
@@ -9,9 +10,10 @@ mod tests;
 mod visibility;
 
 pub use atlas::AtlasChanges;
+pub use backdrop::{Backdrop, BackdropCache, BackdropPass};
 pub use history::{History, Repaint};
-pub use visibility::BatchDepth;
 use visibility::Coverage;
+pub use visibility::{BatchDepth, Region};
 
 use gpui::{
     Bounds, ContentMask, MonochromeSprite, PaintedPath, PolychromeSprite, Quad, ScaledPixels, Scene, Shadow,

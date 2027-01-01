@@ -24,6 +24,166 @@ fn player() -> Tracker {
     tracker
 }
 
+fn pulsing_button() -> (Damage, Scene) {
+    let mut dirty = Damage::new(Rect::screen(800, 600));
+    dirty.changed.push(rect(96, 95, 220, 184));
+    let mut scene = Scene::default();
+    scene.quads.push(sample(110., 130., 0x332200));
+    scene.shadows.push(Shadow {
+        order: 2,
+        blur_radius: ScaledPixels(24.),
+        bounds: bounds(100., 100., 200., 166.),
+        corner_radii: Default::default(),
+        content_mask: ContentMask { bounds: bounds(0., 0., 800., 600.) },
+        color: rgb(0x55ccff).into(),
+        shape_bounds: bounds(150., 150., 34., 34.),
+        shape_corner_radii: Default::default(),
+        inset: false.into(),
+        pad: 0,
+    });
+    scene.quads.push(Quad { order: 3, ..sample(155., 155., 0xffffff) });
+    (dirty, scene)
+}
+
+#[test]
+fn a_saved_background_covers_smaller_pulses_and_ignores_the_button_in_front() {
+    let (mut dirty, mut scene) = pulsing_button();
+    let mut cache = BackdropCache::default();
+    let atlas = AtlasChanges::default();
+    let prepare = |cache: &mut BackdropCache<Rect>, frame: &mut Scene, d: &Damage| {
+        frame.shadows[0].color.a -= 0.05;
+        cache.prepare(frame, d, &atlas, Some)
+    };
+    assert!(prepare(&mut cache, &mut scene, &dirty).is_none());
+    let saved = prepare(&mut cache, &mut scene, &dirty).unwrap();
+    assert!(saved.capture);
+    scene.quads[1].background = rgb(0x222222).into();
+    dirty.changed[0] = rect(98, 97, 210, 170);
+    let restored = prepare(&mut cache, &mut scene, &dirty).unwrap();
+    assert!(!restored.capture);
+    assert_eq!(restored.texture, saved.texture);
+    assert_eq!(restored.bounds, saved.region);
+    assert_eq!(restored.region, dirty.changed[0]);
+    assert!(cache.prepare(&scene, &dirty, &atlas, |_| unreachable!()).is_none());
+
+    dirty.changed[0] = rect(91, 94, 227, 190);
+    assert!(prepare(&mut cache, &mut scene, &dirty).unwrap().capture);
+    cache.clear();
+    assert!(prepare(&mut cache, &mut scene, &dirty).is_none());
+}
+
+#[test]
+fn changed_pixels_behind_the_shadow_must_not_come_from_the_saved_texture() {
+    let (mut dirty, mut scene) = pulsing_button();
+    let mut cache = BackdropCache::default();
+    let mut atlas = AtlasChanges::default();
+    let mut prepare = |frame: &mut Scene, d: &Damage, atlas: &AtlasChanges| {
+        frame.shadows[0].color.a -= 0.05;
+        cache.prepare(frame, d, atlas, |_| Some(())).map(|p| p.capture)
+    };
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), None);
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(false));
+    scene.quads[0].background = rgb(0x345678).into();
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    scene.quads[0].content_mask.bounds = bounds(0., 0., 114., 150.);
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    scene.quads.insert(0, sample(280., 114., 0xaaffff));
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    scene.quads.remove(0);
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    scene.quads[0].order = 3;
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    atlas.invalidate();
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
+    dirty.changed[0] = rect(0, 0, 800, 600);
+    assert_eq!(prepare(&mut scene, &dirty, &atlas), None);
+}
+
+#[test]
+fn atlas_changes_outside_a_smaller_pulse_cannot_leak_into_the_next_larger_one() {
+    let (mut dirty, mut scene) = pulsing_button();
+    let mut atlas = AtlasChanges::default();
+    let mut cache = BackdropCache::default();
+    scene.monochrome_sprites.push(MonochromeSprite {
+        order: 1,
+        animation: Default::default(),
+        bounds: bounds(311., 110., 8., 8.),
+        content_mask: ContentMask { bounds: bounds(0., 0., 800., 600.) },
+        color: rgb(0xffffff).into(),
+        transformation: TransformationMatrix::unit(),
+        tile: tile(1, 0, 0),
+    });
+    let large = dirty.changed[0];
+    let mut pulse = |d: &Damage, a: &AtlasChanges| {
+        scene.shadows[0].color.a -= 0.05;
+        cache.prepare(&scene, d, a, |_| Some(())).map(|b| b.capture)
+    };
+    assert_eq!(pulse(&dirty, &atlas), None);
+    assert_eq!(pulse(&dirty, &atlas), Some(true));
+    dirty.changed[0] = rect(98, 97, 210, 170);
+    atlas.tile_changed(tile(1, 64, 0));
+    assert_eq!(pulse(&dirty, &atlas), Some(false));
+    atlas.tile_changed(tile(1, 8, 0));
+    assert_eq!(pulse(&dirty, &atlas), Some(true));
+    dirty.changed[0] = large;
+    assert_eq!(pulse(&dirty, &atlas), Some(true));
+    assert_eq!(pulse(&dirty, &atlas), Some(false));
+    atlas.texture_changed(tile(1, 0, 0).texture_id);
+    assert_eq!(pulse(&dirty, &atlas), Some(true));
+}
+
+#[test]
+fn a_failed_allocation_does_not_leave_an_older_patch_available_for_reuse() {
+    let (mut dirty, mut scene) = pulsing_button();
+    let mut cache = BackdropCache::default();
+    let atlas = AtlasChanges::default();
+    let mut pulse = |frame: &mut Scene, dirty: &Damage, texture: Option<u32>| {
+        frame.shadows[0].color.a -= 0.05;
+        cache.prepare(frame, dirty, &atlas, |_| texture).map(|p| (p.texture, p.capture))
+    };
+    assert_eq!(pulse(&mut scene, &dirty, Some(1)), None);
+    assert_eq!(pulse(&mut scene, &dirty, Some(2)), Some((2, true)));
+    let first = dirty.changed[0];
+    dirty.changed[0] = rect(91, 94, 227, 190);
+    assert_eq!(pulse(&mut scene, &dirty, None), None);
+    dirty.changed[0] = first;
+    assert_eq!(pulse(&mut scene, &dirty, Some(4)), Some((4, true)));
+    assert_eq!(pulse(&mut scene, &dirty, None), Some((4, false)));
+}
+
+#[test]
+fn splitting_a_draw_range_preserves_the_original_depth_and_path_offsets() {
+    use gpui::PrimitiveBatch;
+    let (dirty, scene) = pulsing_button();
+    let behind = Region::before(dirty.changed[0], 2);
+    let above = Region::from_order(dirty.changed[0], 2);
+    assert_eq!(behind.opaque_instances(&scene), 1..2);
+    assert_eq!(above.opaque_instances(&scene), 0..1);
+    for (part, expected) in [(behind, 0..1), (above, 1..2)] {
+        let mut batch = PrimitiveBatch::Quads(0..2);
+        let mut depth = 0;
+        assert!(part.trim_batch(&scene, &mut batch, &mut depth, &mut 0));
+        assert!(matches!(batch, PrimitiveBatch::Quads(range) if range == expected));
+        assert_eq!(depth, 1);
+    }
+
+    let mut scene = Scene::default();
+    scene.insert_primitive(string(310.));
+    scene.insert_primitive(sample(96., 310., 0xffaa44));
+    scene.insert_primitive(string(315.));
+    scene.finish();
+    let cut = scene.paths[1].draw_order();
+    assert!(cut > scene.paths[0].draw_order());
+    let mut tiles = 0;
+    let mut paths = PrimitiveBatch::Paths(0..2);
+    let above = Region::from_order(Rect::screen(800, 600), cut);
+    assert!(above.trim_batch(&scene, &mut paths, &mut 0, &mut tiles));
+    assert!(matches!(paths, PrimitiveBatch::Paths(range) if range == (1..2)));
+    assert_eq!(tiles, scene.paths[0].tile_count());
+    assert!(tiles > 0);
+}
+
 #[test]
 fn viewports_only_change_when_depth_changes() {
     let quads = gpui::PrimitiveBatch::Quads(0..2);

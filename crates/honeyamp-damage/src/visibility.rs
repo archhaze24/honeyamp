@@ -172,10 +172,63 @@ impl BatchDepth {
 }
 
 impl Rect {
+    pub(super) fn touches(self, b: Bounds<ScaledPixels>) -> bool {
+        // Preserve the outer pixel of antialiased edges, as in clip().
+        !(b.left().0 >= self.right as f32 + 1.0
+            || b.top().0 >= self.bottom as f32 + 1.0
+            || b.right().0 <= self.x as f32 - 1.0
+            || b.bottom().0 <= self.y as f32 - 1.0)
+    }
+
+    pub fn trim_batch(
+        self,
+        scene: &Scene,
+        batch: &mut gpui::PrimitiveBatch,
+        quads: &mut u32,
+        tiles: &mut usize,
+    ) -> bool {
+        Region::all(self).trim_batch(scene, batch, quads, tiles)
+    }
+
+    pub fn opaque_instances(self, scene: &Scene) -> std::ops::Range<usize> {
+        Region::all(self).opaque_instances(scene)
+    }
+}
+
+/// A scissor can be split at a draw order to save the pixels behind a moving shadow.
+#[derive(Clone, Copy)]
+pub struct Region {
+    rect: Rect,
+    first: u32,
+    end: Option<u32>,
+}
+
+impl Region {
+    /// The saved color replaces the usual clear in the foreground pass.
+    pub fn clears_color(self) -> bool {
+        self.first == 0
+    }
+
+    pub(super) fn all(rect: Rect) -> Self {
+        Self { rect, first: 0, end: None }
+    }
+
+    pub(super) fn before(rect: Rect, order: u32) -> Self {
+        Self { rect, first: 0, end: Some(order) }
+    }
+
+    pub(super) fn from_order(rect: Rect, order: u32) -> Self {
+        Self { rect, first: order, end: None }
+    }
+
+    fn includes(&self, order: u32) -> bool {
+        order >= self.first && self.end.is_none_or(|end| order < end)
+    }
+
     // The buffer contains the union of the draws needed by all scissors.
     // Avoid submitting distant glyphs and meters again for each scissor.
     fn trim<T: Paint>(self, list: &[T], range: &mut std::ops::Range<usize>) -> bool {
-        let visible = |item: &T| self.touches(item.footprint());
+        let visible = |item: &T| self.includes(item.order()) && self.rect.touches(item.footprint());
         let Some(first) = list[range.clone()].iter().position(visible) else {
             range.end = range.start;
             return false;
@@ -183,14 +236,6 @@ impl Rect {
         range.start += first;
         range.end -= list[range.clone()].iter().rev().take_while(|item| !visible(item)).count();
         true
-    }
-
-    pub(super) fn touches(self, b: Bounds<ScaledPixels>) -> bool {
-        // Preserve the outer pixel of antialiased edges, as in clip().
-        !(b.left().0 >= self.right as f32 + 1.0
-            || b.top().0 >= self.bottom as f32 + 1.0
-            || b.right().0 <= self.x as f32 - 1.0
-            || b.bottom().0 <= self.y as f32 - 1.0)
     }
 
     /// Keep offsets in the original buffers, including the depth of skipped
@@ -217,7 +262,14 @@ impl Rect {
             PolychromeSprites { range, .. } => self.trim(&scene.polychrome_sprites, range),
             Paths(range) => {
                 let paths = &scene.paths[range.clone()];
-                if paths.iter().any(|path| self.touches(path.clipped_bounds())) {
+                let prefix = if self.first == 0 { 0 } else { paths.partition_point(|p| p.draw_order() < self.first) };
+                let end = self.end.map_or(paths.len(), |end| paths.partition_point(|p| p.draw_order() < end));
+                if paths[prefix..end].iter().any(|path| self.rect.touches(path.clipped_bounds())) {
+                    // Once the upper limit cuts a batch, all later batches
+                    // are above it too. Preserve offsets for the skipped prefix.
+                    *tiles += paths[..prefix].iter().map(gpui::PaintedPath::tile_count).sum::<usize>();
+                    range.end = range.start + end;
+                    range.start += prefix;
                     true
                 } else {
                     *tiles += paths.iter().map(gpui::PaintedPath::tile_count).sum::<usize>();
@@ -234,10 +286,11 @@ impl Rect {
         // updates often contain only glyphs and rounded or translucent
         // quads, so no geometry survives this pass.
         let visible = |quad: &gpui::Quad| {
-            quad.background.as_solid().is_some_and(|color| color.a >= 1.0)
+            self.includes(quad.order)
+                && quad.background.as_solid().is_some_and(|color| color.a >= 1.0)
                 && quad.corner_radii == Default::default()
                 && quad.border_widths == Default::default()
-                && self.touches(quad.footprint())
+                && self.rect.touches(quad.footprint())
         };
         let mut indices = scene.quads.iter().rev().enumerate().filter_map(|(i, q)| visible(q).then_some(i));
         let Some(first) = indices.next() else {

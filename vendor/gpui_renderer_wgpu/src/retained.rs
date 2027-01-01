@@ -32,6 +32,7 @@ pub struct History(honeyamp_damage::History<wgpu::TextureView>);
 pub struct Repaint<'a> {
     output: &'a wgpu::Texture,
     plan: honeyamp_damage::Repaint<wgpu::TextureView>,
+    atlas: honeyamp_damage::AtlasChanges,
 }
 
 impl History {
@@ -59,13 +60,19 @@ impl History {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: output.format(),
-                usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
             });
             Some(texture.create_view(&wgpu::TextureViewDescriptor::default()))
         })?;
-        Some(Repaint { output, plan })
+        Some(Repaint {
+            output,
+            plan,
+            atlas: atlas.clone(),
+        })
     }
 }
 
@@ -78,6 +85,32 @@ impl Repaint<'_> {
         self.plan.retained()
     }
 
+    pub fn backdrop(
+        &self,
+        cache: &mut honeyamp_damage::BackdropCache<wgpu::Texture>,
+        scene: &Scene,
+        damage: &Damage,
+        device: &wgpu::Device,
+    ) -> Option<honeyamp_damage::Backdrop<wgpu::Texture>> {
+        cache.prepare(scene, damage, &self.atlas, |area| {
+            Some(device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("background behind animated shadow"),
+                size: wgpu::Extent3d {
+                    width: area.width(),
+                    height: area.height(),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.output.format(),
+                usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            }))
+        })
+    }
+
     pub fn finish(&self, encoder: &mut wgpu::CommandEncoder) {
         // A newly acquired surface has no usable history. Present the
         // complete image even if only one scissor changed this frame.
@@ -86,5 +119,37 @@ impl Repaint<'_> {
             self.output.as_image_copy(),
             self.output.size(),
         );
+    }
+}
+
+// The patch has exactly the render target's format. No filtering, blending
+// or rescaling is involved in saving or restoring the pixels.
+pub(crate) fn move_patch(
+    layer: &honeyamp_damage::Backdrop<wgpu::Texture>,
+    target: &wgpu::Texture,
+    encoder: &mut wgpu::CommandEncoder,
+) {
+    let area = layer.region;
+    let mut image = target.as_image_copy();
+    image.origin = wgpu::Origin3d {
+        x: area.x,
+        y: area.y,
+        z: 0,
+    };
+    let mut patch = layer.texture.as_image_copy();
+    patch.origin = wgpu::Origin3d {
+        x: area.x - layer.bounds.x,
+        y: area.y - layer.bounds.y,
+        z: 0,
+    };
+    let size = wgpu::Extent3d {
+        width: area.width(),
+        height: area.height(),
+        depth_or_array_layers: 1,
+    };
+    if layer.capture {
+        encoder.copy_texture_to_texture(image, patch, size);
+    } else {
+        encoder.copy_texture_to_texture(patch, image, size);
     }
 }

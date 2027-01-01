@@ -46,6 +46,22 @@ impl AtlasChanges {
         self.revision = self.revision.wrapping_add(UPLOADS as u64 + 1);
     }
 
+    // Check the entire saved area, even when only a smaller patch is needed
+    // this frame. Later pulses can grow back into the unused margins.
+    pub(super) fn affects(&self, previous: u64, scene: &Scene) -> bool {
+        let Some(edits) = self.since(previous) else { return true };
+        if edits.is_empty() {
+            return false;
+        }
+        scene
+            .monochrome_sprites
+            .iter()
+            .map(|s| &s.tile)
+            .chain(scene.subpixel_sprites.iter().map(|s| &s.tile))
+            .chain(scene.polychrome_sprites.iter().map(|s| &s.tile))
+            .any(|tile| edits.iter().any(|edit| touches(tile, edit)))
+    }
+
     pub(super) fn since(&self, previous: u64) -> Option<&[Edit]> {
         let count = usize::try_from(self.revision.wrapping_sub(previous)).ok()?;
         if count > UPLOADS {
