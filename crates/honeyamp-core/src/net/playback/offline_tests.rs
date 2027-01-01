@@ -278,6 +278,7 @@ fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_c
         player::{OutputChoice, Playback, Player, PlayerEvent, PlayerOptions, Request, StreamGrant, Update},
     };
 
+    #[track_caller]
     fn wait(updates: &std::sync::mpsc::Receiver<Update>, ready: impl Fn(&Update) -> bool) {
         let end = Instant::now() + Duration::from_secs(8);
         loop {
@@ -299,12 +300,16 @@ fn offline_queue_plays_and_resumes_with_network_off_until_the_registry_session_c
     service.play();
     let saved = service.available(&grant).pop().unwrap();
     let root = service.root.path();
+    // Complete first-run migrations before timing playback and session restore.
+    let store = root.join("user.sqlite");
+    crate::store::UserStore::open(&store).unwrap();
+    honeyamp_library::LibraryStore::open(root.join("library")).unwrap();
     let start = || {
         let mut config = Config::default();
         config.library.roots.clear();
         config.network.enabled = false;
         config.network.data_saver = true;
-        let mut options = PlayerOptions::with_paths(config, root.into(), root.join("user.sqlite"));
+        let mut options = PlayerOptions::with_paths(config, root.into(), store.clone());
         options.http = Some(Arc::new(Fixtures::default()));
         options.test_registry = Some(root.join("plugins.sqlite"));
         options.output = OutputChoice::Null;
