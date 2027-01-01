@@ -15,7 +15,7 @@ use honeyamp_ui::command_line::SearchField;
 use honeyamp_ui::controls::{Button, IconButton, TabHighlight, TabMenu, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
-use honeyamp_ui::letter_index::LetterIndex;
+use honeyamp_ui::letter_index::{LetterHighlight, LetterIndex};
 use honeyamp_ui::lyrics::{LyricsNote, LyricsView};
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, TrackLink, WebLink, WebLinkRows};
@@ -781,6 +781,7 @@ pub(crate) struct CenterView {
     selection: selection::SelectionBar,
     /// Whether the letter index shows, and its fade.
     rail: LetterRail,
+    highlight: LetterHighlight,
     index_generation: usize,
     view_shown: Tween,
     empty: Option<EmptyAction>,
@@ -845,6 +846,7 @@ impl CenterView {
             page_swipe: honeyamp_ui::motion::SwipeFeedback::content(56.),
             selection: selection::SelectionBar::new(),
             rail: LetterRail::new(),
+            highlight: LetterHighlight::default(),
             index_generation: 0,
             view_shown: Tween::fixed(1.0),
             empty: None,
@@ -915,6 +917,12 @@ impl CenterView {
         }
     }
 
+    pub(super) fn overlay(&self, cx: &mut App) -> impl Fn() -> gpui::AnyElement + use<> {
+        let grid = self.grid.update(cx, |grid, _| grid.ring_overlay());
+        let letters = self.highlight.clone();
+        move || div().absolute().inset_0().child(grid()).child(letters.overlay()).into_any_element()
+    }
+
     fn starts(&self) -> Vec<usize> {
         self.letters.iter().map(|(_, start)| *start).collect()
     }
@@ -933,6 +941,7 @@ impl CenterView {
 
 impl Render for CenterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.highlight.clear();
         if self.source.is_some() || self.playlists.is_some() {
             self.grid.update(cx, |grid, _| grid.prepare_ring_overlay(false));
         }
@@ -1063,6 +1072,7 @@ impl Render for CenterView {
             let strip = LetterIndex::new(entries.iter().map(|(letter, _)| letter.clone()))
                 .current(self.rail.current)
                 .height(f32::from(window.viewport_size().height) - 200.0);
+            let strip = if index_shown == 1.0 && offset == px(0.) { strip.highlight(&self.highlight) } else { strip };
             // A departing label no longer points at a row in the filtered grid.
             let strip = if index_visible {
                 strip.on_select(move |entry, _, cx| {

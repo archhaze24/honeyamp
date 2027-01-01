@@ -495,7 +495,7 @@ impl MainWindow {
             };
             let mut shell = Shell::new(slots, cx);
             shell.set_title_underlay(title.read(cx).highlight.underlay());
-            shell.set_center_overlay(grid.update(cx, |grid, _| grid.ring_overlay()));
+            shell.set_center_overlay(center.update(cx, |center, cx| center.overlay(cx)));
             let overlay = now_playing.read(cx).overlay.clone();
             shell.set_left_overlay(overlay.draw(lyrics.clone().into()));
             shell.set_right_overlay(queue.update(cx, |queue, _| queue.marker_overlay()));
