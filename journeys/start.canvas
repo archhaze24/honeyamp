@@ -72,7 +72,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Install on Windows\n\nChoose a folder in setup and click Install, use Scoop or extract the zip.\n\n**Response** Setup adds a Start menu shortcut. The desktop shortcut is off by default. Updates keep the folder and any desktop shortcut.\n\n[[start#A10|A10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Code](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L60)"
+      "text": "### Install on Windows\n\nChoose a folder in setup and click Install, use Scoop or extract the zip.\n\n**Response** Setup adds a Start menu shortcut. The desktop shortcut is optional. Updates keep your shortcuts and restore a missing Start menu shortcut.\n\n[[start#A10|A10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Code](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L66)"
     },
     {
       "id": "A01",
@@ -191,7 +191,7 @@
       "y": 1620,
       "width": 452,
       "height": 358,
-      "text": "### Uninstall on Windows\n\nQuit from the tray, then uninstall honeyamp under Apps in Windows Settings.\n\n**Response** Setup removes this copy, its shortcuts and its login item. Cancel leaves it installed.\n\n[[start#A15|A15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Code](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L306)"
+      "text": "### Uninstall on Windows\n\nQuit from the tray, then uninstall honeyamp under Apps in Windows Settings.\n\n**Response** Setup removes this copy, its shortcuts and its login item. Cancel leaves it installed.\n\n[[start#A15|A15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Code](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L371)"
     },
     {
       "id": "start-check",

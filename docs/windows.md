@@ -10,7 +10,7 @@ in the [command palette](commands.md) (`:`).
 The [installer](getting-started.md#windows) suggests `%LOCALAPPDATA%\Programs\honeyamp` for your account.
 On first install you can choose a different folder and add a desktop shortcut. You always get a Start menu shortcut.
 If you installed honeyamp with the Scoop package manager, look under **Scoop Apps**.
-Only move files or rename a shortcut if setup asks you to. It shows the path in use.
+If setup reports a conflict, choose an empty folder or rename the shortcut it lists.
 
 Before updating or uninstalling, right-click the [tray icon](#the-tray-icon) and choose **Quit**.
 By default, closing the window keeps the player running.
@@ -18,14 +18,23 @@ If you're upgrading from 0.4.0, [back up](../CHANGELOG.md#upgrading-from-040) yo
 [data folder and config file](#files) first.
 Version 0.4.0 cannot open the updated database.
 
-- **Installer.** Run the new installer and choose **Update**. It keeps the same folder and leaves the
-  desktop shortcut as you set it. A shortcut you deleted stays gone. To move honeyamp, go to **Apps** in Windows Settings,
-  uninstall honeyamp and install it again in the new folder.
+- **Installer.** Run the new installer and choose **Update**. Setup keeps your folder, shortcuts and login settings,
+  even if you disabled automatic startup in Windows.
+  It restores a missing Start menu shortcut. A desktop shortcut you deleted stays gone.
+  If a file is in use, close it and choose **Retry**. **Cancel** leaves your old copy in place.
+  To move honeyamp, uninstall it under **Apps** in Windows Settings. Keep the old folder if it contains music.
+  Install in the new folder and select the desktop shortcut again if you want it.
+  For shortcuts you created or renamed yourself, open **Properties** and set **Target** to the new `honeyamp.exe`.
+  [Launch at Login](#launch-at-login) stays off after reinstalling until you enable it.
 - **Scoop.** Run `scoop update` and `scoop update honeyamp`, or `scoop uninstall honeyamp` to remove it.
 - **Zip.** Extract the new zip into a fresh folder or switch to the installer. Either way, remove
-  the old program files yourself. Keep any music you stored in the old folder.
+  the old program files yourself. Leave your music files in place.
 
-All three methods use the same [settings, library data and cache](#files). Removing the program leaves them in place.
+All three methods share the same [settings, library data and cache](#files). Removing the program leaves them in place.
+If you move a music folder too, quit honeyamp and keep the [track tags](library.md#correct-a-title-or-move-a-track)
+unchanged. In `%USERPROFILE%\.config\honeyamp\config.toml`, replace that folder's path in
+[`[library]`](configuration.md#library), for example `roots = ['D:\Music']` for a single folder.
+Save and reopen honeyamp so it can find the queued tracks.
 
 ## The window
 
@@ -51,12 +60,10 @@ in sight.
 
 ## Launch at login
 
-Launch at Login in the tray menu, or `:launch-at-login on`, makes honeyamp start when you log in, in the tray only,
-without opening its window. honeyamp adds the value `honeyamp` under
-`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, which runs this `honeyamp.exe` with
-`--background`. Use `:launch-at-login off` to remove it.
+To start honeyamp in the tray when you sign in, choose **Launch at Login** in the tray menu
+or enter `:launch-at-login on`. Use the same menu or `:launch-at-login off` to turn it off.
 
-If you move honeyamp and the old executable is gone, starting the new copy updates the login entry.
+If you move a copy from a zip and the old executable is gone, starting the new copy updates the existing login entry.
 If you keep both copies, open the one you want at login and run `:launch-at-login on` there,
 even if the tray menu already shows a check mark.
 

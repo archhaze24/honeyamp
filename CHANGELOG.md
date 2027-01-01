@@ -22,7 +22,7 @@ All notable changes to honeyamp are documented here. The format follows
 - [Build caches automatically](docs/commands.md#building-the-caches) to prepare waveforms and covers and save lyrics and artist photos for offline use. Enable it during setup or in **Settings → Library**. Large builds pause on battery. Automatic builds wait 24 hours before retrying a failed lookup, even across restarts. You can retry it manually.
 - Search the lyrics honeyamp saved from [LRCLIB](docs/playback.md#lyrics-from-lrclib) for your local tracks. The search popup and [tab filter](docs/browsing.md#the-live-filter) use the same lyrics as playback, even offline. Press `/` to filter the current tab.
 - Press `f` for full-screen lyrics and adjust volume beside the waveform. In a narrow window, click the speaker to open the slider.
-- Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep the same folder.
+- Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep your folder and shortcut settings.
 - Turn on **Settings → General → Quit when closing the main window** to stop playback and exit when you close the window. Command+W on macOS always keeps the player running.
 
 ### Changed
@@ -57,6 +57,7 @@ All notable changes to honeyamp are documented here. The format follows
 - If you change speed or pitch several times while paused, the position stays put and your [listening time](docs/playback.md#play-counts) stays the same.
 - With the [compressor](docs/playback.md#sound) on, the volume no longer jumps when you edit the EQ while paused or change speed during playback.
 - A hum removed with an [EQ notch filter](docs/playback.md#equalizer) no longer returns briefly when you change tempo twice or switch outputs at a different tempo.
+- The Windows installer now asks you to close files in use before updating or removing honeyamp. You can cancel and keep using the installed copy.
 - On Windows, [Alt+F4](docs/windows.md#the-tray-icon) closes the main window even with Settings or a menu open. Music keeps playing unless you turned on **Quit when closing the main window**. Holding Alt+F4 in the separate Sound or search window closes only that window.
 - Playing a song or browsing artists during a [cache build](docs/commands.md#building-the-caches) no longer sends duplicate requests for the same lyrics or artist photo.
 - Playback buttons respond while the command palette fades out.

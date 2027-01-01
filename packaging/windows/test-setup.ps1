@@ -79,13 +79,28 @@ if (!(Test-Path $run)) { New-Item $run -Force | Out-Null }
 $login = '"' + $exe + '" --background'
 Set-ItemProperty $run -Name honeyamp -Value $login
 
-$lock = [IO.File]::OpenRead($exe)
-try { Invoke-Setup $Installer 32 } finally { $lock.Dispose() }
-Test-Installation
+$shell = New-Object -ComObject WScript.Shell
+$startLink = $shell.CreateShortcut($link)
+$startLink.Arguments = '--background'
+$startLink.Save()
+# Run a copy in place to observe the uninstaller's own exit code.
+$remove = Join-Path $env:RUNNER_TEMP 'test-honeyamp-uninstall.exe'
+Copy-Item "$root\Uninstall.exe" $remove
+foreach ($name in 'honeyamp.exe', 'README.md', 'LICENSE', 'THIRD-PARTY.txt', 'Uninstall.exe') {
+    $lock = [IO.File]::OpenRead("$root\$name")
+    try {
+        Invoke-Setup $Installer 32
+        $result = Start-Process -FilePath $remove -ArgumentList "/S _?=$root" -Wait -PassThru
+        if ($result.ExitCode -ne 32) { throw "Uninstall did not stop for locked $name." }
+    } finally { $lock.Dispose() }
+    Test-Installation
+    if ((Get-ItemPropertyValue $run honeyamp) -ne $login) { throw "Changed the login item with $name in use." }
+}
 Set-Content "$root\README.md" 'old copy'
 Set-ItemProperty $entry -Name DisplayVersion -Value '0.0.0'
 Invoke-Setup $Installer -Destination $custom
 Test-Installation
+if ($shell.CreateShortcut($link).Arguments -ne '--background') { throw 'Upgrade reset the Start menu shortcut.' }
 if (Test-Path $custom) { throw 'Upgrade moved the app.' }
 if ((Get-ItemPropertyValue $run honeyamp) -ne $login) { throw 'Upgrade changed the login item.' }
 
@@ -110,7 +125,9 @@ Rename-Item "$root\README.md" 'notes.md'
 Invoke-Setup $Installer -Destination $root
 Test-Installation
 
-# Simulate a user adding a desktop shortcut after setup.
+if (Get-ItemProperty $run -Name honeyamp -ErrorAction SilentlyContinue) { throw 'Setup enabled login after uninstall.' }
+
+# Simulate a user adding a desktop shortcut and turning login back on.
 Copy-Item $link $desktop
 $login = '"' + $exe + '" --background'
 Set-ItemProperty $run -Name honeyamp -Value $login

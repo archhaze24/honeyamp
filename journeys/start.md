@@ -167,11 +167,11 @@ Installation, setup, permissions and the first track.
 
 **Event** Choose a folder in setup and click Install, use Scoop or extract the zip.
 
-**Response** Setup adds a Start menu shortcut. The desktop shortcut is off by default. Updates keep the folder and any desktop shortcut.
+**Response** Setup adds a Start menu shortcut. The desktop shortcut is optional. Updates keep your shortcuts and restore a missing Start menu shortcut.
 
-**Check** Cancelling leaves the old copy intact. If the player is in use, quit from the tray and retry.
+**Check** Close any files in use and retry. Cancel keeps the old copy and shortcuts.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L60)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L66)
 
 ### A11
 
@@ -249,6 +249,6 @@ Installation, setup, permissions and the first track.
 
 **Response** Setup removes this copy, its shortcuts and its login item. Cancel leaves it installed.
 
-**Check** Reinstall in another folder. Music, settings and the queue remain. Other files stay in the old folder.
+**Check** Close open files and retry. Music, settings and the queue stay. Choose the desktop shortcut and login again if needed.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L306)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#installation) · [Source](https://github.com/archhaze24/honeyamp/blob/main/packaging/windows/honeyamp.nsi#L371)

@@ -3,6 +3,7 @@ Unicode true
 RequestExecutionLevel user
 ManifestDPIAware true
 SetCompressor /SOLID lzma
+AllowSkipFiles off
 
 !include "MUI2.nsh"
 !include "Win\COM.nsh"
@@ -19,6 +20,11 @@ SetCompressor /SOLID lzma
 Var ExistingDir
 Var CreateDesktop
 Var ShortcutTarget
+Var NewPlayer
+Var NewLicense
+Var NewReadme
+Var NewNotices
+Var NewUninstaller
 
 Name "honeyamp"
 InstallDir "$LOCALAPPDATA\Programs\honeyamp"
@@ -224,45 +230,104 @@ Function CheckShortcuts
     Abort
 FunctionEnd
 
-; Windows holds the executable open while the player is running, even in the tray.
-!macro CheckPlayer
-    IfFileExists "$INSTDIR\honeyamp.exe" 0 ready
-    retry:
-    StrCpy $2 "$INSTDIR\honeyamp.exe"
-    System::Call 'kernel32::CreateFileW(w r2, i 0x40000000, i 0, p 0, i 3, i 0, p 0) p .r0'
-    ${If} $0 == -1
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "honeyamp.exe is in use. Right-click the tray icon, choose Quit and try again." /SD IDCANCEL IDRETRY retry
-        SetErrorLevel 32
-        Abort
+; Check every existing file before replacing or removing any of them.
+!macro CheckFile name
+    StrCpy $2 "$INSTDIR\${name}"
+    ${If} ${FileExists} "$2"
+        ; Require write and delete access without changing the existing file.
+        System::Call 'kernel32::CreateFileW(w r2, i 0x40010000, i 0, p 0, i 3, i 0, p 0) p .r0'
+        ${If} $0 == -1
+            !if "${name}" == "honeyamp.exe"
+                MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Right-click the honeyamp tray icon, choose Quit and try again." /SD IDCANCEL IDRETRY check_all
+            !else
+                MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Close any app using this file and try again:$\r$\n$2" /SD IDCANCEL IDRETRY check_all
+            !endif
+            SetErrorLevel 32
+            Abort
+        ${EndIf}
+        System::Call 'kernel32::CloseHandle(p r0)'
     ${EndIf}
-    System::Call 'kernel32::CloseHandle(p r0)'
-    ready:
 !macroend
 
-Section
+!macro CheckFiles
+    ; A different file may have opened while the Retry dialog was visible.
+    check_all:
+    !insertmacro CheckFile "honeyamp.exe"
+    !insertmacro CheckFile "LICENSE"
+    !insertmacro CheckFile "README.md"
+    !insertmacro CheckFile "THIRD-PARTY.txt"
+    !insertmacro CheckFile "Uninstall.exe"
+!macroend
+
+Function CheckInstall
     Call CheckDirectory
+    ${If} $ExistingDir != ""
+        !insertmacro CheckFiles
+    ${EndIf}
     Call CheckShortcuts
-    !insertmacro CheckPlayer
+FunctionEnd
+
+; Extract on the destination drive so each rename can replace the old file in one operation.
+!macro Extract path name
+    GetTempFileName ${path} "$INSTDIR"
+    IfErrors failed
+    File /oname=${path} "${PAYLOAD}\${name}"
+    IfErrors failed
+!macroend
+
+!macro Replace path name
+    StrCpy $1 "${path}"
+    StrCpy $2 "$INSTDIR\${name}"
+    System::Call 'kernel32::MoveFileExW(w r1, w r2, i r3) i .r0'
+    ${If} $0 == 0
+        Goto failed
+    ${EndIf}
+    StrCpy ${path} ""
+!macroend
+
+!macro RemoveTemp path
+    ${If} ${path} != ""
+        Delete "${path}"
+    ${EndIf}
+!macroend
+
+Function .onInstFailed
+    !insertmacro RemoveTemp $NewPlayer
+    !insertmacro RemoveTemp $NewLicense
+    !insertmacro RemoveTemp $NewReadme
+    !insertmacro RemoveTemp $NewNotices
+    !insertmacro RemoveTemp $NewUninstaller
+FunctionEnd
+
+Section
+    Call CheckInstall
     ClearErrors
     SetOutPath "$INSTDIR"
     IfErrors failed
-
-    ; Extract beside the old executable. A cancelled write must leave it runnable.
-    GetTempFileName $1 "$INSTDIR"
+    !insertmacro Extract $NewPlayer "honeyamp.exe"
+    !insertmacro Extract $NewLicense "LICENSE"
+    !insertmacro Extract $NewReadme "README.md"
+    !insertmacro Extract $NewNotices "THIRD-PARTY.txt"
+    GetTempFileName $NewUninstaller "$INSTDIR"
     IfErrors failed
-    File /oname=$1 "${PAYLOAD}\honeyamp.exe"
-    StrCpy $2 "$INSTDIR\honeyamp.exe"
-    System::Call 'kernel32::MoveFileExW(w r1, w r2, i 1) i .r0'
-    ${If} $0 == 0
-        Delete "$1"
-        Goto failed
-    ${EndIf}
+    WriteUninstaller "$NewUninstaller"
+    IfErrors failed
 
-    File "${PAYLOAD}\LICENSE"
-    File "${PAYLOAD}\README.md"
-    File "${PAYLOAD}\THIRD-PARTY.txt"
-    WriteUninstaller "$INSTDIR\Uninstall.exe"
-    CreateShortcut "${Shortcut}" "$INSTDIR\honeyamp.exe"
+    ; Check for new conflicts after extraction. Only updates may replace existing files.
+    Call CheckInstall
+    StrCpy $3 0
+    ${If} $ExistingDir != ""
+        StrCpy $3 1 ; MOVEFILE_REPLACE_EXISTING
+    ${EndIf}
+    ClearErrors
+    !insertmacro Replace $NewLicense "LICENSE"
+    !insertmacro Replace $NewReadme "README.md"
+    !insertmacro Replace $NewNotices "THIRD-PARTY.txt"
+    !insertmacro Replace $NewUninstaller "Uninstall.exe"
+    !insertmacro Replace $NewPlayer "honeyamp.exe"
+    ${IfNot} ${FileExists} "${Shortcut}"
+        CreateShortcut "${Shortcut}" "$INSTDIR\honeyamp.exe"
+    ${EndIf}
     ${If} $CreateDesktop == ${BST_CHECKED}
         CreateShortcut "${DesktopShortcut}" "$INSTDIR\honeyamp.exe"
     ${EndIf}
@@ -304,7 +369,7 @@ FunctionEnd
 !macroend
 
 Section "Uninstall"
-    !insertmacro CheckPlayer
+    !insertmacro CheckFiles
     ClearErrors
     !insertmacro RemoveShortcut "${Shortcut}"
     !insertmacro RemoveShortcut "${DesktopShortcut}"
