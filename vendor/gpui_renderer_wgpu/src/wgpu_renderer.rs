@@ -1586,8 +1586,10 @@ impl WgpuRendererCore {
         };
         use honeyamp_damage::BackdropPass;
         for stage in BackdropPass::for_frame(backdrop.as_ref()) {
-            if let BackdropPass::Main(Some(layer)) = stage {
-                crate::retained::move_patch(layer, frame_view.texture(), &mut encoder);
+            if let BackdropPass::Main(Some(patches)) = stage {
+                for layer in patches.iter() {
+                    crate::retained::move_patch(layer, frame_view.texture(), &mut encoder);
+                }
             }
             let mut queries = queries
                 .as_deref_mut()

@@ -562,7 +562,7 @@ impl D3D11Renderer {
                 .as_ref()
                 .context("missing scissor state")?;
             let scissors = crate::retained::Scissors::new(context, clipped)?;
-            let backdrop = if scene.shadows.is_empty() {
+            let backdrop = if scene.shadows.is_empty() && scene.polychrome_sprites.len() < 2 {
                 None
             } else {
                 let output = resources
@@ -575,8 +575,10 @@ impl D3D11Renderer {
                     })
             };
             for stage in BackdropPass::for_frame(backdrop.as_ref()) {
-                if let BackdropPass::Main(Some(patch)) = stage {
-                    self.transfer_patch(patch)?;
+                if let BackdropPass::Main(Some(patches)) = stage {
+                    for patch in patches.iter() {
+                        self.transfer_patch(patch)?;
+                    }
                 }
                 for &rect in &damage.changed {
                     let Some(region) = stage.region(rect) else {

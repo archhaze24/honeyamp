@@ -10,7 +10,7 @@ mod tests;
 mod visibility;
 
 pub use atlas::AtlasChanges;
-pub use backdrop::{Backdrop, BackdropCache, BackdropPass};
+pub use backdrop::{Backdrop, BackdropCache, BackdropPass, Backdrops};
 pub use history::{History, Repaint};
 use visibility::Coverage;
 pub use visibility::{BatchDepth, Region};

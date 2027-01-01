@@ -781,17 +781,19 @@ impl MetalRenderer {
 
         use honeyamp_damage::BackdropPass;
         let backdrop = damage
-            .filter(|_| !scene.shadows.is_empty())
+            .filter(|_| !scene.shadows.is_empty() || scene.polychrome_sprites.len() >= 2)
             .and_then(|dirty| {
                 self.history
                     .backdrop(scene, dirty, &self.device, &self.sprite_atlas.changes())
             });
         for stage in BackdropPass::for_frame(backdrop.as_ref()) {
-            if let BackdropPass::Main(Some(patch)) = stage {
-                anyhow::ensure!(
-                    crate::retained::move_patch(patch, texture, &command_buffer),
-                    "creating Metal patch blit encoder"
-                );
+            if let BackdropPass::Main(Some(patches)) = stage {
+                for patch in patches.iter() {
+                    anyhow::ensure!(
+                        crate::retained::move_patch(patch, texture, &command_buffer),
+                        "creating Metal patch blit encoder"
+                    );
+                }
             }
             let command_encoder = new_command_encoder_for_texture(
                 &command_buffer,

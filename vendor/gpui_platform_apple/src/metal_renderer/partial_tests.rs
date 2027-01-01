@@ -228,10 +228,26 @@ fn partial_frames_match_full_frames_after_moving_and_removing_sprites() -> Resul
         assert!(trace.partial_frames >= 2);
         assert!(trace.plans.iter().any(|plan| plan.regions > 1));
     }
-    compare_pulses(&mut renderer, mask, image)
+    compare_pulses(&mut renderer, mask, image, None)?;
+    let next = renderer
+        .sprite_atlas()
+        .get_or_insert_with(
+            AtlasKey::Image(RenderImageParams {
+                image_id: ImageId(2),
+                frame_index: 0,
+            }),
+            &mut || {
+                Ok(Some((
+                    tile_size,
+                    Cow::Owned([201, 140, 50, 255].repeat(64)),
+                )))
+            },
+        )?
+        .context("uploading a second image")?;
+    compare_pulses(&mut renderer, mask, image, Some(next))
 }
 
-fn button(frame: u8, mask: AtlasTile, image: AtlasTile) -> Scene {
+fn button(frame: u8, mask: AtlasTile, image: AtlasTile, banner: Option<AtlasTile>) -> Scene {
     let area = |x, y, side| {
         Bounds::new(
             point(ScaledPixels(x), ScaledPixels(y)),
@@ -294,17 +310,52 @@ fn button(frame: u8, mask: AtlasTile, image: AtlasTile) -> Scene {
         background: rgb(0x880000 | u32::from(frame)).into(),
         ..Quad::default()
     });
+    if let Some(next) = banner {
+        let bounds = Bounds::new(
+            point(ScaledPixels(510.5), ScaledPixels(90.5)),
+            size(ScaledPixels(530.), ScaledPixels(144.)),
+        );
+        let content_mask = ContentMask { bounds };
+        // At a different frame from the button's background change, replace the
+        // bottom image. The banner must refresh without invalidating the button.
+        for (tile, opacity) in [
+            (if frame < 5 { image } else { next }, 1.),
+            (
+                if frame < 5 { next } else { image },
+                0.1 + f32::from(frame) * 0.07,
+            ),
+        ] {
+            scene.insert_primitive(PolychromeSprite {
+                order: 0,
+                pad: 0,
+                tile,
+                grayscale: false.into(),
+                opacity,
+                bounds,
+                content_mask,
+                corner_radii: gpui::Corners::all(ScaledPixels(14.)),
+            });
+        }
+    }
     scene.finish();
     scene
 }
 
-fn compare_pulses(renderer: &mut MetalRenderer, mask: AtlasTile, image: AtlasTile) -> Result<()> {
-    let viewport = size(DevicePixels(800), DevicePixels(480));
+fn compare_pulses(
+    renderer: &mut MetalRenderer,
+    mask: AtlasTile,
+    image: AtlasTile,
+    banner: Option<AtlasTile>,
+) -> Result<()> {
+    let viewport = size(
+        DevicePixels(if banner.is_some() { 1100 } else { 800 }),
+        DevicePixels(480),
+    );
     for transparent in [false, true] {
         renderer.update_transparency(transparent);
         renderer.history.patch_counts = [0; 2];
         for index in 0..12 {
-            let frame = button(index, mask, image);
+            let frame = button(index, mask, image, banner);
             let expected = renderer.render_scene_to_image(&frame, viewport)?;
             let actual = objc2::rc::autoreleasepool(|_| read_drawable(renderer, &frame, viewport))?;
             assert!(
@@ -314,6 +365,12 @@ fn compare_pulses(renderer: &mut MetalRenderer, mask: AtlasTile, image: AtlasTil
         }
         let [saved, reused] = renderer.history.patch_counts;
         assert!(saved >= 2 && reused >= 3, "saved {saved}, reused {reused}");
+        if banner.is_some() {
+            assert!(
+                saved >= 4 && saved + reused > 12,
+                "expected simultaneous patches, saved {saved}, reused {reused}"
+            );
+        }
     }
     Ok(())
 }

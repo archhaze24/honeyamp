@@ -91,10 +91,10 @@ impl Repaint<'_> {
         scene: &Scene,
         damage: &Damage,
         device: &wgpu::Device,
-    ) -> Option<honeyamp_damage::Backdrop<wgpu::Texture>> {
+    ) -> Option<honeyamp_damage::Backdrops<wgpu::Texture>> {
         cache.prepare(scene, damage, &self.atlas, |area| {
             Some(device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("background behind animated shadow"),
+                label: Some("background behind animation"),
                 size: wgpu::Extent3d {
                     width: area.width(),
                     height: area.height(),

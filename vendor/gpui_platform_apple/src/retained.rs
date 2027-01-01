@@ -103,7 +103,7 @@ impl History {
         damage: &honeyamp_damage::Damage,
         device: &ProtocolObject<dyn MTLDevice>,
         atlas: &honeyamp_damage::AtlasChanges,
-    ) -> Option<honeyamp_damage::Backdrop<Texture>> {
+    ) -> Option<honeyamp_damage::Backdrops<Texture>> {
         let patch = self.backdrop.prepare(scene, damage, atlas, |area| {
             let descriptor = MTLTextureDescriptor::new();
             // SAFETY: Each dimension is bounded by the current drawable.
@@ -116,8 +116,10 @@ impl History {
             device.newTextureWithDescriptor(&descriptor)
         });
         #[cfg(test)]
-        if let Some(layer) = &patch {
-            self.patch_counts[usize::from(!layer.capture)] += 1;
+        if let Some(patches) = &patch {
+            for layer in patches.iter() {
+                self.patch_counts[usize::from(!layer.capture)] += 1;
+            }
         }
         patch
     }

@@ -45,6 +45,126 @@ fn pulsing_button() -> (Damage, Scene) {
     (dirty, scene)
 }
 
+fn single_patch<T: Clone>(patches: Backdrops<T>) -> Backdrop<T> {
+    let mut list = patches.iter();
+    let first = list.next().unwrap();
+    assert!(list.next().is_none());
+    first.clone()
+}
+
+fn add_crossfade(scene: &mut Scene, area: Bounds<ScaledPixels>) {
+    for (order, opacity) in [(4, 1.), (5, 0.65)] {
+        let mut tile = tile(4, (order as i32 - 4) * 16, 0);
+        tile.texture_id.kind = gpui::AtlasTextureKind::Polychrome;
+        scene.polychrome_sprites.push(PolychromeSprite {
+            order,
+            pad: 0,
+            tile,
+            grayscale: false.into(),
+            opacity,
+            bounds: area,
+            content_mask: ContentMask { bounds: area },
+            corner_radii: Default::default(),
+        });
+    }
+}
+
+#[test]
+fn the_button_and_banner_reuse_their_backgrounds_independently() {
+    let (mut dirty, mut scene) = pulsing_button();
+    let button = dirty.changed[0];
+    let banner = rect(10, 340, 700, 144);
+    let corner = rect(755, 4, 36, 36);
+    dirty.changed.extend([banner, corner]);
+    add_crossfade(&mut scene, bounds(11., 341., 698., 142.));
+    let mut atlas = AtlasChanges::default();
+    let mut cache = BackdropCache::default();
+    let mut step = |f: &mut Scene, a: &AtlasChanges| {
+        f.shadows[0].color.a -= 0.05;
+        f.polychrome_sprites[1].opacity -= 0.05;
+        let patches = cache.prepare(f, &dirty, a, Some);
+        let mut captures = Vec::new();
+        for pass in BackdropPass::for_frame(patches.as_ref()) {
+            match pass {
+                BackdropPass::Save(_) => {
+                    for &area in &dirty.changed {
+                        if let Some(region) = pass.region(area) {
+                            assert!(region.clears_color());
+                            captures.push(area);
+                        }
+                    }
+                }
+                BackdropPass::Main(p) => {
+                    assert!(pass.region(corner).unwrap().clears_color());
+                    for area in [button, banner] {
+                        assert_eq!(pass.region(area).unwrap().clears_color(), p.is_none());
+                    }
+                    if let Some(p) = p {
+                        assert_eq!(p.iter().map(|b| b.order).collect::<Vec<_>>(), [2, 5]);
+                    }
+                }
+            }
+        }
+        captures
+    };
+    assert!(step(&mut scene, &atlas).is_empty());
+    assert_eq!(step(&mut scene, &atlas), [button, banner]);
+    assert!(step(&mut scene, &atlas).is_empty());
+    scene.quads[0].background = rgb(0x224466).into();
+    assert_eq!(step(&mut scene, &atlas), [button]);
+    atlas.tile_changed(scene.polychrome_sprites[1].tile);
+    assert!(step(&mut scene, &atlas).is_empty());
+    atlas.tile_changed(scene.polychrome_sprites[0].tile);
+    assert_eq!(step(&mut scene, &atlas), [banner]);
+    scene.polychrome_sprites[0].tile.texture_id.index += 1;
+    assert_eq!(step(&mut scene, &atlas), [banner]);
+    assert!(step(&mut scene, &atlas).is_empty());
+}
+
+#[test]
+fn two_animations_in_one_scissor_cannot_mark_an_unsaved_patch_as_ready() {
+    let (mut dirty, mut scene) = pulsing_button();
+    dirty.screen = Rect::screen(1200, 900);
+    dirty.changed[0] = rect(96, 95, 398, 266);
+    scene.shadows[0].bounds = bounds(100., 100., 365., 220.);
+    add_crossfade(&mut scene, bounds(102., 102., 358., 200.));
+    let mut cache = BackdropCache::default();
+    let atlas = AtlasChanges::default();
+    let mut step = |frame: &mut Scene| {
+        frame.polychrome_sprites[1].opacity -= 0.05;
+        cache.prepare(frame, &dirty, &atlas, Some).map(single_patch)
+    };
+    assert!(step(&mut scene).is_none());
+    scene.shadows[0].color.a -= 0.1;
+    let button = step(&mut scene).unwrap();
+    assert_eq!(button.order, 2);
+    assert!(button.capture);
+    let banner = step(&mut scene).unwrap();
+    assert_eq!(banner.order, 5);
+    assert!(banner.capture);
+    assert!(!step(&mut scene).unwrap().capture);
+}
+
+#[test]
+fn a_failed_banner_allocation_keeps_the_button_and_retries_the_banner() {
+    let (mut dirty, mut scene) = pulsing_button();
+    dirty.changed.push(rect(10, 340, 700, 144));
+    add_crossfade(&mut scene, bounds(11., 341., 698., 142.));
+    let mut cache = BackdropCache::default();
+    let atlas = AtlasChanges::default();
+    let mut step = |fail: bool| {
+        scene.shadows[0].color.a -= 0.05;
+        scene.polychrome_sprites[1].opacity -= 0.05;
+        cache
+            .prepare(&scene, &dirty, &atlas, |r| (!fail || r.width() < 500).then_some(r))
+            .map(|p| p.iter().map(|r| (r.order, r.capture)).collect::<Vec<_>>())
+    };
+    assert_eq!(step(true), None);
+    assert_eq!(step(true), Some(vec![(2, true)]));
+    assert_eq!(step(false), Some(vec![(2, false), (5, true)]));
+    assert_eq!(step(false), Some(vec![(2, false), (5, false)]));
+}
+
 #[test]
 fn a_saved_background_covers_smaller_pulses_and_ignores_the_button_in_front() {
     let (mut dirty, mut scene) = pulsing_button();
@@ -52,7 +172,7 @@ fn a_saved_background_covers_smaller_pulses_and_ignores_the_button_in_front() {
     let atlas = AtlasChanges::default();
     let prepare = |cache: &mut BackdropCache<Rect>, frame: &mut Scene, d: &Damage| {
         frame.shadows[0].color.a -= 0.05;
-        cache.prepare(frame, d, &atlas, Some)
+        cache.prepare(frame, d, &atlas, Some).map(single_patch)
     };
     assert!(prepare(&mut cache, &mut scene, &dirty).is_none());
     let saved = prepare(&mut cache, &mut scene, &dirty).unwrap();
@@ -79,7 +199,7 @@ fn changed_pixels_behind_the_shadow_must_not_come_from_the_saved_texture() {
     let mut atlas = AtlasChanges::default();
     let mut prepare = |frame: &mut Scene, d: &Damage, atlas: &AtlasChanges| {
         frame.shadows[0].color.a -= 0.05;
-        cache.prepare(frame, d, atlas, |_| Some(())).map(|p| p.capture)
+        cache.prepare(frame, d, atlas, |_| Some(())).map(single_patch).map(|p| p.capture)
     };
     assert_eq!(prepare(&mut scene, &dirty, &atlas), None);
     assert_eq!(prepare(&mut scene, &dirty, &atlas), Some(true));
@@ -117,7 +237,7 @@ fn atlas_changes_outside_a_smaller_pulse_cannot_leak_into_the_next_larger_one() 
     let large = dirty.changed[0];
     let mut pulse = |d: &Damage, a: &AtlasChanges| {
         scene.shadows[0].color.a -= 0.05;
-        cache.prepare(&scene, d, a, |_| Some(())).map(|b| b.capture)
+        cache.prepare(&scene, d, a, |_| Some(())).map(single_patch).map(|p| p.capture)
     };
     assert_eq!(pulse(&dirty, &atlas), None);
     assert_eq!(pulse(&dirty, &atlas), Some(true));
@@ -140,7 +260,7 @@ fn a_failed_allocation_does_not_leave_an_older_patch_available_for_reuse() {
     let atlas = AtlasChanges::default();
     let mut pulse = |frame: &mut Scene, dirty: &Damage, texture: Option<u32>| {
         frame.shadows[0].color.a -= 0.05;
-        cache.prepare(frame, dirty, &atlas, |_| texture).map(|p| (p.texture, p.capture))
+        cache.prepare(frame, dirty, &atlas, |_| texture).map(single_patch).map(|p| (p.texture, p.capture))
     };
     assert_eq!(pulse(&mut scene, &dirty, Some(1)), None);
     assert_eq!(pulse(&mut scene, &dirty, Some(2)), Some((2, true)));
