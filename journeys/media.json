@@ -2301,7 +2301,10 @@
     "size": [474, 550]
   },
   "window-about.gif": {
-    "caption": "Open About, switch to Thanks and return to About",
+    "caption": "Before the fix, About links looked like plain text and Thanks had no back button",
+    "before": [
+      "W11"
+    ],
     "revision": "229f93081f6e4efb4c108fd8ec07dff2a5e0a13c",
     "sha256": "57c5d9ea24512a20e30bb9607832607209c824a27a683c105588a8e2c690b959",
     "size": [740, 580]
@@ -2409,7 +2412,10 @@
     "size": [1044, 298]
   },
   "window-thanks-scroll.gif": {
-    "caption": "Hold j to scroll down in Thanks, then k to scroll up",
+    "caption": "Before the fix, the outline faded between names in Thanks",
+    "before": [
+      "W11"
+    ],
     "revision": "229f93081f6e4efb4c108fd8ec07dff2a5e0a13c",
     "sha256": "0b11f5cc73b7c88a3a32a1d19e79aa48c3c2c4b9e8314aa5415fa3bb7b7d36fd",
     "size": [620, 580]

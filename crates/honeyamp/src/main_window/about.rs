@@ -25,7 +25,9 @@ use gpui::{
 };
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_i18n::tr;
+use honeyamp_ui::controls::{HoverTint, Outline, Tooltip};
 use honeyamp_ui::highlight::highlighted;
+use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::{self, ImageStore};
 use honeyamp_ui::keyboard_cursor;
 use honeyamp_ui::lyrics_visual::{Bands, MusicLight};
@@ -60,7 +62,9 @@ const RISE: f32 = 6.0;
 const PAGE_SWAP: Motion = Motion { seconds: 0.34, easing: Easing::Linear, moves: false };
 /// Allow for rounding at a fractional scale.
 fn row_visible(top: f32, bottom: f32, height: f32) -> bool {
-    height > 0.0 && top >= -0.5 && bottom <= height + 0.5
+    // A wrapped description can be taller than a short viewport. In that
+    // case the link is ready when its first line has reached the top.
+    height > 0.0 && top >= -0.5 && (bottom <= height + 0.5 || top <= 0.5 && bottom - top > height)
 }
 
 const GITHUB: &str = "https://github.com/archhaze24/honeyamp";
@@ -398,13 +402,15 @@ pub(super) struct AboutState {
     /// For each row of the Thanks card, its place among the children of the list, to
     /// find it on screen.
     row_children: Vec<usize>,
+    outlines: [Outline<usize>; 2],
     link_fades: Vec<Tween>,
     row_fades: Vec<Tween>,
     scroll: ScrollHandle,
+    friends: ScrollHandle,
     /// Where the list is going, while the keys move it.
     glide: Option<Spring>,
-    /// Vertical displacement of the single outline between full-width links.
-    row_shift: Option<Spring>,
+    /// A navigation key can arrive before Thanks has laid out its rows.
+    pending_follow: bool,
     /// How far the ambience (the glow's breath, the flight of the specks) has come, in
     /// seconds: it moves while the card is open, also with the window in the
     /// background, and stands still with reduced motion.
@@ -425,11 +431,13 @@ impl Default for AboutState {
             link: None,
             row: None,
             row_children: Vec::new(),
+            outlines: Default::default(),
             link_fades: Vec::new(),
             row_fades: Vec::new(),
             scroll: ScrollHandle::new(),
+            friends: ScrollHandle::new(),
             glide: None,
-            row_shift: None,
+            pending_follow: false,
             phase: 0.0,
             last_frame: None,
             light: MusicLight::default(),
@@ -533,7 +541,8 @@ impl AboutState {
             self.row_children.clear();
             self.row_fades.clear();
             self.glide = None;
-            self.row_shift = None;
+            self.pending_follow = false;
+            self.outlines[Page::Thanks as usize].reset();
             self.scroll.set_offset(point(px(0.0), px(0.0)));
         }
     }
@@ -557,21 +566,32 @@ impl AboutState {
         Easing::InOutCubic.apply((self.position.value(now) / 0.72).min(1.0))
     }
 
+    /// Vertical range in list coordinates. The friend links wrap, and their
+    /// entire group can be taller than the viewport in a small window.
+    fn row_range(&self) -> Option<(f32, f32)> {
+        let row = self.row?;
+        let child = self.scroll.bounds_for_item(*self.row_children.get(row)?)?;
+        let mut top = child.top() - self.scroll.bounds().top();
+        let mut height = child.size.height;
+        if let ThanksRow::Friend(index) = ThanksRow::all()[row] {
+            let pill = self.friends.bounds_for_item(index)?;
+            top += pill.top() - self.friends.bounds().top();
+            height = pill.size.height;
+        }
+        Some((top.into(), (top + height).into()))
+    }
+
     fn selected_row_visible(&self) -> bool {
-        let Some(child) = self.row.and_then(|row| self.row_children.get(row)).copied() else { return false };
-        let Some(bounds) = self.scroll.bounds_for_item(child) else { return false };
-        let view = self.scroll.bounds();
-        let top = bounds.top() - view.top() + self.scroll.offset().y;
-        row_visible(top.into(), (top + bounds.size.height).into(), view.size.height.into())
+        let Some((top, bottom)) = self.row_range() else { return false };
+        let offset = f32::from(self.scroll.offset().y);
+        row_visible(top + offset, bottom + offset, self.scroll.bounds().size.height.into())
     }
 
     /// Moves the list so that the row chosen shows whole, with some room around it.
-    fn follow_row(&mut self, previous: Option<usize>, cx: &App) {
-        let Some(child) = self.row.and_then(|row| self.row_children.get(row)).copied() else { return };
-        let Some(bounds) = self.scroll.bounds_for_item(child) else { return };
-        let view = self.scroll.bounds();
-        let (top, bottom) = (f32::from(bounds.top() - view.top()), f32::from(bounds.bottom() - view.top()));
-        let height = f32::from(view.size.height);
+    fn follow_row(&mut self, cx: &App) {
+        self.pending_follow = self.row.is_some() && self.row_children.is_empty();
+        let Some((top, bottom)) = self.row_range() else { return };
+        let height = f32::from(self.scroll.bounds().size.height);
         let most = f32::from(self.scroll.max_offset().y).max(0.0);
         let at = -f32::from(self.scroll.offset().y);
         // A wheel event cancels the glide. Until then follow its goal, not the
@@ -580,39 +600,17 @@ impl AboutState {
         let pitch = (bottom - top).max(1.0);
         let (margin, stiffness) = Spring::list_follow(pitch, (height - pitch) * 0.8);
         let wanted = glide.target().max(bottom + margin - height).min(top - margin);
-        // The first row takes the list to its top; the last, to its end.
+        // Show the ends of the list without hiding the selection in the edge fades.
         let rows = self.row_children.len();
         let wanted = match self.row {
-            Some(0) => (bottom - height).max(0.0),
-            Some(row) if row + 1 == rows => most.min(top),
+            Some(0) => (bottom + margin.min(28.) - height).clamp(0., top.max(0.)),
+            Some(row) if row + 1 == rows => most.min(top - margin.min(20.)),
             _ => wanted,
         }
         .clamp(0.0, most);
         let clock = Clock::global(cx);
         let now = clock.now();
-        let prior = glide.target();
         clock.spring_to_at(now, glide, wanted, stiffness);
-        // Keep the chip transitions for testers. Between text links transfer the
-        // existing outline, including its opacity and velocity, to the new row.
-        if previous == self.row {
-            return;
-        }
-        let shift = self.row_shift.take();
-        if let (Some(from), Some(to)) = (previous, self.row)
-            && from.abs_diff(to) == 1
-            && from.max(to) < self.row_fades.len()
-            && matches!(ThanksRow::all().get(from.min(to)), Some(ThanksRow::Inspired(_) | ThanksRow::Library(_)))
-            && let Some(&child) = self.row_children.get(from)
-            && let Some(old) = self.scroll.bounds_for_item(child)
-        {
-            self.row_fades.swap(from, to);
-            if !clock.reduce_motion() {
-                let mut shift = shift.unwrap_or_else(|| Spring::rest(0.));
-                let distance = f32::from(old.top() - bounds.top()) + wanted - prior;
-                shift.displace(now, distance, stiffness);
-                self.row_shift = Some(shift);
-            }
-        }
     }
 }
 
@@ -706,6 +704,9 @@ impl MainWindow {
         if back || on || state.page == Page::Thanks && (plain(Key::Home) || plain(Key::End)) {
             keyboard_cursor::show(window, cx);
         }
+        // A click can hide the selection without changing the chosen link.
+        // Reveal it before letting Enter open a browser or start a check.
+        let reveal = plain(Key::Enter) && keyboard_cursor::show(window, cx);
         match state.page {
             Page::About => {
                 if plain(Key::Escape) {
@@ -713,7 +714,8 @@ impl MainWindow {
                 } else if back || on {
                     state.link = Some(AboutLink::step(state.link, on, updates::available(cx).is_some()));
                 } else if plain(Key::Enter) {
-                    if let Some(link) = state.link
+                    if !reveal
+                        && let Some(link) = state.link
                         && (link == AboutLink::Thanks || state.accepts_links(Page::About, Clock::global(cx).now()))
                     {
                         self.open_about_link(link, cx);
@@ -729,10 +731,10 @@ impl MainWindow {
                     state.turn_to(Page::About, cx);
                 } else if plain(Key::Home) || plain(Key::End) {
                     state.row = Some(if plain(Key::Home) { 0 } else { rows.saturating_sub(1) });
-                    state.follow_row(previous, cx);
+                    state.follow_row(cx);
                 } else if (back || on) && previous.is_some() && state.glide.is_none() && !state.selected_row_visible() {
                     // The wheel cancels the glide. Let keyboard scrolling finish normally.
-                    state.follow_row(previous, cx);
+                    state.follow_row(cx);
                     cx.default_global::<crate::keyseq::ShortcutPress>().capture(pressed);
                 } else if back || on {
                     state.row = match (state.row, on) {
@@ -741,15 +743,15 @@ impl MainWindow {
                         (Some(at), true) => Some((at + 1).min(rows.saturating_sub(1))),
                         (Some(at), false) => Some(at.saturating_sub(1)),
                     };
-                    state.follow_row(previous, cx);
+                    state.follow_row(cx);
                 } else if plain(Key::Enter) {
                     // A wheel scroll can hide the chosen link. Reveal it before
                     // handing anything to the browser on a fresh press.
-                    if !state.accepts_links(Page::Thanks, Clock::global(cx).now()) || !state.selected_row_visible() {
-                        if previous.is_some() {
-                            keyboard_cursor::show(window, cx);
-                        }
-                        state.follow_row(previous, cx);
+                    if reveal
+                        || !state.accepts_links(Page::Thanks, Clock::global(cx).now())
+                        || !state.selected_row_visible()
+                    {
+                        state.follow_row(cx);
                     } else if let Some(url) =
                         state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
                     {
@@ -837,30 +839,20 @@ impl MainWindow {
             }
             Ambience { t: state.phase, beat }
         };
-        // Track the outline in viewport coordinates. At either edge the list
-        // moves under it. Snap the remaining distance once for both layers.
         let state = &mut self.about_state;
-        let mut travel = 0.;
-        let mut moving = false;
+        if state.pending_follow && !state.row_children.is_empty() {
+            state.follow_row(cx);
+        }
         if let Some(glide) = &mut state.glide {
             let scale = window.scale_factor();
-            moving = glide.settle(now);
-            travel = ((glide.value(now) - glide.target()) * scale).round() / scale;
+            let moving = glide.settle(now);
+            let travel = ((glide.value(now) - glide.target()) * scale).round() / scale;
             state.scroll.set_offset(point(px(0.), px(-glide.target() - travel)));
-            if !moving {
+            if moving {
+                honeyamp_ui::debug::animate(window, cx, "thanks scroll");
+            } else {
                 state.glide = None;
             }
-        }
-        let mut shift = 0.;
-        if let Some(ring) = &mut state.row_shift {
-            moving |= ring.settle(now);
-            shift = ring.value(now) + travel;
-            if !moving {
-                state.row_shift = None;
-            }
-        }
-        if moving {
-            honeyamp_ui::debug::animate(window, cx, "thanks scroll");
         }
         let (visible, presence) = state.visible_page(now);
         let turning = !state.position.done(now);
@@ -915,7 +907,11 @@ impl MainWindow {
             if fades.iter().any(|fade| !fade.done(now)) {
                 honeyamp_ui::debug::animate(window, cx, "about links");
             }
-            let highlight = |index: usize| fades[index].value(now);
+            let outline = &state.outlines[page as usize];
+            if !show_cursor || selected.is_none() {
+                outline.reset();
+            }
+            let cursor = CardCursor { selected: selected.filter(|_| show_cursor), outline, fades, now };
             let entity = cx.entity();
             let card = match page {
                 Page::About => {
@@ -936,7 +932,7 @@ impl MainWindow {
                     let check_width = width("update-check").max(width("update-checking"));
                     about_card(
                         image.clone(),
-                        (highlight, update, now, check_width),
+                        (cursor, update, check_width),
                         ambience,
                         &palette,
                         &frame.display_font,
@@ -949,8 +945,8 @@ impl MainWindow {
                     let room = height - 2.0 * 24.0 - 120.0 - THANKS_FOOTER;
                     let (card, children) = thanks_card(
                         image.clone(),
-                        (highlight, &state.scroll, state.row, shift),
-                        room.clamp(68.0, BODY_HEIGHT),
+                        (cursor, &state.scroll, &state.friends),
+                        (available.min(THANKS_WIDTH), room.clamp(68.0, BODY_HEIGHT)),
                         ambience,
                         &palette,
                         &frame.display_font,
@@ -1172,31 +1168,41 @@ fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32, lift: f32) 
         .when_some(image, |frame, image| frame.child(img(image).absolute().inset_0().size(px(side))))
 }
 
-/// The outline of what the keys chose: the accent of the window's colours (neutral for
-/// a colourless cover), with a faint glow.
-fn chosen<T: Styled + FluentBuilder>(element: T, chosen: f32, palette: &Palette) -> T {
-    let accent = palette.accent_soft;
-    element
-        .border_1()
-        .border_color(Rgba { a: 0.8 * chosen, ..accent })
-        .when(chosen > 0.0, |element| element.shadow(theme::glow(Rgba { a: 0.2 * chosen, ..accent }, 8.0, 0.0)))
+/// Only the fill and text fade independently. Each page has one outline
+/// that follows its destination through layout changes and scrolling.
+struct CardCursor<'a> {
+    selected: Option<usize>,
+    outline: &'a Outline<usize>,
+    fades: &'a [Tween],
+    now: Time,
+}
+
+impl CardCursor<'_> {
+    fn strength(&self, index: usize) -> f32 {
+        self.fades[index].value(self.now)
+    }
+
+    fn overlay(&self, radius: f32, palette: &Palette) -> Option<gpui::Canvas<()>> {
+        self.selected.map(|index| self.outline.overlay(index, radius, 1., Rgba { a: 0.9, ..palette.accent_soft }))
+    }
 }
 
 /// The About card with the current highlight of each link.
 fn about_card(
     image: Option<Arc<RenderImage>>,
-    links: (impl Fn(usize) -> f32, &UpdateMotion, Time, f32),
+    links: (CardCursor<'_>, &UpdateMotion, f32),
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
     (height, above): (f32, f32),
     entity: gpui::Entity<MainWindow>,
 ) -> gpui::Div {
-    let (highlight, update, now, check_width) = links;
+    let (cursor, update, check_width) = links;
+    let now = cursor.now;
     let busy = update.checking.value(now);
     let short = height < SHORT_HEIGHT;
+    let compact = height < 320.;
     let inset = px(if short { 10.0 } else { 20.0 });
-    let hover = palette.white(0.06);
     let button = |link: AboutLink, label: SharedString| {
         let enabled = match link {
             AboutLink::Check => update.checking.target() == 0.0,
@@ -1210,46 +1216,53 @@ fn about_card(
             AboutLink::Release => palette.accent_soft,
             _ => palette.text_2,
         };
-        let button = chosen(
-            div()
-                .id(("about-link", index))
-                .min_h(px(28.0))
-                .max_w_full()
-                .px(px(if short { 7.0 } else { 10.0 }))
-                .flex()
-                .items_center()
-                .text_center()
-                .rounded(px(8.0))
-                .text_size(px(13.0))
-                .line_height(px(18.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(honeyamp_ui::tint::mix(ink, palette.text, highlight(index)))
-                .when(enabled, |button| {
-                    button.cursor_pointer().on_click(move |_, _, cx| {
-                        entity.update(cx, |this, cx| {
-                            if !this.about || !this.about_state.accepts_links(Page::About, Clock::global(cx).now()) {
-                                return;
-                            }
-                            this.about_state.link = Some(link);
-                            this.open_about_link(link, cx);
-                        });
-                    })
-                }),
-            highlight(index),
-            palette,
-        );
+        let accent = link == AboutLink::Release;
+        let edge = if accent { Rgba { a: 0.27, ..palette.accent_soft } } else { palette.white(0.11) };
+        let button = div()
+            .id(("about-link", index))
+            .relative()
+            .border_1()
+            .border_color(edge)
+            .when(cursor.selected == Some(index), |button| button.child(cursor.outline.marker()))
+            .min_h(px(28.0))
+            .max_w_full()
+            .px(px(if short { 7.0 } else { 10.0 }))
+            .flex()
+            .items_center()
+            .text_center()
+            .rounded(px(8.0))
+            .text_size(px(13.0))
+            .line_height(px(18.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if accent { ink } else { honeyamp_ui::tint::mix(ink, palette.text, cursor.strength(index)) })
+            .when(enabled, |button| {
+                button.cursor_pointer().on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        if !this.about || !this.about_state.accepts_links(Page::About, Clock::global(cx).now()) {
+                            return;
+                        }
+                        this.about_state.link = Some(link);
+                        this.open_about_link(link, cx);
+                    });
+                })
+            });
         let button = if link == AboutLink::Check {
             let opacity = Easing::InOutCubic.apply((2.0 * busy - 1.0).abs());
             button.child(div().min_w_0().w(px(check_width)).opacity(opacity).child(label))
         } else {
             button.child(label)
         };
-        let rest = palette.white(0.0);
-        honeyamp_ui::controls::HoverTint::new(button, rest, if enabled { hover } else { rest })
+        let (rest, hover) = if accent {
+            (Rgba { a: 0.10, ..palette.accent_soft }, Rgba { a: 0.19, ..palette.accent_soft })
+        } else {
+            (palette.white(0.045), palette.white(0.105))
+        };
+        HoverTint::new(button, rest, if enabled { hover } else { rest })
     };
     let row = || div().flex().flex_wrap().justify_center().gap(px(6.0));
     let check = tr(if busy < 0.5 { "update-check" } else { "update-checking" });
     let links = div()
+        .relative()
         .px(inset)
         .mt(px(if short { 8.0 } else { 18.0 }))
         .flex()
@@ -1269,37 +1282,43 @@ fn about_card(
                 .child(button(AboutLink::GitHub, tr("card-github").into()))
                 .child(button(AboutLink::License, tr("card-license").into()))
                 .child(button(AboutLink::Thanks, tr("card-thanks").into())),
-        );
+        )
+        .children(cursor.overlay(8., palette));
     let icon = if short {
-        let side = 60.0;
+        let side = if compact { 32. } else { 60. };
         div()
             .relative()
             .size(px(side))
             .flex_none()
             .child(icon_glow(side, ambience.glow(), 0.7, palette))
-            .child(app_icon(image, side, 12.0, ambience.lift()))
+            .child(app_icon(image, side, side * 0.2, ambience.lift()))
     } else {
         about_hero(image, ambience, palette)
     };
-    // The icon's shadow reaches into the padding. Scroll to the inner
-    // edge of the card so the viewport never cuts through the glow.
+    let title = div()
+        .font_family(display.clone())
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(if compact { 19. } else { 26. }))
+        .line_height(px(if compact { 24. } else { 32. }))
+        .child("honeyamp");
+    let heading =
+        div().flex().items_center().gap(px(4.)).when(!compact, |heading| heading.flex_col()).child(icon).child(title);
+    // Keep the version visible above the actions even in a short window.
     let details = div()
-        .pt(px(above + if short { 8.0 } else { 20.0 }))
+        .pt(px(above
+            + if compact {
+                4.
+            } else if short {
+                8.
+            } else {
+                20.
+            }))
         .px(inset)
         .flex()
         .flex_none()
         .flex_col()
         .items_center()
-        .child(icon)
-        .child(
-            div()
-                .mt(px(4.0))
-                .font_family(display.clone())
-                .font_weight(FontWeight::BOLD)
-                .text_size(px(26.0))
-                .line_height(px(32.0))
-                .child("honeyamp"),
-        )
+        .child(heading)
         .child(
             div()
                 .mt(px(2.0))
@@ -1313,10 +1332,11 @@ fn about_card(
                 ))),
         )
         // A build that will still change says what it is, as the title strip's badge does.
-        .children(
-            build_info::Mark::current()
-                .map(|mark| super::views::mark_pill(mark.label(), palette).mt(px(8.0)).font_features(tabular())),
-        )
+        .children(build_info::Mark::current().map(|mark| {
+            super::views::mark_pill(mark.label(), palette)
+                .mt(px(if compact { 4. } else { 8. }))
+                .font_features(tabular())
+        }))
         .child(
             div()
                 .mt(px(14.0))
@@ -1345,9 +1365,14 @@ fn listener_thanks(text: &str, time: f32) -> gpui::StyledText {
         return gpui::StyledText::new(text.to_owned());
     };
     let (word, after) = rest.split_once('*').unwrap_or((rest, ""));
+    color_cycle(before, word, after, time * 0.16)
+}
+
+/// One pass through the same five colours on the card and the update badge.
+pub(super) fn color_cycle(before: &str, word: &str, after: &str, turns: f32) -> gpui::StyledText {
     let stops = [0xffa5cf, 0xffcb78, 0x82e0bc, 0x83d8ff, 0xc3b9ff];
     let highlights = word.char_indices().enumerate().map(|(index, (offset, ch))| {
-        let phase = time * 0.8 + index as f32 * 0.75;
+        let phase = turns.fract() * stops.len() as f32 + index as f32 * 0.75;
         let at = phase as usize % stops.len();
         let color =
             honeyamp_ui::tint::mix(gpui::rgb(stops[at]), gpui::rgb(stops[(at + 1) % stops.len()]), phase.fract());
@@ -1367,16 +1392,17 @@ fn listener_thanks(text: &str, time: f32) -> gpui::StyledText {
 /// place among the children of the list.
 fn thanks_card(
     image: Option<Arc<RenderImage>>,
-    list: (impl Fn(usize) -> f32, &ScrollHandle, Option<usize>, f32),
-    body: f32,
+    list: (CardCursor<'_>, &ScrollHandle, &ScrollHandle),
+    (width, body): (f32, f32),
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
     entity: gpui::Entity<MainWindow>,
 ) -> (gpui::Div, Vec<usize>) {
-    let (highlight, scroll, selected, shift) = list;
+    let (cursor, scroll, friends) = list;
     let rows = ThanksRow::all();
-    let strength = |target| rows.iter().position(|row| *row == target).map_or(0.0, &highlight);
+    let selected = cursor.selected.and_then(|i| rows.get(i)).copied();
+    let strength = |target| rows.iter().position(|row| *row == target).map_or(0.0, |i| cursor.strength(i));
     let hover = palette.white(0.05);
     let pill_hover = Rgba { a: 0.26, ..palette.accent_soft };
     // Opens a row's page and puts the cursor on it.
@@ -1390,7 +1416,7 @@ fn thanks_card(
                 }
                 this.about_state.row = at;
                 this.about_state.glide = None;
-                this.about_state.row_shift = None;
+                this.about_state.pending_follow = false;
                 if let Some(url) = target.url() {
                     cx.open_url(&url);
                 }
@@ -1420,7 +1446,7 @@ fn thanks_card(
     if !FRIENDS.is_empty() {
         children.push(heading(tr("card-friends")).into_any_element());
         // The pills wrap; the cursor finds the row of pills they are in.
-        let mut pills = div().flex().flex_wrap().gap(px(6.0)).px(px(8.0));
+        let mut pills = div().id("thanks-friends").track_scroll(friends).flex().flex_wrap().gap(px(6.0)).px(px(8.0));
         for (index, friend) in FRIENDS.iter().enumerate() {
             let target = ThanksRow::Friend(index);
             let linked = friend.url.is_some();
@@ -1428,29 +1454,25 @@ fn thanks_card(
                 place(target, &children);
             }
             let fill = Rgba { a: 0.16 + 0.14 * strength(target), ..palette.accent_soft };
-            let pill = chosen(
-                div()
-                    .id(("friend", index))
-                    .h(px(26.0))
-                    .px(px(11.0))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(fill)
-                    .text_size(px(12.5))
-                    .line_height(px(16.0))
-                    .text_color(palette.text)
-                    .when(linked, |pill| pill.cursor_pointer().on_click(opener(target))),
-                strength(target),
-                palette,
-            )
-            .child(SharedString::from(friend.name.clone()));
+            let pill = div()
+                .id(("friend", index))
+                .relative()
+                .border_1()
+                .border_color(palette.white(0.))
+                .when(selected == Some(target), |pill| pill.child(cursor.outline.marker()))
+                .h(px(26.0))
+                .px(px(11.0))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(fill)
+                .text_size(px(12.5))
+                .line_height(px(16.0))
+                .text_color(palette.text)
+                .when(linked, |pill| pill.cursor_pointer().on_click(opener(target)))
+                .child(SharedString::from(friend.name.clone()));
             pills = if linked {
-                pills.child(honeyamp_ui::controls::HoverTint::new(
-                    pill,
-                    fill,
-                    Rgba { a: fill.a.max(pill_hover.a), ..pill_hover },
-                ))
+                pills.child(HoverTint::new(pill, fill, Rgba { a: fill.a.max(pill_hover.a), ..pill_hover }))
             } else {
                 pills.child(pill)
             };
@@ -1459,8 +1481,6 @@ fn thanks_card(
     }
 
     let row_frame = |id: (&'static str, usize), target: ThanksRow| {
-        let amount = strength(target);
-        let dy = if selected.and_then(|i| rows.get(i)) == Some(&target) { shift } else { 0. };
         div()
             .id(id)
             .relative()
@@ -1475,24 +1495,12 @@ fn thanks_card(
             .border_color(palette.white(0.))
             .cursor_pointer()
             .on_click(opener(target))
-            .when(amount > 0., |row| {
-                row.child(chosen(
-                    div()
-                        .absolute()
-                        .left(px(-1.))
-                        .right(px(-1.))
-                        .top(px(dy - 1.))
-                        .bottom(px(-dy - 1.))
-                        .rounded(px(8.))
-                        .bg(palette.white(0.06 * amount)),
-                    amount,
-                    palette,
-                ))
-            })
+            .when(selected == Some(target), |row| row.child(cursor.outline.marker()))
     };
 
-    let link_row = |row: gpui::Stateful<gpui::Div>| {
-        honeyamp_ui::controls::HoverTint::new(row, palette.white(0.), hover).into_any_element()
+    let link_row = |row: gpui::Stateful<gpui::Div>, target| {
+        let rest = palette.white(0.06 * strength(target));
+        HoverTint::new(row, rest, Rgba { a: rest.a.max(hover.a), ..hover }).into_any_element()
     };
     children.push(heading(tr("card-inspired")).into_any_element());
     for (index, (name, what, _)) in INSPIRED.iter().enumerate() {
@@ -1512,6 +1520,7 @@ fn thanks_card(
                         .text_color(palette.text_3)
                         .child(tr(what)),
                 ),
+            target,
         ));
     }
 
@@ -1536,6 +1545,7 @@ fn thanks_card(
                         .text_color(palette.text_4)
                         .child(honeyamp_i18n::lookup(library.license).unwrap_or(library.license)),
                 ),
+            target,
         ));
     }
     let more = more_crates();
@@ -1558,8 +1568,10 @@ fn thanks_card(
     let above = (-f32::from(scroll.offset().y) / 20.0).clamp(0.0, 1.0);
     let left = f32::from(scroll.max_offset().y) + f32::from(scroll.offset().y);
     let fade = (left / 24.0).clamp(0.0, 1.0);
+    let radius = if matches!(selected, Some(ThanksRow::Friend(_))) { 13. } else { 8. };
     let list = div()
         .relative()
+        .overflow_hidden()
         .mt(px(10.0))
         .child(
             div()
@@ -1570,12 +1582,13 @@ fn thanks_card(
                 .on_scroll(move |_, _, cx| {
                     scrolling.update(cx, |this, _| {
                         this.about_state.glide = None;
-                        this.about_state.row_shift = None;
+                        this.about_state.pending_follow = false;
                     });
                 })
                 .pb(px(6.0))
                 .children(children),
         )
+        .children(cursor.overlay(radius, palette))
         .child(div().absolute().left_0().right_0().top_0().h(px(20.0)).opacity(above).bg(linear_gradient(
             180.0,
             linear_color_stop(ground(palette), 0.0),
@@ -1597,24 +1610,60 @@ fn thanks_card(
         .rounded_full()
         .shadow(theme::glow(icon_light(glow, 0.7, palette), 7.0, 2.0 + 2.0 * glow))
         .child(app_icon(image, SMALL_ICON, 8.0, ambience.lift()).absolute().top_0().left_0());
-    let header = div().flex().items_center().gap(px(12.0)).px(px(8.0)).child(small_icon).child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .font_family(display.clone())
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(17.0))
-                    .line_height(px(22.0))
-                    .child(tr("card-thanks")),
-            )
-            .child(
-                div().text_size(px(12.0)).line_height(px(16.0)).text_color(palette.text_3).child(tr("card-credits")),
-            ),
-    );
+    let back = div()
+        .id("thanks-back")
+        .size(px(30.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(palette.white(0.11))
+        .cursor_pointer()
+        .child(
+            icon(Icon::ArrowUp, 16., palette.text)
+                .with_transformation(gpui::Transformation::rotate(gpui::radians(-std::f32::consts::FRAC_PI_2))),
+        )
+        .tooltip(|_, cx| Tooltip::view(tr("platform-back"), cx))
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |this, cx| {
+                if this.about && this.about_state.accepts_links(Page::Thanks, Clock::global(cx).now()) {
+                    this.about_state.turn_to(Page::About, cx);
+                    cx.notify();
+                }
+            });
+        });
+    let narrow = width < 330.;
+    let header = div()
+        .flex()
+        .items_center()
+        .gap(px(if narrow { 6. } else { 12. }))
+        .px(px(8.0))
+        .when(!narrow, |header| header.child(small_icon))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .font_family(display.clone())
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(if narrow { 15. } else { 17. }))
+                        .line_height(px(22.0))
+                        .child(tr("card-thanks")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .line_height(px(16.0))
+                        .text_color(palette.text_3)
+                        .child(tr("card-credits")),
+                ),
+        )
+        .child(HoverTint::new(back, palette.white(0.045), palette.white(0.105)));
     let card = div()
         .flex()
         .flex_col()
@@ -1807,6 +1856,9 @@ mod tests {
         assert!(!row_visible(-8.0, 24.0, 100.0));
         assert!(!row_visible(69.0, 101.0, 100.0));
         assert!(!row_visible(0.0, 0.0, 0.0));
+        assert!(row_visible(0.0, 92.0, 68.0));
+        assert!(!row_visible(-9.0, 83.0, 68.0));
+        assert!(!row_visible(9.0, 101.0, 68.0));
     }
 
     #[test]

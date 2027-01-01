@@ -201,16 +201,15 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Main window.
 
-**Event** Run `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.
+**Event** Run `:about` or choose ⋯ → About honeyamp. Press j for Check for updates or h for the Thanks credits. Press Enter.
 
-**Response** In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.
+**Response** In Thanks, move between links with j and k or jump to the first or last with Home and End. Enter opens the link. If the selection is hidden, the first Enter reveals it.
 
-**Check** Open Thanks during a check. Scroll to the bottom. The thank-you message stays below the list. Press Esc. About returns with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.
+**Check** Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L796) · [about](commands.md#about) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L798) · [about](commands.md#about) · [Settings](settings.md)
 
-- GIF · [Open About, switch to Thanks and return to About](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-about.gif)
-- GIF · [Hold j to scroll down in Thanks, then k to scroll up](https://raw.githubusercontent.com/archhaze24/honeyamp-media/229f93081f6e4efb4c108fd8ec07dff2a5e0a13c/clips/window-thanks-scroll.gif)
+Motion without a recording · One outline moves between buttons, then between individual links in Thanks. Press j then k before it lands. The logo glow stays clear of the list. With Reduce Motion, the outline jumps, the frame skips resizing and "you" and the signature stay still.
 
 ### W12
 
@@ -450,16 +449,16 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check for updates**
 
-`:check-updates · :about · j · Enter`
+`:check-updates · Enter · :about · Enter · j · j · Enter`
 
 **Start** Network access on. Daily checks can be off.
 
 **Event** Run `:check-updates` or choose Check for updates in About.
 
-**Response** A newer stable version adds an update badge next to dev or early. Click it or select Open release in About to open that version on GitHub.
+**Response** A newer stable version adds a colored update button to the title bar. Click it or select Open release in About to open that version on GitHub.
 
-**Check** A 0.5.0 dev build offers 0.6.0 and ignores 0.5.0. With network access off, check the message in About. Nothing installs.
+**Check** A 0.5.0 dev build offers 0.6.0 and ignores 0.5.0. In About, j selects Check for updates. Press j again to select Open release when available. With network access off, check the message. Nothing installs.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L104) · [check-updates](commands.md#check-updates) · [Settings](settings.md) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L119) · [check-updates](commands.md#check-updates) · [Settings](settings.md) · [First launch](start.md)
 
-Motion without a recording · The title tabs make room. On narrow windows the badges stack. In About the check label fades in place and the card expands for a result or release link. A retry keeps space for the result. Reduce Motion skips the resize animation.
+Motion without a recording · The update label cycles through its colors once when it appears and again on hover. The update and build badges stack on narrow windows. In About the check label fades and the card grows to fit the result. Checking again keeps room for the result. Reduce Motion skips the color cycle and resize.

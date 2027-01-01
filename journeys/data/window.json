@@ -262,21 +262,17 @@
       "box": [640, 540, 452, 358],
       "color": "4",
       "title": "About the player",
-      "trigger": "Run `:about` or open About in ⋯. Press j for Check for updates or h for Thanks. Press Enter.",
+      "trigger": "Run `:about` or choose ⋯ → About honeyamp. Press j for Check for updates or h for the Thanks credits. Press Enter.",
       "state": "Main window.",
-      "response": "In Thanks, j or ↓ selects the next link and k or ↑ the previous one. Home and End go to the ends. Enter opens the link or reveals it first if offscreen.",
-      "motion": "During a loud passage, scroll down in Thanks. The glow around the logo should have no sharp edge above the list. With Reduce motion on in Settings, the icon beside the author's name and the word \"you\" stay still. Thanks opens without a size animation.",
-      "check": "Open Thanks during a check. Scroll to the bottom. The thank-you message stays below the list. Press Esc. About returns with Thanks selected. Open Thanks again and quickly press Esc then Enter. It starts to close, then opens again. Press Esc twice to close both screens.",
+      "response": "In Thanks, move between links with j and k or jump to the first or last with Home and End. Enter opens the link. If the selection is hidden, the first Enter reveals it.",
+      "motion": "One outline moves between buttons, then between individual links in Thanks. Press j then k before it lands. The logo glow stays clear of the list. With Reduce Motion, the outline jumps, the frame skips resizing and \"you\" and the signature stay still.",
+      "check": "Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.",
       "keys": ":about · Enter · h · Enter · Esc · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L796",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L798",
       "commands": [
         "about"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app",
-      "clips": [
-        "window-about.gif",
-        "window-thanks-scroll.gif"
-      ],
       "see": [
         "settings"
       ]
@@ -528,15 +524,15 @@
       "title": "Check for updates",
       "trigger": "Run `:check-updates` or choose Check for updates in About.",
       "state": "Network access on. Daily checks can be off.",
-      "response": "A newer stable version adds an update badge next to dev or early. Click it or select Open release in About to open that version on GitHub.",
-      "motion": "The title tabs make room. On narrow windows the badges stack. In About the check label fades in place and the card expands for a result or release link. A retry keeps space for the result. Reduce Motion skips the resize animation.",
-      "check": "A 0.5.0 dev build offers 0.6.0 and ignores 0.5.0. With network access off, check the message in About. Nothing installs.",
-      "keys": ":check-updates · :about · j · Enter",
+      "response": "A newer stable version adds a colored update button to the title bar. Click it or select Open release in About to open that version on GitHub.",
+      "motion": "The update label cycles through its colors once when it appears and again on hover. The update and build badges stack on narrow windows. In About the check label fades and the card grows to fit the result. Checking again keeps room for the result. Reduce Motion skips the color cycle and resize.",
+      "check": "A 0.5.0 dev build offers 0.6.0 and ignores 0.5.0. In About, j selects Check for updates. Press j again to select Open release when available. With network access off, check the message. Nothing installs.",
+      "keys": ":check-updates · Enter · :about · Enter · j · j · Enter",
       "commands": [
         "check-updates"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L104",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L119",
       "see": [
         "settings",
         "start"

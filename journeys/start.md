@@ -197,9 +197,9 @@ Installation, setup, permissions and the first track.
 
 **Event** Start with a profile from 0.5.0. Try an older profile separately.
 
-**Response** Background tasks asks once about choices you have not made. Automatic builds start off. Daily checks start on only with network access. Older profiles first ask about permissions.
+**Response** Background tasks asks once about choices you have not made. Automatic cache builds start off. Daily update checks start on only with network access. Older profiles first ask about permissions.
 
-**Check** Toggle builds with a and checks with u. Enter saves. Esc declines the offers. Restart. Check both choices, the track, position and volume.
+**Check** Hold a for automatic builds or u for daily checks. Each press changes just one choice once. Enter saves. Esc declines the offers. Restart. Check both choices, the track, position and volume.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L260) · [Settings](settings.md) · [Queue](queue.md) · [Files and history](files.md)
 

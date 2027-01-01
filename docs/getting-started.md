@@ -219,8 +219,14 @@ to see which revision of the code you are running.
 
 ### Check for updates
 
-When a newer version is available, click `update` in the title bar to open its page in your browser. To use the keyboard, type
-`:about`, press Enter and use `j` to select **Open release**. Press Enter to open the page.
+When a newer version is available, click the colored `update` button in the title bar to open its page in your browser.
+You can also open **⋯ → About honeyamp** or type `:about` and press Enter.
+
+In About, press `j` to select **Check for updates**, then Enter. The selection stays on the button while it says
+**Checking for updates…**. If **Open release** appears below it, press `j` once more and Enter. Otherwise,
+the message below the button tells you if you're up to date or need to try again later.
+
+**Open release** shows the version number. If it is already listed when you open About, press `j`, `j`, Enter.
 [Install the update](#install) the same way you installed honeyamp. The player never installs it for you.
 
 On the network screen in setup, **Check for updates daily** starts checked when you allow network access.

@@ -601,7 +601,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Check for updates daily\n\n`Enter · r`\n\nSelect Check for updates daily and press Enter.\n\n**Response** With network access on, honeyamp checks GitHub for a stable release at most once in 24 hours. Data Saver pauses automatic checks.\n\n[[settings#S76|S76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L79) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
+      "text": "### Check for updates daily\n\n`Enter · r`\n\nSelect Check for updates daily and press Enter.\n\n**Response** With network access on, honeyamp checks GitHub for a stable release at most once in 24 hours. Data Saver pauses automatic checks.\n\n[[settings#S76|S76]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L94) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
     },
     {
       "id": "S48",

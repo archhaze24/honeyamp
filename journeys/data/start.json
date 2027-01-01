@@ -223,8 +223,8 @@
       "title": "Upgrade an existing profile",
       "trigger": "Start with a profile from 0.5.0. Try an older profile separately.",
       "state": "Back up your profile. Queue two tracks. Pause the second at 0:12 and quit.",
-      "response": "Background tasks asks once about choices you have not made. Automatic builds start off. Daily checks start on only with network access. Older profiles first ask about permissions.",
-      "check": "Toggle builds with a and checks with u. Enter saves. Esc declines the offers. Restart. Check both choices, the track, position and volume.",
+      "response": "Background tasks asks once about choices you have not made. Automatic cache builds start off. Daily update checks start on only with network access. Older profiles first ask about permissions.",
+      "check": "Hold a for automatic builds or u for daily checks. Each press changes just one choice once. Enter saves. Esc declines the offers. Restart. Check both choices, the track, position and volume.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#upgrading-honeyamp",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/tasks.rs#L260",
       "see": [

@@ -374,7 +374,7 @@ impl Render for TitleView {
                     })
                     .child("⋯"),
                 );
-            let actions = actions.children(badges.element(&palette)).child(div().w(px(0.0)));
+            let actions = actions.children(badges.element(&palette, window, cx)).child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
             row.gap(px(TITLE_GAP))
                 .when(reserve_back, |row| {
@@ -507,51 +507,85 @@ impl TitleBadges {
         buttons + TITLE_GAP + badges
     }
 
-    fn element(self, palette: &Palette) -> Option<gpui::Div> {
+    fn element(self, palette: &Palette, window: &mut Window, cx: &mut App) -> Option<gpui::Div> {
         if self.mark.is_none() && self.release.is_none() {
             return None;
         }
-        let badge = |pill: gpui::Stateful<gpui::Div>, width: f32, tooltip: String| {
-            let tooltip = SharedString::from(tooltip);
-            let pill = pill
-                .w(px(width))
-                .justify_center()
-                .cursor_pointer()
-                .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx));
-            honeyamp_ui::controls::HoverTint::new(
-                pill,
-                Rgba { a: 0.12, ..palette.accent_soft },
-                Rgba { a: 0.2, ..palette.accent_soft },
-            )
-        };
         let mut group = div().flex().flex_none().items_center().gap(px(BADGE_GAP));
         if self.stacked {
             group = group.flex_col().gap(px(2.0));
         }
         if let Some(mark) = self.mark {
+            let tooltip = SharedString::from(mark.explanation());
             let pill = mark_pill(mark.badge_label(), palette)
                 .id("dev-badge")
+                .w(px(build_badge_width(mark)))
+                .justify_center()
+                .cursor_pointer()
+                .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
                 .on_click(|_, _, cx| dispatch::post(Action::Command(Command::About), Origin::Window, cx));
-            group = group.child(badge(pill, build_badge_width(mark), mark.explanation()));
+            group = group.child(honeyamp_ui::controls::HoverTint::new(
+                pill,
+                Rgba { a: 0.12, ..palette.accent_soft },
+                Rgba { a: 0.2, ..palette.accent_soft },
+            ));
         }
         if let Some(version) = self.release {
-            let tooltip = honeyamp_i18n::format("update-open", &[("version", version.as_str().into())]);
-            let pill = accent_pill(palette).id("update-badge").child("update").on_click(|_, _, cx| updates::open(cx));
-            group = group.child(badge(pill, UPDATE_WIDTH, tooltip));
+            group = group.child(update_badge(version, palette, window, cx));
         }
         Some(group)
     }
 }
 
+fn update_sweep(clock: &Clock, now: Time) -> Tween {
+    clock.tween_at(now, 0., 1., Motion { seconds: 1.15, moves: true, ..Motion::TINT })
+}
+
+/// Play once for a new release. Returning the pointer replays the colour
+/// cycle, but leaving it over the badge never keeps the title bar awake.
+fn update_badge(version: String, palette: &Palette, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let tooltip = honeyamp_i18n::format("update-open", &[("version", version.as_str().into())]);
+    let sweep = window.use_keyed_state(SharedString::from(format!("update-{version}")), cx, |_, cx| {
+        let clock = Clock::global(cx);
+        update_sweep(clock, clock.now())
+    });
+    let clock = Clock::global(cx);
+    let now = clock.now();
+    let phase = if clock.reduce_motion() || sweep.read(cx).done(now) {
+        0.
+    } else {
+        honeyamp_ui::debug::animate(window, cx, "update badge");
+        sweep.read(cx).value(now)
+    };
+    let (pill, hover) = honeyamp_ui::controls::hover_surface("update-badge", window, cx, move |inside, _, cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        if *inside && !clock.reduce_motion() && sweep.read(cx).done(now) {
+            let next = update_sweep(clock, now);
+            sweep.update(cx, |motion, cx| {
+                *motion = next;
+                cx.notify();
+            });
+        }
+    });
+    accent_pill(pill, palette)
+        .w(px(UPDATE_WIDTH))
+        .justify_center()
+        .bg(Rgba { a: 0.12 + 0.08 * hover, ..palette.accent_soft })
+        .cursor_pointer()
+        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
+        .child(super::about::color_cycle("", "update", "", phase))
+        .on_click(|_, _, cx| updates::open(cx))
+}
+
 /// A small pill in the accent with a warning sign and `label`: how the interface marks
 /// a build that will still change, in the title strip and on the About card.
 pub(super) fn mark_pill(label: impl Into<SharedString>, palette: &Palette) -> gpui::Div {
-    accent_pill(palette).child(icon(Icon::Warning, 11.0, palette.accent_soft)).child(label.into())
+    accent_pill(div(), palette).child(icon(Icon::Warning, 11.0, palette.accent_soft)).child(label.into())
 }
 
-fn accent_pill(palette: &Palette) -> gpui::Div {
-    div()
-        .h(px(20.0))
+fn accent_pill<T: Styled>(pill: T, palette: &Palette) -> T {
+    pill.h(px(20.0))
         .px(px(7.0))
         .flex()
         .flex_none()
@@ -1477,6 +1511,19 @@ mod tests {
         assert_eq!(title_opacities(&mut parts, [true, true], &clock, middle), [tabs, 0.0]);
         clock.set_reduce_motion(true);
         assert_eq!(title_opacities(&mut parts, [true, true], &clock, middle), [1.0, 1.0]);
+    }
+
+    #[test]
+    fn the_update_badge_stops_after_one_pass_and_stays_still_with_reduced_motion() {
+        let mut clock = Clock::new();
+        let now = Time(10.);
+        let pass = update_sweep(&clock, now);
+        assert_eq!(pass.value(now), 0.);
+        assert!((0.2..0.8).contains(&pass.value(now.after(0.6))));
+        assert!(pass.done(now.after(1.2)));
+        assert_eq!(pass.value(now.after(100.)), 1.);
+        clock.set_reduce_motion(true);
+        assert!(update_sweep(&clock, now).done(now));
     }
 
     #[test]

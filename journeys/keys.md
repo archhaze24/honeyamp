@@ -255,7 +255,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `honeyamp show`   [W23 · Return from the background](window.md#w23)
 - `:crash-logs`   [W24 · Local crash reports](window.md#w24)
 - `gv · ↑ ↓ · Enter · Esc`   [W25 · Choose from all tabs](window.md#w25)
-- `:check-updates · :about · j · Enter`   [W26 · Check for updates](window.md#w26)
+- `:check-updates · Enter · :about · Enter · j · j · Enter`   [W26 · Check for updates](window.md#w26)
 
 ## Settings
 

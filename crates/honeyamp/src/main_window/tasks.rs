@@ -439,7 +439,7 @@ impl MainWindow {
 
     /// Takes the keys the card answers to while it is up: Return starts the build, Esc
     /// leaves it. Returns whether the key was taken; the window handles playback shortcuts.
-    pub(super) fn cache_card_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
+    pub(super) fn cache_card_key(&mut self, stroke: KeyStroke, pressed: &str, cx: &mut Context<Self>) -> bool {
         if !self.cache_card.open {
             return false;
         }
@@ -447,6 +447,7 @@ impl MainWindow {
             && stroke == KeyStroke::plain(stroke.key)
             && self.toggle_choice(key, cx)
         {
+            cx.default_global::<crate::keyseq::ShortcutPress>().capture(pressed);
             return true;
         }
         if stroke == KeyStroke::plain(Key::Enter) {

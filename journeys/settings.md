@@ -1294,6 +1294,6 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Response** With network access on, honeyamp checks GitHub for a stable release at most once in 24 hours. Data Saver pauses automatic checks.
 
-**Check** Restart within a day. No second request. Press r on the enabled switch. It stays off after restart. You can still check in About.
+**Check** Restart within a day. No second request. Press r to reset the enabled switch. It stays off after restart. Switch on Data Saver during a daily check. A manual check in About still works.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L79) · [Window and focus](window.md) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L94) · [Window and focus](window.md) · [First launch](start.md)

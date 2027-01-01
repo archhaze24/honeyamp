@@ -338,7 +338,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Service tracks fill in {album_artist} and {genre} when supplied. If a button is missing, check the tags its URL needs in `[[links]]`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1357) · [focus](commands.md#focus) · [move](commands.md#move) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1391) · [focus](commands.md#focus) · [move](commands.md#move) · [activate](commands.md#activate)
 
 ### T20
 

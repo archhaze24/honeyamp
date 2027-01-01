@@ -847,10 +847,10 @@
       "trigger": "Select Check for updates daily and press Enter.",
       "state": "Settings → Network.",
       "response": "With network access on, honeyamp checks GitHub for a stable release at most once in 24 hours. Data Saver pauses automatic checks.",
-      "check": "Restart within a day. No second request. Press r on the enabled switch. It stays off after restart. You can still check in About.",
+      "check": "Restart within a day. No second request. Press r to reset the enabled switch. It stays off after restart. Switch on Data Saver during a daily check. A manual check in About still works.",
       "keys": "Enter · r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#check-for-updates",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L79",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/updates.rs#L94",
       "see": [
         "window",
         "start"

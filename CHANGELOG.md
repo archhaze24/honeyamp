@@ -27,6 +27,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- In `:about`, the outline follows your selection between buttons. Click the arrow in **Thanks** or press Esc to return to **About**.
 - The latest [development build](docs/getting-started.md#development-builds) uses less CPU during playback than the 0.5.0 release. When the spectrum or a long title moves, honeyamp can redraw just that part of the window. [Record a trace](docs/commands.md#report-a-stutter) with `:debug trace 10` to check which frames needed a full redraw.
 - Scrolling back through albums uses less CPU. The grid keeps more recent covers in memory so it can show them again without reloading them.
 - With the Gamepad plugin enabled, honeyamp spends less CPU time checking for input.

@@ -2562,7 +2562,7 @@ impl MainWindow {
         let handled = if self.about {
             self.about_key(stroke, &key.key, window, cx)
         } else if self.confirming() && !self.command_open {
-            self.cache_card_key(stroke, cx) || self.history_card_key(stroke, cx)
+            self.cache_card_key(stroke, &key.key, cx) || self.history_card_key(stroke, cx)
         } else {
             return false;
         };

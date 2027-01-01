@@ -33,8 +33,23 @@ struct Request {
 }
 
 impl Request {
-    fn cancel(&self) {
+    fn cancel(&mut self, network_allowed: bool) {
+        // A manual check may continue in Data Saver. Revoking network
+        // access also withdraws any manual request waiting for this worker.
+        self.report &= network_allowed;
         self.cancelled.store(true, Ordering::Release);
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    fn checking(&self) -> bool {
+        !self.cancelled() || self.report
+    }
+
+    fn needs_manual_check(&self, online: bool, cached: bool) -> bool {
+        self.report && online && (self.cancelled() || (!self.manual && cached))
     }
 }
 
@@ -61,7 +76,7 @@ pub(crate) fn feedback(cx: &App) -> Option<&'static str> {
 }
 
 pub(crate) fn checking(cx: &App) -> bool {
-    cx.try_global::<State>().is_some_and(|s| s.request.is_some())
+    cx.try_global::<State>().is_some_and(|s| s.request.as_ref().is_some_and(Request::checking))
 }
 
 pub(crate) fn open(cx: &mut App) {
@@ -88,10 +103,10 @@ pub(crate) fn sync(cx: &mut App) {
     }
     if !enabled {
         state.timer = None;
-        if let Some(request) = &state.request
+        if let Some(request) = &mut state.request
             && (!request.manual || !allowed)
         {
-            request.cancel();
+            request.cancel(allowed);
         }
         if !allowed {
             state.release = None;
@@ -137,13 +152,15 @@ fn start(manual: bool, cx: &mut App) {
 
 fn finish(history: History, result: Result<Option<Release>, Error>, allowed: bool, cx: &mut App) {
     let daily = automatic(cx);
+    let online = setup::plugin_network(cx).allowed();
     let state = cx.global_mut::<State>();
     let Some(request) = state.request.take() else { return };
-    let valid = allowed && !request.cancelled.load(Ordering::Acquire);
+    let valid = allowed && !request.cancelled();
     let delay = history.delay(false);
-    // A user can ask for a check while the startup worker is still reading the cache.
-    let check_now =
-        request.report && !request.manual && valid && matches!(result, Ok(None)) && history.delay(true).is_zero();
+    // The worker still owns the history until now. A manual request that
+    // joined a cache read or a cancelled worker needs its own check.
+    let cached = valid && matches!(result, Ok(None)) && history.delay(true).is_zero();
+    let check_now = request.needs_manual_check(online, cached);
     if valid {
         state.release = history.release().filter(|release| release.newer_than(CRATE_VERSION));
     }
@@ -191,4 +208,33 @@ fn notify(message: &'static str, cx: &mut App) {
                 .ok();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_manual_check_waits_for_the_cancelled_worker_and_respects_revocation() {
+        let mut request = Request { manual: false, cancelled: Arc::default(), report: false };
+        request.cancel(true);
+        assert!(!request.checking());
+        assert!(!request.needs_manual_check(true, false));
+        request.report = true;
+        assert!(request.checking());
+        assert!(request.needs_manual_check(true, false));
+        assert!(!request.needs_manual_check(false, false));
+        request.cancel(false);
+        assert!(!request.checking());
+        assert!(!request.needs_manual_check(true, false));
+    }
+
+    #[test]
+    fn joining_a_live_check_only_retries_if_it_read_the_daily_cache() {
+        let mut request = Request { manual: false, cancelled: Arc::default(), report: true };
+        assert!(!request.needs_manual_check(true, false));
+        assert!(request.needs_manual_check(true, true));
+        request.manual = true;
+        assert!(!request.needs_manual_check(true, true));
+    }
 }
