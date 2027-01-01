@@ -1,5 +1,7 @@
 //! One-shot execution of import-free WebAssembly plugins.
 
+use std::sync::{Arc, OnceLock};
+
 use wasmi::{Config, EnforcedLimits, Engine, Instance, Module, Store, StoreLimitsBuilder};
 
 use crate::{MAX_MESSAGE, MAX_MODULE};
@@ -26,8 +28,30 @@ pub fn invoke(module: &[u8], request: &[u8]) -> Result<Vec<u8>, String> {
     compile(module)?.invoke(request)
 }
 
-/// One broker call can resume several times. Only compiled code survives a resume.
+/// Only compiled code survives a call. Each invocation gets its own store.
+#[derive(Clone)]
 pub(crate) struct Program(Module);
+
+/// Share one compiled module for the lifetime of a source's live pages.
+#[derive(Clone, Default)]
+pub struct ModuleCache(Arc<OnceLock<Compiled>>);
+
+struct Compiled {
+    digest: [u8; 32],
+    program: Result<Program, String>,
+}
+
+impl ModuleCache {
+    pub(crate) fn program(&self, package: &crate::Package) -> Result<Program, String> {
+        let saved = self.0.get_or_init(|| Compiled { digest: package.digest(), program: compile(package.payload()) });
+        if saved.digest == package.digest() {
+            saved.program.clone()
+        } else {
+            // A different package must never run the first provider's code.
+            compile(package.payload())
+        }
+    }
+}
 
 pub(crate) fn compile(module: &[u8]) -> Result<Program, String> {
     if module.len() > MAX_MODULE {
@@ -108,20 +132,47 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
-    fn passes_opaque_bytes_and_discards_guest_state() {
-        let module = plugin(
+    fn stateful_echo() -> Vec<u8> {
+        plugin(
             "",
             "i32.const 16",
             "i32.const 0 i32.load8_u if unreachable end
              i32.const 0 i32.const 1 i32.store8
              local.get 0 i64.extend_i32_u i64.const 32 i64.shl
              local.get 1 i64.extend_i32_u i64.or",
-        );
+        )
+    }
+
+    #[test]
+    fn passes_opaque_bytes_and_discards_guest_state() {
+        let module = stateful_echo();
         let program = compile(&module).unwrap();
         for request in [b"\x00\xff!".as_slice(), b"", b"resume"] {
             assert_eq!(program.invoke(request).unwrap(), request);
         }
+    }
+
+    #[test]
+    fn concurrent_page_loads_share_code_but_not_guest_memory() {
+        let manifest =
+            crate::Manifest::parse(br#"{"api":1,"id":"test","name":"Test","version":"1.0.0","runtime":"wasm"}"#)
+                .unwrap();
+        let module = stateful_echo();
+        let package = crate::Package::build(&manifest, &module).unwrap();
+        let modules = ModuleCache::default();
+        std::thread::scope(|scope| {
+            for i in 0..4 {
+                let package = &package;
+                let pages = modules.clone();
+                scope.spawn(move || {
+                    let program = pages.program(package).unwrap();
+                    for j in 0..2 {
+                        assert_eq!(program.invoke(&[i, j]).unwrap(), [i, j]);
+                    }
+                });
+            }
+        });
+        assert_eq!(modules.0.get().unwrap().digest, package.digest());
     }
 
     #[test]

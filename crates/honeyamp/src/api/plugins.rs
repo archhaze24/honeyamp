@@ -994,7 +994,7 @@ pub(crate) fn source_job(
     let warm = live::warmer(cx);
     move || {
         let session = session.ok_or(SOURCE_CHANGED)?;
-        let registry = open_registry()?;
+        let registry = open_registry()?.with_module_cache(&pages.modules);
         if registry.session_epoch(&id, digest).ok() != Some(session) {
             return Err(SOURCE_CHANGED.into());
         }

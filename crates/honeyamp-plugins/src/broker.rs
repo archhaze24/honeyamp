@@ -131,13 +131,17 @@ fn run(
     package: &Package,
     request: &[u8],
     deadline: Option<Instant>,
+    code: Option<&wasm::ModuleCache>,
     compiled: &mut Option<wasm::Program>,
 ) -> Result<Vec<u8>, String> {
     match package.manifest().runtime {
         Runtime::Wasm => {
             let program = match compiled {
                 Some(program) => program,
-                None => compiled.insert(wasm::compile(package.payload())?),
+                None => compiled.insert(match code {
+                    Some(code) => code.program(package)?,
+                    None => wasm::compile(package.payload())?,
+                }),
             };
             program.invoke(request)
         }
@@ -333,7 +337,10 @@ impl<'a> Session<'a> {
                         self.host.deadline().map_or(max, |end| end.saturating_duration_since(Instant::now()).min(max));
                     process.exchange(&bytes, timeout, || self.host.cancelled())?
                 }
-                (Guest::Installed { package, .. }, _) => run(package, &bytes, self.host.deadline(), &mut compiled)?,
+                (Guest::Installed { registry, package, .. }, _) => {
+                    let code = if depth == 1 { registry.module_cache() } else { None };
+                    run(package, &bytes, self.host.deadline(), code, &mut compiled)?
+                }
                 (Guest::Linked { invoke, .. }, _) => invoke(&bytes),
             };
             self.check(guest, None)?;

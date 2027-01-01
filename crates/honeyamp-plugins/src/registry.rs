@@ -32,7 +32,7 @@ pub enum Error {
 
 type Result<T> = std::result::Result<T, Error>;
 
-pub struct Registry(Connection);
+pub struct Registry(Connection, Option<crate::wasm::ModuleCache>);
 
 enum Approval {
     Disabled,
@@ -316,7 +316,18 @@ impl Registry {
         );",
         )?;
         migrate_history(&mut connection)?;
-        Ok(Self(connection))
+        Ok(Self(connection, None))
+    }
+
+    /// Reuse compiled Wasm between page requests. The broker still checks the
+    /// installed bytes, selection and live permissions for every request.
+    pub fn with_module_cache(mut self, cache: &crate::wasm::ModuleCache) -> Self {
+        self.1 = Some(cache.clone());
+        self
+    }
+
+    pub(crate) fn module_cache(&self) -> Option<&crate::wasm::ModuleCache> {
+        self.1.as_ref()
     }
 
     pub fn list(&self) -> Result<Vec<Installed>> {

@@ -826,6 +826,24 @@ fn install(registry: &mut Registry, mut manifest: Value, module: &[u8]) {
     registry.approve(&manifest.id, package.digest()).unwrap();
 }
 
+#[test]
+fn shared_modules_still_follow_the_approved_package_between_calls() {
+    let cache = honeyamp_plugins::wasm::ModuleCache::default();
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap().with_module_cache(&cache);
+    let mut host = Player::default();
+    let manifest = json!({"id":"catalog"});
+    for label in ["first", "replacement"] {
+        let module = matching(None, json!({"result":label}));
+        install(&mut registry, manifest.clone(), &module);
+        for _ in 0..2 {
+            assert_eq!(registry.invoke("catalog", "page", json!({}), &mut host).unwrap(), label);
+        }
+        registry.revoke("catalog").unwrap();
+        assert!(registry.invoke("catalog", "page", json!({}), &mut host).is_err());
+        registry.uninstall("catalog").unwrap();
+    }
+}
+
 fn approved_session(registry: &Registry, id: &str) -> ([u8; 32], u64) {
     let plugin = registry.get(id).unwrap();
     (plugin.digest, plugin.session.unwrap())

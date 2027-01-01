@@ -46,6 +46,7 @@ impl Scope {
 
 #[derive(Default)]
 pub(super) struct Pages {
+    pub(super) modules: honeyamp_plugins::wasm::ModuleCache,
     pub(super) cache: cache::Cache<(Scope, Request), Reply>,
     pub(super) retired: AtomicBool,
 }
@@ -150,7 +151,7 @@ impl Pages {
     }
 
     fn warm(&self, scope: Scope, id: String, mut host: BrowseHost) -> Result<(), String> {
-        let registry = open_registry()?;
+        let registry = open_registry()?.with_module_cache(&self.modules);
         let (plugin, digest) = &scope.source;
         if self.retired.load(Ordering::Acquire)
             || !host.0.online.allowed()
