@@ -1,4 +1,4 @@
-// Modified for honeyamp only to normalize indentation.
+// Modified for honeyamp. Prepare gradients and image interiors per vertex.
 #include <metal_stdlib>
 #include <simd/simd.h>
 
@@ -47,12 +47,15 @@ struct PreparedBackground {
   float4 color0 [[flat]];
   float4 color1 [[flat]];
   uint tag [[flat]];
+  uint color_space [[flat]];
+  // Gradients use the center and axis. Patterns use the top left and params.x.
+  float2 origin [[flat]];
+  float3 params [[flat]];
 };
 
-PreparedBackground prepare_background(Background background);
+PreparedBackground prepare_background(Background background, Bounds_ScaledPixels bounds);
 float dither_offset(float2 position);
-float4 background_color(PreparedBackground prepared, Background background,
-                        Bounds_ScaledPixels bounds, float2 position);
+float4 background_color(PreparedBackground prepared, float2 position);
 bool has_rounded_corners(Corners_ScaledPixels corner_radii);
 bool has_border(Edges_ScaledPixels border_widths);
 bool is_shaped(Quad quad);
@@ -97,8 +100,9 @@ vertex QuadFragmentInput quad_vertex(
       to_device_position_impl(clipped.position, viewport_size);
   device_position.z = quad_depth(quad_id, *depth_scale);
   float4 border_color = hsla_to_rgba(quad.border_color);
-  bool simple = !is_shaped(quad) && quad.background.tag == 0u;
-  PreparedBackground background = prepare_background(quad.background);
+  // Flat rectangles need no instance data in the fragment shader.
+  bool simple = !is_shaped(quad);
+  PreparedBackground background = prepare_background(quad.background, quad.bounds);
 
   return QuadFragmentInput{
       quad_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u),
@@ -110,13 +114,12 @@ vertex QuadFragmentInput quad_vertex(
 fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
                               constant Quad *quads
                               [[buffer(QuadInputIndex_Quads)]]) {
+  float4 background = background_color(input.background, input.position.xy);
   if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-    return input.background.color0;
+    return background;
   }
 
   Quad quad = quads[input.quad_id];
-  float4 background = background_color(input.background, quad.background,
-                                       quad.bounds, input.position.xy);
   bool unrounded = !has_rounded_corners(quad.corner_radii);
 
   float2 size = float2(quad.bounds.size.width, quad.bounds.size.height);
@@ -716,6 +719,7 @@ struct PolychromeSpriteFragmentInput {
   float2 tile_position;
   uint sprite_id [[flat]];
   float opacity [[flat]];
+  float4 interior [[flat]];
 };
 
 vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
@@ -735,11 +739,20 @@ vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
       to_tile_position(clipped.unit_vertex, sprite.tile, atlas_size);
   bool simple =
       !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
+
+  // The corner arc reaches furthest into the rectangle along its diagonal.
+  // Inset by more than (1 - 1/sqrt(2)) * r, plus a pixel for antialiasing.
+  Corners_ScaledPixels r = sprite.corner_radii;
+  float radius = max(0.0, max(max(r.top_left, r.top_right), max(r.bottom_left, r.bottom_right)));
+  float2 half_size = float2(sprite.bounds.size.width, sprite.bounds.size.height) * 0.5;
+  float2 center = float2(sprite.bounds.origin.x, sprite.bounds.origin.y) + half_size;
+  float2 interior = sprite.grayscale == 0u ? half_size - (0.3 * radius + 1.0) : float2(-1.0);
   return PolychromeSpriteFragmentInput{
       device_position,
       tile_position,
       sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u),
-      sprite.opacity};
+      sprite.opacity,
+      float4(center, interior)};
 }
 
 fragment float4 polychrome_sprite_fragment(
@@ -750,7 +763,8 @@ fragment float4 polychrome_sprite_fragment(
                                           min_filter::linear);
   float4 color =
       atlas_texture.sample(atlas_texture_sampler, input.tile_position);
-  if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
+  if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u ||
+      all(fabs(input.position.xy - input.interior.xy) <= input.interior.zw)) {
     return float4(color.rgb, color.a * input.opacity);
   }
 
@@ -801,7 +815,7 @@ vertex PathTileFragmentInput path_tile_vertex(
       tile_id,
       float4(tile.curves_top_left.x, tile.curves_top_left.y,
              tile.curves_bottom_right.x, tile.curves_bottom_right.y),
-      prepare_background(paint.color)};
+      prepare_background(paint.color, paint.bounds)};
 }
 
 // Solves a*t^2 + b*t + c = 0 for the root in [0, 1] on a monotone piece.
@@ -915,8 +929,7 @@ fragment float4 path_tile_fragment(
     return float4(0.0);
   }
 
-  float4 color = background_color(input.background, paint.color,
-                                  paint.bounds, input.position.xy);
+  float4 color = background_color(input.background, input.position.xy);
   return float4(color.rgb, color.a * coverage);
 }
 
@@ -1226,12 +1239,51 @@ float4 over(float4 below, float4 above) {
   return float4(premultiplied / (alpha == 0.0 ? 1.0 : alpha), alpha);
 }
 
-PreparedBackground prepare_background(Background background) {
+float3 gradient_axis(Background background, float2 size) {
+  // -90 degrees to match the CSS gradient angle.
+  float radians = (fmod(background.gradient_angle_or_pattern_height, 360.0) - 90.0) *
+                  (M_PI_F / 180.0);
+  float2 direction = float2(cos(radians), sin(radians));
+
+  // Expand the short side to be the same as the long side
+  if (size.x > size.y) {
+    direction.y *= size.y / size.x;
+  } else {
+    direction.x *= size.x / size.y;
+  }
+
+  float extent = abs(direction.x) > abs(direction.y) ? size.x : size.y;
+  float direction_length = length(direction);
+  float span = background.colors[1].percentage - background.colors[0].percentage;
+  // The half-extent term is exactly half of `extent`, so the
+  // position-independent part reduces to this.
+  float offset = 0.5 - background.colors[0].percentage;
+
+  // t = dot(position - center, gradient.xy) + gradient.z
+  float3 gradient = float3(0.0);
+  if (direction_length != 0.0 && extent != 0.0) {
+    if (span == 0.0) {
+      const float STEP = 1e30;
+      gradient = float3(direction / (direction_length * extent) * STEP, offset * STEP);
+    } else {
+      gradient = float3(direction / (direction_length * extent * span), offset / span);
+    }
+  }
+  return gradient;
+}
+
+PreparedBackground prepare_background(Background background, Bounds_ScaledPixels bounds) {
   PreparedBackground prepared;
   prepared.tag = background.tag;
+  prepared.color_space = background.color_space;
+  prepared.origin = float2(bounds.origin.x, bounds.origin.y);
+  prepared.params = float3(background.gradient_angle_or_pattern_height, 0.0, 0.0);
   prepared.color1 = float4(0.0);
 
   if (background.tag == 1u) {
+    float2 size = float2(bounds.size.width, bounds.size.height);
+    prepared.origin += size * 0.5;
+    prepared.params = gradient_axis(background, size);
     prepared.color0 = hsla_to_rgba(background.colors[0].color);
     prepared.color1 = hsla_to_rgba(background.colors[1].color);
     // Interpolating in Oklab means converting the endpoints once rather
@@ -1256,51 +1308,19 @@ float dither_offset(float2 position) {
   return (float(threshold) + 0.5) * (1.0 / 8.0) - 1.0;
 }
 
-float4 background_color(PreparedBackground prepared, Background background,
-                        Bounds_ScaledPixels bounds, float2 position) {
+float4 background_color(PreparedBackground prepared, float2 position) {
   float4 color = prepared.color0;
   if (prepared.tag == 0u) {
     return color;
   }
 
-  float2 origin = float2(bounds.origin.x, bounds.origin.y);
-  float2 size = float2(bounds.size.width, bounds.size.height);
-
   switch (prepared.tag) {
     case 1: {
-      // -90 degrees to match the CSS gradient angle.
-      float radians = (fmod(background.gradient_angle_or_pattern_height, 360.0) - 90.0) *
-                      (M_PI_F / 180.0);
-      float2 direction = float2(cos(radians), sin(radians));
-
-      // Expand the short side to be the same as the long side
-      if (size.x > size.y) {
-        direction.y *= size.y / size.x;
-      } else {
-        direction.x *= size.x / size.y;
-      }
-
-      float extent = abs(direction.x) > abs(direction.y) ? size.x : size.y;
-      float direction_length = length(direction);
-      float span = background.colors[1].percentage - background.colors[0].percentage;
-      // The half-extent term is exactly half of `extent`, so the
-      // position-independent part reduces to this.
-      float offset = 0.5 - background.colors[0].percentage;
-
-      // t = dot(position - center, gradient.xy) + gradient.z
-      float3 gradient = float3(0.0);
-      if (direction_length != 0.0 && extent != 0.0) {
-        if (span == 0.0) {
-          const float STEP = 1e30;
-          gradient = float3(direction / (direction_length * extent) * STEP, offset * STEP);
-        } else {
-          gradient = float3(direction / (direction_length * extent * span), offset / span);
-        }
-      }
-      float2 center = origin + size * 0.5;
+      float3 gradient = prepared.params;
+      float2 center = prepared.origin;
       float t = saturate(dot(position - center, gradient.xy) + gradient.z);
       color = mix(prepared.color0, prepared.color1, t);
-      if (background.color_space == 1u) {
+      if (prepared.color_space == 1u) {
         color = oklab_to_srgb(color);
       }
 
@@ -1311,7 +1331,7 @@ float4 background_color(PreparedBackground prepared, Background background,
       break;
     }
     case 2: {
-      float pattern_height_encoded = background.gradient_angle_or_pattern_height;
+      float pattern_height_encoded = prepared.params.x;
       float pattern_width = (pattern_height_encoded / 65535.0) / 255.0;
       float pattern_interval = fmod(pattern_height_encoded, 65535.0) / 255.0;
       float pattern_height = pattern_width + pattern_interval;
@@ -1321,15 +1341,15 @@ float4 background_color(PreparedBackground prepared, Background background,
       float2 stripe_direction = float2(cos(stripe_angle), sin(stripe_angle));
       float pattern_period = pattern_height * sin(stripe_angle);
       float threshold = pattern_period * (pattern_width / pattern_height) / 2.0;
-      float pattern = fmod(dot(position - origin, stripe_direction), pattern_period);
+      float pattern = fmod(dot(position - prepared.origin, stripe_direction), pattern_period);
       float distance = min(pattern, pattern_period - pattern) - threshold;
       color.a *= saturate(0.5 - distance);
       break;
     }
     case 3: {
       // checkerboard
-      float cell_size = background.gradient_angle_or_pattern_height;
-      float2 relative_position = position - origin;
+      float cell_size = prepared.params.x;
+      float2 relative_position = position - prepared.origin;
       float x_index = floor(relative_position.x / cell_size);
       float y_index = floor(relative_position.y / cell_size);
       color.a *= saturate(fmod(x_index + y_index, 2.0));

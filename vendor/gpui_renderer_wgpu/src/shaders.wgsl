@@ -1,3 +1,4 @@
+// Modified for honeyamp. Prepare gradients and image interiors per vertex.
 /* Functions useful for debugging:
 
 // A heat map color for debugging (blue -> cyan -> green -> yellow -> red).
@@ -396,14 +397,23 @@ struct PreparedBackground {
     color0: vec4<f32>,
     color1: vec4<f32>,
     tag: u32,
+    color_space: u32,
+    // Gradients use the center and axis. Patterns use the top left and params.x.
+    origin: vec2<f32>,
+    params: vec3<f32>,
 }
 
-fn prepare_background(background: Background) -> PreparedBackground {
+fn prepare_background(background: Background, bounds: Bounds) -> PreparedBackground {
     var result: PreparedBackground;
     result.tag = background.tag;
+    result.color_space = background.color_space;
+    result.origin = bounds.origin;
+    result.params = vec3<f32>(background.gradient_angle_or_pattern_height, 0.0, 0.0);
     result.color1 = vec4<f32>(0.0);
 
     if (background.tag == 1u) {
+        result.origin += bounds.size * 0.5;
+        result.params = gradient_axis(background, bounds);
         // `hsla_to_rgba` returns linear sRGB. Converting the endpoints to the
         // interpolation space once avoids converting at every stop evaluation.
         result.color0 = hsla_to_rgba(background.colors[0].color);
@@ -433,8 +443,40 @@ fn dither_offset(position: vec2<f32>) -> f32 {
     return (f32(threshold) + 0.5) * (1.0 / 8.0) - 1.0;
 }
 
-fn background_color(prepared: PreparedBackground, background: Background, bounds: Bounds,
-    position: vec2<f32>) -> vec4<f32> {
+fn gradient_axis(background: Background, bounds: Bounds) -> vec3<f32> {
+    // -90 degrees to match the CSS gradient angle.
+    let radians = (background.gradient_angle_or_pattern_height % 360.0 - 90.0)
+        * M_PI_F / 180.0;
+    var direction = vec2<f32>(cos(radians), sin(radians));
+
+    // Expand the short side to be the same as the long side
+    if (bounds.size.x > bounds.size.y) {
+        direction.y *= bounds.size.y / bounds.size.x;
+    } else {
+        direction.x *= bounds.size.x / bounds.size.y;
+    }
+
+    let extent = select(bounds.size.y, bounds.size.x, abs(direction.x) > abs(direction.y));
+    let direction_length = length(direction);
+    let span = background.colors[1].percentage - background.colors[0].percentage;
+    // The half-extent term is exactly half of `extent`, so the
+    // position-independent part reduces to this.
+    let offset = 0.5 - background.colors[0].percentage;
+
+    // t = dot(position - center, gradient.xy) + gradient.z
+    var gradient = vec3<f32>(0.0);
+    if (direction_length != 0.0 && extent != 0.0) {
+        if (span == 0.0) {
+            const STEP: f32 = 1e30;
+            gradient = vec3<f32>(direction / (direction_length * extent) * STEP, offset * STEP);
+        } else {
+            gradient = vec3<f32>(direction / (direction_length * extent * span), offset / span);
+        }
+    }
+    return gradient;
+}
+
+fn background_color(prepared: PreparedBackground, position: vec2<f32>) -> vec4<f32> {
     var color = prepared.color0;
     if (prepared.tag == 0u) {
         return color;
@@ -442,39 +484,11 @@ fn background_color(prepared: PreparedBackground, background: Background, bounds
 
     switch (prepared.tag) {
         case 1u: {
-            // -90 degrees to match the CSS gradient angle.
-            let radians = (background.gradient_angle_or_pattern_height % 360.0 - 90.0)
-                * M_PI_F / 180.0;
-            var direction = vec2<f32>(cos(radians), sin(radians));
-
-            // Expand the short side to be the same as the long side
-            if (bounds.size.x > bounds.size.y) {
-                direction.y *= bounds.size.y / bounds.size.x;
-            } else {
-                direction.x *= bounds.size.x / bounds.size.y;
-            }
-
-            let extent = select(bounds.size.y, bounds.size.x, abs(direction.x) > abs(direction.y));
-            let direction_length = length(direction);
-            let span = background.colors[1].percentage - background.colors[0].percentage;
-            // The half-extent term is exactly half of `extent`, so the
-            // position-independent part reduces to this.
-            let offset = 0.5 - background.colors[0].percentage;
-
-            // t = dot(position - center, gradient.xy) + gradient.z
-            var gradient = vec3<f32>(0.0);
-            if (direction_length != 0.0 && extent != 0.0) {
-                if (span == 0.0) {
-                    const STEP: f32 = 1e30;
-                    gradient = vec3<f32>(direction / (direction_length * extent) * STEP, offset * STEP);
-                } else {
-                    gradient = vec3<f32>(direction / (direction_length * extent * span), offset / span);
-                }
-            }
-            let center = bounds.origin + bounds.size * 0.5;
+            let gradient = prepared.params;
+            let center = prepared.origin;
             let t = saturate(dot(position - center, gradient.xy) + gradient.z);
             color = mix(prepared.color0, prepared.color1, t);
-            if (background.color_space == 1u) {
+            if (prepared.color_space == 1u) {
                 color = oklab_to_linear_srgb(color);
             } else {
                 color = srgba_to_linear(color);
@@ -486,7 +500,7 @@ fn background_color(prepared: PreparedBackground, background: Background, bounds
         }
         case 2u: {
             // pattern slash
-            let pattern_height_encoded = background.gradient_angle_or_pattern_height;
+            let pattern_height_encoded = prepared.params.x;
             let pattern_width = (pattern_height_encoded / 65535.0) / 255.0;
             let pattern_interval = (pattern_height_encoded % 65535.0) / 255.0;
             let pattern_height = pattern_width + pattern_interval;
@@ -496,14 +510,14 @@ fn background_color(prepared: PreparedBackground, background: Background, bounds
             let stripe_direction = vec2<f32>(cos(stripe_angle), sin(stripe_angle));
             let pattern_period = pattern_height * sin(stripe_angle);
             let threshold = pattern_period * (pattern_width / pattern_height) / 2.0;
-            let pattern = dot(position - bounds.origin, stripe_direction) % pattern_period;
+            let pattern = dot(position - prepared.origin, stripe_direction) % pattern_period;
             let distance = min(pattern, pattern_period - pattern) - threshold;
             color.a *= saturate(0.5 - distance);
         }
         case 3u: {
             // checkerboard
-            let cell_size = background.gradient_angle_or_pattern_height;
-            let relative_position = position - bounds.origin;
+            let cell_size = prepared.params.x;
+            let relative_position = position - prepared.origin;
             let x_index = floor(relative_position.x / cell_size);
             let y_index = floor(relative_position.y / cell_size);
             color.a *= saturate((x_index + y_index) % 2.0);
@@ -567,6 +581,9 @@ struct QuadVarying {
     @location(2) @interpolate(flat) background_color0: vec4<f32>,
     @location(3) @interpolate(flat) background_color1: vec4<f32>,
     @location(4) @interpolate(flat) background_tag: u32,
+    @location(5) @interpolate(flat) origin: vec2<f32>,
+    @location(6) @interpolate(flat) params: vec3<f32>,
+    @location(7) @interpolate(flat) color_space: u32,
 }
 
 @vertex
@@ -585,25 +602,29 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
     out.position.z = quad_depth(instance_id);
 
     out.border_color = hsla_to_rgba(quad.border_color);
-    let simple = !is_shaped(quad) && quad.background.tag == 0u;
+    // Flat rectangles need no instance data in the fragment shader.
+    let simple = !is_shaped(quad);
     out.quad_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple);
-    let background = prepare_background(quad.background);
+    let background = prepare_background(quad.background, quad.bounds);
     out.background_color0 = background.color0;
     out.background_color1 = background.color1;
     out.background_tag = background.tag;
+    out.origin = background.origin;
+    out.params = background.params;
+    out.color_space = background.color_space;
     return out;
 }
 
 @fragment
 fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+    let prepared = PreparedBackground(input.background_color0, input.background_color1,
+        input.background_tag, input.color_space, input.origin, input.params);
+    let background = background_color(prepared, input.position.xy);
     if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-        return blend_color(input.background_color0, 1.0);
+        return blend_color(background, 1.0);
     }
 
     let quad = load_quad(input.quad_id);
-    let prepared = PreparedBackground(input.background_color0, input.background_color1,
-        input.background_tag);
-    let background = background_color(prepared, quad.background, quad.bounds, input.position.xy);
     let unrounded = !has_rounded_corners(quad.corner_radii);
 
     let size = quad.bounds.size;
@@ -1178,6 +1199,9 @@ struct PathTileVarying {
     @location(2) @interpolate(flat) background_color1: vec4<f32>,
     @location(3) @interpolate(flat) background_tag: u32,
     @location(4) @interpolate(flat) curve_box: vec4<f32>,
+    @location(5) @interpolate(flat) origin: vec2<f32>,
+    @location(6) @interpolate(flat) params: vec3<f32>,
+    @location(7) @interpolate(flat) color_space: u32,
 }
 
 @vertex
@@ -1198,10 +1222,13 @@ fn vs_path_tile(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) 
     out.position = to_device_position_impl(position);
     out.tile_id = instance_id;
     out.curve_box = vec4<f32>(tile.curves_top_left, tile.curves_bottom_right);
-    let background = prepare_background(paint.color);
+    let background = prepare_background(paint.color, paint.bounds);
     out.background_color0 = background.color0;
     out.background_color1 = background.color1;
     out.background_tag = background.tag;
+    out.origin = background.origin;
+    out.params = background.params;
+    out.color_space = background.color_space;
     return out;
 }
 
@@ -1307,8 +1334,8 @@ fn fs_path_tile(input: PathTileVarying) -> @location(0) vec4<f32> {
     }
 
     let prepared = PreparedBackground(input.background_color0, input.background_color1,
-        input.background_tag);
-    let color = background_color(prepared, paint.color, paint.bounds, input.position.xy);
+        input.background_tag, input.color_space, input.origin, input.params);
+    let color = background_color(prepared, input.position.xy);
     return blend_color(color, coverage);
 }
 
@@ -1436,6 +1463,7 @@ struct PolySpriteVarying {
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) sprite_id: u32,
     @location(2) @interpolate(flat) opacity: f32,
+    @location(3) @interpolate(flat) interior: vec4<f32>,
 }
 
 @vertex
@@ -1450,13 +1478,23 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
     out.sprite_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple);
     out.opacity = sprite.opacity;
+
+    // The corner arc reaches furthest into the rectangle along its diagonal.
+    // Inset by more than (1 - 1/sqrt(2)) * r, plus a pixel for antialiasing.
+    let r = sprite.corner_radii;
+    let radius = max(0.0, max(max(r.top_left, r.top_right), max(r.bottom_left, r.bottom_right)));
+    let half_size = sprite.bounds.size * 0.5;
+    let interior = half_size - vec2<f32>(0.3 * radius + 1.0);
+    out.interior = vec4<f32>(sprite.bounds.origin + half_size,
+        select(vec2<f32>(-1.0), interior, sprite.grayscale == 0u));
     return out;
 }
 
 @fragment
 fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
     var color = textureSample(t_sprite, s_sprite, input.tile_position);
-    if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
+    if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u ||
+            all(abs(input.position.xy - input.interior.xy) <= input.interior.zw)) {
         return blend_color(color, input.opacity);
     }
 
