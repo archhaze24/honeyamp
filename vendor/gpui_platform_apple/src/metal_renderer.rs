@@ -140,6 +140,7 @@ pub struct MetalRenderer {
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     native_views_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    clear_depth_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_write_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
@@ -373,8 +374,12 @@ impl MetalRenderer {
             false,
         )?;
 
-        let depth_write_state = build_depth_stencil_state(&device, true)?;
-        let depth_test_state = build_depth_stencil_state(&device, false)?;
+        let clear_depth_state =
+            build_depth_stencil_state(&device, MTLCompareFunction::Always, false)?;
+        let depth_write_state =
+            build_depth_stencil_state(&device, MTLCompareFunction::Greater, true)?;
+        let depth_test_state =
+            build_depth_stencil_state(&device, MTLCompareFunction::Greater, false)?;
 
         let command_queue = device.newCommandQueue().context("creating command queue")?;
         let supports_shared_storage = cfg!(target_os = "ios") || is_apple_gpu;
@@ -415,6 +420,7 @@ impl MetalRenderer {
             polychrome_sprites_pipeline_state,
             surfaces_pipeline_state,
             native_views_pipeline_state,
+            clear_depth_state,
             depth_write_state,
             depth_test_state,
             depth_texture: None,
@@ -844,7 +850,8 @@ impl MetalRenderer {
                     znear: 0.0,
                     zfar: 1.0,
                 });
-                command_encoder.setDepthStencilState(None);
+                // Metal requires a bound state even when the clear ignores depth.
+                command_encoder.setDepthStencilState(Some(&self.clear_depth_state));
                 draw_instances(&self.clear_region_pipeline_state, 0..1, &command_encoder);
             }
             self.draw_region(
@@ -1208,10 +1215,11 @@ fn build_pipeline_state(
 
 fn build_depth_stencil_state(
     device: &ProtocolObject<dyn MTLDevice>,
+    compare: MTLCompareFunction,
     write_depth: bool,
 ) -> Result<Retained<ProtocolObject<dyn MTLDepthStencilState>>> {
     let descriptor = MTLDepthStencilDescriptor::new();
-    descriptor.setDepthCompareFunction(MTLCompareFunction::Greater);
+    descriptor.setDepthCompareFunction(compare);
     descriptor.setDepthWriteEnabled(write_depth);
     device
         .newDepthStencilStateWithDescriptor(&descriptor)
