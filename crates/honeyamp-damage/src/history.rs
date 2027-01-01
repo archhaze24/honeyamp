@@ -106,9 +106,7 @@ impl<T> Repaint<T> {
             for &rect in &damage.changed {
                 copy(rect, output, previous);
             }
-            for &rect in &damage.unchanged {
-                copy(rect, previous, output);
-            }
+            self.screen.outside(&damage.changed, &mut |rect| copy(rect, previous, output));
         } else {
             copy(self.screen, output, previous);
         }

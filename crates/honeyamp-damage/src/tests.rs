@@ -38,7 +38,7 @@ fn only_claimed_windows_can_keep_frames() {
     assert!(tracker.diff(screen, &frame, Some(&[]), None).is_err());
     let identical = tracker.diff(screen, &frame, Some(&[]), None).unwrap();
     assert!(identical.changed.is_empty());
-    assert_eq!(identical.unchanged, [screen]);
+    assert_eq!(identical.unchanged(), [screen]);
     policy.enable(false);
     assert!(tracker.diff(screen, &frame, Some(&[]), None).is_err());
     policy.enable(true);
@@ -148,7 +148,8 @@ fn scissors_and_their_complement_partition_the_window() {
             dirty.add(b);
         }
         let Ok(damage) = dirty.finish() else { continue };
-        let all: Vec<_> = damage.changed.iter().chain(&damage.unchanged).copied().collect();
+        let rest = damage.unchanged();
+        let all: Vec<_> = damage.changed.iter().chain(&rest).copied().collect();
         assert_eq!(all.iter().map(|r| r.area()).sum::<u64>(), screen.area());
         for (i, &r) in all.iter().enumerate() {
             assert!(r.area() > 0 && screen.union(r) == screen);
@@ -158,7 +159,7 @@ fn scissors_and_their_complement_partition_the_window() {
         // put every pixel of its footprint on the changed side.
         assert!(damage.changed.len() <= MAX_REGIONS);
         for r in expected {
-            assert!(damage.unchanged.iter().all(|&clip| !clip.overlaps(r)));
+            assert!(rest.iter().all(|&clip| !clip.overlaps(r)));
         }
     }
 }
@@ -381,7 +382,7 @@ fn the_glow_can_overlap_the_scrolling_grid_without_redrawing_the_whole_bar() {
         assert!(d.changed.contains(&rect(237, 885, 266, 115)));
         assert!(d.changed.contains(&rect(237, 43, 1288, 842)));
         assert!(d.changed.iter().all(|r| !r.overlaps(rect(520, 890, 1200, 110))));
-        assert!(d.unchanged.iter().all(|r| !r.overlaps(grid) && !r.overlaps(glow)));
+        assert!(d.unchanged().iter().all(|r| !r.overlaps(grid) && !r.overlaps(glow)));
     }
 }
 
@@ -528,6 +529,12 @@ fn scissor_filter_keeps_the_same_antialiased_edge_as_damage() {
 }
 
 impl Damage {
+    fn unchanged(&self) -> Vec<Rect> {
+        let mut rest = Vec::new();
+        self.screen.outside(&self.changed, &mut |r| rest.push(r));
+        rest
+    }
+
     fn visible(&self, scene: &Scene) -> Scene {
         let mut visible = Scene::default();
         self.select(scene, &mut visible);
@@ -692,7 +699,7 @@ fn edits_keep_the_same_draws_in_the_same_order_outside_the_damage() {
         for (i, &r) in d.changed.iter().enumerate() {
             assert!(d.changed[..i].iter().all(|other| !other.overlaps(r)));
         }
-        for r in d.unchanged {
+        for r in d.unchanged() {
             let visible = |q: &&Quad| r.overlaps(screen.clip(q.footprint()).unwrap());
             let mut original = before.iter().filter(visible);
             for item in after.iter().filter(visible) {

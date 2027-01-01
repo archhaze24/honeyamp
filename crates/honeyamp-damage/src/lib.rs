@@ -132,23 +132,28 @@ impl Rect {
         Some((Self { x: span.x, right: span.right, ..large }, edge))
     }
 
-    fn without(self, cut: Self, out: &mut Vec<Self>) {
-        if !self.overlaps(cut) {
-            out.push(self);
+    // Only the backends that draw into a fresh output need these copies.
+    // Split around the first overlapping change and emit each surviving
+    // rectangle directly. Each level consumes a cut, at most MAX_REGIONS.
+    fn outside(self, changes: &[Self], copy: &mut impl FnMut(Self)) {
+        let Some(i) = changes.iter().position(|&r| self.overlaps(r)) else {
+            copy(self);
             return;
-        }
+        };
+        let cut = changes[i];
+        let rest = &changes[i + 1..];
         let inner = Self { y: self.y.max(cut.y), bottom: self.bottom.min(cut.bottom), ..self };
         if self.y < inner.y {
-            out.push(Self { bottom: inner.y, ..self });
+            Self { bottom: inner.y, ..self }.outside(rest, copy);
         }
         if inner.bottom < self.bottom {
-            out.push(Self { y: inner.bottom, ..self });
+            Self { y: inner.bottom, ..self }.outside(rest, copy);
         }
         if self.x < cut.x {
-            out.push(Self { right: cut.x, ..inner });
+            Self { right: cut.x, ..inner }.outside(rest, copy);
         }
         if self.right > cut.right {
-            out.push(Self { x: cut.right, ..inner });
+            Self { x: cut.right, ..inner }.outside(rest, copy);
         }
     }
 
@@ -178,7 +183,6 @@ const MAX_REGIONS: usize = 12;
 pub struct Damage {
     screen: Rect,
     pub changed: Vec<Rect>,
-    unchanged: Vec<Rect>,
     packed: u8,
     fragmented: bool,
     coverage: Option<Arc<Coverage>>,
@@ -186,7 +190,7 @@ pub struct Damage {
 
 impl Damage {
     fn new(screen: Rect) -> Self {
-        Self { screen, changed: Vec::new(), unchanged: Vec::new(), packed: 0, fragmented: false, coverage: None }
+        Self { screen, changed: Vec::new(), packed: 0, fragmented: false, coverage: None }
     }
 
     fn is_full(&self) -> bool {
@@ -284,17 +288,9 @@ impl Damage {
         (pixels * 5 > self.screen.area() * 4).then_some("area_limit")
     }
 
-    fn finish(mut self) -> Result<Self, &'static str> {
+    fn finish(self) -> Result<Self, &'static str> {
         if let Some(reason) = self.limit() {
             return Err(reason);
-        }
-        let mut scratch = Vec::new();
-        self.unchanged.push(self.screen);
-        for &rect in &self.changed {
-            for other in self.unchanged.drain(..) {
-                other.without(rect, &mut scratch);
-            }
-            std::mem::swap(&mut self.unchanged, &mut scratch);
         }
         Ok(self)
     }
