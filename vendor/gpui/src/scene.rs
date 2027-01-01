@@ -73,6 +73,44 @@ pub struct Scene {
 
 #[expect(missing_docs)]
 impl Scene {
+    /// Pack the tiles, curves and paint indices once before a renderer
+    /// uploads them. The slices are valid only during the call.
+    pub fn with_path_data<R>(
+        &self,
+        upload: impl FnOnce(&[PathPaint], &[PathCurve], &[PathTile]) -> R,
+    ) -> R {
+        if self.paths.is_empty() {
+            return upload(&[], &[], &[]);
+        }
+
+        #[derive(Default)]
+        struct Buffers {
+            paints: Vec<PathPaint>,
+            curves: Vec<PathCurve>,
+            tiles: Vec<PathTile>,
+        }
+
+        thread_local! {
+            static SCRATCH: std::cell::Cell<Buffers> = std::cell::Cell::default();
+        }
+        let mut data = SCRATCH.take();
+        data.paints.clear();
+        data.curves.clear();
+        data.tiles.clear();
+        for path in &self.paths {
+            path.append_to(&mut data.paints, &mut data.curves, &mut data.tiles);
+        }
+        let result = upload(&data.paints, &data.curves, &data.tiles);
+        // Avoid retaining unusually large graphs between frames.
+        let bytes = data.paints.capacity() * size_of::<PathPaint>()
+            + data.curves.capacity() * size_of::<PathCurve>()
+            + data.tiles.capacity() * size_of::<PathTile>();
+        if bytes <= 512 * 1024 {
+            SCRATCH.set(data);
+        }
+        result
+    }
+
     pub fn clear(&mut self) {
         self.paint_operations.clear();
         self.primitive_bounds.clear();

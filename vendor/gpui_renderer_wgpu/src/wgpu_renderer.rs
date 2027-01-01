@@ -61,7 +61,7 @@ fn least_common_multiple(left: u64, right: u64) -> u64 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 struct GlobalParams {
     viewport_size: [f32; 2],
     path_paint_base: u32,
@@ -103,7 +103,7 @@ struct SurfaceParams {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 struct GammaParams {
     gamma_ratios: [f32; 4],
     grayscale_enhanced_contrast: f32,
@@ -150,6 +150,45 @@ struct PathTileBinding {
     tiles: InstanceBinding,
     paint_base: u32,
     curve_base: u32,
+}
+
+/// Delay storage writes until all arrays in this buffer have offsets. A
+/// frame can grow the buffer midway, so finish the old one before switching.
+#[derive(Default)]
+struct InstanceWrites<'a> {
+    end: u64,
+    chunks: SmallVec<[(u64, &'a [u8]); 9]>,
+}
+
+impl InstanceWrites<'_> {
+    fn flush(&mut self, resources: &WgpuResources) {
+        let Some(&(offset, last)) = self.chunks.last() else {
+            return;
+        };
+        let InstanceData::Storage(buffer) = &resources.instances.data else {
+            unreachable!("texture uploads go directly to the queue");
+        };
+        let queue = &resources.queue;
+        if self.chunks.len() > 1
+            && let Some(size) = NonZeroU64::new(offset + last.len() as u64)
+            && let Some(mut staging) = queue.write_buffer_with(buffer, 0, size)
+        {
+            let mut end = 0;
+            for &(offset, bytes) in &self.chunks {
+                let start = offset as usize;
+                if end < start {
+                    staging.slice(end..start).fill(0);
+                }
+                end = start + bytes.len();
+                staging.slice(start..end).copy_from_slice(bytes);
+            }
+        } else {
+            for &(offset, bytes) in &self.chunks {
+                queue.write_buffer(buffer, offset, bytes);
+            }
+        }
+        self.chunks.clear();
+    }
 }
 
 struct InstanceBindings {
@@ -236,6 +275,8 @@ struct WgpuResources {
     atlas_sampler: wgpu::Sampler,
     atlas_texture_bind_groups: FxHashMap<AtlasTextureId, CachedTextureBindGroup>,
     globals_buffer: wgpu::Buffer,
+    last_globals: Option<GlobalParams>,
+    last_gamma: Option<GammaParams>,
     globals_bind_group: wgpu::BindGroup,
     instances: BoundInstanceData,
 }
@@ -1233,18 +1274,18 @@ impl WgpuRenderer {
                 .create_view(&wgpu::TextureViewDescriptor::default());
             &direct
         };
-        let visible = repaint
-            .as_ref()
-            .and_then(Repaint::damage)
-            .map(|damage| damage.visible(scene));
-        if let Err(error) = core.render_frame(
-            visible.as_ref().unwrap_or(scene),
-            frame_view,
-            size,
-            wgpu::Color::TRANSPARENT,
-            None,
-            repaint.as_ref(),
-        ) {
+        let damage = repaint.as_ref().and_then(Repaint::damage);
+        let render = honeyamp_damage::Damage::with_visible(scene, damage, |visible| {
+            core.render_frame(
+                visible,
+                frame_view,
+                size,
+                wgpu::Color::TRANSPARENT,
+                None,
+                repaint.as_ref(),
+            )
+        });
+        if let Err(error) = render {
             self.history.clear();
             log::error!("{error:#}");
             return false;
@@ -1361,6 +1402,8 @@ impl WgpuRendererCore {
                 atlas_texture_bind_groups: FxHashMap::default(),
                 globals_buffer,
                 globals_bind_group,
+                last_globals: None,
+                last_gamma: None,
                 instances,
             },
             atlas,
@@ -1435,11 +1478,14 @@ impl WgpuRendererCore {
             is_bgr: self.is_bgr as u32,
             _pad: 0,
         };
-        self.resources.queue.write_buffer(
-            &self.resources.globals_buffer,
-            self.gamma_offset,
-            bytemuck::bytes_of(&gamma_params),
-        );
+        if self.resources.last_gamma != Some(gamma_params) {
+            self.resources.queue.write_buffer(
+                &self.resources.globals_buffer,
+                self.gamma_offset,
+                bytemuck::bytes_of(&gamma_params),
+            );
+            self.resources.last_gamma = Some(gamma_params);
+        }
 
         self.record_frame(scene, target_view, size, clear_color, queries, repaint)
             .inspect_err(|_| {
@@ -1457,9 +1503,8 @@ impl WgpuRendererCore {
         mut queries: Option<&mut (dyn FrameQueries + 'static)>,
         repaint: Option<&Repaint<'_>>,
     ) -> Result<()> {
-        let mut instance_offset = 0;
         let instance_bindings = self
-            .write_instances(scene, &mut instance_offset)
+            .write_instances(scene)
             .with_context(|| {
                 format!(
                     "scene too large: {} paths, {} shadows, {} quads, {} underlines, {} monochrome sprites, {} subpixel sprites, {} polychrome sprites",
@@ -1482,11 +1527,14 @@ impl WgpuRendererCore {
             premultiplied_alpha: self.resources().pipelines.premultiplied_alpha as u32,
             pad: 0,
         };
-        self.resources().queue.write_buffer(
-            &self.resources().globals_buffer,
-            0,
-            bytemuck::bytes_of(&globals),
-        );
+        if self.resources.last_globals != Some(globals) {
+            self.resources().queue.write_buffer(
+                &self.resources().globals_buffer,
+                0,
+                bytemuck::bytes_of(&globals),
+            );
+            self.resources.last_globals = Some(globals);
+        }
         self.prepare_texture_bind_groups(scene);
         let damage = repaint.and_then(Repaint::damage);
         self.ensure_depth_texture(size, repaint.is_some());
@@ -1758,22 +1806,23 @@ impl WgpuRendererCore {
         self.depth_texture = Some(DepthTexture { texture, view });
     }
 
-    fn write_instances(
-        &mut self,
-        scene: &Scene,
-        instance_offset: &mut u64,
-    ) -> Result<InstanceBindings> {
-        Ok(InstanceBindings {
-            quads: self.write_instance_binding(instance_offset, &scene.quads)?,
-            shadows: self.write_instance_binding(instance_offset, &scene.shadows)?,
-            path_tiles: self.write_path_tiles(scene, instance_offset)?,
-            underlines: self.write_instance_binding(instance_offset, &scene.underlines)?,
-            monochrome_sprites: self
-                .write_instance_binding(instance_offset, &scene.monochrome_sprites)?,
-            subpixel_sprites: self
-                .write_instance_binding(instance_offset, &scene.subpixel_sprites)?,
-            polychrome_sprites: self
-                .write_instance_binding(instance_offset, &scene.polychrome_sprites)?,
+    fn write_instances(&mut self, scene: &Scene) -> Result<InstanceBindings> {
+        scene.with_path_data(|paints, curves, tiles| {
+            let mut writes = InstanceWrites::default();
+            let bindings = InstanceBindings {
+                quads: self.write_instance_binding(&mut writes, &scene.quads)?,
+                shadows: self.write_instance_binding(&mut writes, &scene.shadows)?,
+                path_tiles: self.write_path_tiles(&mut writes, paints, curves, tiles)?,
+                underlines: self.write_instance_binding(&mut writes, &scene.underlines)?,
+                monochrome_sprites: self
+                    .write_instance_binding(&mut writes, &scene.monochrome_sprites)?,
+                subpixel_sprites: self
+                    .write_instance_binding(&mut writes, &scene.subpixel_sprites)?,
+                polychrome_sprites: self
+                    .write_instance_binding(&mut writes, &scene.polychrome_sprites)?,
+            };
+            writes.flush(&self.resources);
+            Ok(bindings)
         })
     }
 
@@ -1815,26 +1864,29 @@ impl WgpuRendererCore {
             }
         }
 
-        self.resources_mut()
-            .atlas_texture_bind_groups
-            .retain(|texture_id, _| texture_ids.contains(texture_id));
+        // Consecutive partial frames can use disjoint parts of the atlas.
+        // Keep a small set of idle bindings only while the same textures live.
+        let cache = &mut self.resources.atlas_texture_bind_groups;
+        let keep_idle = cache.len() <= 8;
+        cache.retain(|id, entry| {
+            (keep_idle || texture_ids.contains(id))
+                && self
+                    .atlas
+                    .get_texture_info(*id)
+                    .is_some_and(|texture| texture.generation == entry.texture_generation)
+        });
 
         for texture_id in texture_ids {
-            let Some(texture_info) = self.atlas.get_texture_info(texture_id) else {
-                self.resources_mut()
-                    .atlas_texture_bind_groups
-                    .remove(&texture_id);
-                continue;
-            };
-            let is_current = self
-                .resources()
+            if self
+                .resources
                 .atlas_texture_bind_groups
-                .get(&texture_id)
-                .is_some_and(|cached| cached.texture_generation == texture_info.generation);
-            if is_current {
+                .contains_key(&texture_id)
+            {
                 continue;
             }
-
+            let Some(texture_info) = self.atlas.get_texture_info(texture_id) else {
+                continue;
+            };
             let bind_group =
                 self.create_texture_bind_group("atlas_texture_bind_group", &texture_info.view);
             self.resources_mut().atlas_texture_bind_groups.insert(
@@ -1927,78 +1979,73 @@ impl WgpuRendererCore {
 
     /// Grows the instance data up front if `size` more bytes won't fit, so the
     /// allocations that follow land in the same buffer or texture.
-    fn reserve_instance_data(&mut self, instance_offset: &mut u64, size: u64) -> Result<()> {
-        if *instance_offset + size > self.instance_data_capacity {
+    fn reserve_instance_data(
+        &mut self,
+        writes: &mut InstanceWrites<'_>,
+        alignment: u64,
+        size: u64,
+    ) -> Result<u64> {
+        let offset = writes.end.next_multiple_of(alignment);
+        if offset + size > self.instance_data_capacity {
+            writes.flush(&self.resources);
             self.grow_instance_data(size)?;
-            *instance_offset = 0;
+            writes.end = 0;
+            return Ok(0);
         }
-        Ok(())
+        Ok(offset)
     }
 
-    fn write_instance_data<T>(
+    fn write_instance_data<'a, T>(
         &mut self,
-        instance_offset: &mut u64,
-        instances: &[T],
+        writes: &mut InstanceWrites<'a>,
+        instances: &'a [T],
     ) -> Result<u32> {
+        if instances.is_empty() {
+            return Ok(0);
+        }
         let data = unsafe { Self::instance_bytes(instances) };
         let stride = (std::mem::size_of::<T>() as u64).max(1);
         let (alignment, allocation_size) =
             self.instance_allocation_layout(stride, data.len() as u64);
-        let mut offset = (*instance_offset).next_multiple_of(alignment);
-        if offset + allocation_size > self.instance_data_capacity {
-            self.grow_instance_data(allocation_size)?;
-            offset = 0;
-        }
-        *instance_offset = offset + allocation_size;
+        let offset = self.reserve_instance_data(writes, alignment, allocation_size)?;
+        writes.end = offset + allocation_size;
 
-        // Draws and path lookups index the buffer or texture absolutely.
-        let first = u32::try_from(offset / stride).context("instance index exceeds u32 range")?;
-        let resources = self.resources();
-        if !data.is_empty() {
-            match &resources.instances.data {
-                InstanceData::Storage(buffer) => resources.queue.write_buffer(buffer, offset, data),
-                InstanceData::Texture { .. } => {
-                    Self::write_instance_texture(resources, offset, data)
-                }
+        match &self.resources.instances.data {
+            InstanceData::Storage(_) => writes.chunks.push((offset, data)),
+            InstanceData::Texture { .. } => {
+                Self::write_instance_texture(&self.resources, offset, data)
             }
         }
-        Ok(first)
+        u32::try_from(offset / stride).context("instance index exceeds u32 range")
     }
 
-    fn write_instance_binding<T>(
+    fn write_instance_binding<'a, T>(
         &mut self,
-        instance_offset: &mut u64,
-        instances: &[T],
+        writes: &mut InstanceWrites<'a>,
+        instances: &'a [T],
     ) -> Result<InstanceBinding> {
-        let first_instance = self.write_instance_data(instance_offset, instances)?;
+        let first_instance = self.write_instance_data(writes, instances)?;
         Ok(InstanceBinding {
             bind_group: self.resources().instances.primitives.clone(),
             first_instance,
         })
     }
 
-    fn write_path_tiles(
+    fn write_path_tiles<'a>(
         &mut self,
-        scene: &Scene,
-        instance_offset: &mut u64,
+        writes: &mut InstanceWrites<'a>,
+        paints: &'a [gpui::PathPaint],
+        curves: &'a [gpui::PathCurve],
+        tiles: &'a [gpui::PathTile],
     ) -> Result<PathTileBinding> {
-        let mut paint_data = Vec::with_capacity(scene.paths.len());
-        let mut curve_data = Vec::new();
-        let mut tile_data = Vec::new();
-        for path in &scene.paths {
-            path.append_to(&mut paint_data, &mut curve_data, &mut tile_data);
-        }
-
-        // All three arrays are bound together, so they must not be split by a
-        // grow partway through.
-        let reserved = self.instance_allocation_bound(&paint_data)
-            + self.instance_allocation_bound(&curve_data)
-            + self.instance_allocation_bound(&tile_data);
-        self.reserve_instance_data(instance_offset, reserved)?;
-
-        let paint_base = self.write_instance_data(instance_offset, &paint_data)?;
-        let curve_base = self.write_instance_data(instance_offset, &curve_data)?;
-        let first_instance = self.write_instance_data(instance_offset, &tile_data)?;
+        // Keep all three arrays in the same buffer or texture.
+        let reserved = self.instance_allocation_bound(paints)
+            + self.instance_allocation_bound(curves)
+            + self.instance_allocation_bound(tiles);
+        self.reserve_instance_data(writes, 1, reserved)?;
+        let paint_base = self.write_instance_data(writes, paints)?;
+        let curve_base = self.write_instance_data(writes, curves)?;
+        let first_instance = self.write_instance_data(writes, tiles)?;
         Ok(PathTileBinding {
             tiles: InstanceBinding {
                 bind_group: self.resources().instances.path_tiles.clone(),

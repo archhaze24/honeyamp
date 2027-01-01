@@ -163,10 +163,44 @@ fn scissors_and_their_complement_partition_the_window() {
     }
 }
 
+fn string(height: f32) -> PaintedPath {
+    use gpui::{PathBuilder, px};
+
+    let mut path = PathBuilder::fill();
+    path.move_to(point(px(10.), px(320.)));
+    path.line_to(point(px(80.), px(height)));
+    path.line_to(point(px(170.), px(320.)));
+    path.line_to(point(px(80.), px(329.)));
+    path.close();
+    PaintedPath::new(
+        path.build().unwrap(),
+        1.,
+        ContentMask { bounds: Bounds::new(point(px(0.), px(0.)), size(px(800.), px(600.))) },
+        rgb(0xffffff).into(),
+    )
+}
+
+#[test]
+fn path_uploads_restart_tile_and_curve_indices_each_frame() {
+    let mut scene = Scene::default();
+    for count in [3, 1, 0, 4, 2] {
+        scene.paths = (0..count).map(|i| string(310. + i as f32 * 2.)).collect();
+        let mut paints = Vec::new();
+        let mut curves = Vec::new();
+        let mut tiles = Vec::new();
+        for path in &scene.paths {
+            path.append_to(&mut paints, &mut curves, &mut tiles);
+        }
+        scene.with_path_data(|p, c, t| {
+            assert_eq!(p, paints);
+            assert_eq!(c, curves);
+            assert_eq!(t, tiles);
+        });
+    }
+}
+
 #[test]
 fn meters_and_paths_leave_the_grid_out_of_the_redraw() {
-    use gpui::{PaintedPath, PathBuilder, px};
-
     let mut tracker = player();
     let mut scene = Scene::default();
     let screen = Rect::screen(800, 600);
@@ -183,20 +217,6 @@ fn meters_and_paths_leave_the_grid_out_of_the_redraw() {
     for col in 0..12 {
         scene.quads.push(sample(550. + 18. * col as f32, 550., 0xcccccc));
     }
-    let string = |height| {
-        let mut path = PathBuilder::fill();
-        path.move_to(point(px(10.), px(320.)));
-        path.line_to(point(px(80.), px(height)));
-        path.line_to(point(px(170.), px(320.)));
-        path.line_to(point(px(80.), px(329.)));
-        path.close();
-        PaintedPath::new(
-            path.build().unwrap(),
-            1.,
-            ContentMask { bounds: Bounds::new(point(px(0.), px(0.)), size(px(800.), px(600.))) },
-            rgb(0xffffff).into(),
-        )
-    };
     scene.paths.push(string(315.));
     assert!(tracker.diff(screen, &scene, Some(&[]), None).is_err());
     scene.paths[0] = string(324.);
@@ -505,6 +525,42 @@ fn scissor_filter_keeps_the_same_antialiased_edge_as_damage() {
             assert_eq!(r.touches(b), r.overlaps(screen.clip(b).unwrap()));
         }
     }
+}
+
+impl Damage {
+    fn visible(&self, scene: &Scene) -> Scene {
+        let mut visible = Scene::default();
+        self.select(scene, &mut visible);
+        visible
+    }
+}
+
+#[test]
+fn partial_draws_do_not_leak_instances_into_other_frames_or_windows() {
+    let mut scene = Scene::default();
+    scene.quads.push(sample(50., 50., 0xeeeeee));
+    scene.quads.push(sample(450., 250., 0x111111));
+    scene.paths.push(string(315.));
+    let screen = Rect::screen(800, 600);
+    let mut left = Damage::new(screen);
+    left.changed.push(rect(0, 0, 200, 400));
+    let mut right = Damage::new(screen);
+    right.changed.push(rect(400, 200, 200, 200));
+    let other = |visible: &Scene| {
+        assert_eq!(visible.quads.len(), 1);
+        assert_eq!(visible.quads[0].bounds, scene.quads[1].bounds);
+        assert!(visible.paths.is_empty());
+    };
+    Damage::with_visible(&scene, Some(&left), |visible| {
+        Damage::with_visible(&scene, Some(&right), other);
+        assert_eq!(visible.quads.len(), 1);
+        assert_eq!(visible.quads[0].bounds, scene.quads[0].bounds);
+        assert_eq!(visible.paths.len(), 1);
+    });
+    Damage::with_visible(&scene, Some(&right), other);
+    right.changed.clear();
+    Damage::with_visible(&scene, Some(&right), |visible| assert!(visible.quads.is_empty()));
+    Damage::with_visible(&scene, None, |full| assert!(std::ptr::eq(full, &scene)));
 }
 
 #[test]

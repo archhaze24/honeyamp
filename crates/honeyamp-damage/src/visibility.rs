@@ -74,12 +74,41 @@ impl Coverage {
 }
 
 impl Damage {
+    /// Draw only the instances that intersect the damage. Each renderer uploads
+    /// the selected instances before returning, so it can reuse the storage
+    /// on the next frame, even when a different window draws next.
+    pub fn with_visible<R>(scene: &Scene, damage: Option<&Self>, draw: impl FnOnce(&Scene) -> R) -> R {
+        let Some(damage) = damage else {
+            return draw(scene);
+        };
+        thread_local! {
+            static SPARE: std::cell::Cell<Option<Box<Scene>>> = const { std::cell::Cell::new(None) };
+        }
+        let mut visible = SPARE.take().unwrap_or_default();
+        damage.select(scene, &mut visible);
+        let result = draw(&visible);
+
+        // Drop references to the previous frame. Do not retain oversized lists
+        // after scrolling through a large view.
+        visible.clear();
+        let capacity = visible.quads.capacity()
+            + visible.shadows.capacity()
+            + visible.paths.capacity()
+            + visible.underlines.capacity()
+            + visible.monochrome_sprites.capacity()
+            + visible.subpixel_sprites.capacity()
+            + visible.polychrome_sprites.capacity();
+        if capacity <= 4096 {
+            SPARE.set(Some(visible));
+        }
+        result
+    }
+
     /// Keep the original geometry, depth order, masks and atlas coordinates.
     /// The backend scissors draws to the changed regions without rescaling them.
-    pub fn visible(&self, scene: &Scene) -> Scene {
-        let mut visible = Scene::default();
+    pub(super) fn select(&self, scene: &Scene, visible: &mut Scene) {
         if self.changed.is_empty() {
-            return visible;
+            return;
         }
         let coverage = self.coverage.as_deref().filter(|c| c.revision == scene.paint_revision());
         macro_rules! copy {
@@ -104,7 +133,6 @@ impl Damage {
                 })
                 .cloned(),
         );
-        visible
     }
 }
 

@@ -501,13 +501,9 @@ impl MetalRenderer {
             self.history
                 .plan(scene, &texture, &self.device, &self.sprite_atlas.changes());
         let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
-        let visible = damage.map(|d| d.visible(scene));
-        let render = self.render_frame(
-            visible.as_ref().unwrap_or(scene),
-            &texture,
-            viewport_size,
-            damage,
-        );
+        let render = honeyamp_damage::Damage::with_visible(scene, damage, |visible| {
+            self.render_frame(visible, &texture, viewport_size, damage)
+        });
         let command_buffer = match render.and_then(|buffer| {
             if let Some(repaint) = &repaint
                 && !self.history.finish(repaint, &texture, &buffer)
@@ -1505,17 +1501,20 @@ struct InstanceBindings {
 }
 
 fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<InstanceBindings> {
-    let mut path_paints = Vec::with_capacity(scene.paths.len());
-    let mut path_curves = Vec::new();
-    let mut path_tiles = Vec::new();
-    for path in &scene.paths {
-        path.append_to(&mut path_paints, &mut path_curves, &mut path_tiles);
-    }
+    let quads = writer.write(&scene.quads)?;
+    let (path_tiles, path_curves, path_paints) =
+        scene.with_path_data(|paints, curves, tiles| -> Result<_> {
+            Ok((
+                writer.write(tiles)?,
+                writer.write(curves)?,
+                writer.write(paints)?,
+            ))
+        })?;
     Ok(InstanceBindings {
-        quads: writer.write(&scene.quads)?,
-        path_tiles: writer.write(&path_tiles)?,
-        path_curves: writer.write(&path_curves)?,
-        path_paints: writer.write(&path_paints)?,
+        quads,
+        path_tiles,
+        path_curves,
+        path_paints,
         shadows: writer.write(&scene.shadows)?,
         underlines: writer.write(&scene.underlines)?,
         monochrome_sprites: writer.write(&scene.monochrome_sprites)?,

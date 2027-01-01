@@ -445,12 +445,9 @@ impl D3D11Renderer {
             crate::retained::allocate(&devices.device, &output, screen)
         });
         let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
-        let visible = damage.map(|d| d.visible(scene));
-        self.render(
-            visible.as_ref().unwrap_or(scene),
-            background_appearance,
-            damage,
-        )?;
+        honeyamp_damage::Damage::with_visible(scene, damage, |visible| {
+            self.render(visible, background_appearance, damage)
+        })?;
         if let Some(repaint) = &repaint {
             let devices = self.devices.as_ref().context("missing devices")?;
             crate::retained::finish(&devices.device_context, repaint, &output);
@@ -778,24 +775,24 @@ impl D3D11Renderer {
         }
 
         if !scene.paths.is_empty() {
-            let mut paints = Vec::with_capacity(scene.paths.len());
-            let mut curves = Vec::new();
-            let mut tiles = Vec::new();
-            for path in &scene.paths {
-                path.append_to(&mut paints, &mut curves, &mut tiles);
-            }
-
-            self.pipelines.path_tile_pipeline.update_buffer(
-                &devices.device,
-                &devices.device_context,
-                &tiles,
-            )?;
-            self.pipelines
-                .path_curves
-                .write(&devices.device, &devices.device_context, &curves)?;
-            self.pipelines
-                .path_paints
-                .write(&devices.device, &devices.device_context, &paints)?;
+            scene.with_path_data(|paints, curves, tiles| -> Result<()> {
+                self.pipelines.path_tile_pipeline.update_buffer(
+                    &devices.device,
+                    &devices.device_context,
+                    tiles,
+                )?;
+                self.pipelines.path_curves.write(
+                    &devices.device,
+                    &devices.device_context,
+                    curves,
+                )?;
+                self.pipelines.path_paints.write(
+                    &devices.device,
+                    &devices.device_context,
+                    paints,
+                )?;
+                Ok(())
+            })?;
             let buffers = [
                 self.pipelines.path_curves.view.clone(),
                 self.pipelines.path_paints.view.clone(),
