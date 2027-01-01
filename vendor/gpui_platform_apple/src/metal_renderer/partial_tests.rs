@@ -151,9 +151,7 @@ fn read_drawable(
         blit.synchronizeResource(ProtocolObject::from_ref(&*target));
         blit.endEncoding();
     }
-    commands.commit();
-    commands.waitUntilCompleted();
-    assert_eq!(commands.status(), MTLCommandBufferStatus::Completed);
+    finish_readback(&commands)?;
     read_texture_to_image(&target)
 }
 
@@ -163,7 +161,13 @@ fn partial_frames_match_full_frames_after_moving_and_removing_sprites() -> Resul
         eprintln!("Skipping Metal pixel comparisons because no Metal device is available");
         return Ok(());
     };
+    eprintln!("Checking Metal frames on {}", device.name());
     let mut renderer = MetalRenderer::new_internal(device, None, true, Default::default())?;
+    let viewport = size(DevicePixels(320), DevicePixels(180));
+    let clear = renderer
+        .render_scene_to_image(&Scene::default(), viewport)
+        .context("clearing an empty Metal target")?;
+    assert_eq!(clear.get_pixel(6, 6)[3], 255);
     WindowPolicy::claim().enable(true);
     let tile_size = size(DevicePixels(8), DevicePixels(8));
     let mask_key = AtlasKey::Svg(RenderSvgParams {
@@ -188,9 +192,8 @@ fn partial_frames_match_full_frames_after_moving_and_removing_sprites() -> Resul
 
     for transparent in [false, true] {
         renderer.update_transparency(transparent);
-        let viewport = size(DevicePixels(320), DevicePixels(180));
         measure::start_trace(Instant::now() + Duration::from_secs(30));
-        for x in [
+        for (index, x) in [
             Some(18.),
             Some(18.),
             Some(18.),
@@ -198,10 +201,21 @@ fn partial_frames_match_full_frames_after_moving_and_removing_sprites() -> Resul
             Some(240.),
             None,
             None,
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let frame = scene(x, mask, image);
-            let expected = renderer.render_scene_to_image(&frame, viewport)?;
-            let actual = read_drawable(&mut renderer, &frame, viewport)?;
+            let expected = renderer
+                .render_scene_to_image(&frame, viewport)
+                .with_context(|| {
+                    format!("full frame {index}, x={x:?}, transparent={transparent}")
+                })?;
+            let actual =
+                objc2::rc::autoreleasepool(|_| read_drawable(&mut renderer, &frame, viewport))
+                    .with_context(|| {
+                        format!("window frame {index}, x={x:?}, transparent={transparent}")
+                    })?;
             assert_eq!(actual.get_pixel(6, 6)[3], if transparent { 0 } else { 255 });
             assert_ne!(actual.get_pixel(160, 88), actual.get_pixel(6, 6));
             assert!(

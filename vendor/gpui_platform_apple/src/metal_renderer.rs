@@ -17,7 +17,7 @@ use objc2_core_video::{
     CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
 };
 use objc2_foundation::{NSRange, NSString};
-#[cfg(any(test, feature = "bench-support"))]
+#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use objc2_metal::MTLCommandBufferStatus;
 #[cfg(target_os = "macos")]
 use objc2_metal::MTLCopyAllDevices;
@@ -701,9 +701,7 @@ impl MetalRenderer {
             blit.endEncoding();
         }
 
-        command_buffer.commit();
-        command_buffer.waitUntilCompleted();
-
+        finish_readback(&command_buffer)?;
         read_texture_to_image(&target_texture)
     }
 
@@ -1123,6 +1121,20 @@ fn new_command_encoder_for_texture(
         zfar: 1.0,
     });
     Ok(command_encoder)
+}
+
+#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+fn finish_readback(commands: &ProtocolObject<dyn MTLCommandBuffer>) -> Result<()> {
+    commands.commit();
+    commands.waitUntilCompleted();
+    if commands.status() != MTLCommandBufferStatus::Completed {
+        anyhow::bail!(
+            "Metal readback failed on {}: {:?}",
+            commands.device().name(),
+            commands.error()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
