@@ -6,6 +6,26 @@ pub fn usage(available: wgpu::TextureUsages) -> wgpu::TextureUsages {
     wgpu::TextureUsages::RENDER_ATTACHMENT | (available & wgpu::TextureUsages::COPY_DST)
 }
 
+// The swapchain still receives a complete image. On backends that support
+// incremental presentation, the compositor can leave unchanged pixels alone.
+pub fn present_regions(
+    damage: Option<&Damage>,
+) -> smallvec::SmallVec<[wgpu::Rect<u32>; honeyamp_damage::MAX_REGIONS]> {
+    let Some(damage) = damage else {
+        return smallvec::SmallVec::new();
+    };
+    damage
+        .changed
+        .iter()
+        .map(|rect| wgpu::Rect {
+            x: rect.x,
+            y: rect.y,
+            w: rect.width(),
+            h: rect.height(),
+        })
+        .collect()
+}
+
 #[derive(Default)]
 pub struct History(honeyamp_damage::History<wgpu::TextureView>);
 

@@ -1236,10 +1236,12 @@ impl WgpuRenderer {
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
                 // Textures must be destroyed before the surface can be reconfigured.
                 drop(frame);
+                self.history.clear();
                 surface.configure(&core.resources.device, &self.surface_config);
                 return false;
             }
             wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
+                self.history.clear();
                 surface.configure(&core.resources.device, &self.surface_config);
                 return false;
             }
@@ -1291,7 +1293,8 @@ impl WgpuRenderer {
             return false;
         }
 
-        frame_time.present(|| core.resources.queue.present(frame));
+        let regions = crate::retained::present_regions(damage);
+        frame_time.present(|| core.resources.queue.present_with_damage(frame, &regions));
         #[cfg(not(target_family = "wasm"))]
         if core.atlas.take_dropped_textures() {
             core.atlas.schedule_reclaim_poll();
