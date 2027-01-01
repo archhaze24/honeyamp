@@ -779,92 +779,116 @@ impl MetalRenderer {
         let alpha = if self.opaque { 1.0f32 } else { 0.0 };
         let depth_texture = self.depth_texture_matching(texture)?;
 
-        let command_encoder = new_command_encoder_for_texture(
-            &command_buffer,
-            texture,
-            &depth_texture,
-            viewport_size,
-            damage.is_none().then_some(MTLClearColor {
-                red: 0.,
-                green: 0.,
-                blue: 0.,
-                alpha: f64::from(alpha),
-            }),
-        )?;
-        let depth_scale = quad_depth_scale(scene.quads.len());
-        // SAFETY: Metal copies both values, which match every vertex shader's
-        // `BufferIndex_ViewportSize` and `BufferIndex_DepthScale` arguments.
-        unsafe {
-            command_encoder.setVertexBytes_length_atIndex(
-                ptr::NonNull::from(&viewport_size).cast(),
-                mem::size_of_val(&viewport_size),
-                BufferIndex::ViewportSize as usize,
-            );
-            command_encoder.setVertexBytes_length_atIndex(
-                ptr::NonNull::from(&depth_scale).cast(),
-                mem::size_of_val(&depth_scale),
-                BufferIndex::DepthScale as usize,
-            );
-        }
-
-        if damage.is_some() {
-            // SAFETY: Metal copies the float read by clear_region_vertex.
-            unsafe {
-                command_encoder.setVertexBytes_length_atIndex(
-                    ptr::NonNull::from(&alpha).cast(),
-                    mem::size_of_val(&alpha),
-                    BufferIndex::ClearAlpha as usize,
+        use honeyamp_damage::BackdropPass;
+        let backdrop = damage
+            .filter(|_| !scene.shadows.is_empty())
+            .and_then(|dirty| {
+                self.history
+                    .backdrop(scene, dirty, &self.device, &self.sprite_atlas.changes())
+            });
+        for stage in BackdropPass::for_frame(backdrop.as_ref()) {
+            if let BackdropPass::Main(Some(patch)) = stage {
+                anyhow::ensure!(
+                    crate::retained::move_patch(patch, texture, &command_buffer),
+                    "creating Metal patch blit encoder"
                 );
             }
-        }
-        instance_bindings.bind(&command_encoder);
-        let mut sprites = SpritePipelines {
-            monochrome: SpritePipeline {
-                state: &self.monochrome_sprites_pipeline_state,
-                texture_slot: TextureIndex::Monochrome,
-                size_slot: BufferIndex::MonochromeSize,
-                bound: None,
-            },
-            polychrome: SpritePipeline {
-                state: &self.polychrome_sprites_pipeline_state,
-                texture_slot: TextureIndex::Polychrome,
-                size_slot: BufferIndex::PolychromeSize,
-                bound: None,
-            },
-        };
-        let regions = damage.map(|d| d.changed.as_slice());
-        for index in 0..regions.map_or(1, |rects| rects.len()) {
-            if let Some(regions) = regions {
-                let r = regions[index];
-                command_encoder.setScissorRect(MTLScissorRect {
-                    x: r.x as usize,
-                    y: r.y as usize,
-                    width: r.width() as usize,
-                    height: r.height() as usize,
-                });
-                command_encoder.setViewport(MTLViewport {
-                    originX: 0.0,
-                    originY: 0.0,
-                    width: i32::from(viewport_size.width) as f64,
-                    height: i32::from(viewport_size.height) as f64,
-                    znear: 0.0,
-                    zfar: 1.0,
-                });
-                // Metal requires a bound state even when the clear ignores depth.
-                command_encoder.setDepthStencilState(Some(&self.clear_depth_state));
-                draw_instances(&self.clear_region_pipeline_state, 0..1, &command_encoder);
-            }
-            self.draw_region(
-                scene,
-                &mut sprites,
-                &command_encoder,
+            let command_encoder = new_command_encoder_for_texture(
+                &command_buffer,
+                texture,
+                &depth_texture,
                 viewport_size,
-                regions.map(|rects| rects[index]),
-                surface_textures,
+                damage.is_none().then_some(MTLClearColor {
+                    red: 0.,
+                    green: 0.,
+                    blue: 0.,
+                    alpha: f64::from(alpha),
+                }),
             )?;
-        }
+            let depth_scale = quad_depth_scale(scene.quads.len());
+            // SAFETY: Metal copies both values, which match every vertex shader's
+            // `BufferIndex_ViewportSize` and `BufferIndex_DepthScale` arguments.
+            unsafe {
+                command_encoder.setVertexBytes_length_atIndex(
+                    ptr::NonNull::from(&viewport_size).cast(),
+                    mem::size_of_val(&viewport_size),
+                    BufferIndex::ViewportSize as usize,
+                );
+                command_encoder.setVertexBytes_length_atIndex(
+                    ptr::NonNull::from(&depth_scale).cast(),
+                    mem::size_of_val(&depth_scale),
+                    BufferIndex::DepthScale as usize,
+                );
+            }
 
-        command_encoder.endEncoding();
+            if damage.is_some() {
+                // SAFETY: Metal copies the float read by clear_region_vertex.
+                unsafe {
+                    command_encoder.setVertexBytes_length_atIndex(
+                        ptr::NonNull::from(&alpha).cast(),
+                        mem::size_of_val(&alpha),
+                        BufferIndex::ClearAlpha as usize,
+                    );
+                }
+            }
+            instance_bindings.bind(&command_encoder);
+            let mut sprites = SpritePipelines {
+                monochrome: SpritePipeline {
+                    state: &self.monochrome_sprites_pipeline_state,
+                    texture_slot: TextureIndex::Monochrome,
+                    size_slot: BufferIndex::MonochromeSize,
+                    bound: None,
+                },
+                polychrome: SpritePipeline {
+                    state: &self.polychrome_sprites_pipeline_state,
+                    texture_slot: TextureIndex::Polychrome,
+                    size_slot: BufferIndex::PolychromeSize,
+                    bound: None,
+                },
+            };
+            let regions = damage.map(|d| d.changed.as_slice());
+            for index in 0..regions.map_or(1, |rects| rects.len()) {
+                let region = if let Some(regions) = regions {
+                    let r = regions[index];
+                    let Some(part) = stage.region(r) else {
+                        continue;
+                    };
+                    command_encoder.setScissorRect(MTLScissorRect {
+                        x: r.x as usize,
+                        y: r.y as usize,
+                        width: r.width() as usize,
+                        height: r.height() as usize,
+                    });
+                    command_encoder.setViewport(MTLViewport {
+                        originX: 0.0,
+                        originY: 0.0,
+                        width: i32::from(viewport_size.width) as f64,
+                        height: i32::from(viewport_size.height) as f64,
+                        znear: 0.0,
+                        zfar: 1.0,
+                    });
+                    // Depth starts at zero in each encoder. Only clear color if
+                    // this scissor does not already contain its background.
+                    if part.clears_color() {
+                        command_encoder.setDepthStencilState(Some(&self.clear_depth_state));
+                        draw_instances(&self.clear_region_pipeline_state, 0..1, &command_encoder);
+                    }
+                    Some(part)
+                } else {
+                    None
+                };
+                self.draw_region(
+                    scene,
+                    &mut sprites,
+                    &command_encoder,
+                    viewport_size,
+                    region,
+                    surface_textures,
+                )?;
+            }
+
+            command_encoder.endEncoding();
+        }
         Ok(command_buffer)
     }
 
@@ -874,7 +898,7 @@ impl MetalRenderer {
         sprites: &mut SpritePipelines<'_>,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
         viewport_size: Size<DevicePixels>,
-        region: Option<honeyamp_damage::Rect>,
+        region: Option<honeyamp_damage::Region>,
         surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     ) -> Result<()> {
         let depth_scale = quad_depth_scale(scene.quads.len());

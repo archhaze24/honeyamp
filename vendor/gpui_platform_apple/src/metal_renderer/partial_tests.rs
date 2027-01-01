@@ -228,5 +228,92 @@ fn partial_frames_match_full_frames_after_moving_and_removing_sprites() -> Resul
         assert!(trace.partial_frames >= 2);
         assert!(trace.plans.iter().any(|plan| plan.regions > 1));
     }
+    compare_pulses(&mut renderer, mask, image)
+}
+
+fn button(frame: u8, mask: AtlasTile, image: AtlasTile) -> Scene {
+    let area = |x, y, side| {
+        Bounds::new(
+            point(ScaledPixels(x), ScaledPixels(y)),
+            size(ScaledPixels(side), ScaledPixels(side)),
+        )
+    };
+    let content_mask = ContentMask {
+        bounds: area(0., 0., 480.),
+    };
+    let mut scene = Scene::default();
+    scene.insert_primitive(Quad {
+        bounds: area(172., 138., 110.),
+        content_mask,
+        background: rgb(if frame < 7 { 0x213458 } else { 0x4c6317 }).into(),
+        ..Quad::default()
+    });
+    scene.insert_primitive(PolychromeSprite {
+        order: 0,
+        pad: 0,
+        tile: image,
+        grayscale: false.into(),
+        opacity: 0.6,
+        bounds: area(200., 140., 100.),
+        content_mask,
+        corner_radii: Default::default(),
+    });
+    // The light can shrink within its saved pixels, then grow again.
+    let radius = if (5..9).contains(&frame) { 76. } else { 88. };
+    scene.insert_primitive(gpui::Shadow {
+        order: 0,
+        blur_radius: ScaledPixels(18.),
+        bounds: area(240. - radius, 200. - radius, 2. * radius),
+        corner_radii: Default::default(),
+        content_mask,
+        color: rgba(0xff365500 | (64 + 12 * u32::from(frame))).into(),
+        shape_bounds: area(208., 168., 64.),
+        shape_corner_radii: gpui::Corners::all(ScaledPixels(32.)),
+        inset: false.into(),
+        pad: 0,
+    });
+    scene.insert_primitive(Quad {
+        bounds: area(220., 180., 40.),
+        content_mask,
+        background: rgb(0x33cc99).into(),
+        ..Quad::default()
+    });
+    scene.insert_primitive(MonochromeSprite {
+        order: 0,
+        animation: Default::default(),
+        tile: mask,
+        bounds: patch(228., 188.),
+        content_mask,
+        color: rgb(0xeaeaff).into(),
+        transformation: Default::default(),
+    });
+    // A second scissor still needs its usual full range of draws.
+    scene.insert_primitive(Quad {
+        bounds: patch(430., 340.),
+        content_mask,
+        background: rgb(0x880000 | u32::from(frame)).into(),
+        ..Quad::default()
+    });
+    scene.finish();
+    scene
+}
+
+fn compare_pulses(renderer: &mut MetalRenderer, mask: AtlasTile, image: AtlasTile) -> Result<()> {
+    let viewport = size(DevicePixels(800), DevicePixels(480));
+    for transparent in [false, true] {
+        renderer.update_transparency(transparent);
+        renderer.history.patch_counts = [0; 2];
+        for index in 0..12 {
+            let frame = button(index, mask, image);
+            let expected = renderer.render_scene_to_image(&frame, viewport)?;
+            let actual = objc2::rc::autoreleasepool(|_| read_drawable(renderer, &frame, viewport))?;
+            assert!(
+                actual == expected,
+                "different pixels for pulse {index}, transparent={transparent}"
+            );
+        }
+        let [saved, reused] = renderer.history.patch_counts;
+        assert!(saved >= 2 && reused >= 3, "saved {saved}, reused {reused}");
+    }
     Ok(())
 }

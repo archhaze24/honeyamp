@@ -5,7 +5,8 @@ use honeyamp_damage::{Rect, Repaint};
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLDevice,
-    MTLOrigin, MTLPixelFormat, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
+    MTLOrigin, MTLPixelFormat, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor,
+    MTLTextureUsage,
 };
 use std::ptr::NonNull;
 use std::sync::{
@@ -36,6 +37,9 @@ pub(crate) fn time_command(
 #[derive(Default)]
 pub(crate) struct History {
     frames: honeyamp_damage::History<Texture>,
+    backdrop: honeyamp_damage::BackdropCache<Texture>,
+    #[cfg(test)]
+    pub(crate) patch_counts: [usize; 2],
     failed: Arc<AtomicBool>,
 }
 
@@ -52,6 +56,7 @@ impl History {
 
     pub fn clear(&mut self) {
         self.frames.clear();
+        self.backdrop.clear();
     }
 
     pub fn plan(
@@ -70,10 +75,11 @@ impl History {
             || output.sampleCount() != 1
             || output.pixelFormat() != MTLPixelFormat::BGRA8Unorm
         {
+            self.backdrop.clear();
             self.frames.full_draw(screen);
             return None;
         }
-        self.frames.plan(scene, screen, atlas, || {
+        let plan = self.frames.plan(scene, screen, atlas, || {
             let descriptor = MTLTextureDescriptor::new();
             // SAFETY: Use the dimensions of the existing drawable on this device.
             unsafe {
@@ -84,7 +90,36 @@ impl History {
             descriptor.setStorageMode(MTLStorageMode::Private);
             descriptor.setUsage(MTLTextureUsage::RenderTarget);
             device.newTextureWithDescriptor(&descriptor)
-        })
+        });
+        if plan.as_ref().and_then(Repaint::damage).is_none() {
+            self.backdrop.clear();
+        }
+        plan
+    }
+
+    pub fn backdrop(
+        &mut self,
+        scene: &Scene,
+        damage: &honeyamp_damage::Damage,
+        device: &ProtocolObject<dyn MTLDevice>,
+        atlas: &honeyamp_damage::AtlasChanges,
+    ) -> Option<honeyamp_damage::Backdrop<Texture>> {
+        let patch = self.backdrop.prepare(scene, damage, atlas, |area| {
+            let descriptor = MTLTextureDescriptor::new();
+            // SAFETY: Each dimension is bounded by the current drawable.
+            unsafe {
+                descriptor.setWidth(area.width() as usize);
+                descriptor.setHeight(area.height() as usize);
+            }
+            descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+            descriptor.setStorageMode(MTLStorageMode::Private);
+            device.newTextureWithDescriptor(&descriptor)
+        });
+        #[cfg(test)]
+        if let Some(layer) = &patch {
+            self.patch_counts[usize::from(!layer.capture)] += 1;
+        }
+        patch
     }
 
     pub fn finish(
@@ -93,21 +128,17 @@ impl History {
         output: &Texture,
         buffer: &ProtocolObject<dyn MTLCommandBuffer>,
     ) -> bool {
-        let Some(blit) = buffer.blitCommandEncoder() else {
-            return false;
-        };
         // A newly acquired drawable has no usable history. Copy one complete
         // image after all the changed regions have been rendered in place.
         let origin = MTLOrigin { x: 0, y: 0, z: 0 };
-        let size = MTLSize { width: output.width(), height: output.height(), depth: 1 };
-        // SAFETY: The texture was allocated for this drawable's dimensions and
-        // format. The same command queue orders draws, copies and later updates.
-        unsafe {
-            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-                repaint.retained(), 0, 0, origin, size, output, 0, 0, origin,
-            );
+        let size = MTLSize {
+            width: output.width(),
+            height: output.height(),
+            depth: 1,
+        };
+        if !copy(buffer, repaint.retained(), origin, output, origin, size) {
+            return false;
         }
-        blit.endEncoding();
         let failed = self.failed.clone();
         let block = RcBlock::new(
             move |command: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
@@ -123,4 +154,55 @@ impl History {
         }
         true
     }
+}
+
+pub(crate) fn move_patch(
+    layer: &honeyamp_damage::Backdrop<Texture>,
+    target: &ProtocolObject<dyn MTLTexture>,
+    buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+) -> bool {
+    let area = layer.region;
+    let screen = MTLOrigin {
+        x: area.x as usize,
+        y: area.y as usize,
+        z: 0,
+    };
+    let patch = MTLOrigin {
+        x: (area.x - layer.bounds.x) as usize,
+        y: (area.y - layer.bounds.y) as usize,
+        z: 0,
+    };
+    let size = MTLSize {
+        width: area.width() as usize,
+        height: area.height() as usize,
+        depth: 1,
+    };
+    if layer.capture {
+        copy(buffer, target, screen, &layer.texture, patch, size)
+    } else {
+        copy(buffer, &layer.texture, patch, target, screen, size)
+    }
+}
+
+fn copy(
+    buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+    source: &ProtocolObject<dyn MTLTexture>,
+    start: MTLOrigin,
+    target: &ProtocolObject<dyn MTLTexture>,
+    end: MTLOrigin,
+    size: MTLSize,
+) -> bool {
+    let Some(blit) = buffer.blitCommandEncoder() else {
+        return false;
+    };
+    // SAFETY: Both textures use the drawable's single-sample BGRA format.
+    // The full image matches its destination. A patch contains its scissor.
+    // The same command queue orders draws, copies and later updates.
+    unsafe {
+        blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+            source, 0, 0, start, size, target, 0, 0, end,
+        );
+    }
+    blit.endEncoding();
+    true
 }
