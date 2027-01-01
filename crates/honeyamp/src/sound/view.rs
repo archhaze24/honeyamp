@@ -227,6 +227,19 @@ impl SoundWindow {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
+        // The same handlers read the live control on press and release.
+        // Adjusting a value should not force a draw just to route key-up.
+        window.set_stable_key_target(|window, cx| {
+            let root = window.root::<SoundRoot>()??;
+            let view = &root.read(cx).0;
+            let sound = view.read(cx);
+            (sound.adjusting
+                && sound.handle.is_focused(window)
+                && !sound.has_sheet()
+                && !sound.dismissing
+                && sound.closing.is_none())
+            .then(|| view.entity_id())
+        });
         cx.observe_global::<app::AppState>(|view, _| view.keys = WindowKeys::default()).detach();
         cx.observe_window_activation(window, |view, _, _| view.keys = WindowKeys::default()).detach();
         cx.observe_global_in::<Sound>(window, |view, window, cx| {
