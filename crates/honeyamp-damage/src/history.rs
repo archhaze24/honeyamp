@@ -42,6 +42,36 @@ impl<T: Clone> History<T> {
         self.image = None;
     }
 
+    /// Present directly through a compositor that retains unchanged pixels.
+    /// Redraw the entire window for None. For Some, redraw every pixel in
+    /// the returned regions and no others. Skip presentation for an empty
+    /// list. Clear the history if drawing or presentation fails.
+    pub fn present_regions(&mut self, scene: &Scene, screen: Rect, atlas: &AtlasChanges) -> Option<Damage> {
+        self.image = None;
+        self.ready = false;
+        let (probe, damage) = self.compare(scene, screen, atlas);
+        super::measure::record(probe, screen, damage.as_ref().map_err(|&why| why));
+        damage.ok()
+    }
+
+    fn compare(
+        &mut self,
+        scene: &Scene,
+        screen: Rect,
+        atlas: &AtlasChanges,
+    ) -> (Option<super::measure::Probe>, Result<Damage, &'static str>) {
+        let mut probe = self.tracker.policy.traced().then(super::measure::begin).flatten();
+        let uploads = atlas.since(std::mem::replace(&mut self.atlas_revision, atlas.revision));
+        if self.tracker.screen != Some(screen) {
+            self.clear();
+        }
+        let damage = self.tracker.diff(screen, scene, uploads, probe.as_mut());
+        if self.tracker.screen.is_none() {
+            self.clear();
+        }
+        (probe, damage)
+    }
+
     /// The first small update seeds the texture with a complete frame.
     /// A larger change or an atlas reset needs a fresh baseline.
     pub fn plan(
@@ -51,15 +81,7 @@ impl<T: Clone> History<T> {
         atlas: &AtlasChanges,
         allocate: impl FnOnce() -> Option<T>,
     ) -> Option<Repaint<T>> {
-        let mut probe = self.tracker.policy.traced().then(super::measure::begin).flatten();
-        let uploads = atlas.since(std::mem::replace(&mut self.atlas_revision, atlas.revision));
-        if self.tracker.screen != Some(screen) {
-            self.clear();
-        }
-        let mut damage = self.tracker.diff(screen, scene, uploads, probe.as_mut());
-        if self.tracker.screen.is_none() {
-            self.clear();
-        }
+        let (probe, mut damage) = self.compare(scene, screen, atlas);
         // Keep the allocation across scrolling and atlas uploads, but don't
         // copy full frames while the entire window keeps changing.
         let previous = if damage.is_ok() {

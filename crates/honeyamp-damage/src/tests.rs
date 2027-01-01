@@ -285,6 +285,56 @@ fn path_damage_tracks_geometry_fill_mask_and_order() {
 }
 
 #[test]
+fn flip_presentation_rebuilds_every_dirty_pixel_even_when_buffers_rotate() {
+    let mut history = History::<u8>::default();
+    WindowPolicy::claim().enable(true);
+    let mut atlas = AtlasChanges::default();
+    let screen = Rect::screen(120, 64);
+    let mut scene = Scene::default();
+    let mut displayed = vec![0; screen.area() as usize];
+    let pixels = |area: Rect| {
+        (area.y..area.bottom).flat_map(move |y| (area.x..area.right).map(move |x| (y * screen.width() + x) as usize))
+    };
+    for (i, x) in [5, 6, 74, 74, 8, 24, 36, 28, 29, 95].into_iter().enumerate() {
+        if i == 4 {
+            atlas.invalidate();
+        }
+        if i == 7 {
+            history.clear();
+        }
+        scene.quads.clear();
+        scene.quads.push(sample(x as f32, 4., 0xffffff));
+        let mut frame = vec![0; displayed.len()];
+        for pixel in pixels(rect(x, 4, 16, 24)) {
+            frame[pixel] = 1;
+        }
+        let damage = history.present_regions(&scene, screen, &atlas);
+        assert_eq!(damage.is_none(), matches!(i, 0 | 4 | 7));
+        if let Some(damage) = damage {
+            // Previous buffer contents are undefined. Only completely
+            // repainted rectangles can replace the displayed pixels.
+            assert_eq!(damage.changed.is_empty(), i == 3);
+            let mut back = vec![2; displayed.len()];
+            for r in damage.changed {
+                for pixel in pixels(r) {
+                    assert_eq!(back[pixel], 2);
+                    back[pixel] = frame[pixel];
+                    displayed[pixel] = back[pixel];
+                }
+            }
+        } else {
+            displayed.clone_from(&frame);
+        }
+        assert_eq!(displayed, frame);
+    }
+    let seed = history.plan(&scene, screen, &atlas, || Some(1)).unwrap();
+    assert!(seed.damage().is_none());
+    assert!(history.present_regions(&scene, screen, &atlas).unwrap().changed.is_empty());
+    assert!(history.plan(&scene, screen, &atlas, || Some(2)).unwrap().damage().is_none());
+    assert!(history.present_regions(&scene, Rect::screen(240, 128), &atlas).is_none());
+}
+
+#[test]
 fn reuse_allocations_but_never_pixels_after_a_full_draw_or_resize() {
     let mut history = History::default();
     let policy = WindowPolicy::claim();

@@ -177,7 +177,8 @@ impl Rect {
     }
 }
 
-const MAX_REGIONS: usize = 12;
+/// Largest list of disjoint regions in a partial frame.
+pub const MAX_REGIONS: usize = 12;
 
 /// Scissors cannot overlap, including where two moving objects cross.
 pub struct Damage {

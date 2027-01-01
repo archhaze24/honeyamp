@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Direct3D11::{D3D11_RLDO_DETAIL, ID3D11Debug};
 use windows::{
     Win32::{
-        Foundation::HWND,
+        Foundation::{HWND, RECT, S_OK},
         Graphics::{
             Direct3D::{D3D_PRIMITIVE_TOPOLOGY, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
             Direct3D11::{
@@ -55,8 +55,9 @@ use windows::{
                     DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT,
                     DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_D32_FLOAT, DXGI_SAMPLE_DESC,
                 },
-                DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
-                DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_ERROR_INVALID_CALL, DXGI_ERROR_UNSUPPORTED,
+                DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
+                DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
                 DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIDevice, IDXGIFactory6,
                 IDXGISwapChain1,
             },
@@ -69,6 +70,9 @@ use crate::FontRenderingParams;
 use crate::directx_atlas::DirectXAtlas;
 use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
 use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
+
+#[cfg(test)]
+mod partial_tests;
 
 const RENDER_TARGET_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
@@ -105,6 +109,7 @@ pub(crate) struct DirectXRendererDevices {
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
     device_context1: Option<ID3D11DeviceContext1>,
+    partial_present: Option<crate::retained::PartialPresent>,
     dxgi_device: Option<IDXGIDevice>,
     annotation: Option<ID3DUserDefinedAnnotation>,
 }
@@ -186,6 +191,9 @@ impl DirectXRendererDevices {
             dxgi_factory: dxgi_factory.clone(),
             device: device.clone(),
             device_context: device_context.clone(),
+            partial_present: device_context1
+                .as_ref()
+                .and_then(|ctx| crate::retained::PartialPresent::new(device, ctx)),
             device_context1,
             dxgi_device,
             annotation,
@@ -250,13 +258,15 @@ impl D3D11Renderer {
         self.atlas.clone()
     }
 
-    fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32) -> Result<()> {
+    fn pre_draw(
+        &self,
+        clear_color: &[f32; 4],
+        depth_scale: f32,
+        dirty: Option<&[RECT]>,
+    ) -> Result<()> {
         let resources = self.resources.as_ref().expect("resources missing");
-        let device_context = &self
-            .devices
-            .as_ref()
-            .expect("devices missing")
-            .device_context;
+        let devices = self.devices.as_ref().expect("devices missing");
+        let device_context = &devices.device_context;
         let FontRenderingParams {
             gamma_ratios,
             grayscale_enhanced_contrast,
@@ -277,22 +287,24 @@ impl D3D11Renderer {
             }],
         )?;
         unsafe {
-            device_context.ClearRenderTargetView(
-                resources
-                    .render_target_view
+            let target = resources
+                .render_target_view
+                .as_ref()
+                .context("missing render target view")?;
+            let depth = resources
+                .depth_stencil_view
+                .as_ref()
+                .context("missing depth stencil view")?;
+            if let Some(regions) = dirty {
+                devices
+                    .partial_present
                     .as_ref()
-                    .context("missing render target view")?,
-                clear_color,
-            );
-            device_context.ClearDepthStencilView(
-                resources
-                    .depth_stencil_view
-                    .as_ref()
-                    .context("missing depth stencil view")?,
-                D3D11_CLEAR_DEPTH.0,
-                0.0,
-                0,
-            );
+                    .context("missing partial clear support")?
+                    .clear(target, depth, clear_color, regions);
+            } else {
+                device_context.ClearRenderTargetView(target, clear_color);
+                device_context.ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH.0, 0.0, 0);
+            }
             device_context.OMSetRenderTargets(
                 Some(slice::from_ref(&resources.render_target_view)),
                 resources.depth_stencil_view.as_ref(),
@@ -324,6 +336,9 @@ impl D3D11Renderer {
                 .swap_chain
                 .Present(0, DXGI_PRESENT(0))
         };
+        if result != S_OK {
+            self.history.clear();
+        }
         result.ok().context("Presenting swap chain failed")
     }
 
@@ -433,26 +448,78 @@ impl D3D11Renderer {
         }
         let resources = self.resources.as_ref().context("missing resources")?;
         let devices = self.devices.as_ref().context("missing devices")?;
+        let screen = honeyamp_damage::Rect::screen(self.width, self.height);
+        let frame_time = honeyamp_damage::measure::Frame::begin();
+        if devices.partial_present.is_some() && resources.clipped.is_some() {
+            if let Some(damage) = self
+                .history
+                .present_regions(scene, screen, &self.atlas.changes())
+            {
+                return self.draw_dirty(scene, background_appearance, &damage, frame_time);
+            }
+            self.render(scene, background_appearance, None, None)?;
+            return frame_time.present(|| self.present());
+        }
         let output = resources
             .render_target
             .as_ref()
             .context("missing render target")?
             .clone();
-        let screen = honeyamp_damage::Rect::screen(self.width, self.height);
-        let frame_time = honeyamp_damage::measure::Frame::begin();
         let repaint = self.history.plan(scene, screen, &self.atlas.changes(), || {
             resources.clipped.as_ref()?;
             crate::retained::allocate(&devices.device, &output, screen)
         });
         let damage = repaint.as_ref().and_then(honeyamp_damage::Repaint::damage);
         honeyamp_damage::Damage::with_visible(scene, damage, |visible| {
-            self.render(visible, background_appearance, damage)
+            self.render(visible, background_appearance, damage, None)
         })?;
         if let Some(repaint) = &repaint {
             let devices = self.devices.as_ref().context("missing devices")?;
             crate::retained::finish(&devices.device_context, repaint, &output);
         }
         frame_time.present(|| self.present())
+    }
+
+    fn draw_dirty(
+        &mut self,
+        scene: &Scene,
+        background_appearance: WindowBackgroundAppearance,
+        damage: &honeyamp_damage::Damage,
+        frame_time: honeyamp_damage::measure::Frame,
+    ) -> Result<()> {
+        // Present1 interprets a zero count as a full update. Do not flip
+        // an unchanged frame or expose an uninitialized back buffer.
+        if damage.changed.is_empty() {
+            return Ok(());
+        }
+        let mut storage = [RECT::default(); honeyamp_damage::MAX_REGIONS];
+        let rects = &mut storage[..damage.changed.len()];
+        for (dest, &rect) in rects.iter_mut().zip(&damage.changed) {
+            *dest = crate::retained::region(rect);
+        }
+        honeyamp_damage::Damage::with_visible(scene, Some(damage), |visible| {
+            self.render(visible, background_appearance, Some(damage), Some(rects))
+        })?;
+        let chain = &self
+            .resources
+            .as_ref()
+            .context("missing resources")?
+            .swap_chain;
+        let status = frame_time.present(|| crate::retained::present(chain, rects));
+        if status != S_OK {
+            self.history.clear();
+        }
+        if status == DXGI_ERROR_INVALID_CALL || status == DXGI_ERROR_UNSUPPORTED {
+            // Retry from a complete scene. Never pass a partly written
+            // back buffer to Present if this driver declines Present1.
+            self.devices
+                .as_mut()
+                .context("missing devices")?
+                .partial_present = None;
+            self.render(scene, background_appearance, None, None)?;
+            return self.present();
+        }
+        status.ok().context("Presenting dirty rectangles failed")
     }
 
     /// Clear the render target for `background_appearance` and encode every
@@ -465,6 +532,7 @@ impl D3D11Renderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
         damage: Option<&honeyamp_damage::Damage>,
+        dirty: Option<&[RECT]>,
     ) -> Result<()> {
         let depth_scale = quad_depth_scale(scene.quads.len());
         self.pre_draw(
@@ -473,6 +541,7 @@ impl D3D11Renderer {
                 _ => [0.0f32; 4],
             },
             depth_scale,
+            dirty,
         )?;
         self.upload_scene_buffers(scene)?;
 
@@ -609,7 +678,9 @@ impl D3D11Renderer {
             !self.skip_draws,
             "render_to_image unavailable while recovering from a lost device"
         );
-        self.render(scene, background_appearance, None)?;
+        // This readback overwrites the whole flip buffer without presenting it.
+        self.history.clear();
+        self.render(scene, background_appearance, None, None)?;
 
         let devices = self.devices.as_ref().context("devices missing")?;
         let device = &devices.device;
