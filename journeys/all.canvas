@@ -6408,7 +6408,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Focus a station\n\n`↓ then ↑`\n\nThe user moves down from a station to the covers and back up.\n\n**Response** The outline narrows to a square and widens again.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-station-home.gif) · [[service#U63|U63]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L331) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
+      "text": "### Focus a station\n\n`↓ then ↑`\n\nTo check the outline, move down to a cover and back up.\n\n**Response** The selection outline fits the cover, then the station. Playback stays unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-station-home.gif) · [[service#U63|U63]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L352) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
     },
     {
       "id": "U58",

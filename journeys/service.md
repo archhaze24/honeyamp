@@ -1119,15 +1119,15 @@ Motion without a recording · Press Shift+Tab in the first of six fields. The bu
 
 `↓ then ↑`
 
-**Start** Service home.
+**Start** Install Yandex Music in Settings → Plugins and sign in. In the main window, type `:source`, choose Yandex Music and press Enter. Press `g` then `o` for Home. Press the Home key to select My Wave.
 
-**Event** The user moves down from a station to the covers and back up.
+**Event** To check the outline, move down to a cover and back up.
 
-**Response** The outline narrows to a square and widens again.
+**Response** The selection outline fits the cover, then the station. Playback stays unchanged.
 
-**Check** Selecting the card alone keeps it idle. Enter or Play starts it. After a temporary connection failure, Stop during the first two seconds cancels the next attempt.
+**Check** Enter starts radio. Space pauses it. The card edges stay clear. After a temporary connection failure, press `,` then `x` within two seconds to cancel the retry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L331) · [move](commands.md#move) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L352) · [move](commands.md#move) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
 
 - Demo · [Focus moves from the station card to the playlist and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-station-home.gif)
 

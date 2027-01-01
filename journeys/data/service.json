@@ -281,16 +281,16 @@
       "box": [-640, 1620, 452, 358],
       "color": "6",
       "title": "Focus a station",
-      "trigger": "The user moves down from a station to the covers and back up.",
-      "state": "Service home.",
-      "response": "The outline narrows to a square and widens again.",
-      "check": "Selecting the card alone keeps it idle. Enter or Play starts it. After a temporary connection failure, Stop during the first two seconds cancels the next attempt.",
+      "trigger": "To check the outline, move down to a cover and back up.",
+      "state": "Install Yandex Music in Settings → Plugins and sign in. In the main window, type `:source`, choose Yandex Music and press Enter. Press `g` then `o` for Home. Press the Home key to select My Wave.",
+      "response": "The selection outline fits the cover, then the station. Playback stays unchanged.",
+      "check": "Enter starts radio. Space pauses it. The card edges stay clear. After a temporary connection failure, press `,` then `x` within two seconds to cancel the retry.",
       "keys": "↓ then ↑",
       "commands": [
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L331",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L352",
       "see": [
         "yandex"
       ],

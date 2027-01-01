@@ -41,7 +41,7 @@ fn crop(pixels: &[u8]) -> Option<Arc<RenderImage>> {
     images::render_image(ROWS as u32, ROWS as u32, crop.collect())
 }
 
-// Eight fields per palette, 480 KiB of RGBA plus 112.5 KiB of square crops. The
+// Eight fields per palette, 500 KiB of RGBA plus 112.5 KiB of square crops. The
 // compositor interpolates adjacent fields without uploading pixels per frame.
 const FRAMES: usize = 8;
 const WIDTH: usize = 256;
@@ -133,8 +133,28 @@ fn field(colors: CoverColors, frame: usize) -> Vec<u8> {
     pixels
 }
 
-fn texture(rgba: Vec<u8>, cx: &App) -> Option<Arc<RenderImage>> {
-    let image = images::render_image(WIDTH as u32, ROWS as u32, rgba)?;
+// Linear filtering at the card edge can sample an adjacent image in the atlas.
+// Repeat the outer texel on each side and draw only the original field.
+fn padded(pixels: &[u8]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity((WIDTH + 2) * (ROWS + 2) * 4);
+    let (rows, _) = pixels.as_chunks::<{ WIDTH * 4 }>();
+    for y in 0..ROWS + 2 {
+        let row = &rows[y.saturating_sub(1).min(ROWS - 1)];
+        rgba.extend_from_slice(&row[..4]);
+        rgba.extend_from_slice(row);
+        rgba.extend_from_slice(&row[row.len() - 4..]);
+    }
+    rgba
+}
+
+fn texture_bounds(card: Bounds<Pixels>) -> Bounds<Pixels> {
+    let x = card.size.width / WIDTH as f32;
+    let y = card.size.height / ROWS as f32;
+    card.extend(gpui::Edges { left: x, right: x, top: y, bottom: y })
+}
+
+fn texture(pixels: &[u8], cx: &App) -> Option<Arc<RenderImage>> {
+    let image = images::render_image((WIDTH + 2) as u32, (ROWS + 2) as u32, padded(pixels))?;
     ImageStore::track(cx, &image);
     Some(image)
 }
@@ -152,7 +172,7 @@ impl Aurora {
             let image = crop(&pixels)?;
             ImageStore::track(cx, &image);
             self.thumbnails[index] = Some(image);
-            self.frames[index] = texture(pixels, cx);
+            self.frames[index] = texture(&pixels, cx);
         }
         if round { self.thumbnails[index].as_ref() } else { self.frames[index].as_ref() }
     }
@@ -198,16 +218,17 @@ impl Light {
 
     fn paint(&self, active: Option<bool>, round: bool, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let radius = if round { bounds.size.width.min(bounds.size.height) * 0.5 } else { px(INNER_RADIUS) };
+        let image_bounds = if round { bounds } else { texture_bounds(bounds) };
         let draw = |window: &mut Window, image: &Arc<RenderImage>, opacity: f32| {
             window.with_element_opacity(Some(opacity), |window| {
-                let _ = window.paint_image(bounds, bounds, Corners::all(radius), image.clone(), 0, false);
+                let _ = window.paint_image(bounds, image_bounds, Corners::all(radius), image.clone(), 0, false);
             });
         };
         let dim = |window: &mut Window, intensity: f32| {
             window.paint_quad(fill(bounds, Rgb::hex(0x100b21).alpha(1. - intensity)).corner_radii(radius));
         };
         let Some(playing) = active else {
-            if let Some(poster) = self.poster.get_or_init(|| texture(field(DEFAULT, 0), cx)) {
+            if let Some(poster) = self.poster.get_or_init(|| texture(&field(DEFAULT, 0), cx)) {
                 draw(window, poster, 1.);
             }
             dim(window, 0.87);
@@ -465,6 +486,41 @@ mod tests {
             assert_eq!(glow.bottom(), card.bottom());
         }
         assert!(super::glow_bounds(card, card.bottom()).is_none());
+    }
+
+    #[test]
+    fn station_fills_every_edge_of_the_texture_with_its_own_pixels() {
+        use super::{ROWS, WIDTH};
+        for phase in 0..super::FRAMES {
+            let pixels = field(super::DEFAULT, phase);
+            let image = super::padded(&pixels);
+            assert_eq!(image.len(), (WIDTH + 2) * (ROWS + 2) * 4);
+            for (i, pixel) in image.as_chunks::<4>().0.iter().enumerate() {
+                let x = (i % (WIDTH + 2)).clamp(1, WIDTH) - 1;
+                let y = (i / (WIDTH + 2)).clamp(1, ROWS) - 1;
+                let offset = (y * WIDTH + x) * 4;
+                assert_eq!(pixel, &pixels[offset..offset + 4]);
+            }
+        }
+    }
+
+    #[test]
+    fn station_clips_the_padding_without_moving_the_ribbon() {
+        use gpui::{Bounds, point, px, size};
+        for (width, height) in [(240., 106.), (786.5, 142.), (1921.25, 203.), (4096., 284.)] {
+            let card = Bounds::new(point(px(308.75), px(45.25)), size(px(width), px(height)));
+            let image = super::texture_bounds(card);
+            assert_eq!(card.intersect(&image), card);
+            // GPUI rounds the visible part to a whole number of source texels.
+            for (inset, visible, total, count) in [
+                (card.left() - image.left(), card.size.width, image.size.width, super::WIDTH),
+                (card.top() - image.top(), card.size.height, image.size.height, super::ROWS),
+            ] {
+                let source = (count + 2) as f32;
+                assert_eq!((inset / total * source).round(), 1.);
+                assert_eq!((visible / total * source).round(), count as f32);
+            }
+        }
     }
 
     #[test]
