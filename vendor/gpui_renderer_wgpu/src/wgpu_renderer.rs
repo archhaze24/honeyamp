@@ -142,11 +142,7 @@ struct WgpuPipelines {
 /// One frame allocation of instance data, ready to bind.
 struct InstanceBinding {
     bind_group: wgpu::BindGroup,
-    /// Index of the allocation's first instance within the bound data. Always
-    /// zero on the storage-buffer path, where the binding offset already
-    /// positions the array; on the texture path the shader indexes the
-    /// shared instance texture absolutely, so draws must offset their
-    /// instance (or vertex) ranges by this value.
+    /// First record within the bound buffer or texture.
     first_instance: u32,
 }
 
@@ -154,13 +150,6 @@ struct PathTileBinding {
     tiles: InstanceBinding,
     paint_base: u32,
     curve_base: u32,
-}
-
-/// Where one array of instance data was written this frame.
-struct InstanceAllocation {
-    offset: u64,
-    size: u64,
-    first_instance: u32,
 }
 
 struct InstanceBindings {
@@ -196,6 +185,48 @@ enum InstanceData {
     },
 }
 
+/// Both groups address the entire allocation. Replacing the buffer or
+/// texture replaces its groups too, including during device recovery.
+struct BoundInstanceData {
+    data: InstanceData,
+    primitives: wgpu::BindGroup,
+    path_tiles: wgpu::BindGroup,
+}
+
+impl InstanceData {
+    fn bind(self, device: &wgpu::Device, layouts: &WgpuBindGroupLayouts) -> BoundInstanceData {
+        let entry = |binding| wgpu::BindGroupEntry {
+            binding,
+            resource: match &self {
+                Self::Storage(buffer) => buffer.as_entire_binding(),
+                Self::Texture { view, .. } => wgpu::BindingResource::TextureView(view),
+            },
+        };
+        let primitives = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("instances_bind_group"),
+            layout: &layouts.instances,
+            entries: &[entry(0)],
+        });
+        // The three read-only arrays share the buffer. The texture shader
+        // reads all three through the same texture binding.
+        let count = if matches!(self, Self::Storage(_)) {
+            3
+        } else {
+            1
+        };
+        let path_tiles = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("path_tiles_bind_group"),
+            layout: &layouts.path_tiles,
+            entries: &[entry(0), entry(1), entry(2)][..count],
+        });
+        BoundInstanceData {
+            data: self,
+            primitives,
+            path_tiles,
+        }
+    }
+}
+
 /// GPU resources that must be dropped together during device recovery.
 struct WgpuResources {
     device: Arc<wgpu::Device>,
@@ -206,7 +237,7 @@ struct WgpuResources {
     atlas_texture_bind_groups: FxHashMap<AtlasTextureId, CachedTextureBindGroup>,
     globals_buffer: wgpu::Buffer,
     globals_bind_group: wgpu::BindGroup,
-    instance_data: InstanceData,
+    instances: BoundInstanceData,
 }
 
 struct CachedTextureBindGroup {
@@ -220,7 +251,6 @@ struct WgpuRendererCore {
     gamma_offset: u64,
     instance_data_capacity: u64,
     max_instance_data_size: u64,
-    instance_data_alignment: u64,
     uses_texture_instance_data: bool,
     rendering_params: RenderingParameters,
     is_bgr: bool,
@@ -1267,45 +1297,35 @@ impl WgpuRendererCore {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let (
-            instance_data,
-            instance_data_capacity,
-            max_instance_data_size,
-            instance_data_alignment,
-        ) = if uses_texture_instance_data {
-            let max_texture_dimension = device.limits().max_texture_dimension_2d;
-            let max_instance_data_size = (u64::from(max_texture_dimension).pow(2)
-                * INSTANCE_TEXTURE_TEXEL_SIZE)
-                .min(MAX_INSTANCE_BUFFER_SIZE);
-            let initial_capacity = (2 * 1024 * 1024).min(max_instance_data_size);
-            let (instance_data, capacity) =
-                Self::create_instance_texture(&device, initial_capacity, max_texture_dimension);
-            (
-                instance_data,
-                capacity,
-                max_instance_data_size,
-                INSTANCE_TEXTURE_TEXEL_SIZE,
-            )
-        } else {
-            let max_buffer_size = device
-                .limits()
-                .max_buffer_size
-                .min(device.limits().max_storage_buffer_binding_size)
-                .min(MAX_INSTANCE_BUFFER_SIZE);
-            let initial_capacity = (2 * 1024 * 1024).min(max_buffer_size);
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("instance_buffer"),
-                size: initial_capacity,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            (
-                InstanceData::Storage(buffer),
-                initial_capacity,
-                max_buffer_size,
-                device.limits().min_storage_buffer_offset_alignment as u64,
-            )
-        };
+        let (instance_data, instance_data_capacity, max_instance_data_size) =
+            if uses_texture_instance_data {
+                let max_texture_dimension = device.limits().max_texture_dimension_2d;
+                let max_instance_data_size = (u64::from(max_texture_dimension).pow(2)
+                    * INSTANCE_TEXTURE_TEXEL_SIZE)
+                    .min(MAX_INSTANCE_BUFFER_SIZE);
+                let initial_capacity = (2 * 1024 * 1024).min(max_instance_data_size);
+                let (instance_data, capacity) =
+                    Self::create_instance_texture(&device, initial_capacity, max_texture_dimension);
+                (instance_data, capacity, max_instance_data_size)
+            } else {
+                let max_buffer_size = device
+                    .limits()
+                    .max_buffer_size
+                    .min(device.limits().max_storage_buffer_binding_size)
+                    .min(MAX_INSTANCE_BUFFER_SIZE);
+                let initial_capacity = (2 * 1024 * 1024).min(max_buffer_size);
+                let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("instance_buffer"),
+                    size: initial_capacity,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                (
+                    InstanceData::Storage(buffer),
+                    initial_capacity,
+                    max_buffer_size,
+                )
+            };
         let globals_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globals_bind_group"),
             layout: &bind_group_layouts.globals,
@@ -1328,6 +1348,7 @@ impl WgpuRendererCore {
                 },
             ],
         });
+        let instances = instance_data.bind(&device, &bind_group_layouts);
         let max_texture_size = device.limits().max_texture_dimension_2d;
 
         Self {
@@ -1340,13 +1361,12 @@ impl WgpuRendererCore {
                 atlas_texture_bind_groups: FxHashMap::default(),
                 globals_buffer,
                 globals_bind_group,
-                instance_data,
+                instances,
             },
             atlas,
             gamma_offset,
             instance_data_capacity,
             max_instance_data_size,
-            instance_data_alignment,
             uses_texture_instance_data,
             rendering_params,
             is_bgr: false,
@@ -1744,37 +1764,16 @@ impl WgpuRendererCore {
         instance_offset: &mut u64,
     ) -> Result<InstanceBindings> {
         Ok(InstanceBindings {
-            quads: self.write_instance_binding(
-                "quads_bind_group",
-                instance_offset,
-                &scene.quads,
-            )?,
-            shadows: self.write_instance_binding(
-                "shadows_bind_group",
-                instance_offset,
-                &scene.shadows,
-            )?,
+            quads: self.write_instance_binding(instance_offset, &scene.quads)?,
+            shadows: self.write_instance_binding(instance_offset, &scene.shadows)?,
             path_tiles: self.write_path_tiles(scene, instance_offset)?,
-            underlines: self.write_instance_binding(
-                "underlines_bind_group",
-                instance_offset,
-                &scene.underlines,
-            )?,
-            monochrome_sprites: self.write_instance_binding(
-                "monochrome_sprites_bind_group",
-                instance_offset,
-                &scene.monochrome_sprites,
-            )?,
-            subpixel_sprites: self.write_instance_binding(
-                "subpixel_sprites_bind_group",
-                instance_offset,
-                &scene.subpixel_sprites,
-            )?,
-            polychrome_sprites: self.write_instance_binding(
-                "polychrome_sprites_bind_group",
-                instance_offset,
-                &scene.polychrome_sprites,
-            )?,
+            underlines: self.write_instance_binding(instance_offset, &scene.underlines)?,
+            monochrome_sprites: self
+                .write_instance_binding(instance_offset, &scene.monochrome_sprites)?,
+            subpixel_sprites: self
+                .write_instance_binding(instance_offset, &scene.subpixel_sprites)?,
+            polychrome_sprites: self
+                .write_instance_binding(instance_offset, &scene.polychrome_sprites)?,
         })
     }
 
@@ -1906,21 +1905,15 @@ impl WgpuRendererCore {
     /// The alignment of an allocation of `byte_len` bytes of `stride`-sized
     /// records, and the bytes it takes up from that aligned offset.
     fn instance_allocation_layout(&self, stride: u64, byte_len: u64) -> (u64, u64) {
-        // wgpu rejects zero-sized bindings, so empty primitive arrays still
-        // reserve the 16-byte minimum.
-        let size = byte_len.max(16);
+        // Draws index whole records from zero. The texture must also
+        // start and end at a texel boundary to keep padding separate.
         if self.uses_texture_instance_data {
-            // The texture transport has no binding offset: the shader indexes
-            // the instance texture absolutely, so each allocation must start on
-            // a whole instance (a stride multiple) and a whole texel, and must
-            // end on a texel boundary so the zero padding of its final partial
-            // texel cannot overlap the next allocation.
             (
-                least_common_multiple(self.instance_data_alignment, stride),
-                size.next_multiple_of(INSTANCE_TEXTURE_TEXEL_SIZE),
+                least_common_multiple(INSTANCE_TEXTURE_TEXEL_SIZE, stride),
+                byte_len.next_multiple_of(INSTANCE_TEXTURE_TEXEL_SIZE),
             )
         } else {
-            (self.instance_data_alignment.max(1), size)
+            (stride, byte_len)
         }
     }
 
@@ -1946,7 +1939,7 @@ impl WgpuRendererCore {
         &mut self,
         instance_offset: &mut u64,
         instances: &[T],
-    ) -> Result<InstanceAllocation> {
+    ) -> Result<u32> {
         let data = unsafe { Self::instance_bytes(instances) };
         let stride = (std::mem::size_of::<T>() as u64).max(1);
         let (alignment, allocation_size) =
@@ -1958,63 +1951,29 @@ impl WgpuRendererCore {
         }
         *instance_offset = offset + allocation_size;
 
-        let first_instance = if self.uses_texture_instance_data {
-            u32::try_from(offset / stride).context("instance index exceeds u32 range")?
-        } else {
-            0
-        };
-
+        // Draws and path lookups index the buffer or texture absolutely.
+        let first = u32::try_from(offset / stride).context("instance index exceeds u32 range")?;
         let resources = self.resources();
         if !data.is_empty() {
-            match &resources.instance_data {
+            match &resources.instances.data {
                 InstanceData::Storage(buffer) => resources.queue.write_buffer(buffer, offset, data),
                 InstanceData::Texture { .. } => {
                     Self::write_instance_texture(resources, offset, data)
                 }
             }
         }
-        Ok(InstanceAllocation {
-            offset,
-            size: (data.len() as u64).max(16),
-            first_instance,
-        })
-    }
-
-    fn instance_binding_resource(
-        &self,
-        allocation: &InstanceAllocation,
-    ) -> wgpu::BindingResource<'_> {
-        match &self.resources().instance_data {
-            InstanceData::Storage(buffer) => wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                buffer,
-                offset: allocation.offset,
-                size: NonZeroU64::new(allocation.size),
-            }),
-            InstanceData::Texture { view, .. } => wgpu::BindingResource::TextureView(view),
-        }
+        Ok(first)
     }
 
     fn write_instance_binding<T>(
         &mut self,
-        label: &str,
         instance_offset: &mut u64,
         instances: &[T],
     ) -> Result<InstanceBinding> {
-        let allocation = self.write_instance_data(instance_offset, instances)?;
-        let resources = self.resources();
-        let bind_group = resources
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout: &resources.bind_group_layouts.instances,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.instance_binding_resource(&allocation),
-                }],
-            });
+        let first_instance = self.write_instance_data(instance_offset, instances)?;
         Ok(InstanceBinding {
-            bind_group,
-            first_instance: allocation.first_instance,
+            bind_group: self.resources().instances.primitives.clone(),
+            first_instance,
         })
     }
 
@@ -2037,51 +1996,16 @@ impl WgpuRendererCore {
             + self.instance_allocation_bound(&tile_data);
         self.reserve_instance_data(instance_offset, reserved)?;
 
-        let paints = self.write_instance_data(instance_offset, &paint_data)?;
-        let curves = self.write_instance_data(instance_offset, &curve_data)?;
-        let tiles = self.write_instance_data(instance_offset, &tile_data)?;
-
-        let resources = self.resources();
-        let bind_group = if self.uses_texture_instance_data {
-            resources
-                .device
-                .create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("path_tiles_bind_group"),
-                    layout: &resources.bind_group_layouts.path_tiles,
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: self.instance_binding_resource(&tiles),
-                    }],
-                })
-        } else {
-            resources
-                .device
-                .create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("path_tiles_bind_group"),
-                    layout: &resources.bind_group_layouts.path_tiles,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: self.instance_binding_resource(&tiles),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: self.instance_binding_resource(&curves),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: self.instance_binding_resource(&paints),
-                        },
-                    ],
-                })
-        };
+        let paint_base = self.write_instance_data(instance_offset, &paint_data)?;
+        let curve_base = self.write_instance_data(instance_offset, &curve_data)?;
+        let first_instance = self.write_instance_data(instance_offset, &tile_data)?;
         Ok(PathTileBinding {
             tiles: InstanceBinding {
-                bind_group,
-                first_instance: tiles.first_instance,
+                bind_group: self.resources().instances.path_tiles.clone(),
+                first_instance,
             },
-            paint_base: paints.first_instance,
-            curve_base: curves.first_instance,
+            paint_base,
+            curve_base,
         })
     }
 
@@ -2091,7 +2015,7 @@ impl WgpuRendererCore {
             width,
             height,
             ..
-        } = &resources.instance_data
+        } = &resources.instances.data
         else {
             return;
         };
@@ -2193,22 +2117,20 @@ impl WgpuRendererCore {
         // only subsequent writes land in the new allocation.
         let uses_texture_instance_data = self.uses_texture_instance_data;
         let resources = self.resources_mut();
-        if uses_texture_instance_data {
+        let (data, actual_capacity) = if uses_texture_instance_data {
             let max_texture_dimension = resources.device.limits().max_texture_dimension_2d;
-            let (instance_data, actual_capacity) =
-                Self::create_instance_texture(&resources.device, capacity, max_texture_dimension);
-            resources.instance_data = instance_data;
-            self.instance_data_capacity = actual_capacity;
+            Self::create_instance_texture(&resources.device, capacity, max_texture_dimension)
         } else {
-            resources.instance_data =
-                InstanceData::Storage(resources.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("instance_buffer"),
-                    size: capacity,
-                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
-            self.instance_data_capacity = capacity;
-        }
+            let buffer = resources.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("instance_buffer"),
+                size: capacity,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            (InstanceData::Storage(buffer), capacity)
+        };
+        resources.instances = data.bind(&resources.device, &resources.bind_group_layouts);
+        self.instance_data_capacity = actual_capacity;
         Ok(())
     }
 }

@@ -1,9 +1,10 @@
+// Modified for honeyamp. Address path records in a shared buffer.
 // Storage-buffer instance transport. Concatenated after `shaders.wgsl` on backends
 // with storage buffer support; `shaders_webgl.wgsl` is the WebGL2 counterpart that
 // decodes the same records from a texture instead.
 //
-// All buffers share `@group(1) @binding(0)` because each pipeline binds only the
-// buffer its own entry points read.
+// Each pipeline reads its own record type at binding 0. Draws start at the
+// first record for that type in the shared buffer.
 
 @group(1) @binding(0) var<storage, read> b_quads: array<Quad>;
 @group(1) @binding(0) var<storage, read> b_shadows: array<Shadow>;
@@ -28,11 +29,11 @@ fn load_path_tile(instance_id: u32) -> PathTile {
 }
 
 fn load_path_curve(index: u32) -> PathCurve {
-    return b_path_curves[index];
+    return b_path_curves[globals.path_curve_base + index];
 }
 
 fn load_path_paint(index: u32) -> PathPaint {
-    return b_path_paints[index];
+    return b_path_paints[globals.path_paint_base + index];
 }
 
 fn load_underline(instance_id: u32) -> Underline {
