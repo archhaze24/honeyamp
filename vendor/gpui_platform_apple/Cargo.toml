@@ -293,15 +293,6 @@ features = [
     "raw_value",
 ]
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dev-dependencies.objc2-core-video]
-version = "=0.3.2"
-features = [
-    "CVBuffer",
-    "CVImageBuffer",
-    "CVBase",
-]
-default-features = false
-
 [lints.cargo]
 unused_dependencies = "allow"
 
