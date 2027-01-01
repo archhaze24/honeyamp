@@ -146,7 +146,13 @@ impl Worker {
         })
     }
 
-    pub(crate) fn run(mut self, change: Change, cancelled: Arc<AtomicBool>) -> Result<Outcome> {
+    // Each playlist commits separately. Keep its revision pair even if a later operation fails.
+    pub(crate) fn run(
+        mut self,
+        change: Change,
+        cancelled: Arc<AtomicBool>,
+        refreshed: &mut Vec<(Pin, Pin)>,
+    ) -> Result<Outcome> {
         let db = open_registry().map_err(|_| Error::Denied)?;
         let automatic = change.automatic();
         let network = self.host.0.online.clone();
@@ -226,8 +232,14 @@ impl Worker {
                             if !active() {
                                 break;
                             }
-                            self.media
-                                .offline_if(&db, &grant, &active, |store| store.refresh(&pin, &pin.title, &tracks))?;
+                            match self
+                                .media
+                                .offline_if(&db, &grant, &active, |store| store.refresh(&pin, &pin.title, &tracks))
+                            {
+                                Ok(updated) => refreshed.push((pin, updated)),
+                                Err(Error::Invalid) => failed = true,
+                                Err(e) => return Err(e),
+                            }
                         }
                     }
                 }

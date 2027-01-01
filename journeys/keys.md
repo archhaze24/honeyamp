@@ -464,7 +464,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `gt · Enter · Esc`   [U73 · Open Offline](service.md#u73)
 - `Enter · Esc`   [U74 · Play available tracks](service.md#u74)
 - `, f · Tab · Enter`   [U75 · Search offline](service.md#u75)
-- `:network on · :data-saver on`   [U76 · Update a saved playlist](service.md#u76)
+- `:data-saver on · :network on`   [U76 · Update a saved playlist](service.md#u76)
 - `Shift+F10 · Enter`   [U77 · Remove an offline copy](service.md#u77)
 - `Tab · Enter · Esc`   [U78 · Choose what to keep](service.md#u78)
 - `L · P`   [U79 · Retry an edit after connecting](service.md#u79)

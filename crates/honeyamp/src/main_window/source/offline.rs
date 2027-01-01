@@ -6,7 +6,7 @@ use crate::api::offline::{Change, Library, Worker};
 use gpui::{App, AppContext, Task};
 use honeyamp_core::{
     net::{
-        offline::{Pin, Restriction},
+        offline::{Error, Pin, Restriction},
         playback::Remote,
     },
     player::Request as PlayerRequest,
@@ -34,6 +34,7 @@ pub(super) struct State {
     expiry: Option<Task<()>>,
     pub(super) menu: MenuHandle,
     pub(super) describing: bool,
+    pub(super) restore_tabs: bool,
     job: Option<Arc<AtomicBool>>,
     queued: VecDeque<Change>,
 }
@@ -47,6 +48,24 @@ impl Drop for State {
 impl State {
     pub(super) fn busy(&self) -> bool {
         self.job.is_some()
+    }
+
+    // Derive the button on the UI thread. A job can start or finish while the list loads.
+    pub(super) fn action(&self) -> Option<Item> {
+        let library = self.library.as_ref()?;
+        let (label, subtitle) = if self.busy() {
+            ("offline-cancel", None)
+        } else if library.lists.is_empty() {
+            return None;
+        } else {
+            let subtitle = if library.pending > library.restrictions.len() {
+                Some(tr("offline-incomplete").into())
+            } else {
+                (!library.restrictions.is_empty()).then(|| tr("offline-restricted").into())
+            };
+            ("offline-update", subtitle)
+        };
+        Some(folder(UPDATE.into(), Kind::Collection, tr(label).into(), subtitle))
     }
 
     fn queue_if_busy(&mut self, change: Change) -> Option<Change> {
@@ -178,7 +197,7 @@ fn folder(id: String, kind: Kind, title: String, subtitle: Option<String>) -> It
     }
 }
 
-fn render(library: &Library, req: &Request, busy: bool) -> Option<Reply> {
+fn render(library: &Library, req: &Request) -> Option<Reply> {
     let mut page: Page = serde_json::from_value(serde_json::json!({"items":[]})).ok()?;
     let available: HashSet<_> = library.available.iter().map(|t| t.id.as_str()).collect();
     let ready = |track: &Remote| available.contains(track.id.as_str());
@@ -195,15 +214,6 @@ fn render(library: &Library, req: &Request, busy: bool) -> Option<Reply> {
                 }
             }
             page.items.extend(library.available.iter().map(api::offline::item));
-            if !library.lists.is_empty() || busy {
-                let label = if busy { "offline-cancel" } else { "offline-update" };
-                let subtitle = if library.pending > library.restrictions.len() {
-                    Some(tr("offline-incomplete").into())
-                } else {
-                    (!library.restrictions.is_empty()).then(|| tr("offline-restricted").into())
-                };
-                page.items.push(folder(UPDATE.into(), Kind::Collection, tr(label).into(), subtitle));
-            }
         }
         Request::Detail { id, .. } => {
             let (pin, tracks) = library.lists.iter().find(|(pin, _)| pin.kind != Kind::Track && key(pin) == *id)?;
@@ -230,8 +240,7 @@ pub(super) fn load(
 ) -> (Result<Reply, String>, Option<Library>) {
     if local(req) {
         let data = worker.and_then(|worker| worker.discover(false));
-        let result =
-            data.as_ref().and_then(|lib| render(lib, req, busy)).ok_or_else(|| tr("offline-unavailable").into());
+        let result = data.as_ref().and_then(|lib| render(lib, req)).ok_or_else(|| tr("offline-unavailable").into());
         return (result, data);
     }
     let Some(worker) = worker.filter(|_| matches!(req, Request::Describe)) else {
@@ -294,6 +303,32 @@ impl Browser {
         self.retry = Some((Request::Browse { tab: TAB.into(), cursor: None }, None));
     }
 
+    pub(super) fn finish_offline_request(&mut self, generation: u64) {
+        if std::mem::take(&mut self.offline.describing) {
+            // Back or a new filter can supersede the descriptor before the online tabs arrive.
+            self.offline.restore_tabs = self.generation != generation && self.offline_only();
+        }
+    }
+
+    fn take_offline_reconnect(&mut self) -> bool {
+        self.in_flight.is_none() && !self.offline.busy() && std::mem::take(&mut self.offline.restore_tabs)
+    }
+
+    fn sync_offline_action(&mut self) {
+        for loc in self.current.iter_mut().chain(&mut self.history) {
+            if matches!(&loc.request, Request::Browse {tab, ..} if tab == TAB)
+                && let Some(hit) = &mut loc.native.filter
+            {
+                hit.invalidate_last_row();
+            }
+            if let Some(button) = loc.page.items.last_mut().filter(|row| row.id == UPDATE)
+                && let Some(action) = self.offline.action()
+            {
+                *button = action;
+            }
+        }
+    }
+
     pub(super) fn offline_only(&self) -> bool {
         self.descriptor.as_ref().is_some_and(|d| d.tabs.first().is_some_and(|tab| tab.id == TAB))
     }
@@ -307,13 +342,20 @@ impl MainWindow {
             // The old descriptor can omit Offline after losing its network token.
             // Replace it before restoring tabs, or the cursor jumps to another tab.
             self.fetch_source(Request::Describe, cx);
-        } else if !self.source.offline.busy()
-            && (self.source.offline_only() || needs_access)
-            && self.source.in_flight.is_none()
-        {
-            self.refresh_source(cx);
+        } else if self.source.offline_only() || needs_access {
+            self.source.offline.restore_tabs = true;
+            self.restore_offline_tabs(cx);
         } else if self.source.offline.busy() || self.source.offline.library.is_some() {
             self.change_offline(Change::Reconnect, cx);
+        }
+    }
+
+    pub(super) fn restore_offline_tabs(&mut self, cx: &mut Context<Self>) {
+        if self.source.take_offline_reconnect()
+            && super::super::setup::plugin_network(cx).allowed()
+            && self.source.selected == api::selected_source(cx)
+        {
+            self.refresh_source(cx);
         }
     }
 
@@ -344,6 +386,11 @@ impl MainWindow {
         let Some(session) = api::active_session(&id, cx) else { return };
         let Some(worker) = Worker::new(&id, cx) else { return };
         let automatic = change.automatic();
+        let failure = match change {
+            Change::Keep(_) => "offline-keep-failed",
+            Change::Remove(_) => "offline-remove-failed",
+            _ => "offline-incomplete",
+        };
         let removing = matches!(change, Change::Remove(_));
         let cached = matches!(&change, Change::Keep(item) if item.kind == Kind::Track &&
             self.source.offline.library.as_ref().is_some_and(|lib| lib.available.iter().any(|t| t.id == item.id)));
@@ -360,15 +407,22 @@ impl MainWindow {
         let stop = cancel.clone();
         let (tx, rx) = async_channel::bounded(1);
         let started = std::thread::Builder::new().name("offline-music".into()).spawn(move || {
-            let _ = tx.try_send(worker.run(change, stop));
+            let mut refreshed = Vec::new();
+            let result = worker.run(change, stop, &mut refreshed);
+            let _ = tx.try_send((result, refreshed));
         });
         if started.is_err() {
             self.source.offline.cancel();
-            self.notify_error(tr("offline-incomplete").into(), cx);
+            self.dismiss_offline_progress(cx);
+            self.notify_error(tr(failure).into(), cx);
             return;
         }
+        self.source.sync_offline_action();
+        if self.source.showing_offline() {
+            self.center.update(cx, |_, cx| cx.notify());
+        }
         cx.spawn(async move |this, cx| {
-            let outcome = rx.recv().await.ok();
+            let (outcome, refreshed) = rx.recv().await.unwrap_or_else(|_| (Err(Error::Incomplete), Vec::new()));
             let _ = this.update(cx, |this, cx| {
                 if !this.source.offline.job.as_ref().is_some_and(|job| Arc::ptr_eq(job, &cancel)) {
                     return;
@@ -379,7 +433,14 @@ impl MainWindow {
                     this.source.offline.cancel();
                     return;
                 }
-                if let Some(Ok(result)) = outcome {
+                for next in &mut this.source.offline.queued {
+                    if let Change::Remove(pin) = next
+                        && let Some((_, updated)) = refreshed.iter().find(|(old, _)| old == pin)
+                    {
+                        pin.clone_from(updated);
+                    }
+                }
+                if let Ok(result) = outcome {
                     this.source.offline.set(Some(result.library), cx);
                     if result.offer {
                         this.notify_plugin(tr("offline-offer").into(), false, cx);
@@ -390,7 +451,7 @@ impl MainWindow {
                     } else if !automatic {
                         this.notify_plugin(tr("offline-updated").into(), false, cx);
                     }
-                } else if matches!(outcome, Some(Err(honeyamp_core::net::offline::Error::Denied))) {
+                } else if matches!(outcome, Err(Error::Denied)) {
                     this.source.offline.queued.retain(|change| matches!(change, Change::Reconnect));
                     this.source.offline.set(None, cx);
                     if this.source.showing_offline() {
@@ -399,7 +460,7 @@ impl MainWindow {
                         this.notify_error(tr("offline-unavailable").into(), cx);
                     }
                 } else if !automatic {
-                    this.notify_error(tr("offline-incomplete").into(), cx);
+                    this.notify_error(tr(failure).into(), cx);
                 }
                 while !this.source.offline.busy() {
                     let Some(next) = this.source.offline.queued.pop_front() else { break };
@@ -424,8 +485,10 @@ impl MainWindow {
         if self.context_menu.as_ref().is_some_and(|menu| self.source.offline.menu.matches(menu)) {
             self.dismiss_menu(cx);
         }
+        self.source.sync_offline_action();
         self.source.invalidate_tabs(source, &[TAB]);
         cx.set_global(api::offline::Changed(source.clone()));
+        self.restore_offline_tabs(cx);
         if self.source.active
             && self.source.offline.library.is_some()
             && let Some((req, _)) = self.source.retry.as_ref().filter(|(req, _)| local(req))
@@ -540,11 +603,23 @@ impl MainWindow {
         if !self.source.showing_offline() {
             return false;
         }
+        let Some(item) = self.source.current.as_ref().and_then(|loc| loc.page.items.get(index)).cloned() else {
+            return true;
+        };
+        // Play in the original order. Queue commands still take just the highlighted track.
+        if item.kind == Kind::Track
+            && !matches!(cmd, Command::PlayNext | Command::QueueAdd)
+            && self.play_filtered(index, window, cx)
+        {
+            return true;
+        }
         let Some(loc) = &mut self.source.current else { return true };
-        let Some(item) = loc.page.items.get(index).cloned() else { return true };
         loc.select_item(index, cx);
         self.focus_grid(window, cx);
         if item.id == UPDATE {
+            if !matches!(cmd, Command::Activate | Command::Open) || self.source.offline.action().is_none() {
+                return true;
+            }
             if self.source.offline.job.is_some() {
                 self.stop_offline(cx);
             } else {
@@ -847,6 +922,81 @@ mod tests {
         assert!(!browser.stale_offline_page(&parent, browser.generation));
         browser.invalidate_tabs(&source, &[TAB]);
         assert!(browser.stale_offline_page(&detail, browser.generation));
+    }
+
+    #[test]
+    fn reconnect_waits_for_the_local_read_and_the_download_once() {
+        let mut b = super::super::tests::browser();
+        b.in_flight = Some(3);
+        b.offline.restore_tabs = true;
+        assert!(!b.take_offline_reconnect());
+        b.offline.job = Some(Arc::new(AtomicBool::new(false)));
+        b.in_flight = None;
+        assert!(!b.take_offline_reconnect());
+        b.offline.cancel();
+        assert!(b.take_offline_reconnect());
+        assert!(!b.take_offline_reconnect());
+    }
+
+    #[test]
+    fn back_during_reconnect_retries_the_descriptor_once_while_only_offline_is_visible() {
+        let mut b = super::super::tests::browser();
+        b.descriptor.as_mut().unwrap().tabs[0].id = TAB.into();
+        b.offline.describing = true;
+        let generation = b.generation;
+        b.cancel_requests();
+        b.finish_offline_request(generation);
+        assert!(b.take_offline_reconnect());
+        assert!(!b.offline.describing);
+        b.offline.describing = true;
+        b.finish_offline_request(b.generation);
+        assert!(!b.take_offline_reconnect());
+
+        b.descriptor.as_mut().unwrap().tabs[0].id = "songs".into();
+        b.offline.describing = true;
+        b.finish_offline_request(generation);
+        assert!(!b.take_offline_reconnect());
+    }
+
+    #[test]
+    fn a_slow_download_changes_the_action_in_the_filter_and_its_original_list() {
+        use super::super::tests::{browser, location};
+        let mut b = browser();
+        b.offline.library = Some(Library {
+            lists: vec![],
+            available: vec![],
+            can_pin: true,
+            pending: 2,
+            restrictions: HashMap::new(),
+            valid_until: 1,
+        });
+        let page = || {
+            let mut loc = location(1);
+            loc.request = Request::Browse { tab: TAB.into(), cursor: None };
+            loc.page.items = vec![
+                api::offline::item(&track("one")),
+                folder(
+                    UPDATE.into(),
+                    Kind::Collection,
+                    tr("offline-update").into(),
+                    Some(tr("offline-incomplete").into()),
+                ),
+            ];
+            loc
+        };
+        b.current = Some(page());
+        b.history.push(page());
+        b.offline.job = Some(Arc::new(AtomicBool::new(false)));
+        b.sync_offline_action();
+        for list in b.current.iter().chain(&b.history) {
+            assert_eq!(list.cursor, 1);
+            assert_eq!(list.page.items[0].id, "one");
+            let button = &list.page.items[1];
+            assert_eq!(button.title, tr("offline-cancel"));
+            assert!(button.subtitle.is_none());
+        }
+        b.offline.cancel();
+        assert!(b.offline.action().is_none());
     }
 
     #[test]

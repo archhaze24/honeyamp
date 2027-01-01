@@ -1134,7 +1134,13 @@ impl MainWindow {
         if refilter.is_some() {
             s.current = s.history.pop();
         }
-        s.history.clear();
+        if keep_offline {
+            // Esc must still reach the local list. Recheck its rows against the new grant on return.
+            s.history.retain(|loc| offline::local(&loc.request));
+            s.tab_changed_at = Some(s.generation);
+        } else {
+            s.history.clear();
+        }
         if let Some(loc) = &s.current {
             if matches!(loc.request, Request::Submit { .. }) {
                 self.source_tab(index, window, cx);
@@ -1403,7 +1409,13 @@ impl MainWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.in_flight = None;
-                    this.source.offline.describing = false;
+                    let same_source =
+                        api::selected_source(cx).as_ref() == Some(&id) && api::active_session(&id, cx) == Some(session);
+                    this.source.finish_offline_request(generation);
+                    if same_source && this.source.offline.restore_tabs {
+                        // Finish the local page (including any pending navigation) before describing the service.
+                        cx.defer_in(window, |this, _, cx| this.restore_offline_tabs(cx));
+                    }
                     this.source.opening_page = false;
                     this.source.catalog_pending = false;
                     this.source.prefetch = false;
@@ -1412,8 +1424,6 @@ impl MainWindow {
                         this.fetch_source_request(next, action, cx);
                         return;
                     }
-                    let same_source =
-                        api::selected_source(cx).as_ref() == Some(&id) && api::active_session(&id, cx) == Some(session);
                     let panel_closed = panel_page
                         && !this.source.current.as_ref().is_some_and(|l| l.more_tracks().as_ref() == Some(&req));
                     if this.source.generation != generation || !same_source || panel_closed {
@@ -1491,6 +1501,12 @@ impl MainWindow {
                             this.open_source_destination(&id, d, position, window, cx);
                         }
                         Ok(Reply::Page(mut page)) => {
+                            if matches!(req, Request::Browse { .. })
+                                && offline::local(&req)
+                                && let Some(action) = this.source.offline.action()
+                            {
+                                page.items.push(action);
+                            }
                             let opening = this.source.current.is_none() || this.source.position.is_some();
                             let recent_count = stream_likes::add_recent(&mut page, &this.source.listened.items);
                             if let Some((artist, album)) = this.source.release.take() {
