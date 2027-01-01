@@ -429,7 +429,7 @@
       "trigger": "Hold j to move down, then k to go back up. Use h and l to move across columns.",
       "state": "Track list.",
       "response": "The selection outline follows the cursor even when the next track starts. Hold a key to scroll. Columns fill from left to right.",
-      "check": "At either edge, h or l stops. Page Down moves up to ten rows. Resize and check your selection. Start a track and advance playback. The bars move to the next song. L still likes the selected one.",
+      "check": "At either edge, h or l stops. Page Down moves up to ten rows. Resize and check your selection. Start a track and advance playback. The shading and bold title move to the next song. Durations stay aligned. Shift+L still likes the selected song.",
       "keys": "h j k l · ← ↑ ↓ → · PgUp/Dn · Home · End",
       "commands": [
         "bottom",
@@ -562,8 +562,8 @@
       "title": "Pause after starting",
       "trigger": "The user presses Enter on a track, then Space.",
       "state": "Full list.",
-      "response": "The title and position change. On pause the bars beside the playing song become a pause icon. The spectrum settles into dots. Press Space to resume. Stop clears the icon.",
-      "check": "A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.",
+      "response": "The current song has a shaded row. On pause, a pause icon appears beside its duration and the spectrum in the player bar settles into dots. Press Space to resume. The icon disappears. Stop clears the shading.",
+      "check": "Check Recently played and Liked tracks. No bars appear beside the duration during playback. A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.",
       "keys": "Enter → Space",
       "commands": [
         "activate",

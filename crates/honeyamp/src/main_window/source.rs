@@ -3213,17 +3213,19 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         );
                     }
                     if playing.is_some() || playable && item.kind != Kind::Station {
+                        // Keep durations aligned when the row highlight takes the place of the play icon.
                         let glyph = match playing {
-                            Some(true) => Icon::Playing,
-                            Some(false) => Icon::Pause,
-                            None => Icon::Play,
+                            Some(true) => None,
+                            Some(false) => Some(Icon::Pause),
+                            None => Some(Icon::Play),
                         };
+                        let opacity = loading.map_or(1., |i| 1. - i.alpha);
                         row = row.child(
                             div()
                                 .relative()
                                 .flex_none()
                                 .size(px(14.))
-                                .child(icon(glyph, 12., accent).opacity(loading.map_or(1., |i| 1. - i.alpha)))
+                                .children(glyph.map(|kind| icon(kind, 12., accent).opacity(opacity)))
                                 .children(loading.map(|i| i.ring(14., accent).absolute().top_0().left_0())),
                         );
                     }
