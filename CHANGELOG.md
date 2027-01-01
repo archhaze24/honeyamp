@@ -19,7 +19,7 @@ All notable changes to honeyamp are documented here. The format follows
 - The [preamp](docs/playback.md#equalizer) starts at 0 dB. In Sound, press `A` to lower the input level automatically as you boost frequencies. Press `B` to hear the song without EQ or compression and `B` again to switch back.
 - Press `g` then capital `E` to preview a headphone profile. [Share presets](docs/playback.md#presets-and-headphones) or switch on Mono to listen with one earbud.
 - Adjust speed with `:tempo 1.2` or pitch with `:pitch +3`. Use `:speed nightcore` to raise both or `:speed daycore` to lower both. Repeat the same `:speed` command to restore your previous settings.
-- [Build caches automatically](docs/commands.md#building-the-caches) after changes to your music folders. Large builds pause on battery. You can turn this on during setup or in **Settings → Library**.
+- [Build caches automatically](docs/commands.md#building-the-caches) to prepare waveforms and covers and save lyrics and artist photos for offline use. Enable it during setup or in **Settings → Library**. Large builds pause on battery. Automatic builds wait 24 hours before retrying a failed lookup, even across restarts. You can retry it manually.
 - Search the lyrics honeyamp saved from [LRCLIB](docs/playback.md#lyrics-from-lrclib) for your local tracks. The search popup and [tab filter](docs/browsing.md#the-live-filter) use the same lyrics as playback, even offline. Press `/` to filter the current tab.
 - Press `f` for full-screen lyrics and adjust volume beside the waveform. In a narrow window, click the speaker to open the slider.
 - Choose an installation folder and an optional desktop shortcut on [Windows](docs/windows.md#installation). Updates keep the same folder.

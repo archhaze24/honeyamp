@@ -12,8 +12,8 @@
 //! - an answer without them is asked again after [`RETRY_AFTER`]: "not found" and plain
 //!   lyrics alone after a week, a track marked
 //!   instrumental (no lyrics to show) after three months;
-//! - no answer at all (no connection, a server error) is kept in memory only, and asked
-//!   again after [`RETRY_FAILED`].
+//! - playback retries failed requests after [`RETRY_FAILED`] within a session.
+//!   Automatic cache builds keep a separate retry list across restarts.
 //!
 //! Lyrics fetched are never written next to the music. A library manager that writes
 //! `.lrc` files can take them from this cache: [`LyricsCache::read`] gives the LRC text of

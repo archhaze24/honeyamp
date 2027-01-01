@@ -766,12 +766,14 @@ before it says it has no lyrics.
 - Search prefers full credits. For a guest listed differently, the closest length wins and the album breaks ties.
   If that still leaves several possible recordings, honeyamp skips the match. For the same credits, word timings
   take precedence over line timings and synced LRC.
-- The answers stay in [the cache](library.md#the-cache), outside your music folders. For an LRC cached by an older
-  version, honeyamp automatically checks once for a Lyricsfile when lookups are allowed. It keeps synced lyrics
-  and retries "nothing found" and plain-only answers after a week, instrumental tracks
-  after three months, and a request that got no answer (no connection) after a quarter of an hour.
+- Answers stay in [the cache](library.md#the-cache), outside your music folders. Playback checks an older
+  LRC once for a Lyricsfile. It keeps synced lyrics and checks again after a week for plain lyrics or no match,
+  or after 90 days for an instrumental track. A cache build can also check for better timings after a week
+  if only LRC was available.
+- If the service doesn't respond, playback waits 15 minutes before asking again in the same session.
+  [Automatic cache builds](commands.md#building-the-caches) skip failed requests for 24 hours across restarts.
 - Playback and `:lyrics-fetch` send at most one LRCLIB request a second. A [cache build](commands.md#building-the-caches) sends at most one every two seconds.
-- To retry now, type `:lyrics-fetch` in the main window and press Enter. In automatic mode this skips the wait
+- To retry the playing track now, type `:lyrics-fetch` in the main window and press Enter. In automatic mode this skips the wait
   after a failed request or an empty result. If you [marked the track as instrumental](#lyrics),
   press `,i` again first.
 - Select an album in the library or a track inside it and run `:lyrics-fetch album`.

@@ -799,6 +799,9 @@ impl Core {
                         self.flush_lyric_changes();
                         if let Some(plan) = plan {
                             self.automatic.finished(&plan, Instant::now());
+                            if let Some(error) = report.automatic_notice() {
+                                self.notice(error);
+                            }
                         } else {
                             self.notice(report.message());
                         }

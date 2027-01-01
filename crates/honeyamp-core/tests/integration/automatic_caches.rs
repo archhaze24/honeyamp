@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::common::{Fixture, Harness};
 use honeyamp_core::command::{CacheBuildAction, Command};
+use honeyamp_core::config::Config;
 use honeyamp_core::net::{Http, HttpError, HttpResponse, NetworkPermissions};
 use honeyamp_core::player::{PlayerEvent, Request, SectionKind, Target};
 use honeyamp_core::store::UserStore;
@@ -54,18 +55,23 @@ fn setup_releases_local_work_and_only_changed_albums_are_revisited() {
 }
 
 #[derive(Default)]
-struct Lyrics(Mutex<Vec<String>>);
+struct Lyrics {
+    requests: Mutex<Vec<String>>,
+    fail_first: bool,
+}
 
 impl Http for Lyrics {
     fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
-        self.0.lock().unwrap().push(url.to_owned());
+        let mut requests = self.requests.lock().unwrap();
+        requests.push(url.to_owned());
+        if self.fail_first && requests.len() == 1 {
+            return Ok(HttpResponse { status: 503, body: Vec::new() });
+        }
         Ok(HttpResponse { status: 200, body: br#"{"syncedLyrics":"[00:00.10] Cobalt petals"}"#.to_vec() })
     }
 }
 
-#[test]
-fn data_saver_defers_granted_lookups_and_manual_build_reuses_the_answer() {
-    require_encoders!();
+fn solo() -> (Fixture, Config) {
     let fixture = Fixture::new(500);
     let folder = fixture.path().join("solo");
     fs::create_dir(&folder).unwrap();
@@ -74,15 +80,27 @@ fn data_saver_defers_granted_lookups_and_manual_build_reuses_the_answer() {
     let mut config = fixture.config();
     config.library.roots = vec![folder];
     config.network.enabled = true;
-    let mut options = fixture.options(config.clone());
-    let http = Arc::new(Lyrics::default());
+    (fixture, config)
+}
+
+fn open(fixture: &Fixture, config: Config, http: &Arc<Lyrics>, saver: bool) -> Harness {
+    let mut options = fixture.options(config);
     options.http = Some(http.clone());
     options.permissions = Some(NetworkPermissions::new(true, false));
-    let mut h = Harness::start(options);
-    automatic(&h, true);
+    let h = Harness::start(options);
+    automatic(&h, saver);
+    h
+}
+
+#[test]
+fn data_saver_defers_granted_lookups_and_manual_build_reuses_the_answer() {
+    require_encoders!();
+    let (fixture, config) = solo();
+    let http = Arc::new(Lyrics::default());
+    let mut h = open(&fixture, config.clone(), &http, true);
     h.wait("waveform while saving data", |h| passes(h) == 1);
     assert_eq!(waveforms(&fixture), 1);
-    assert!(http.0.lock().unwrap().is_empty());
+    assert!(http.requests.lock().unwrap().is_empty());
 
     automatic(&h, false);
     h.wait("deferred lyrics", |h| passes(h) == 2);
@@ -91,17 +109,38 @@ fn data_saver_defers_granted_lookups_and_manual_build_reuses_the_answer() {
     h.wait("manual build after the automatic one", |h| passes(h) == 3);
     h.player.shutdown();
 
-    let mut options = fixture.options(config);
-    options.http = Some(http.clone());
-    options.permissions = Some(NetworkPermissions::new(true, false));
-    let mut h = Harness::start(options);
-    automatic(&h, false);
+    let mut h = open(&fixture, config, &http, false);
     h.wait("library reopened", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
     h.settle(Duration::from_millis(2300));
     assert_eq!(passes(&h), 0);
-    let requests = http.0.lock().unwrap();
+    let requests = http.requests.lock().unwrap();
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert!(requests[0].starts_with("https://lrclib.net/"));
+}
+
+#[test]
+fn failed_lookup_waits_across_restarts_but_manual_retry_can_fill_the_gap() {
+    require_encoders!();
+    let (fixture, config) = solo();
+    let http = Arc::new(Lyrics { fail_first: true, ..Lyrics::default() });
+    let mut h = open(&fixture, config.clone(), &http, false);
+    h.wait("failed background lookup", |h| {
+        passes(h) == 1
+            && h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(s) if s == "Lyrics · 1 online lookup failed"))
+    });
+    assert_eq!(http.requests.lock().unwrap().len(), 1);
+    h.player.shutdown();
+
+    let mut h = open(&fixture, config, &http, false);
+    h.wait("reopened library", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    h.settle(Duration::from_millis(2300));
+    assert_eq!(http.requests.lock().unwrap().len(), 1, "restart retried the same failure");
+    assert_eq!(passes(&h), 0);
+    h.player.command(Command::CacheBuild(CacheBuildAction::Lyrics)).unwrap();
+    h.wait_search("manual retry updates search", "cobalt", |r| {
+        r.sections.iter().any(|s| s.kind == SectionKind::Lyrics)
+    });
+    assert_eq!(http.requests.lock().unwrap().len(), 2);
 }
 
 #[test]

@@ -356,14 +356,14 @@
       "title": "Cache photos or lyrics",
       "trigger": "Type either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.",
       "state": "In Settings → Network, turn on Network access. For photos, also enable Artist photos. In Plugins → Installed, grant network access to LRCLIB for lyrics and to Artist Pictures for photos.",
-      "response": "Playback and the build share a lyrics lookup. The completion message counts errors without listing files. Repeat the command to retry failures.",
-      "check": "Run `:network off`. Play a song and press `gl` for lyrics. For plain text, turn off \"Synced lyrics only\" in Settings → Playback. Search for a line in `:search-popup` and check for the song. Run `:network on` to reconnect.",
+      "response": "The summary counts failures. Repeat the command to retry them now, including failed automatic lookups. A reply with no photo starts a 30-day wait.",
+      "check": "Run `:network off`. Open Artists to check photos. Play a track and press `gl` for lyrics. For plain text, disable \"Synced lyrics only\" in Settings → Playback. Run `:search-popup` and type a line. Run `:network on`.",
       "keys": ":build-caches lyrics · :build-caches pictures",
       "commands": [
         "build-caches"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L170"
     },
     {
       "id": "D17",
@@ -479,8 +479,8 @@
       "title": "Build caches automatically",
       "trigger": "Turn on Build caches automatically in Settings → Library or during setup.",
       "state": "The local scan finishes.",
-      "response": "The player prepares missing waves and covers. Online lyrics and photos need permission. Data Saver defers online work.",
-      "check": "Add one album. Only changed albums need a new pass. Disable the setting and verify that manual builds still work.",
+      "response": "The player fills gaps in waveforms and covers. Data Saver defers online work. After a lookup fails, automatic builds skip it for 24 hours.",
+      "check": "Add an album. Only changed albums get a new pass. Restart after 24 hours to retry failures across the library. A manual retry works immediately.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133",

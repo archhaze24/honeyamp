@@ -38,6 +38,7 @@ use super::{Input, Publish, Request, Update, waveform};
 
 pub(super) mod automatic;
 mod network;
+mod retry;
 
 /// How many threads build: on mains power (`fast`) half of the cores, at least 2 and at
 /// most 6; otherwise a quarter of them, 1 or 2. Never most of the processor.
@@ -169,9 +170,7 @@ pub(crate) struct BuildReport {
     pub(crate) waveforms: usize,
     pub(crate) covers: usize,
     pub(crate) failed: usize,
-    pictures: usize,
-    lyrics: usize,
-    network_failed: usize,
+    online: network::Report,
     network_stopped: bool,
     pub(crate) elapsed: Duration,
     /// The share done when it was stopped; `None` when it ran to its end.
@@ -181,6 +180,24 @@ pub(crate) struct BuildReport {
 }
 
 impl BuildReport {
+    pub(super) fn automatic_notice(&self) -> Option<String> {
+        if self.stopped_at.is_some() || self.network_stopped {
+            return None;
+        }
+        let source = match (self.online.failed_lyrics > 0, self.online.failed_pictures > 0) {
+            (true, false) => tr("card-lyrics").to_string(),
+            (false, true) => tr("settings-artist-pictures").to_string(),
+            (true, true) => format!("{} / {}", tr("card-lyrics"), tr("settings-artist-pictures")),
+            (false, false) => return None,
+        };
+        Some(format!("{source} · {}", self.lookup_failure()))
+    }
+
+    fn lookup_failure(&self) -> String {
+        let failures = self.online.failed_pictures + self.online.failed_lyrics;
+        honeyamp_i18n::format("card-lookup-error", &[("items", counted(failures, "card-failed-count").into())])
+    }
+
     /// What to tell the listener.
     pub(crate) fn message(&self) -> String {
         if let Some(fraction) = self.stopped_at {
@@ -202,11 +219,11 @@ impl BuildReport {
         if self.covers > 0 {
             made.push(counted(self.covers, "card-cover-count"));
         }
-        if self.pictures > 0 {
-            made.push(counted(self.pictures, "card-picture-count"));
+        if self.online.pictures > 0 {
+            made.push(counted(self.online.pictures, "card-picture-count"));
         }
-        if self.lyrics > 0 {
-            made.push(counted(self.lyrics, "card-synced-count"));
+        if self.online.lyrics > 0 {
+            made.push(counted(self.online.lyrics, "card-synced-count"));
         }
         let made =
             if made.is_empty() { tr("card-no-new").to_string() } else { made.join(&format!(" {} ", tr("card-and"))) };
@@ -215,12 +232,9 @@ impl BuildReport {
             "card-cache-done",
             &[("made", made.into()), ("time", task::rough_duration(self.elapsed).into()), ("failed", failed.into())],
         );
-        if self.network_failed > 0 {
+        if self.online.failed_pictures + self.online.failed_lyrics > 0 {
             message.push_str(" · ");
-            message.push_str(&honeyamp_i18n::format(
-                "card-lookup-error",
-                &[("items", counted(self.network_failed, "card-failed-count").into())],
-            ));
+            message.push_str(&self.lookup_failure());
         }
         if self.network_stopped {
             message.push_str(" · ");
@@ -679,15 +693,13 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action:
     let stopped =
         cancel.load(Ordering::Relaxed) && (shared.done.load(Ordering::Relaxed) < total || done_fraction < 1.0);
     let network_stopped = !stopped && (network_interrupted || online.progress().is_some_and(|online| online.stopped));
-    let (pictures, lyrics, network_failed) = online.finish();
+    let online = online.finish();
     finish(
         BuildReport {
             waveforms: shared.waveforms.load(Ordering::Relaxed),
             covers: shared.covers.load(Ordering::Relaxed),
             failed: shared.failed.load(Ordering::Relaxed),
-            pictures,
-            lyrics,
-            network_failed,
+            online,
             network_stopped,
             elapsed: started.elapsed(),
             stopped_at: stopped.then_some(done_fraction),
@@ -835,8 +847,19 @@ mod tests {
             report.message(),
             "caches built: 9,120 waveforms and 40 covers in 25 min; 2 files could not be read"
         );
-        let single =
-            BuildReport { waveforms: 1, lyrics: 1, network_failed: 1, elapsed: report.elapsed, ..Default::default() };
+        let single = BuildReport {
+            waveforms: 1,
+            online: network::Report { lyrics: 1, failed_pictures: 1, ..Default::default() },
+            elapsed: report.elapsed,
+            ..Default::default()
+        };
+        assert_eq!(report.automatic_notice(), None);
+        assert_eq!(single.automatic_notice().unwrap(), "Artist photos · 1 online lookup failed");
+        let mut both = single.clone();
+        both.online.failed_lyrics = 2;
+        assert_eq!(both.automatic_notice().unwrap(), "Lyrics / Artist photos · 3 online lookups failed");
+        both.network_stopped = true;
+        assert_eq!(both.automatic_notice(), None);
         assert_eq!(
             single.message(),
             "caches built: 1 waveform and synced lyrics for 1 track in 25 min · 1 online lookup failed"

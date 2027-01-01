@@ -18,6 +18,7 @@ use crate::net::pictures::PictureCache;
 use crate::net::{ArtistWish, BULK_LYRICS_SPACING, Gate, HttpError, unix_now};
 use crate::task::CacheNetworkProgress;
 
+use super::retry::Failures;
 use super::{CacheSetup, Input, Update};
 
 // A typical lookup makes calls to several services; their own spacing still applies.
@@ -29,6 +30,8 @@ const MAX_BACKOFF: Duration = Duration::from_secs(60);
 pub(super) struct Jobs {
     pictures: Vec<ArtistWish>,
     lyrics: Vec<(TrackKey, Query)>,
+    picture_failures: Failures,
+    lyric_failures: Failures,
 }
 
 /// Automatic passes only look up artists credited on reachable, selected albums.
@@ -70,41 +73,43 @@ impl Jobs {
         let library = catalog.library();
         let now = unix_now();
         let albums = setup.albums();
-        let picture_jobs = if action == CacheBuildAction::Lyrics
-            || !setup.artist_pictures.is_on()
-            || !gate.pictures_allowed()
-            || setup.automatic.as_ref().is_some_and(|plan| !plan.pictures())
+        let mut jobs = Jobs::default();
+        if action != CacheBuildAction::Lyrics
+            && setup.artist_pictures.is_on()
+            && gate.pictures_allowed()
+            && setup.automatic.as_ref().is_none_or(|plan| plan.pictures())
         {
-            Vec::new()
-        } else {
-            artists(setup, &albums)
+            jobs.picture_failures = Failures::for_build(setup, crate::net::pictures::CACHE_FOLDER, now);
+            jobs.pictures = artists(setup, &albums)
                 .into_iter()
                 .take_while(|_| gate.pictures_allowed())
-                .filter(|artist| pictures.missing(&artist.key, now))
+                .filter(|artist| jobs.picture_failures.ready(artist.key.0) && pictures.missing(&artist.key, now))
                 .map(|artist| ArtistWish { artist: artist.key, name: artist.name.clone() })
-                .collect()
-        };
-        let mut seen = HashSet::new();
-        let lyric_jobs =
-            if action == CacheBuildAction::Pictures || setup.automatic.as_ref().is_some_and(|plan| !plan.lyrics()) {
-                Vec::new()
-            } else {
-                albums
-                    .iter()
-                    .filter_map(|&album| library.album(album))
-                    .flat_map(|album| album.track_ids())
-                    .take_while(|_| gate.lyrics_allowed())
-                    .filter_map(|id| library.track(id))
-                    .filter(|track| {
-                        seen.insert(track.key)
-                            && !gate.instrumental(&track.key)
-                            && !track.title.trim().is_empty()
-                            && lyrics.needs_lyricsfile(&track.key, now)
-                    })
-                    .map(|track| (track.key, Query::for_track(library, track)))
-                    .collect()
-            };
-        Jobs { pictures: picture_jobs, lyrics: lyric_jobs }
+                .collect();
+        }
+        if action != CacheBuildAction::Pictures
+            && gate.lyrics_allowed()
+            && setup.automatic.as_ref().is_none_or(|plan| plan.lyrics())
+        {
+            jobs.lyric_failures = Failures::for_build(setup, crate::net::lyrics::CACHE_FOLDER, now);
+            let mut seen = HashSet::new();
+            jobs.lyrics = albums
+                .iter()
+                .filter_map(|&album| library.album(album))
+                .flat_map(|album| album.track_ids())
+                .take_while(|_| gate.lyrics_allowed())
+                .filter_map(|id| library.track(id))
+                .filter(|track| {
+                    seen.insert(track.key)
+                        && !gate.instrumental(&track.key)
+                        && !track.title.trim().is_empty()
+                        && jobs.lyric_failures.ready(track.key.0)
+                        && lyrics.needs_lyricsfile(&track.key, now)
+                })
+                .map(|track| (track.key, Query::for_track(library, track)))
+                .collect();
+        }
+        jobs
     }
 
     pub(super) fn counts(&self) -> (usize, usize) {
@@ -118,6 +123,7 @@ impl Jobs {
             let cache = PictureCache::new(&setup.cache_dir);
             let publish = setup.publish.clone();
             let wanted = setup.artist_pictures.clone();
+            let mut failures = self.picture_failures;
             workers.pictures = Worker::start("ha-cache-pictures", gate.clone(), self.pictures, move |gate, wish| {
                 // Switched off meanwhile: the rest of the artists are left alone.
                 if !wanted.is_on() || !cache.missing(&wish.artist, unix_now()) {
@@ -125,7 +131,11 @@ impl Jobs {
                 }
                 let (picture, cached) = match cache.fetch(gate, &wanted, &wish, false) {
                     Err(HttpError::Offline) if gate.pictures_allowed() => return Ok(false),
-                    result => result?,
+                    result => result.inspect_err(|error| {
+                        if gate.pictures_allowed() && wanted.is_on() {
+                            failures.record(wish.artist.0, error);
+                        }
+                    })?,
                 };
                 let found = !cached && picture.is_some();
                 publish(Update::ArtistPicture { artist: wish.artist, picture, cached });
@@ -136,11 +146,16 @@ impl Jobs {
             let cache = LyricsCache::new(&setup.cache_dir);
             let input = setup.input.clone();
             let foreground = setup.fetching_lyrics.clone();
+            let mut failures = self.lyric_failures;
             workers.lyrics =
                 Worker::start("ha-cache-lyrics", gate.clone(), self.lyrics, move |gate, (track, query)| {
-                    let Some(synced) = fetch_lyrics(gate, &cache, track, &query, &foreground)? else {
-                        return Ok(false);
-                    };
+                    let result = fetch_lyrics(gate, &cache, track, &query, &foreground);
+                    let answer = result.inspect_err(|error| {
+                        if gate.lyrics_allowed() && !gate.instrumental(&track) {
+                            failures.record(track.0, error);
+                        }
+                    })?;
+                    let Some(synced) = answer else { return Ok(false) };
                     let _ = input.send(Input::CacheLyrics(track));
                     Ok(synced)
                 });
@@ -239,6 +254,14 @@ fn run_jobs<T>(gate: &Gate, jobs: Vec<T>, counts: &Counts, mut fetch: impl FnMut
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Report {
+    pub(super) pictures: usize,
+    pub(super) lyrics: usize,
+    pub(super) failed_pictures: usize,
+    pub(super) failed_lyrics: usize,
+}
+
 #[derive(Default)]
 pub(super) struct Workers {
     pictures: Worker,
@@ -263,7 +286,7 @@ impl Workers {
         })
     }
 
-    pub(super) fn finish(self) -> (usize, usize, usize) {
+    pub(super) fn finish(self) -> Report {
         // A cancelled request may still be reading from the network. Its gate
         // discards the response, so neither the build nor app exit needs to wait.
         let join_running = self.gate.as_ref().is_some_and(Gate::is_on);
@@ -272,11 +295,12 @@ impl Workers {
                 let _ = thread.join();
             }
         }
-        (
-            self.pictures.counts.found.load(Ordering::Relaxed),
-            self.lyrics.counts.found.load(Ordering::Relaxed),
-            self.pictures.counts.failed.load(Ordering::Relaxed) + self.lyrics.counts.failed.load(Ordering::Relaxed),
-        )
+        Report {
+            pictures: self.pictures.counts.found.load(Ordering::Relaxed),
+            lyrics: self.lyrics.counts.found.load(Ordering::Relaxed),
+            failed_pictures: self.pictures.counts.failed.load(Ordering::Relaxed),
+            failed_lyrics: self.lyrics.counts.failed.load(Ordering::Relaxed),
+        }
     }
 }
 
@@ -323,7 +347,7 @@ mod tests {
         let mut jobs = Jobs::survey(&setup, Some(&build), CacheBuildAction::Lyrics);
         let second = jobs.lyrics.split_off(1);
         let (track, query) = second[0].clone();
-        assert_eq!(jobs.start(&setup, Some(build.clone())).finish(), (0, 1, 0));
+        assert_eq!(jobs.start(&setup, Some(build.clone())).finish(), Report { lyrics: 1, ..Report::default() });
 
         let waiting = fixture::pause(&mut build, Service::Lrclib);
         let workers = Jobs { lyrics: second, ..Jobs::default() }.start(&setup, Some(build));
@@ -336,7 +360,7 @@ mod tests {
         assert_eq!(done.synced, Some(true));
         online.done(&done);
         resume.send(()).unwrap();
-        assert_eq!(workers.finish(), (0, 0, 0));
+        assert_eq!(workers.finish(), Report::default());
         let asked = http.asked();
         assert_eq!(asked.len(), 2, "{asked:?}");
         assert_ne!(asked[0], asked[1]);
@@ -361,7 +385,7 @@ mod tests {
         let mut jobs = Jobs::survey(&setup, Some(&build), CacheBuildAction::Pictures);
         let second = jobs.pictures.split_off(1);
         let wish = second[0].clone();
-        assert_eq!(jobs.start(&setup, Some(build.clone())).finish(), (0, 0, 0));
+        assert_eq!(jobs.start(&setup, Some(build.clone())).finish(), Report::default());
 
         let timeout = Duration::from_secs(5);
         let building = fixture::pause(&mut build, Service::MusicBrainz);
@@ -376,7 +400,7 @@ mod tests {
         finder.wish(vec![wish.clone()]);
         let resume_view = viewing.recv_timeout(timeout).expect("view waiting for the same artist");
         resume_build.send(()).unwrap();
-        assert_eq!(workers.finish(), (0, 0, 0));
+        assert_eq!(workers.finish(), Report::default());
         resume_view.send(()).unwrap();
         let result = answers.recv_timeout(timeout).unwrap();
         let asked = http.asked();
@@ -486,7 +510,7 @@ mod tests {
             .to_string(),
         );
         fixtures.answer("https://musicbrainz.org/", 200, r#"{"artists":[]}"#);
-        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 3, 0));
+        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), Report { lyrics: 3, ..Report::default() });
         assert_eq!(fixtures.asked().len(), 4);
         for track in tracks {
             assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Lyricsfile(_)));
@@ -546,7 +570,7 @@ mod tests {
         assert_eq!(online.cached(&plain).unwrap().found, Found::Plain("Old".into()));
         assert!(online.cached(&new).is_none());
         let work = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Lyrics);
-        assert_eq!(work.start(&setup, Some(gate)).finish(), (0, 1, 0));
+        assert_eq!(work.start(&setup, Some(gate)).finish(), Report { lyrics: 1, ..Report::default() });
         switch.set(false);
         let mut written = Vec::new();
         for event in events.try_iter() {
@@ -562,6 +586,60 @@ mod tests {
         assert!(online.cached(&timed).unwrap().found.synced());
         assert_eq!(online.cached(&miss).unwrap().found, Found::Nothing);
         assert_eq!(online.cached(&legacy).unwrap().found, Found::Plain("Fallback".into()));
+    }
+
+    #[test]
+    fn unusable_online_results_do_not_overwrite_lyrics_or_requeue_the_same_items() {
+        use super::super::automatic::{Schedule, Scope};
+
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = testlib::library(&[AlbumSpec::new("One", "Artist", 2024)]);
+        let track = catalog.library().tracks[0].key;
+        let other = catalog.library().tracks[1].key;
+        let lyrics = LyricsCache::new(dir.path());
+        let original = Found::Synced("[00:05] words".into());
+        lyrics.write(&track, &original, 1).unwrap();
+        let http = Arc::new(Fixtures::default());
+        http.answer("https://lrclib.net/", 200, r#"{"syncedLyrics":"[00:02]"}"#);
+        http.answer(
+            "https://musicbrainz.org/",
+            200,
+            r#"{"artists":[{"id":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","name":"Artist","score":100}]}"#,
+        );
+        http.answer(
+            "https://www.wikidata.org/w/api.php?action=query",
+            200,
+            r#"{"query":{"search":[{"title":"Q42"}]}}"#,
+        );
+        http.answer(
+            "https://www.wikidata.org/w/api.php?action=wbgetclaims",
+            200,
+            r#"{"claims":{"P18":[{"mainsnak":{"datavalue":{"value":"Cover.jpg"}}}]}}"#,
+        );
+        http.answer("https://commons.wikimedia.org/", 200, b"not an image".to_vec());
+        let gate = Gate::unspaced(http.clone(), NetworkSwitch::new(true));
+        let mut setup = setup(dir.path(), catalog, gate.clone());
+        let mut schedule = Schedule::default();
+        schedule.settings.enabled = true;
+        let now = std::time::Instant::now();
+        schedule.refresh(true, Some(&gate), true, None, now);
+        schedule.scanned(Scope::All, now);
+        setup.automatic = schedule.take(schedule.due().unwrap());
+        let mut jobs = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start);
+        assert_eq!(jobs.counts(), (1, 2));
+        jobs.lyrics.truncate(1);
+        assert_eq!(
+            jobs.start(&setup, Some(gate.clone())).finish(),
+            Report { failed_pictures: 1, failed_lyrics: 1, ..Report::default() }
+        );
+        assert!(http.asked().iter().any(|url| url.starts_with("https://commons.wikimedia.org/")));
+        assert_eq!(lyrics.read(&track).unwrap().found, original);
+
+        let pending = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start);
+        assert_eq!(pending.counts(), (0, 1));
+        assert_eq!(pending.lyrics[0].0, other);
+        setup.automatic = None;
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (1, 2));
     }
 
     #[test]
@@ -600,7 +678,7 @@ mod tests {
             let online = gate.for_build(plan.stop_network.clone());
             let work = Jobs::survey(&setup, Some(&online), CacheBuildAction::Start);
             assert_eq!(work.counts(), (0, 2));
-            assert_eq!(work.start(&setup, Some(online)).finish(), (0, expected, 0));
+            assert_eq!(work.start(&setup, Some(online)).finish(), Report { lyrics: expected, ..Report::default() });
             schedule.refresh(true, Some(&gate), true, Some(&plan), now);
             schedule.finished(&plan, now);
             assert_eq!(schedule.due(), None);
@@ -641,7 +719,7 @@ mod tests {
         let workers = work.start(&setup, Some(gate.clone()));
         let progress = workers.progress().expect("picture lookup");
         assert_eq!((progress.pictures_total, progress.lyrics_total), (1, 0));
-        assert_eq!(workers.finish(), (0, 0, 0));
+        assert_eq!(workers.finish(), Report::default());
         let asked = fixtures.asked();
         assert_eq!(asked.len(), 1);
         assert!(asked[0].starts_with("https://musicbrainz.org/"));
@@ -664,7 +742,7 @@ mod tests {
         let work = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Pictures);
         assert_eq!(work.counts(), (1, 0));
         setup.artist_pictures.set(false);
-        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 0, 0));
+        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), Report::default());
         assert!(fixtures.asked().is_empty());
     }
 
@@ -692,7 +770,7 @@ mod tests {
         let result = finished.recv_timeout(Duration::from_secs(5));
         let _ = release.send(());
         finish.join().expect("finish thread");
-        assert_eq!(result.expect("build finished before the response"), (0, 0, 0));
+        assert_eq!(result.expect("build finished before the response"), Report::default());
     }
 
     #[test]
@@ -710,12 +788,12 @@ mod tests {
         assert_eq!(work.counts(), (1, 2));
         switch.set(false);
         switch.set(true);
-        assert_eq!(work.start(&setup, Some(build_gate)).finish(), (0, 0, 0));
+        assert_eq!(work.start(&setup, Some(build_gate)).finish(), Report::default());
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let build_gate = gate.for_build(cancel.clone());
         let work = Jobs::survey(&setup, Some(&build_gate), CacheBuildAction::Start);
         cancel.store(true, Ordering::Relaxed);
-        assert_eq!(work.start(&setup, Some(build_gate)).finish(), (0, 0, 0));
+        assert_eq!(work.start(&setup, Some(build_gate)).finish(), Report::default());
         assert!(fixtures.asked().is_empty());
     }
 }

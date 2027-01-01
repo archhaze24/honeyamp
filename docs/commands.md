@@ -290,34 +290,36 @@ It does not download streaming albums.
 Turn on **Settings → Library → Build caches automatically** to fill gaps at startup. Later scans
 check only changed albums, including online lookups. Local work continues offline. When you allow network access or turn off
 **Settings → Network → Data Saver**, honeyamp checks the library for missing lyrics and photos again.
-If your connection dropped, run `:build-caches` when you reconnect to retry without restarting.
+If an automatic lookup fails, background builds skip that track or artist for 24 hours, even after a restart.
+There is no timer. Restart honeyamp after the wait to check the whole library, including unchanged albums.
+To retry sooner, run `:build-caches lyrics` or `:build-caches pictures` when you reconnect.
+The 24-hour wait applies only to automatic builds. Playback and the Artists tab can retry sooner.
 
-Run `:build-caches` to see progress, a pause for battery power, or how much is left.
 On battery, automatic builds pause if at least 100 items were missing at the start. Each waveform, cover, lyrics
 lookup and artist photo counts separately. Plug in to resume. To build on battery, run `:build-caches` and press Enter on the estimate.
 Manual builds use the network even with Data Saver on if you granted access.
-You can still play a track and see its waveform.
 
-Run `:build-caches stop` to stop the current build. Later changes queue just the affected albums.
+After you stop a build, later changes queue just the affected albums.
 Restart honeyamp to check the whole library again.
 Turning off automatic builds also stops the current automatic build.
 
 With [network access](configuration.md#network) and the corresponding plugins enabled, the build also looks up
 missing [artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRCLIB](playback.md#lyrics-from-lrclib).
-The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.
+A Lyricsfile can time individual words. The build looks for one even if you have a local `.lrc` file with line timings.
 The build leaves your files alone and skips tracks with a synced Lyricsfile in the cache.
 If **Synced lyrics only** is off, a Lyricsfile without timestamps can supply plain text offline.
-If LRCLIB returns only LRC or plain text, the build saves it for offline use and [search](search.md).
+If LRCLIB returns only line timings in LRC format or plain text, the build saves it for offline use and [search](search.md).
 Playback can still fetch a better version later. Plain text never replaces synced lyrics.
 Open **Settings → Plugins → Installed**. Under **Built in**, open **LRCLIB** or **Artist Pictures**
 and choose **Permissions** to review access. The build sends LRCLIB at most one request every two seconds,
-so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build
-leaves the pictures out of the estimate and the cache build.
+so lyrics for a large library can take hours. Turn off [**Artist photos**](browsing.md#artist-pictures) to skip photos.
 
-The build does not list tracks left without lyrics. To try other formats for one
-album, select it and run `:lyrics-fetch album`. This also accepts LRC and plain text for tracks without local
-synced lyrics. The result counts only synced lyrics. To check a track, play it with `:network off`
-and look at the lyrics panel. Use `:network on` to reconnect.
+A completed lookup with no match does not count as a failure.
+The build [checks again after a week](playback.md#lyrics-from-lrclib)
+for missing lyrics, plain text and synced LRC. It waits 90 days for instrumental tracks and
+[30 days for missing artist photos](browsing.md#artist-pictures).
+To retry missing or plain lyrics sooner, select an album and run `:lyrics-fetch album`.
+Opening **Artists** or starting a manual build also respects that 30-day wait.
 
 The card above the player bar lists the missing waveforms and covers, their estimated size and where they go.
 For an estimate in the window or terminal, honeyamp caches a sample waveform and cover if available.
@@ -336,8 +338,12 @@ player bar says how far it is and about how long it still takes; the menu bar (o
 "Up next", and the palette shows it beside `build-caches`. To stop, click the chip or run `:build-caches stop`.
 Both work even after you switch to a music service.
 The chip and palette show online progress separately. Turning the network off stops the online lookups for that
-build while the waveforms and covers continue. The next build skips work already cached. A message says when
-the build is done.
+build while the waveforms and covers continue. The next build skips work already cached.
+Manual builds show a summary when they finish. Automatic builds only report failures.
+For example, "Lyrics · 1 online lookup failed" means you can retry with `:build-caches lyrics`.
+The notice gives no track or artist names. Run the command once to retry all failed lookups of that kind.
+If it finishes with no failures, the service answered each request. To check a particular song,
+run `:network off`, play it and press `gl`. Open **Artists** to check photos. Run `:network on` to reconnect.
 
 For online lookups only, run `:build-caches pictures` for missing [artist photos](browsing.md#artist-pictures)
 or `:build-caches lyrics` for missing [lyrics](playback.md#lyrics-from-lrclib). Both commands start

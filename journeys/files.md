@@ -272,11 +272,11 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** Type either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.
 
-**Response** Playback and the build share a lyrics lookup. The completion message counts errors without listing files. Repeat the command to retry failures.
+**Response** The summary counts failures. Repeat the command to retry them now, including failed automatic lookups. A reply with no photo starts a 30-day wait.
 
-**Check** Run `:network off`. Play a song and press `gl` for lyrics. For plain text, turn off "Synced lyrics only" in Settings → Playback. Search for a line in `:search-popup` and check for the song. Run `:network on` to reconnect.
+**Check** Run `:network off`. Open Artists to check photos. Play a track and press `gl` for lyrics. For plain text, disable "Synced lyrics only" in Settings → Playback. Run `:search-popup` and type a line. Run `:network on`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155) · [build-caches](commands.md#build-caches)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L170) · [build-caches](commands.md#build-caches)
 
 ### D17
 
@@ -404,9 +404,9 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** Turn on Build caches automatically in Settings → Library or during setup.
 
-**Response** The player prepares missing waves and covers. Online lyrics and photos need permission. Data Saver defers online work.
+**Response** The player fills gaps in waveforms and covers. Data Saver defers online work. After a lookup fails, automatic builds skip it for 24 hours.
 
-**Check** Add one album. Only changed albums need a new pass. Disable the setting and verify that manual builds still work.
+**Check** Add an album. Only changed albums get a new pass. Restart after 24 hours to retry failures across the library. A manual retry works immediately.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133) · [First launch](start.md) · [Settings](settings.md)
 

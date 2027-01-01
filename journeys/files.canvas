@@ -251,7 +251,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Cache photos or lyrics\n\n`:build-caches lyrics · :build-caches pictures`\n\nType either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.\n\n**Response** Playback and the build share a lyrics lookup. The completion message counts errors without listing files. Repeat the command to retry failures.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L155)"
+      "text": "### Cache photos or lyrics\n\n`:build-caches lyrics · :build-caches pictures`\n\nType either command in the main window and press Enter. Both check the whole local library. To run both together, type `:build-caches` and confirm.\n\n**Response** The summary counts failures. Repeat the command to retry them now, including failed automatic lookups. A reply with no photo starts a 30-day wait.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L170)"
     },
     {
       "id": "D17",
@@ -357,7 +357,7 @@
       "y": 2700,
       "width": 452,
       "height": 358,
-      "text": "### Build caches automatically\n\n`Enter`\n\nTurn on Build caches automatically in Settings → Library or during setup.\n\n**Response** The player prepares missing waves and covers. Online lyrics and photos need permission. Data Saver defers online work.\n\n[[files#D24|D24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133) · [[start.canvas|First launch]] · [[settings.canvas|Settings]]"
+      "text": "### Build caches automatically\n\n`Enter`\n\nTurn on Build caches automatically in Settings → Library or during setup.\n\n**Response** The player fills gaps in waveforms and covers. Data Saver defers online work. After a lookup fails, automatic builds skip it for 24 hours.\n\n[[files#D24|D24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/automatic.rs#L133) · [[start.canvas|First launch]] · [[settings.canvas|Settings]]"
     },
     {
       "id": "D25",
