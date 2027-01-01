@@ -179,20 +179,6 @@ impl Rect {
             || b.right().0 <= self.x as f32 - 1.0
             || b.bottom().0 <= self.y as f32 - 1.0)
     }
-
-    pub fn trim_batch(
-        self,
-        scene: &Scene,
-        batch: &mut gpui::PrimitiveBatch,
-        quads: &mut u32,
-        tiles: &mut usize,
-    ) -> bool {
-        Region::all(self).trim_batch(scene, batch, quads, tiles)
-    }
-
-    pub fn opaque_instances(self, scene: &Scene) -> std::ops::Range<usize> {
-        Region::all(self).opaque_instances(scene)
-    }
 }
 
 /// A scissor can be split at a draw order to save the pixels behind a moving shadow.

@@ -714,7 +714,7 @@ fn the_opaque_pass_skips_quads_that_only_draw_in_the_color_pass() {
     border.border_widths.right = ScaledPixels(1.);
     let mut pattern = square;
     pattern.background = gpui::checkerboard(rgb(1), 2.);
-    let region = rect(10, 104, 8, 8);
+    let region = Region::all(rect(10, 104, 8, 8));
     let mut scene = Scene::default();
     scene.quads.extend([translucent, rounded, border, pattern]);
     assert!(region.opaque_instances(&scene).is_empty());
@@ -731,7 +731,7 @@ fn clipping_disjoint_batches_preserves_depth_and_reverse_opaque_indices() {
     use gpui::PrimitiveBatch;
     let mut scene = Scene::default();
     scene.quads.extend([10., 50., 110., 300., 600., 710.].map(|x| sample(x, 100., 1)));
-    let middle = rect(110, 108, 12, 12);
+    let middle = Region::all(rect(110, 108, 12, 12));
     let mut quads = 0;
     let mut tiles = 0;
     let mut batch = PrimitiveBatch::Quads(0..5);
@@ -745,7 +745,7 @@ fn clipping_disjoint_batches_preserves_depth_and_reverse_opaque_indices() {
     assert!(!middle.trim_batch(&scene, &mut later, &mut quads, &mut tiles));
     assert_eq!(quads, 6);
     assert_eq!(tiles, 0);
-    assert!(rect(30, 12, 5, 6).opaque_instances(&scene).is_empty());
+    assert!(Region::all(rect(30, 12, 5, 6)).opaque_instances(&scene).is_empty());
 }
 
 #[test]

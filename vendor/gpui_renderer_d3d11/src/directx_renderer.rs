@@ -80,6 +80,7 @@ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
 /// Renders GPUI scenes into a window using Direct3D 11.
 pub struct D3D11Renderer {
     history: honeyamp_damage::History<ID3D11Texture2D>,
+    backdrop: honeyamp_damage::BackdropCache<ID3D11Texture2D>,
     was_opaque: bool,
     hwnd: HWND,
     atlas: Arc<DirectXAtlas>,
@@ -249,6 +250,7 @@ impl D3D11Renderer {
             height: 1,
             skip_draws: false,
             history: honeyamp_damage::History::default(),
+            backdrop: honeyamp_damage::BackdropCache::default(),
             was_opaque: false,
         })
     }
@@ -256,6 +258,11 @@ impl D3D11Renderer {
     /// Returns the atlas used to store sprites for this renderer.
     pub fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.atlas.clone()
+    }
+
+    fn clear_history(&mut self) {
+        self.history.clear();
+        self.backdrop.clear();
     }
 
     fn pre_draw(
@@ -337,7 +344,7 @@ impl D3D11Renderer {
                 .Present(0, DXGI_PRESENT(0))
         };
         if result != S_OK {
-            self.history.clear();
+            self.clear_history();
         }
         result.ok().context("Presenting swap chain failed")
     }
@@ -350,7 +357,7 @@ impl D3D11Renderer {
     }
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
-        self.history.clear();
+        self.clear_history();
         let disable_direct_composition = self.direct_composition.is_none();
 
         unsafe {
@@ -431,7 +438,7 @@ impl D3D11Renderer {
         }
         let result = self.draw_window(scene, background_appearance);
         if result.is_err() {
-            self.history.clear();
+            self.clear_history();
         }
         result
     }
@@ -443,7 +450,7 @@ impl D3D11Renderer {
     ) -> Result<()> {
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         if opaque != self.was_opaque {
-            self.history.clear();
+            self.clear_history();
             self.was_opaque = opaque;
         }
         let resources = self.resources.as_ref().context("missing resources")?;
@@ -507,7 +514,7 @@ impl D3D11Renderer {
             .swap_chain;
         let status = frame_time.present(|| crate::retained::present(chain, rects));
         if status != S_OK {
-            self.history.clear();
+            self.clear_history();
         }
         if status == DXGI_ERROR_INVALID_CALL || status == DXGI_ERROR_UNSUPPORTED {
             // Retry from a complete scene. Never pass a partly written
@@ -546,26 +553,87 @@ impl D3D11Renderer {
         self.upload_scene_buffers(scene)?;
 
         if let Some(damage) = damage {
-            let context = &self
-                .devices
+            use honeyamp_damage::BackdropPass;
+            let devices = self.devices.as_ref().context("missing devices")?;
+            let context = &devices.device_context;
+            let resources = self.resources.as_ref().context("missing resources")?;
+            let clipped = resources
+                .clipped
                 .as_ref()
-                .context("missing devices")?
-                .device_context;
-            let clipped = self
-                .resources
-                .as_ref()
-                .and_then(|r| r.clipped.as_ref())
                 .context("missing scissor state")?;
             let scissors = crate::retained::Scissors::new(context, clipped)?;
-            for &rect in &damage.changed {
-                scissors.select(rect);
-                self.set_viewport_depth_range(0.0, 1.0)?;
-                self.draw_region(scene, depth_scale, Some(rect))?;
+            let backdrop = if scene.shadows.is_empty() {
+                None
+            } else {
+                let output = resources
+                    .render_target
+                    .as_ref()
+                    .context("missing render target")?;
+                self.backdrop
+                    .prepare(scene, damage, &self.atlas.changes(), |size| {
+                        crate::retained::allocate_patch(&devices.device, output, size)
+                    })
+            };
+            for stage in BackdropPass::for_frame(backdrop.as_ref()) {
+                if let BackdropPass::Main(Some(patch)) = stage {
+                    self.transfer_patch(patch)?;
+                }
+                for &rect in &damage.changed {
+                    let Some(region) = stage.region(rect) else {
+                        continue;
+                    };
+                    scissors.select(rect);
+                    self.set_viewport_depth_range(0.0, 1.0)?;
+                    self.draw_region(scene, depth_scale, Some(region))?;
+                }
             }
         } else {
+            self.backdrop.clear();
             self.draw_region(scene, depth_scale, None)?;
         }
         self.discard_depth_buffer();
+        Ok(())
+    }
+
+    fn transfer_patch(&self, patch: &honeyamp_damage::Backdrop<ID3D11Texture2D>) -> Result<()> {
+        let devices = self.devices.as_ref().context("missing devices")?;
+        let resources = self.resources.as_ref().context("missing resources")?;
+        let context = &devices.device_context;
+        let output = resources
+            .render_target
+            .as_ref()
+            .context("missing render target")?;
+        let depth = resources
+            .depth_stencil_view
+            .as_ref()
+            .context("missing depth stencil view")?;
+        // SAFETY: The immediate context orders the background draws, the
+        // copy and the foreground draws. Restore the exact views from pre_draw.
+        unsafe { context.OMSetRenderTargets(None, None) };
+        crate::retained::move_patch(
+            context,
+            output,
+            &patch.texture,
+            patch.bounds,
+            patch.region,
+            patch.capture,
+        );
+        if patch.capture {
+            // Only the background used depth so far. The saved color
+            // remains on the target, but the foreground starts at depth zero.
+            if let Some(partial) = &devices.partial_present {
+                partial.clear_depth(depth, &[crate::retained::region(patch.region)]);
+            } else {
+                // SAFETY: The private D32_FLOAT buffer has no stencil.
+                unsafe { context.ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH.0, 0.0, 0) };
+            }
+        }
+        unsafe {
+            context.OMSetRenderTargets(
+                Some(slice::from_ref(&resources.render_target_view)),
+                Some(depth),
+            );
+        }
         Ok(())
     }
 
@@ -573,7 +641,7 @@ impl D3D11Renderer {
         &mut self,
         scene: &Scene,
         depth_scale: f32,
-        region: Option<honeyamp_damage::Rect>,
+        region: Option<honeyamp_damage::Region>,
     ) -> Result<()> {
         let annotation = self
             .devices
@@ -675,7 +743,7 @@ impl D3D11Renderer {
             "render_to_image unavailable while recovering from a lost device"
         );
         // This readback overwrites the whole flip buffer without presenting it.
-        self.history.clear();
+        self.clear_history();
         self.render(scene, background_appearance, None, None)?;
 
         let devices = self.devices.as_ref().context("devices missing")?;
@@ -782,7 +850,7 @@ impl D3D11Renderer {
         if self.width == width && self.height == height {
             return Ok(());
         }
-        self.history.clear();
+        self.clear_history();
         self.width = width;
         self.height = height;
 

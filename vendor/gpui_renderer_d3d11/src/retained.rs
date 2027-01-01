@@ -59,10 +59,16 @@ impl PartialPresent {
         rects: &[RECT],
     ) {
         debug_assert!(!rects.is_empty());
-        // SAFETY: Both views cover the same area. The D32_FLOAT texture
-        // has no stencil component. Depth is private to this render pass.
+        // SAFETY: Each rectangle is inside the current render target.
+        unsafe { self.context.ClearView(color_view, color, Some(rects)) };
+        self.clear_depth(depth_view, rects);
+    }
+
+    pub fn clear_depth(&self, depth_view: &ID3D11DepthStencilView, rects: &[RECT]) {
+        debug_assert!(!rects.is_empty());
+        // SAFETY: The D32_FLOAT texture matches the color target and has
+        // no stencil component. Depth is private to this render pass.
         unsafe {
-            self.context.ClearView(color_view, color, Some(rects));
             if self.depth {
                 self.context.ClearView(depth_view, &[0.; 4], Some(rects));
             } else {
@@ -102,7 +108,30 @@ pub fn allocate(
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     // SAFETY: target is the renderer's live back buffer and desc is writable.
     unsafe { target.GetDesc(&mut desc) };
-    if (desc.Width, desc.Height) != (size.width(), size.height()) || desc.SampleDesc.Count != 1 {
+    if (desc.Width, desc.Height) != (size.width(), size.height()) {
+        return None;
+    }
+    copy_texture(device, desc)
+}
+
+pub fn allocate_patch(
+    device: &ID3D11Device,
+    target: &ID3D11Texture2D,
+    size: Rect,
+) -> Option<ID3D11Texture2D> {
+    let mut desc = D3D11_TEXTURE2D_DESC::default();
+    // SAFETY: The back buffer determines the format and the size limit.
+    unsafe { target.GetDesc(&mut desc) };
+    if size.width() > desc.Width || size.height() > desc.Height {
+        return None;
+    }
+    desc.Width = size.width();
+    desc.Height = size.height();
+    copy_texture(device, desc)
+}
+
+fn copy_texture(device: &ID3D11Device, mut desc: D3D11_TEXTURE2D_DESC) -> Option<ID3D11Texture2D> {
+    if desc.SampleDesc.Count != 1 {
         return None;
     }
     desc.Usage = D3D11_USAGE_DEFAULT;
@@ -110,8 +139,8 @@ pub fn allocate(
     desc.BindFlags = 0;
     desc.MiscFlags = 0;
     let mut texture = None;
-    // SAFETY: The texture uses the format and dimensions of a live swapchain
-    // image. The first draw copies every pixel before using it as a source.
+    // SAFETY: The texture uses the same format as the output. Every
+    // rectangle read from it is initialized by an earlier copy.
     unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }.ok()?;
     texture
 }
@@ -124,18 +153,49 @@ pub fn finish(
     // SAFETY: All drawing is complete. The next pre_draw rebinds both targets.
     unsafe { context.OMSetRenderTargets(None, None) };
     repaint.copy_regions(output, |rect, from, to| {
-        let region = D3D11_BOX {
-            left: rect.x,
-            right: rect.x + rect.width(),
-            top: rect.y,
-            bottom: rect.y + rect.height(),
-            front: 0,
-            back: 1,
-        };
-        // SAFETY: Both textures match the renderer size and format. The box is
-        // inside subresource zero, and no copy overlaps its source.
-        unsafe { context.CopySubresourceRegion(to, 0, rect.x, rect.y, 0, from, 0, Some(&region)) };
+        let origin = [rect.x, rect.y];
+        copy_region(context, from, origin, to, origin, rect);
     });
+}
+
+pub fn move_patch(
+    context: &ID3D11DeviceContext,
+    output: &ID3D11Texture2D,
+    patch: &ID3D11Texture2D,
+    bounds: Rect,
+    rect: Rect,
+    capture: bool,
+) {
+    let screen = [rect.x, rect.y];
+    let offset = [rect.x - bounds.x, rect.y - bounds.y];
+    if capture {
+        copy_region(context, output, screen, patch, offset, rect);
+    } else {
+        copy_region(context, patch, offset, output, screen, rect);
+    }
+}
+
+fn copy_region(
+    context: &ID3D11DeviceContext,
+    source: &ID3D11Texture2D,
+    start: [u32; 2],
+    target: &ID3D11Texture2D,
+    end: [u32; 2],
+    rect: Rect,
+) {
+    let region = D3D11_BOX {
+        left: start[0],
+        right: start[0] + rect.width(),
+        top: start[1],
+        bottom: start[1] + rect.height(),
+        front: 0,
+        back: 1,
+    };
+    // SAFETY: Both textures share the swap chain format. The requested
+    // rectangle fits both subresources and the source never aliases the target.
+    unsafe {
+        context.CopySubresourceRegion(target, 0, end[0], end[1], 0, source, 0, Some(&region))
+    };
 }
 
 /// The immediate context may serve multiple windows. Restore its state on

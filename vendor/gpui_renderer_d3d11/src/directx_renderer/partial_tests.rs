@@ -1,4 +1,4 @@
-//! Check the color and depth clear boundaries with WARP.
+//! Check partial clears and background copies with WARP.
 use super::{RENDER_TARGET_FORMAT, create_depth_stencil_texture_and_view};
 use crate::retained::PartialPresent;
 use anyhow::{Context, Result};
@@ -146,7 +146,46 @@ fn warp_only_clears_the_rectangles_to_present() -> Result<()> {
             assert_eq!(depths[index], expected.to_bits(), "depth at {x},{y}");
         }
     }
+    // Save a two-tone rectangle, overwrite the target and restore just
+    // part of it. Both offsets are nonzero and the target has an odd size.
+    let mut bounds = honeyamp_damage::Rect::screen(80, 53);
+    bounds.x = 7;
+    bounds.y = 9;
+    let mut rect = honeyamp_damage::Rect::screen(56, 32);
+    rect.x = 19;
+    rect.y = 14;
+    let capacity = honeyamp_damage::Rect::screen(76, 48);
+    let patch =
+        crate::retained::allocate_patch(&device, &target, capacity).context("no patch texture")?;
+    crate::retained::move_patch(&context, &target, &patch, bounds, bounds, true);
+    // SAFETY: Both views cover the test target. Black with opaque alpha
+    // differs from both colors in the saved patch.
+    unsafe {
+        context.ClearRenderTargetView(&color, &[0., 0., 0., 1.]);
+        context.ClearDepthStencilView(&depth, D3D11_CLEAR_DEPTH.0, 1., 0);
+    }
+    crate::retained::move_patch(&context, &target, &patch, bounds, rect, false);
+    partial.clear_depth(&depth, &[crate::retained::region(rect)]);
+    let restored = pixels(&device, &context, &target)?;
+    let cleared = pixels(&device, &context, &depth_texture)?;
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let index = (y * WIDTH + x) as usize;
+            let inside = (19..56).contains(&x) && (14..32).contains(&y);
+            let expected = if inside { colors[index] } else { 0xff00_0000 };
+            assert_eq!(restored[index], expected, "restored color at {x},{y}");
+            let expected = if inside || !partial.depth {
+                0.0_f32
+            } else {
+                1.0
+            };
+            assert_eq!(cleared[index], expected.to_bits(), "reset depth at {x},{y}");
+        }
+    }
     if partial.depth {
+        // SAFETY: Restore the initial white background before replaying
+        // the clear with depth-only rectangle support disabled.
+        unsafe { context.ClearRenderTargetView(&color, &[1.; 4]) };
         let mut fallback = partial;
         fallback.depth = false;
         fallback.clear(&color, &depth, &[0.; 4], &rects);
