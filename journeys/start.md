@@ -155,7 +155,7 @@ Installation, setup, permissions and the first track.
 
 **Response** Start honeyamp from the application menu or terminal. Version 0.5.0 can open `.hamp` plugins.
 
-**Check** The player requires Vulkan. If Flatpak misses changes, the user runs `:rescan-library`.
+**Check** The player requires Vulkan. On Sway, hold Shift during launch. The window stays open and search accepts uppercase letters. If Flatpak misses changes, run `:rescan-library`.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux) · [rescan-library](commands.md#rescan-library)
 

@@ -21,6 +21,7 @@ honeyamp-artist-pictures = { git = "https://github.com/archhaze24/honeyamp-plugi
 gpui = { path = "vendor/gpui" }
 gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
 gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
 gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
 
 # Test the pinned providers against the SDK and parser we ship.

@@ -513,7 +513,7 @@
       "trigger": "Run `:crash-logs`.",
       "state": "Reopen the player after an unexpected exit.",
       "response": "The file manager opens the reports folder. It can be empty.",
-      "check": "Check the UTC time and version. Reports omit error text and library paths. On Sway, if the first window crashes, press and release Shift, then try again.",
+      "check": "Check the UTC time and version. Reports omit error text and library paths.",
       "keys": ":crash-logs",
       "commands": [
         "crash-logs"

@@ -33,6 +33,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
+- On Wayland, pressing a key during startup no longer crashes honeyamp while it waits for the keyboard layout. You can keep Shift held down.
 - With shuffle off, playback follows the [track list](docs/browsing.md#track-lists-in-music-services) on an artist's page. In a music service, open [search](docs/search.md#music-service-results) with Option+Space on macOS or Ctrl+Alt+Space elsewhere. Find the artist and use the shortcut shown to open their page. Select a song with the arrow keys and press Enter. Bars mark the playing song while the cursor stays on your selection.
 - The [search popup](docs/search.md#the-popup) keeps its shortcuts visible when you keep typing with no matches.
 - A controller shortcut interrupted by a disconnect no longer changes what the [next key](docs/keyboard.md#counts-and-sequences) on your keyboard does.

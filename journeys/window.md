@@ -422,7 +422,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The file manager opens the reports folder. It can be empty.
 
-**Check** Check the UTC time and version. Reports omit error text and library paths. On Sway, if the first window crashes, press and release Shift, then try again.
+**Check** Check the UTC time and version. Reports omit error text and library paths.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L147) · [crash-logs](commands.md#crash-logs)
 
