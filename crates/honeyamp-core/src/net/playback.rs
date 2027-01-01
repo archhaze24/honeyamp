@@ -1413,6 +1413,10 @@ pub(super) mod tests {
         let Reply::Playback(Playback::Remote { stream }) = reply else { panic!("expected a stream") };
         let session = registry.session_epoch("music", digest).unwrap();
         let item = Arc::new(Remote::new("music".into(), digest, "track".into(), &stream).in_session(session));
+        // Keep first-run database migrations outside the playback deadline.
+        // The stream's audio cache still starts empty.
+        UserStore::open(&store).unwrap();
+        honeyamp_library::LibraryStore::open(tmp.path().join("cache").join("library")).unwrap();
         let start = || {
             let mut config = Config::default();
             config.library.roots.clear();
