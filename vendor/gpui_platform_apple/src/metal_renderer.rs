@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result};
 use block2::RcBlock;
 use gpui::{
     AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
-    ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
+    ScaledPixels, Scene, Size, quad_depth_scale, size,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use image::RgbaImage;
@@ -822,6 +822,7 @@ impl MetalRenderer {
     ) -> Result<()> {
         let depth_scale = quad_depth_scale(scene.quads.len());
         let opaque = region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene));
+        let mut depth = honeyamp_damage::BatchDepth::new(depth_scale, &opaque);
         self.draw_opaque_quads(
             scene.quads.len(),
             opaque,
@@ -838,22 +839,16 @@ impl MetalRenderer {
             {
                 continue;
             }
-            // Quad shaders assign each quad its own depth.
-            // In every other batch type, the depth is fixed to the position of the quad cursor.
-            let (znear, zfar) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
-                (0.0, 1.0)
-            } else {
-                let depth = quad_depth(quad_cursor, depth_scale) as f64;
-                (depth, depth)
-            };
-            command_encoder.setViewport(MTLViewport {
-                originX: 0.0,
-                originY: 0.0,
-                width: i32::from(viewport_size.width) as f64,
-                height: i32::from(viewport_size.height) as f64,
-                znear,
-                zfar,
-            });
+            if let Some((near, far)) = depth.change(&batch, quad_cursor) {
+                command_encoder.setViewport(MTLViewport {
+                    originX: 0.0,
+                    originY: 0.0,
+                    width: i32::from(viewport_size.width) as f64,
+                    height: i32::from(viewport_size.height) as f64,
+                    znear: near as f64,
+                    zfar: far as f64,
+                });
+            }
 
             match batch {
                 PrimitiveBatch::Shadows(range) => {

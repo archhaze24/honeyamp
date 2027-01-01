@@ -25,6 +25,28 @@ fn player() -> Tracker {
 }
 
 #[test]
+fn viewports_only_change_when_depth_changes() {
+    let quads = gpui::PrimitiveBatch::Quads(0..2);
+    let paths = gpui::PrimitiveBatch::Paths(0..1);
+    let shadows = gpui::PrimitiveBatch::Shadows(0..1);
+    let scale = gpui::quad_depth_scale(8);
+    let mut depth = BatchDepth::new(scale, &(0..4));
+    assert_eq!(depth.change(&quads, 0), None);
+    let d = gpui::quad_depth(2, scale);
+    assert_eq!(depth.change(&paths, 2), Some((d, d)));
+    assert_eq!(depth.change(&shadows, 2), None);
+    // A clipped quad still advances the cursor between visible batches.
+    let d = gpui::quad_depth(6, scale);
+    assert_eq!(depth.change(&shadows, 6), Some((d, d)));
+    assert_eq!(depth.change(&quads, 6), Some((0., 1.)));
+
+    let mut cleared = BatchDepth::new(scale, &(0..0));
+    assert_eq!(cleared.change(&paths, 0), Some((1., 1.)));
+    assert_eq!(cleared.change(&quads, 0), None);
+    assert_eq!(cleared.change(&shadows, 2), None);
+}
+
+#[test]
 fn only_claimed_windows_can_keep_frames() {
     let mut other = Tracker::default();
     let mut tracker = Tracker::default();

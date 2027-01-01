@@ -5,7 +5,7 @@ use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
 use gpui::{
     AtlasTextureId, Bounds, DevicePixels, GpuSpecs, PaintedPath, PrimitiveBatch, ScaledPixels,
-    Scene, Size, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
+    Scene, Size, get_gamma_correction_ratios, quad_depth_scale,
 };
 use gpui_util::collections::FxHashMap;
 use log::warn;
@@ -1654,10 +1654,12 @@ impl WgpuRendererCore {
         region: Option<honeyamp_damage::Rect>,
         pass: &mut wgpu::RenderPass<'_>,
     ) -> Result<()> {
+        let opaque = region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene));
+        let mut depth = honeyamp_damage::BatchDepth::new(depth_scale, &opaque);
         self.draw_instances(
             &instance_bindings.quads,
             &self.resources().pipelines.opaque_quads,
-            instance_range(region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene))),
+            instance_range(opaque),
             pass,
         );
 
@@ -1671,22 +1673,9 @@ impl WgpuRendererCore {
             {
                 continue;
             }
-            // Quad shaders assign each quad its own depth.
-            // In every other batch type, the depth is fixed to the position of the quad cursor.
-            let (minimum_depth, maximum_depth) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
-                (0.0, 1.0)
-            } else {
-                let depth = quad_depth(quad_cursor, depth_scale);
-                (depth, depth)
-            };
-            pass.set_viewport(
-                0.0,
-                0.0,
-                viewport_width,
-                viewport_height,
-                minimum_depth,
-                maximum_depth,
-            );
+            if let Some((near, far)) = depth.change(&batch, quad_cursor) {
+                pass.set_viewport(0.0, 0.0, viewport_width, viewport_height, near, far);
+            }
 
             match batch {
                 PrimitiveBatch::Quads(range) => {

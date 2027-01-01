@@ -136,6 +136,41 @@ impl Damage {
     }
 }
 
+/// The opaque pass and each scissor start with the full depth range.
+/// Subsequent batches only read depth, so equal ranges can share a viewport.
+pub struct BatchDepth {
+    scale: f32,
+    range: (f32, f32),
+    empty: bool,
+}
+
+impl BatchDepth {
+    pub fn new(scale: f32, opaque: &std::ops::Range<usize>) -> Self {
+        Self { scale, range: (0., 1.), empty: opaque.is_empty() }
+    }
+
+    /// Return a new viewport range only when the previous one no longer fits.
+    #[inline]
+    pub fn change(&mut self, batch: &gpui::PrimitiveBatch, cursor: u32) -> Option<(f32, f32)> {
+        let next = if self.empty {
+            // No opaque draws wrote depth here. A fixed positive depth passes
+            // the Greater test against zero for every remaining primitive.
+            (1., 1.)
+        } else if matches!(batch, gpui::PrimitiveBatch::Quads(_)) {
+            // Only quads assign per-instance depths in the vertex shader.
+            (0., 1.)
+        } else {
+            let depth = gpui::quad_depth(cursor, self.scale);
+            (depth, depth)
+        };
+        if self.range == next {
+            return None;
+        }
+        self.range = next;
+        Some(next)
+    }
+}
+
 impl Rect {
     // The buffer contains the union of the draws needed by all scissors.
     // Avoid submitting distant glyphs and meters again for each scissor.

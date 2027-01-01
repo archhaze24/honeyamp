@@ -10,6 +10,7 @@ mod visibility;
 
 pub use atlas::AtlasChanges;
 pub use history::{History, Repaint};
+pub use visibility::BatchDepth;
 use visibility::Coverage;
 
 use gpui::{

@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use gpui::{
     AtlasTextureId, DevicePixels, GpuSpecs, MonochromeSprite, PaintSurface, PaintedPath, PathCurve,
     PathPaint, PathTile, PlatformAtlas, PolychromeSprite, PrimitiveBatch, Quad, Scene, Shadow,
-    Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth, quad_depth_scale,
+    Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth_scale,
 };
 use gpui_util::ResultExt;
 #[cfg(feature = "test-support")]
@@ -581,16 +581,17 @@ impl D3D11Renderer {
             .and_then(|devices| devices.annotation.clone())
             .filter(|annotation| unsafe { annotation.GetStatus().as_bool() });
 
-        if !scene.quads.is_empty() {
+        let n = scene.quads.len();
+        let opaque = region.map_or(0..n, |r| r.opaque_instances(scene));
+        let mut depth = honeyamp_damage::BatchDepth::new(depth_scale, &opaque);
+        if !opaque.is_empty() {
             let _annotation = annotation.as_ref().map(|annotation| {
                 Annotation::new(
                     annotation,
                     HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
                 )
             });
-            let n = scene.quads.len();
-            let reverse = region.map_or(0..n, |r| r.opaque_instances(scene));
-            self.draw_opaque_quads(n - reverse.end, reverse.len())?;
+            self.draw_opaque_quads(n - opaque.end, opaque.len())?;
         }
 
         let mut quad_cursor: u32 = 0;
@@ -605,13 +606,8 @@ impl D3D11Renderer {
                 .as_ref()
                 .map(|annotation| Annotation::new(annotation, HSTRING::from(batch.label())));
 
-            // Quad shaders assign each quad its own depth.
-            // In every other batch type, the depth is fixed to the position of the quad cursor.
-            if matches!(&batch, PrimitiveBatch::Quads(_)) {
-                self.set_viewport_depth_range(0.0, 1.0)?;
-            } else {
-                let depth = quad_depth(quad_cursor, depth_scale);
-                self.set_viewport_depth_range(depth, depth)?;
+            if let Some((near, far)) = depth.change(&batch, quad_cursor) {
+                self.set_viewport_depth_range(near, far)?;
             }
 
             match batch {
