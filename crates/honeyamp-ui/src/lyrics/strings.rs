@@ -5,7 +5,7 @@ use std::{
     sync::LazyLock,
 };
 
-use gpui::{Context, PathBuilder, Rgba, Window, point, prelude::*, px};
+use gpui::{Context, Path, Pixels, Point, Rgba, Window, point, prelude::*, px};
 
 use crate::{motion::Time, spectrum, theme::Frame};
 
@@ -82,7 +82,14 @@ impl Render for Strings {
     }
 }
 
-fn paint_strings(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>, (phase, amplitude, ink): (f32, f32, Rgba)) {
+fn string_path(points: &[Point<Pixels>], half: f32) -> Option<Path> {
+    let edge = point(px(0.0), px(half));
+    let top = points.iter().map(|p| *p - edge);
+    let bottom = points.iter().rev().map(|p| *p + edge);
+    Path::polygon(top.chain(bottom)).ok()
+}
+
+fn paint_strings(window: &mut Window, bounds: gpui::Bounds<Pixels>, (phase, amplitude, ink): (f32, f32, Rgba)) {
     let width = f32::from(bounds.size.width);
     let height = f32::from(bounds.size.height);
     let half = if width < 60.0 { 0.65 } else { 0.95 };
@@ -95,17 +102,7 @@ fn paint_strings(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>, (phase
             let y = amplitude * envelope[step] * (8.5 * t + offset).sin();
             bounds.origin + point(px(t * width), px(height * 0.5 + y))
         });
-        let mut path = PathBuilder::fill();
-        let edge = point(px(0.0), px(half));
-        path.move_to(points[0] - edge);
-        for p in &points[1..] {
-            path.line_to(*p - edge);
-        }
-        for p in points.iter().rev() {
-            path.line_to(*p + edge);
-        }
-        path.close();
-        if let Ok(path) = path.build() {
+        if let Some(path) = string_path(&points, half) {
             window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
         }
     }
@@ -114,6 +111,37 @@ fn paint_strings(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>, (phase
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_edges_match_the_closed_fill_at_each_scale() {
+        use gpui::{Bounds, ContentMask, PaintedPath, PathBuilder, rgb, size};
+        for width in [48., 136.] {
+            let half = if width < 60. { 0.65 } else { 0.95 };
+            let edge = point(px(0.), px(half));
+            let mask = ContentMask { bounds: Bounds::new(point(px(3.), px(1.)), size(px(width), px(29.))) };
+            for phase in [0., 0.8, 2.4, 4.1] {
+                let points: [_; 65] = std::array::from_fn(|i| {
+                    let t = i as f32 / 64.;
+                    point(px(1.25 + t * width), px(15. + 16. * ENVELOPE[i] * (8.5 * t + phase).sin()))
+                });
+                let mut fill = PathBuilder::fill();
+                fill.move_to(points[0] - edge);
+                for p in &points[1..] {
+                    fill.line_to(*p - edge);
+                }
+                for p in points.iter().rev() {
+                    fill.line_to(*p + edge);
+                }
+                fill.close();
+                let reference = fill.build().unwrap();
+                let polygon = string_path(&points, half).unwrap();
+                for scale in [1., 1.25, 1.5, 2.] {
+                    let paint = |path| PaintedPath::new(path, scale, mask, rgb(0x99ccff).into());
+                    assert!(paint(reference.clone()).same_paint(&paint(polygon.clone())));
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_beat_over_a_chord_accelerates_and_widens_without_a_jump() {

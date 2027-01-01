@@ -1,3 +1,4 @@
+// Modified for honeyamp. Build straight polygons directly from their edges.
 use anyhow::{Error, bail};
 use etagere::euclid::{Point2D, Vector2D};
 use lyon_path::geom::{Angle, CubicBezierSegment, QuadraticBezierSegment};
@@ -391,6 +392,26 @@ pub struct Path {
 }
 
 impl Path {
+    /// Fill one closed polygon with the default fill rule. Straight edges
+    /// can go directly into the outline without a second list of commands.
+    pub fn polygon(points: impl IntoIterator<Item = Point<Pixels>>) -> Result<Self, Error> {
+        let mut points = points.into_iter().map(|p| point(p.x.0, p.y.0));
+        let mut outline = Outline {
+            curves: Vec::with_capacity(points.size_hint().0),
+            ..Outline::default()
+        };
+        if let Some(first) = points.next() {
+            outline.move_to(first);
+            for p in points {
+                outline.line_to(p);
+            }
+        }
+        Ok(Self::from_curves(
+            outline.into_curves()?,
+            FillOptions::default().fill_rule,
+        ))
+    }
+
     pub(crate) fn from_curves(curves: Vec<PathCurve>, fill_rule: FillRule) -> Self {
         Self {
             curves: curves.into(),
