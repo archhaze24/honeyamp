@@ -439,6 +439,7 @@ impl D3D11Renderer {
             .context("missing render target")?
             .clone();
         let screen = honeyamp_damage::Rect::screen(self.width, self.height);
+        let frame_time = honeyamp_damage::measure::Frame::begin();
         let repaint = self.history.plan(scene, screen, &self.atlas.changes(), || {
             resources.clipped.as_ref()?;
             crate::retained::allocate(&devices.device, &output, screen)
@@ -454,7 +455,7 @@ impl D3D11Renderer {
             let devices = self.devices.as_ref().context("missing devices")?;
             crate::retained::finish(&devices.device_context, repaint, &output);
         }
-        self.present()
+        frame_time.present(|| self.present())
     }
 
     /// Clear the render target for `background_appearance` and encode every

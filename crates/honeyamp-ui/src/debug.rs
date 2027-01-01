@@ -861,8 +861,21 @@ fn chrome_json(
             let reason = json_string(plan.reason);
             let limit_at = plan.limit_at.map_or_else(|| "null".to_owned(), json_string);
             let (regions, pixels) = (plan.regions, plan.pixels);
+            let timing = plan.submission.as_ref().map_or_else(String::new, |s| {
+                let acquire = s.acquire.map_or_else(|| "null".to_owned(), |d| d.as_micros().to_string());
+                let gpu = s
+                    .gpu
+                    .as_ref()
+                    .and_then(|sample| sample.elapsed())
+                    .map_or_else(|| "null".to_owned(), |d| d.as_nanos().to_string());
+                format!(
+                    r#","acquire_us":{acquire},"encode_us":{},"present_us":{},"metal_gpu_ns":{gpu}"#,
+                    s.encode.as_micros(),
+                    s.present.as_micros()
+                )
+            });
             events.push(format!(
-                r#"{{"name":"redraw plan","ph":"X","pid":1,"tid":{tid},"ts":{start},"dur":{duration},"args":{{"reason":{reason},"limit_at":{limit_at},"regions":{regions},"pixels":{pixels}}}}}"#,
+                r#"{{"name":"redraw plan","ph":"X","pid":1,"tid":{tid},"ts":{start},"dur":{duration},"args":{{"reason":{reason},"limit_at":{limit_at},"regions":{regions},"pixels":{pixels}{timing}}}}}"#,
             ));
         }
     }
@@ -1059,6 +1072,8 @@ mod tests {
             dropped_events: 0,
         };
         let version = "1.2.3-dev+1234567";
+        let gpu = honeyamp_damage::measure::GpuTime::default();
+        gpu.complete(1., 1.003);
         let redraw = honeyamp_damage::measure::Redraw {
             full_frames: 1,
             partial_frames: 4,
@@ -1073,6 +1088,12 @@ mod tests {
                 regions: 1,
                 reason: "atlas",
                 limit_at: None,
+                submission: Some(honeyamp_damage::measure::Submission {
+                    acquire: None,
+                    encode: Duration::from_micros(110),
+                    present: Duration::from_micros(23),
+                    gpu: Some(gpu),
+                }),
             }],
             dropped_plans: 0,
         };
@@ -1088,6 +1109,10 @@ mod tests {
         assert_eq!(plan["dur"], 50);
         assert_eq!(plan["args"]["reason"], "atlas");
         assert_eq!(plan["args"]["pixels"], 1000);
+        assert!(plan["args"]["acquire_us"].is_null());
+        assert_eq!(plan["args"]["encode_us"], 110);
+        assert_eq!(plan["args"]["present_us"], 23);
+        assert_eq!(plan["args"]["metal_gpu_ns"], 3_000_000);
         assert!(events.iter().any(|e| e["args"]["name"] == "Main window redraw" && e["tid"] == plan["tid"]));
         assert_eq!(parsed["build"]["os"], std::env::consts::OS);
         assert_eq!(parsed["build"]["arch"], std::env::consts::ARCH);

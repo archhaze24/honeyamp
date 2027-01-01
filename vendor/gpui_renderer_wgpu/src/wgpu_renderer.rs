@@ -1159,6 +1159,7 @@ impl WgpuRenderer {
             self.failed_frame_count = 0;
         }
 
+        let mut frame_time = honeyamp_damage::measure::Frame::begin();
         let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame) => frame,
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
@@ -1180,6 +1181,7 @@ impl WgpuRenderer {
             }
         };
 
+        frame_time.acquired();
         // The acquired texture is the authority on frame dimensions; the surface
         // configuration is only a request.
         let size = Size {
@@ -1218,7 +1220,7 @@ impl WgpuRenderer {
             return false;
         }
 
-        core.resources.queue.present(frame);
+        frame_time.present(|| core.resources.queue.present(frame));
         #[cfg(not(target_family = "wasm"))]
         if core.atlas.take_dropped_textures() {
             core.atlas.schedule_reclaim_poll();

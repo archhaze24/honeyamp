@@ -480,6 +480,7 @@ impl MetalRenderer {
             layer.setOpaque(self.opaque && !shows_native_views);
         }
         self.history.configure_drawable(&layer);
+        let mut frame_time = honeyamp_damage::measure::Frame::begin();
         let Some(drawable) = layer.nextDrawable() else {
             log::error!(
                 "failed to retrieve next drawable, drawable size: {:?}",
@@ -487,6 +488,7 @@ impl MetalRenderer {
             );
             return;
         };
+        frame_time.acquired();
         // The drawable was sized when the layer handed it out, which can be
         // before a resize the layer has since taken.
         let texture = drawable.texture();
@@ -524,14 +526,19 @@ impl MetalRenderer {
             }
         };
 
-        if self.presents_with_transaction {
-            command_buffer.commit();
-            command_buffer.waitUntilScheduled();
-            drawable.present();
-        } else {
-            command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
-            command_buffer.commit();
+        if let Some(sample) = frame_time.gpu_sample() {
+            crate::retained::time_command(&command_buffer, sample);
         }
+        frame_time.present(|| {
+            if self.presents_with_transaction {
+                command_buffer.commit();
+                command_buffer.waitUntilScheduled();
+                drawable.present();
+            } else {
+                command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
+                command_buffer.commit();
+            }
+        });
     }
 
     fn render_frame(

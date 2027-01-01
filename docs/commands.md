@@ -364,7 +364,7 @@ way while the player stays open. Other failures and forced quits can leave the f
 
 ## The debug overlay
 
-`:debug` (or `,D` in the main window) shows a small panel in the top right corner of the main window, for when
+`:debug` (or `,` then `D` in the main window) shows a small panel in the top right corner of the main window, for when
 something feels slow or the fans spin up. It is updated four times a second and shows:
 
 - the version;
@@ -384,16 +384,27 @@ What to look for: with nothing moving on screen and the music paused, the main w
 and the CPU should be near zero; an animation name that keeps drawing then, or a thread that keeps working, is the
 culprit worth reporting. During playback, position updates are normal.
 
+### Report a stutter
+
 In the main window press `:`, type `debug trace 10` and press Enter. The overlay can stay closed.
-To isolate redraws, record playback without input and scrolling while paused in separate traces.
-Reproduce the slowdown during the next ten seconds. For a longer recording, replace `10` with a number up to
-`120`. When the recording ends, a message shows the file path. The file is in the `traces` folder of
-[honeyamp's cache](getting-started.md#where-honeyamp-keeps-its-files). Look for the newest JSON file there.
+Reproduce the stutter during the next ten seconds. For a longer recording, replace `10` with a number up to
+`120`. When the recording ends, a message shows the file path. Look for the newest JSON file in the
+`traces` folder of [honeyamp's cache](getting-started.md#where-honeyamp-keeps-its-files).
 On macOS the default folder is `~/Library/Caches/honeyamp/traces/`.
-Open the JSON file in a text editor. If the sound cut out, check whether the `underruns` count rose in the
-`audio` samples around that time. Each `ts` gives microseconds since recording began. For a cut five seconds
-in, look near `ts` 5,000,000. If the count stayed flat, include the time of the cut and your audio output in
-the report. The player didn't detect an empty buffer then.
+
+Attach the file to an [issue](https://github.com/archhaze24/honeyamp/issues). Say what you did and how many
+seconds into the recording you noticed the stutter. If the sound cut out, include the name of the output
+device, such as your USB headphones. One recording that captures the problem is enough. The trace contains
+timings and the names of player components. It includes no audio, track names or typed text.
+
+### Read a trace
+
+The 0.5.0 release records frame times and audio buffer levels. It lacks the `main_redraw` summary.
+To compare redraws, record playback without input and scrolling while paused in separate traces.
+
+If the sound cut out, open the JSON file in a text editor. Check whether the `underruns` count rose in the `audio` readings.
+A rise means the player ran out of audio to send to the device. Each `ts` gives microseconds since recording
+began. For a cut five seconds in, look near `ts` 5,000,000.
 
 To see the timeline, open the file in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`. In Perfetto each
 window has a row of frames. The `UI thread work` row shows key presses, clicks, timers and animation wakeups
@@ -426,10 +437,16 @@ identifies the first group of items that took the frame over a limit. For exampl
 rectangles. To find a specific cause, search the JSON for a pair such as `"reason":"atlas"`. Use the
 event's `ts` to locate it on the timeline.
 
+For a slow frame, check how long the UI thread took to get a drawing buffer (`acquire_us`), prepare drawing
+commands after planning (`encode_us`) and hand off the frame for display (`present_us`). These times include
+waits and use microseconds. On macOS, `metal_gpu_ns` gives the time in nanoseconds from the start to the end
+of GPU work on the frame, including copies. Don't add these times because the GPU and CPU can work in parallel.
+Missing or `null` values mean the timing wasn't available.
+
 On the `main window` row, find the last `frame` that ended before the plan started. Its start markers show
-which animations requested it. Full redraws can be normal while scrolling. Report repeated full redraws
-when only small indicators or titles move. If `main_redraw.dropped_plans` is above zero, the totals include
-plans missing from the timeline. Record a shorter trace to see them.
+which animations requested it. Full redraws can be normal while scrolling. If every frame needs a full redraw while
+only small indicators or titles move, include that in your report. If `dropped_plans` under `main_redraw` is above
+zero, the totals include plans missing from the timeline. Record a shorter trace to see them.
 
 Under `energy`, `process_cpu_time_ns` adds up CPU time across the player's threads. Divide by 1,000,000 to get
 milliseconds. For example, 500,000,000 nanoseconds of CPU time in a ten-second trace is half a second, or 5% of
@@ -448,9 +465,6 @@ used by the current view's covers. `other grid covers` measures covers kept only
 `images awaiting first sweep` shows MB of unused images waiting for the next draw. `images pending other windows`
 shows MB retained until other windows redraw or close. These four figures explain parts of `decoded image buffers`.
 The total also includes other images, such as queue thumbnails, and excludes GPU textures.
-
-A trace holds timings and the names of the app's own parts, not what you typed or which music played. To report a
-stutter, attach it to an [issue](https://github.com/archhaze24/honeyamp/issues).
 
 ## Counts
 

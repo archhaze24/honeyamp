@@ -15,6 +15,24 @@ use std::sync::{
 
 type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
 
+/// Register only during a trace, on the command buffer that will actually present.
+pub(crate) fn time_command(
+    buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+    sample: honeyamp_damage::measure::GpuTime,
+) {
+    let block = RcBlock::new(
+        move |command: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+            // SAFETY: Metal gives the handler a live buffer whose timings are now available.
+            let command = unsafe { command.as_ref() };
+            if command.status() == MTLCommandBufferStatus::Completed {
+                sample.complete(command.GPUStartTime(), command.GPUEndTime());
+            }
+        },
+    );
+    // SAFETY: The copied block owns its result slot. No UI state crosses threads.
+    unsafe { buffer.addCompletedHandler(RcBlock::as_ptr(&block)) };
+}
+
 #[derive(Default)]
 pub(crate) struct History {
     frames: honeyamp_damage::History<Texture>,
