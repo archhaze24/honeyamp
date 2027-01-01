@@ -764,20 +764,35 @@ impl MetalRenderer {
         )?;
         let depth_scale = quad_depth_scale(scene.quads.len());
         // SAFETY: Metal copies both values, which match every vertex shader's
-        // `GlobalInputIndex_ViewportSize` and `GlobalInputIndex_DepthScale` arguments.
+        // `BufferIndex_ViewportSize` and `BufferIndex_DepthScale` arguments.
         unsafe {
             command_encoder.setVertexBytes_length_atIndex(
                 ptr::NonNull::from(&viewport_size).cast(),
                 mem::size_of_val(&viewport_size),
-                GlobalInputIndex::ViewportSize as usize,
+                BufferIndex::ViewportSize as usize,
             );
             command_encoder.setVertexBytes_length_atIndex(
                 ptr::NonNull::from(&depth_scale).cast(),
                 mem::size_of_val(&depth_scale),
-                GlobalInputIndex::DepthScale as usize,
+                BufferIndex::DepthScale as usize,
             );
         }
 
+        instance_bindings.bind(&command_encoder);
+        let mut sprites = SpritePipelines {
+            monochrome: SpritePipeline {
+                state: &self.monochrome_sprites_pipeline_state,
+                texture_slot: TextureIndex::Monochrome,
+                size_slot: BufferIndex::MonochromeSize,
+                bound: None,
+            },
+            polychrome: SpritePipeline {
+                state: &self.polychrome_sprites_pipeline_state,
+                texture_slot: TextureIndex::Polychrome,
+                size_slot: BufferIndex::PolychromeSize,
+                bound: None,
+            },
+        };
         let regions = damage.map(|d| d.changed.as_slice());
         for index in 0..regions.map_or(1, |rects| rects.len()) {
             if let Some(regions) = regions {
@@ -799,7 +814,7 @@ impl MetalRenderer {
             }
             self.draw_region(
                 scene,
-                instance_bindings,
+                &mut sprites,
                 &command_encoder,
                 viewport_size,
                 regions.map(|rects| rects[index]),
@@ -812,9 +827,9 @@ impl MetalRenderer {
     }
 
     fn draw_region(
-        &mut self,
+        &self,
         scene: &Scene,
-        instance_bindings: &InstanceBindings,
+        sprites: &mut SpritePipelines<'_>,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
         viewport_size: Size<DevicePixels>,
         region: Option<honeyamp_damage::Rect>,
@@ -823,12 +838,10 @@ impl MetalRenderer {
         let depth_scale = quad_depth_scale(scene.quads.len());
         let opaque = region.map_or(0..scene.quads.len(), |r| r.opaque_instances(scene));
         let mut depth = honeyamp_damage::BatchDepth::new(depth_scale, &opaque);
-        self.draw_opaque_quads(
-            scene.quads.len(),
-            opaque,
-            instance_bindings,
-            command_encoder,
-        );
+        if !opaque.is_empty() {
+            command_encoder.setDepthStencilState(Some(&self.depth_write_state));
+            draw_instances(&self.opaque_quads_pipeline_state, opaque, command_encoder);
+        }
         command_encoder.setDepthStencilState(Some(&self.depth_test_state));
 
         let mut quad_cursor: u32 = 0;
@@ -852,11 +865,11 @@ impl MetalRenderer {
 
             match batch {
                 PrimitiveBatch::Shadows(range) => {
-                    self.draw_shadows(range, instance_bindings, command_encoder)
+                    draw_instances(&self.shadows_pipeline_state, range, command_encoder)
                 }
                 PrimitiveBatch::Quads(range) => {
                     quad_cursor += range.len() as u32;
-                    self.draw_quads(range, instance_bindings, command_encoder)
+                    draw_instances(&self.quads_pipeline_state, range, command_encoder)
                 }
                 PrimitiveBatch::Paths(range) => {
                     let tiles_start = path_tile_cursor;
@@ -864,24 +877,29 @@ impl MetalRenderer {
                         .iter()
                         .map(PaintedPath::tile_count)
                         .sum::<usize>();
-                    self.draw_path_tiles(
+                    draw_instances(
+                        &self.path_tiles_pipeline_state,
                         tiles_start..path_tile_cursor,
-                        instance_bindings,
                         command_encoder,
                     )
                 }
                 PrimitiveBatch::Underlines(range) => {
-                    self.draw_underlines(range, instance_bindings, command_encoder)
+                    draw_instances(&self.underlines_pipeline_state, range, command_encoder)
                 }
-                PrimitiveBatch::MonochromeSprites { texture_id, range } => self
-                    .draw_monochrome_sprites(texture_id, range, instance_bindings, command_encoder),
-                PrimitiveBatch::PolychromeSprites { texture_id, range } => self
-                    .draw_polychrome_sprites(texture_id, range, instance_bindings, command_encoder),
+                PrimitiveBatch::MonochromeSprites { texture_id, range } => {
+                    sprites
+                        .monochrome
+                        .draw(&self.sprite_atlas, texture_id, range, command_encoder)
+                }
+                PrimitiveBatch::PolychromeSprites { texture_id, range } => {
+                    sprites
+                        .polychrome
+                        .draw(&self.sprite_atlas, texture_id, range, command_encoder)
+                }
                 PrimitiveBatch::Surfaces(range) => {
                     if let Err(error) = self.draw_surfaces(
                         &scene.surfaces[range.clone()],
                         range.start,
-                        instance_bindings,
                         command_encoder,
                         surface_textures,
                     ) {
@@ -890,7 +908,7 @@ impl MetalRenderer {
                     }
                 }
                 PrimitiveBatch::NativeViews(range) => {
-                    self.draw_native_views(range, instance_bindings, command_encoder)
+                    draw_instances(&self.native_views_pipeline_state, range, command_encoder)
                 }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
@@ -932,330 +950,10 @@ impl MetalRenderer {
         Ok(depth_texture)
     }
 
-    fn draw_opaque_quads(
-        &self,
-        quad_count: usize,
-        range: std::ops::Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if range.is_empty() {
-            return;
-        }
-        let quad_count_value = quad_count as u32;
-
-        command_encoder.setRenderPipelineState(&self.opaque_quads_pipeline_state);
-        command_encoder.setDepthStencilState(Some(&self.depth_write_state));
-        // SAFETY: The scene's quads and the copied count match the shader layouts and slots.
-        // Metal retains the buffer, and writer.finish publishes its writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.quads.buffer),
-                instance_bindings.quads.offset,
-                QuadInputIndex::Quads as usize,
-            );
-            command_encoder.setVertexBytes_length_atIndex(
-                ptr::NonNull::from(&quad_count_value).cast(),
-                mem::size_of_val(&quad_count_value),
-                QuadInputIndex::QuadCount as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                range.len(),
-                range.start,
-            );
-        }
-    }
-
-    fn draw_native_views(
-        &self,
-        native_views: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if native_views.is_empty() {
-            return;
-        }
-
-        command_encoder.setRenderPipelineState(&self.native_views_pipeline_state);
-        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
-        // Metal retains the buffer, and writer.finish publishes its writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.native_views.buffer),
-                instance_bindings.native_views.offset,
-                SurfaceInputIndex::Surfaces as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                native_views.len(),
-                native_views.start,
-            );
-        }
-    }
-
-    fn draw_path_tiles(
-        &self,
-        tiles: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if tiles.is_empty() {
-            return;
-        }
-
-        command_encoder.setRenderPipelineState(&self.path_tiles_pipeline_state);
-        // SAFETY: The scene's tile range and its curves and paints match the uploaded shader layouts and slots.
-        // Metal retains the buffers, and writer.finish publishes their writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.path_tiles.buffer),
-                instance_bindings.path_tiles.offset,
-                PathTileInputIndex::Tiles as usize,
-            );
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.path_paints.buffer),
-                instance_bindings.path_paints.offset,
-                PathTileInputIndex::Paints as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.path_tiles.buffer),
-                instance_bindings.path_tiles.offset,
-                PathTileInputIndex::Tiles as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.path_curves.buffer),
-                instance_bindings.path_curves.offset,
-                PathTileInputIndex::Curves as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.path_paints.buffer),
-                instance_bindings.path_paints.offset,
-                PathTileInputIndex::Paints as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                tiles.len(),
-                tiles.start,
-            );
-        }
-    }
-
-    fn draw_shadows(
-        &self,
-        shadows: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if shadows.is_empty() {
-            return;
-        }
-
-        command_encoder.setRenderPipelineState(&self.shadows_pipeline_state);
-        // SAFETY: The scene's shadow range matches the uploaded shader layouts and slots.
-        // Metal retains the buffers, and writer.finish publishes their writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.shadows.buffer),
-                instance_bindings.shadows.offset,
-                ShadowInputIndex::Shadows as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.shadows.buffer),
-                instance_bindings.shadows.offset,
-                ShadowInputIndex::Shadows as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                shadows.len(),
-                shadows.start,
-            );
-        }
-    }
-
-    fn draw_quads(
-        &self,
-        quads: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if quads.is_empty() {
-            return;
-        }
-
-        command_encoder.setRenderPipelineState(&self.quads_pipeline_state);
-        // SAFETY: The scene's quad range matches the uploaded shader layouts and slots.
-        // Metal retains the buffers, and writer.finish publishes their writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.quads.buffer),
-                instance_bindings.quads.offset,
-                QuadInputIndex::Quads as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.quads.buffer),
-                instance_bindings.quads.offset,
-                QuadInputIndex::Quads as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                quads.len(),
-                quads.start,
-            );
-        }
-    }
-
-    fn draw_underlines(
-        &self,
-        underlines: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if underlines.is_empty() {
-            return;
-        }
-
-        command_encoder.setRenderPipelineState(&self.underlines_pipeline_state);
-        // SAFETY: The scene's underline range matches the uploaded shader layouts and slots.
-        // Metal retains the buffers, and writer.finish publishes their writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.underlines.buffer),
-                instance_bindings.underlines.offset,
-                UnderlineInputIndex::Underlines as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.underlines.buffer),
-                instance_bindings.underlines.offset,
-                UnderlineInputIndex::Underlines as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                underlines.len(),
-                underlines.start,
-            );
-        }
-    }
-
-    fn draw_monochrome_sprites(
-        &self,
-        texture_id: AtlasTextureId,
-        sprites: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if sprites.is_empty() {
-            return;
-        }
-
-        let Some(texture) = self.sprite_atlas.metal_texture(texture_id) else {
-            return;
-        };
-        let texture_size = size(
-            DevicePixels(texture.width() as i32),
-            DevicePixels(texture.height() as i32),
-        );
-        command_encoder.setRenderPipelineState(&self.monochrome_sprites_pipeline_state);
-        // SAFETY: The scene's sprite range and copied sizes match the shader layouts and slots.
-        // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.monochrome_sprites.buffer),
-                instance_bindings.monochrome_sprites.offset,
-                SpriteInputIndex::Sprites as usize,
-            );
-            command_encoder.setVertexBytes_length_atIndex(
-                ptr::NonNull::from(&texture_size).cast(),
-                mem::size_of_val(&texture_size),
-                SpriteInputIndex::AtlasTextureSize as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.monochrome_sprites.buffer),
-                instance_bindings.monochrome_sprites.offset,
-                SpriteInputIndex::Sprites as usize,
-            );
-            command_encoder.setFragmentTexture_atIndex(
-                Some(&texture),
-                SpriteInputIndex::AtlasTexture as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                sprites.len(),
-                sprites.start,
-            );
-        }
-    }
-
-    fn draw_polychrome_sprites(
-        &self,
-        texture_id: AtlasTextureId,
-        sprites: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if sprites.is_empty() {
-            return;
-        }
-
-        let Some(texture) = self.sprite_atlas.metal_texture(texture_id) else {
-            return;
-        };
-        let texture_size = size(
-            DevicePixels(texture.width() as i32),
-            DevicePixels(texture.height() as i32),
-        );
-        command_encoder.setRenderPipelineState(&self.polychrome_sprites_pipeline_state);
-        // SAFETY: The scene's sprite range and copied sizes match the shader layouts and slots.
-        // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.polychrome_sprites.buffer),
-                instance_bindings.polychrome_sprites.offset,
-                SpriteInputIndex::Sprites as usize,
-            );
-            command_encoder.setVertexBytes_length_atIndex(
-                ptr::NonNull::from(&texture_size).cast(),
-                mem::size_of_val(&texture_size),
-                SpriteInputIndex::AtlasTextureSize as usize,
-            );
-            command_encoder.setFragmentBuffer_offset_atIndex(
-                Some(&instance_bindings.polychrome_sprites.buffer),
-                instance_bindings.polychrome_sprites.offset,
-                SpriteInputIndex::Sprites as usize,
-            );
-            command_encoder.setFragmentTexture_atIndex(
-                Some(&texture),
-                SpriteInputIndex::AtlasTexture as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                sprites.len(),
-                sprites.start,
-            );
-        }
-    }
-
     fn draw_surfaces(
-        &mut self,
+        &self,
         surfaces: &[PaintSurface],
         first_surface: usize,
-        instance_bindings: &InstanceBindings,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
         surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     ) -> Result<()> {
@@ -1264,15 +962,6 @@ impl MetalRenderer {
         }
 
         command_encoder.setRenderPipelineState(&self.surfaces_pipeline_state);
-        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
-        // Metal retains the buffers, and writer.finish publishes CPU writes before submission.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.surfaces.buffer),
-                instance_bindings.surfaces.offset,
-                SurfaceInputIndex::Surfaces as usize,
-            );
-        }
 
         for (index, surface) in surfaces.iter().enumerate() {
             let image_buffer = &surface.image_buffer;
@@ -1327,15 +1016,15 @@ impl MetalRenderer {
                 command_encoder.setVertexBytes_length_atIndex(
                     ptr::NonNull::from(&texture_size).cast(),
                     mem::size_of_val(&texture_size),
-                    SurfaceInputIndex::TextureSize as usize,
+                    BufferIndex::SurfaceSize as usize,
                 );
                 command_encoder.setFragmentTexture_atIndex(
                     Some(&y_metal_texture),
-                    SurfaceInputIndex::YTexture as usize,
+                    TextureIndex::YTexture as usize,
                 );
                 command_encoder.setFragmentTexture_atIndex(
                     Some(&cb_cr_metal_texture),
-                    SurfaceInputIndex::CbCrTexture as usize,
+                    TextureIndex::CbCrTexture as usize,
                 );
             }
             surface_textures.extend([y_texture, cb_cr_texture]);
@@ -1476,10 +1165,77 @@ fn build_depth_stencil_state(
         .context("creating depth stencil state")
 }
 
-#[derive(Clone)]
+// One cache per render encoder. A different atlas can be bound for every
+// sprite batch, but text and images need not evict each other's textures.
+struct SpritePipelines<'a> {
+    monochrome: SpritePipeline<'a>,
+    polychrome: SpritePipeline<'a>,
+}
+
+struct SpritePipeline<'a> {
+    state: &'a ProtocolObject<dyn MTLRenderPipelineState>,
+    texture_slot: TextureIndex,
+    size_slot: BufferIndex,
+    bound: Option<AtlasTextureId>,
+}
+
+impl SpritePipeline<'_> {
+    fn draw(
+        &mut self,
+        atlas: &MetalAtlas,
+        texture_id: AtlasTextureId,
+        sprites: Range<usize>,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if self.bound != Some(texture_id) {
+            let Some(texture) = atlas.metal_texture(texture_id) else {
+                return;
+            };
+            let texture_size = size(
+                DevicePixels(texture.width() as i32),
+                DevicePixels(texture.height() as i32),
+            );
+            // SAFETY: Metal copies the size and retains the texture for this pass.
+            unsafe {
+                command_encoder.setVertexBytes_length_atIndex(
+                    ptr::NonNull::from(&texture_size).cast(),
+                    mem::size_of_val(&texture_size),
+                    self.size_slot as usize,
+                );
+                command_encoder
+                    .setFragmentTexture_atIndex(Some(&texture), self.texture_slot as usize);
+            }
+            self.bound = Some(texture_id);
+        }
+        draw_instances(self.state, sprites, command_encoder);
+    }
+}
+
+fn draw_instances(
+    pipeline: &ProtocolObject<dyn MTLRenderPipelineState>,
+    range: Range<usize>,
+    encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+) {
+    if range.is_empty() {
+        return;
+    }
+    encoder.setRenderPipelineState(pipeline);
+    // SAFETY: Each range indexes the matching array bound for this pass.
+    unsafe {
+        encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+            MTLPrimitiveType::TriangleStrip,
+            0,
+            4,
+            range.len(),
+            range.start,
+        );
+    }
+}
+
 struct InstanceBinding {
     buffer: Retained<ProtocolObject<dyn MTLBuffer>>,
     offset: usize,
+    count: usize,
 }
 
 struct InstanceBindings {
@@ -1493,6 +1249,83 @@ struct InstanceBindings {
     polychrome_sprites: InstanceBinding,
     surfaces: InstanceBinding,
     native_views: InstanceBinding,
+}
+
+impl InstanceBinding {
+    fn bind_vertex(
+        &self,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        slot: BufferIndex,
+    ) {
+        // SAFETY: Each offset is aligned within this frame's buffer. Metal
+        // retains the buffer and writer.finish publishes the instance data.
+        unsafe {
+            encoder.setVertexBuffer_offset_atIndex(Some(&self.buffer), self.offset, slot as usize);
+        }
+    }
+
+    fn bind_fragment(
+        &self,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        slot: BufferIndex,
+    ) {
+        // SAFETY: The same aligned range and lifetime apply to fragment reads.
+        unsafe {
+            encoder.setFragmentBuffer_offset_atIndex(
+                Some(&self.buffer),
+                self.offset,
+                slot as usize,
+            );
+        }
+    }
+}
+
+impl InstanceBindings {
+    fn bind(&self, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>) {
+        // Every pipeline indexes the same arrays for the whole render pass.
+        // Do not bind empty allocations, which may point at the end of a buffer.
+        for (binding, slot) in [
+            (&self.quads, BufferIndex::Quads),
+            (&self.shadows, BufferIndex::Shadows),
+            (&self.underlines, BufferIndex::Underlines),
+            (&self.monochrome_sprites, BufferIndex::MonochromeSprites),
+            (&self.polychrome_sprites, BufferIndex::PolychromeSprites),
+            (&self.path_tiles, BufferIndex::Tiles),
+            (&self.path_paints, BufferIndex::Paints),
+        ] {
+            if binding.count != 0 {
+                binding.bind_vertex(encoder, slot);
+                binding.bind_fragment(encoder, slot);
+            }
+        }
+        if self.path_tiles.count != 0 {
+            // Solid tiles read no curves, but Metal still needs a valid slot.
+            let curves = if self.path_curves.count == 0 {
+                &self.path_tiles
+            } else {
+                &self.path_curves
+            };
+            curves.bind_fragment(encoder, BufferIndex::Curves);
+        }
+        if self.surfaces.count != 0 {
+            self.surfaces.bind_vertex(encoder, BufferIndex::Surfaces);
+        }
+        if self.native_views.count != 0 {
+            self.native_views
+                .bind_vertex(encoder, BufferIndex::NativeViews);
+        }
+        if self.quads.count != 0 {
+            let count = self.quads.count as u32;
+            // SAFETY: Metal copies the uint used to reverse the opaque quad order.
+            unsafe {
+                encoder.setVertexBytes_length_atIndex(
+                    ptr::NonNull::from(&count).cast(),
+                    mem::size_of_val(&count),
+                    BufferIndex::QuadCount as usize,
+                );
+            }
+        }
+    }
 }
 
 fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<InstanceBindings> {
@@ -1565,6 +1398,7 @@ impl InstanceBufferWriter {
         let binding = InstanceBinding {
             buffer: self.current.metal_buffer.clone(),
             offset,
+            count,
         };
         // SAFETY: The aligned reservation lies within this frame's exclusively owned buffer and does not overlap prior writes.
         let values = unsafe {
@@ -1664,50 +1498,36 @@ impl InstanceBufferWriter {
     }
 }
 
-/// Vertex buffer slots bound once per render pass and shared by every
-/// pipeline. Each primitive's own slots start after these.
+// Metal keeps these bindings across pipeline and scissor changes. A single
+// enum per argument table prevents two pipelines reusing the same slot.
 #[repr(C)]
-enum GlobalInputIndex {
+#[derive(Clone, Copy)]
+enum BufferIndex {
     ViewportSize = 0,
     DepthScale = 1,
-}
-
-#[repr(C)]
-enum ShadowInputIndex {
-    Shadows = 2,
-}
-
-#[repr(C)]
-enum QuadInputIndex {
     Quads = 2,
     QuadCount = 3,
+    Shadows = 4,
+    Underlines = 5,
+    MonochromeSprites = 6,
+    PolychromeSprites = 7,
+    Tiles = 8,
+    Curves = 9,
+    Paints = 10,
+    Surfaces = 11,
+    NativeViews = 12,
+    MonochromeSize = 13,
+    PolychromeSize = 14,
+    SurfaceSize = 15,
 }
 
 #[repr(C)]
-enum UnderlineInputIndex {
-    Underlines = 2,
-}
-
-#[repr(C)]
-enum SpriteInputIndex {
-    Sprites = 2,
-    AtlasTextureSize = 3,
-    AtlasTexture = 4,
-}
-
-#[repr(C)]
-enum SurfaceInputIndex {
-    Surfaces = 2,
-    TextureSize = 3,
-    YTexture = 4,
-    CbCrTexture = 5,
-}
-
-#[repr(C)]
-enum PathTileInputIndex {
-    Tiles = 2,
-    Curves = 3,
-    Paints = 4,
+#[derive(Clone, Copy)]
+enum TextureIndex {
+    Monochrome = 0,
+    Polychrome = 1,
+    YTexture = 2,
+    CbCrTexture = 3,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
