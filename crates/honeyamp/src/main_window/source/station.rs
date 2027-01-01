@@ -8,6 +8,7 @@ use honeyamp_ui::{
 use std::{
     cell::{Cell, OnceCell, RefCell},
     f32::consts::TAU,
+    rc::Rc,
     sync::Arc,
 };
 
@@ -61,6 +62,7 @@ struct Transition {
 #[derive(Default)]
 pub(super) struct Light {
     playing: Cell<bool>,
+    tick: OnceCell<Entity<()>>,
     poster: OnceCell<Option<Arc<RenderImage>>>,
     textures: RefCell<Option<Transition>>,
     time: Cell<Option<honeyamp_ui::motion::Time>>,
@@ -172,21 +174,44 @@ impl Light {
         self.intensity.set(Some(intensity + (target - intensity) * (1. - (-dt * 18.).exp())));
     }
 
-    fn draw(&self, active: Option<bool>, round: bool, window: &Window, cx: &App) -> Div {
-        let mut layer = div().absolute().inset_0();
-        let picture = |image: &Arc<RenderImage>| {
-            img(image.clone())
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(ObjectFit::Fill)
-                .rounded(px(INNER_RADIUS))
-                .when(round, |image| image.rounded_full())
+    // The card and its queue thumbnail share the same clock. A beat changes
+    // their pixels, but never changes the rows or their input targets.
+    fn draw(self: &Rc<Self>, active: Option<bool>, round: bool, window: &Window, cx: &mut App) -> Div {
+        let signal = (active == Some(true) && window.animation_paint_enabled())
+            .then(|| self.tick.get_or_init(|| cx.new(|_| ())).clone());
+        let light = self.clone();
+        let canvas = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                let paint = move |window: &mut Window, cx: &mut App| {
+                    light.paint(active, round, bounds, window, cx);
+                };
+                if let Some(tick) = signal {
+                    window.paint_animation_for(Some(&tick), cx, paint.clone(), paint);
+                } else {
+                    paint(window, cx);
+                }
+            },
+        );
+        div().absolute().inset_0().child(canvas.size_full())
+    }
+
+    fn paint(&self, active: Option<bool>, round: bool, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+        let radius = if round { bounds.size.width.min(bounds.size.height) * 0.5 } else { px(INNER_RADIUS) };
+        let draw = |window: &mut Window, image: &Arc<RenderImage>, opacity: f32| {
+            window.with_element_opacity(Some(opacity), |window| {
+                let _ = window.paint_image(bounds, bounds, Corners::all(radius), image.clone(), 0, false);
+            });
+        };
+        let dim = |window: &mut Window, intensity: f32| {
+            window.paint_quad(fill(bounds, Rgb::hex(0x100b21).alpha(1. - intensity)).corner_radii(radius));
         };
         let Some(playing) = active else {
-            return layer
-                .children(self.poster.get_or_init(|| texture(field(DEFAULT, 0), cx)).as_ref().map(picture))
-                .child(dim(0.87));
+            if let Some(poster) = self.poster.get_or_init(|| texture(field(DEFAULT, 0), cx)) {
+                draw(window, poster, 1.);
+            }
+            dim(window, 0.87);
+            return;
         };
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -230,16 +255,12 @@ impl Light {
                 if opacity > 0.
                     && let Some(image) = field.frame((phase as usize + offset) % FRAMES, round, cx)
                 {
-                    layer = layer.child(picture(image).opacity(opacity));
+                    draw(window, image, opacity);
                 }
             }
         }
-        layer.child(dim(intensity).when(round, |shade| shade.rounded_full()))
+        dim(window, intensity);
     }
-}
-
-fn dim(intensity: f32) -> Div {
-    div().absolute().inset_0().rounded(px(INNER_RADIUS)).bg(Rgb::hex(0x100b21).alpha(1. - intensity))
 }
 
 pub(super) const HEIGHT: f32 = 144.;
@@ -257,7 +278,7 @@ fn glow_bounds(mut bounds: Bounds<Pixels>, viewport_top: Pixels) -> Option<Bound
     (bounds.size.height > px(0.)).then_some(bounds)
 }
 
-struct Thumbnail(std::rc::Rc<Light>);
+struct Thumbnail(Rc<Light>);
 
 fn station_state(cx: &mut App) -> Option<Arc<honeyamp_core::player::PlayerState>> {
     let state = player::with(cx, |p, _| p.snapshot())?.state;

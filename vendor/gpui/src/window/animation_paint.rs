@@ -9,6 +9,7 @@ pub(super) struct AnimationPaint {
     pub(super) owner: EntityId,
     at: usize,
     order: u32,
+    images: Range<usize>,
     // When the parent already has an open paint layer we must draw inline.
     // Keep the signal so a later tick still invalidates its owning view.
     canvas: Option<Rc<Scene>>,
@@ -30,8 +31,8 @@ impl Window {
     }
 
     /// Register a leaf view whose notifications only change what its canvas paints.
-    /// The repaint must use the same bounds, inputs, and resources as the initial
-    /// draw. It cannot change the layout, install handlers, or register other views.
+    /// The repaint must use the same bounds and inputs as the initial draw. It
+    /// can replace image tiles, but not change layout or register handlers or views.
     pub fn paint_animation(
         &mut self,
         cx: &mut App,
@@ -158,6 +159,7 @@ impl Window {
             signal.entity_id()
         });
         let at = self.next_frame.scene.len();
+        let image_start = self.next_frame.painted_images.len();
         let mut order = 0;
         let mut canvas = None;
         if self.next_frame.scene.accepts_canvas() {
@@ -179,6 +181,7 @@ impl Window {
             owner,
             at,
             order,
+            images: image_start..self.next_frame.painted_images.len(),
             canvas,
             mask: self.content_mask(),
             opacity: self.element_opacity,
@@ -216,6 +219,12 @@ impl Window {
         to.animation_paints.extend_from_slice(
             &from.animation_paints[range.start.animation_index..range.end.animation_index],
         );
+        // Cached views can move in the list of images just as in the scene.
+        let start = range.start.painted_images_index;
+        let base = to.painted_images.len();
+        for layer in &mut to.animation_paints[first..] {
+            layer.images = base + (layer.images.start - start)..base + (layer.images.end - start);
+        }
         Self::replay_layers(
             &mut to.scene,
             &from.scene,
@@ -313,10 +322,18 @@ impl Window {
             self.content_mask_stack.pop();
             self.element_opacity = opacity;
             let canvas = &mut self.next_frame.scene;
-            if !ready {
+            // Keep the frame's atlas references in step with the displayed sprites.
+            // Changing the number of images would invalidate cached paint indices.
+            let images = &mut self.next_frame.painted_images;
+            if !ready || images.len() != layer.images.len() {
+                images.clear();
                 canvas.clear();
                 layout = true;
                 break;
+            }
+            if !images.is_empty() {
+                self.rendered_frame.painted_images[layer.images.clone()].copy_from_slice(images);
+                images.clear();
             }
             if !canvas.is_canvas() {
                 canvas.clear();
