@@ -26,6 +26,7 @@ pub(super) struct Chart<'a> {
     left: f32,
     top: f32,
     palette: Palette,
+    style: &'a gpui::TextStyle,
     window: &'a mut Window,
     cx: &'a mut App,
 }
@@ -44,7 +45,13 @@ fn band_label_y(y: f32, top: f32, height: f32, was_below: bool) -> Option<f32> {
 }
 
 impl<'a> Chart<'a> {
-    pub fn new(bounds: Bounds<Pixels>, palette: Palette, window: &'a mut Window, cx: &'a mut App) -> Self {
+    pub fn new(
+        bounds: Bounds<Pixels>,
+        palette: Palette,
+        style: &'a gpui::TextStyle,
+        window: &'a mut Window,
+        cx: &'a mut App,
+    ) -> Self {
         let inset = if bounds.size.width < px(400.) { 33. } else { 39. };
         Self {
             left: f32::from(bounds.left()) + inset,
@@ -52,6 +59,7 @@ impl<'a> Chart<'a> {
             width: (f32::from(bounds.size.width) - inset - 21.).max(1.),
             height: (f32::from(bounds.size.height) - 40.).max(1.),
             palette,
+            style,
             window,
             cx,
         }
@@ -71,7 +79,7 @@ impl<'a> Chart<'a> {
 
     fn label(&mut self, text: impl Into<SharedString>, x: f32, y: f32, align: TextAlign, color: Rgba) {
         let label = text.into();
-        let mut run = self.window.text_style().to_run(label.len());
+        let mut run = self.style.to_run(label.len());
         run.font.features = tabular();
         run.color = color.into();
         let line = self.window.text_system().shape_line(label, px(text::TINY.size), &[run], None);

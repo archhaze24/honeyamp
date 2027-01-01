@@ -185,7 +185,8 @@ pub(super) fn equalizer(
     let active = settings.eq_enabled && !view.comparing;
     let grab = view.adjusting && matches!(view.focus, Some(super::pages::Control::Band(_)));
     let parametric = settings.mode == EqMode::Parametric;
-    let mut bands = settings.eq().bands.clone();
+    let bands = std::cell::RefCell::new(settings.eq().bands.clone());
+    let target = settings.eq().bands.get(selected).copied();
     let editing = parametric
         && view.adjusting
         && view.digits.is_empty()
@@ -197,29 +198,41 @@ pub(super) fn equalizer(
             )
         );
     let input = Input::new(if parametric { "parametric-graph" } else { "graphic-graph" }, window, cx);
-    let response = window.use_keyed_state("eq-response", cx, |_, _| Response::default());
-    let curves = response.update(cx, |response, cx| {
-        let clock = Clock::global(cx);
-        let now = clock.now();
-        let glide = editing && !input.dragging() && !clock.reduce_motion();
-        let target = bands.get(selected).copied();
-        let moving = response.glide(&mut bands, glide.then_some(selected), now);
-        let mut curves = response.frame(&bands, parametric, rate, input.dragging() || editing, clock, now);
-        curves.selected_target = target;
-        if moving || response.moving(now) {
-            debug::animate(window, cx, "equalizer response");
-        }
-        curves
-    });
+    // GPUI forwards notifications on keyed state to the whole window.
+    // The animation needs its own signal for the frames between edits.
+    let response = window.use_keyed_state("eq-response", cx, |_, cx| (Response::default(), cx.new(|_| ())));
+    let direct = editing || input.dragging();
+    let glide = editing && !input.dragging() && !Clock::global(cx).reduce_motion();
+    let signal = (glide && window.animation_paint_enabled()).then(|| response.read(cx).1.clone());
     let [height, dry, grabbed] = follow("eq-plot-size", [curve, f32::from(!active), f32::from(grab)], window, cx);
     let opacity = 1. - 0.42 * dry;
     let graph = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
-            let mut chart = Chart::new(bounds, palette, window, cx);
-            let handles = chart.equalizer(&curves, &bands, selected, parametric, rate, grabbed);
-            let surface = Surface::Graph { width: chart.width, height: chart.height, parametric };
-            input.graph(hitbox, handles, surface, window);
+            let style = window.text_style();
+            input.graph(hitbox, signal, window, cx, move |window, cx| {
+                let mut bands = bands.borrow_mut();
+                // Each tick interpolates towards the actual value, never the
+                // previous drawing of the handle.
+                if let Some(target) = target {
+                    bands[selected] = target;
+                }
+                let curves = response.update(cx, |(response, _), cx| {
+                    let clock = Clock::global(cx);
+                    let now = clock.now();
+                    let moving = response.glide(&mut bands, glide.then_some(selected), now);
+                    let mut curves = response.frame(&bands, parametric, rate, direct, clock, now);
+                    curves.selected_target = target;
+                    if moving || response.moving(now) {
+                        debug::animate(window, cx, "equalizer response");
+                    }
+                    curves
+                });
+                let mut chart = Chart::new(bounds, palette, &style, window, cx);
+                let handles = chart.equalizer(&curves, &bands, selected, parametric, rate, grabbed);
+                let surface = Surface::Graph { width: chart.width, height: chart.height, parametric };
+                (handles, surface)
+            });
         },
     );
     panel(height, palette).child(div().size_full().opacity(opacity).child(graph.size_full())).when(dry > 0., |panel| {
@@ -373,7 +386,12 @@ pub(super) fn dynamics(
     let fields = if super::view::page_width(window) < 590. { 132. } else { 62. };
     let height = (super::view::page_height(window) - 34. - 3. * 17. - fields - 32.).max(144.);
     panel(height, palette).opacity(opacity).child(
-        canvas(|_, _, _| (), move |bounds, _, window, cx| Chart::new(bounds, palette, window, cx).dynamics(compressor))
-            .size_full(),
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                Chart::new(bounds, palette, &window.text_style(), window, cx).dynamics(compressor)
+            },
+        )
+        .size_full(),
     )
 }

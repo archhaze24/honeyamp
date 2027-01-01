@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use gpui::{
     App, Context, CursorStyle, DispatchPhase, Entity, Hitbox, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -218,9 +221,35 @@ impl Input {
         self.track(window);
     }
 
-    pub fn graph(self, hitbox: Hitbox, handles: Vec<Handle>, surface: Surface, window: &mut Window) {
-        let handles = Rc::new(handles);
-        let hovering = nearest(&handles, window.mouse_position()).is_some();
+    pub fn graph(
+        self,
+        hitbox: Hitbox,
+        signal: Option<Entity<()>>,
+        window: &mut Window,
+        cx: &mut App,
+        paint: impl Fn(&mut Window, &mut App) -> (Vec<Handle>, Surface) + Clone + 'static,
+    ) {
+        let handles = Rc::<Handles>::default();
+        let first = |window: &mut Window, cx: &mut App| {
+            let (points, surface) = paint(window, cx);
+            handles.0.replace(points);
+            self.bind_graph(hitbox, handles.clone(), surface, window);
+        };
+        let Some(signal) = signal else { return first(window, cx) };
+
+        // During a keyboard glide the chart moves between keystrokes. Keep
+        // clicks and wheels on the visible handles. GPUI needs a new cursor
+        // registration only if a handle moves under or away from the mouse.
+        let points = handles.clone();
+        let redraw = paint.clone();
+        window.paint_moving_layout(&signal, cx, first, move |window, cx| {
+            let (next, _) = redraw(window, cx);
+            points.reposition(next, window.mouse_position())
+        });
+    }
+
+    fn bind_graph(self, hitbox: Hitbox, handles: Rc<Handles>, surface: Surface, window: &mut Window) {
+        let hovering = handles.nearest(window.mouse_position()).is_some();
         if self.dragging() {
             window.set_cursor_style(CursorStyle::ClosedHand, &hitbox);
         } else {
@@ -230,7 +259,7 @@ impl Input {
             let view = self.view.entity_id();
             let handles = handles.clone();
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble && nearest(&handles, event.position).is_some() != hovering {
+                if phase == DispatchPhase::Bubble && handles.nearest(event.position).is_some() != hovering {
                     cx.notify(view);
                 }
             });
@@ -245,7 +274,7 @@ impl Input {
                     && hitbox.should_handle_scroll(window)
                     && scroll.view.read(cx).page == honeyamp_core::command::sound::SoundPage::Equalizer
                     && !scroll.dragging()
-                    && let Some(handle) = nearest(&handles, event.position)
+                    && let Some(handle) = handles.nearest(event.position)
                 {
                     let delta = (f32::from(event.delta.pixel_delta(px(20.)).y) / 200.).clamp(-0.1, 0.1);
                     if delta != 0. {
@@ -269,7 +298,7 @@ impl Input {
             if phase == DispatchPhase::Bubble
                 && event.button == MouseButton::Left
                 && hitbox.is_hovered_at(event.position, window)
-                && let Some(handle) = nearest(&handles, event.position)
+                && let Some(handle) = handles.nearest(event.position)
             {
                 down.press(handle, surface, event, cx);
             }
@@ -278,15 +307,27 @@ impl Input {
     }
 }
 
-fn nearest(handles: &[Handle], at: Point<Pixels>) -> Option<Handle> {
-    // The selected handle paints last and wins a tie for overlapping bands.
-    let distance = |h: &Handle| f32::from(h.center.x - at.x).powi(2) + f32::from(h.center.y - at.y).powi(2);
-    handles
-        .iter()
-        .rev()
-        .min_by(|a, b| distance(a).total_cmp(&distance(b)))
-        .filter(|handle| distance(handle) <= 14. * 14.)
-        .copied()
+#[derive(Default)]
+struct Handles(RefCell<Vec<Handle>>);
+
+impl Handles {
+    fn reposition(&self, next: Vec<Handle>, pointer: Point<Pixels>) -> bool {
+        let was_over = self.nearest(pointer).is_some();
+        self.0.replace(next);
+        was_over == self.nearest(pointer).is_some()
+    }
+
+    fn nearest(&self, at: Point<Pixels>) -> Option<Handle> {
+        // The selected handle paints last and wins a tie for overlapping bands.
+        let distance = |h: &Handle| f32::from(h.center.x - at.x).powi(2) + f32::from(h.center.y - at.y).powi(2);
+        self.0
+            .borrow()
+            .iter()
+            .rev()
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .filter(|handle| distance(handle) <= 14. * 14.)
+            .copied()
+    }
 }
 
 #[cfg(test)]
@@ -303,6 +344,20 @@ mod tests {
             start,
             last: band,
         }
+    }
+
+    #[test]
+    fn a_keyboard_glide_updates_pointer_targets_and_flags_cursor_changes() {
+        let handles = Handles::default();
+        let pointer = point(px(100.), px(80.));
+        let dot = |index, x| Handle { index, center: point(px(x), pointer.y), band: Band::default() };
+        assert!(handles.reposition(vec![dot(1, 50.)], pointer));
+        assert!(!handles.reposition(vec![dot(1, 100.)], pointer));
+        assert!(handles.nearest(point(px(50.), pointer.y)).is_none());
+        assert_eq!(handles.nearest(pointer).unwrap().index, 1);
+        assert!(handles.reposition(vec![dot(1, 104.), dot(2, 104.)], pointer));
+        assert_eq!(handles.nearest(pointer).unwrap().index, 2);
+        assert!(!handles.reposition(vec![dot(2, 127.)], pointer));
     }
 
     #[test]
