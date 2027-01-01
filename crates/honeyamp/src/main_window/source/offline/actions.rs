@@ -9,7 +9,7 @@ pub(in crate::main_window::source) enum Save {
     Keep,
     Working,
     Saved,
-    Incomplete,
+    Incomplete { ready: usize, total: usize },
 }
 
 impl Save {
@@ -18,12 +18,12 @@ impl Save {
             Self::Keep => "offline-keep",
             Self::Working => "offline-working",
             Self::Saved => "offline-saved",
-            Self::Incomplete => "offline-resume",
+            Self::Incomplete { .. } => "offline-resume",
         }
     }
 
     pub(in crate::main_window::source) fn can_start(self) -> bool {
-        matches!(self, Self::Keep | Self::Incomplete)
+        matches!(self, Self::Keep | Self::Incomplete { .. })
     }
 }
 
@@ -58,8 +58,8 @@ impl State {
             return Some(Save::Working);
         }
         let Some(pin) = self.pin(item, local) else { return Some(Save::Keep) };
-        if self.incomplete.contains(&super::key(pin)) {
-            return Some(Save::Incomplete);
+        if let Some(&(ready, total)) = self.incomplete.get(&super::key(pin)) {
+            return Some(Save::Incomplete { ready, total });
         }
         Some(Save::Saved)
     }
@@ -107,6 +107,21 @@ impl Browser {
     pub(in crate::main_window::source) fn save_heading(&self) -> Option<Save> {
         let loc = self.current.as_ref()?;
         self.offline.state(&loc.offline_heading()?, false)
+    }
+
+    // Only the matching page can replace the generic retry message with an
+    // inline count and Resume download. A transfer can outlive that page.
+    pub(super) fn showing_resume(&self, target: Option<(Kind, String)>) -> bool {
+        let Some((kind, id)) = target else { return false };
+        let Some(loc) = self.current.as_ref() else { return false };
+        self.active
+            && self.preview.is_none()
+            && loc.native.filter.is_none()
+            && loc.offline_heading().is_some_and(|item| {
+                item.kind == kind
+                    && item.id == id
+                    && matches!(self.offline.state(&item, false), Some(Save::Incomplete { .. }))
+            })
     }
 
     fn keep_target(&self, whole: bool, cx: &App) -> Option<(Item, Save)> {

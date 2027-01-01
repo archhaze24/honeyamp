@@ -475,8 +475,22 @@ pub(super) fn subtitle(
     header: &Header<'_>,
     frame: &Frame,
 ) -> Option<AnyElement> {
-    let name = loc.page.heading.as_ref()?.subtitle.as_ref()?;
-    let label = div().truncate().child(name.clone());
+    let name = loc.page.heading.as_ref()?.subtitle.as_ref();
+    for (_, control) in &header.controls {
+        if let Control::Offline(offline::Save::Incomplete { ready, total }) = control {
+            let count = offline::count(*ready, *total);
+            return Some(
+                div()
+                    .flex()
+                    .min_w_0()
+                    .text_color(frame.palette.text_2)
+                    .children(name.map(|name| div().truncate().child(name.clone())))
+                    .child(div().flex_none().child(if name.is_some() { format!(" · {count}") } else { count }))
+                    .into_any_element(),
+            );
+        }
+    }
+    let label = div().truncate().child(name?.clone());
     let index = header.controls.iter().position(|(_, c)| matches!(c, Control::Artist(_)));
     let Some(index) = index else {
         return Some(label.text_color(frame.palette.text_2).into_any_element());

@@ -118,7 +118,6 @@ impl MainWindow {
 
     pub(super) fn finish_download(&mut self, success: bool, cx: &mut Context<Self>) {
         let state = &mut self.source.offline;
-        state.saving = None;
         if let Some(chip) = state.progress.as_mut().filter(|_| success && state.queued.is_empty()) {
             chip.finished = true;
             let job = chip.job.clone();

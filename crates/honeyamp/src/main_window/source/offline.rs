@@ -36,7 +36,7 @@ const UPDATE: &str = "\u{1f}update";
 #[derive(Default)]
 pub(super) struct State {
     library: Option<Library>,
-    incomplete: HashSet<String>,
+    incomplete: HashMap<String, (usize, usize)>,
     pub(super) images: covers::Images,
     saving: Option<(Kind, String)>,
     progress: Option<progress::Chip>,
@@ -154,9 +154,13 @@ impl State {
         if let Some(lib) = &snapshot
             && !lib.pending.is_empty()
         {
+            // Count entries as the Offline tab does, including repeats. A
+            // pending pin can already be playable from the ordinary cache.
+            let available: HashSet<_> = lib.available.iter().map(|t| t.id.as_str()).collect();
             for (pin, tracks) in &lib.lists {
                 if tracks.iter().any(|t| lib.pending.contains(&t.id)) {
-                    self.incomplete.insert(key(pin));
+                    let ready = playable_count(tracks, &available);
+                    self.incomplete.insert(key(pin), (ready, tracks.len()));
                 }
             }
         }
@@ -182,7 +186,11 @@ fn key(pin: &Pin) -> String {
     format!("{TAB}/{kind}/{}", pin.id)
 }
 
-fn count(available: usize, total: usize) -> String {
+fn playable_count(tracks: &[Remote], available: &HashSet<&str>) -> usize {
+    tracks.iter().filter(|track| available.contains(track.id.as_str())).count()
+}
+
+pub(super) fn count(available: usize, total: usize) -> String {
     honeyamp_i18n::format("offline-available", &[("count", available.into()), ("total", total.into())])
 }
 
@@ -266,8 +274,7 @@ fn render(library: &Library, req: &Request) -> Option<Reply> {
                         page.items.push(track_item(track, false, library));
                     }
                 } else {
-                    let playable = tracks.iter().filter(|t| ready(t)).count();
-                    let subtitle = folder_subtitle(pin.kind, tracks, playable);
+                    let subtitle = folder_subtitle(pin.kind, tracks, playable_count(tracks, &available));
                     page.items.push(folder(key(pin), pin.kind, pin.title.clone(), Some(subtitle)));
                 }
             }
@@ -275,7 +282,7 @@ fn render(library: &Library, req: &Request) -> Option<Reply> {
         }
         Request::Detail { id, .. } => {
             let (pin, tracks) = library.lists.iter().find(|(pin, _)| pin.kind != Kind::Track && key(pin) == *id)?;
-            let playable = tracks.iter().filter(|t| ready(t)).count();
+            let playable = playable_count(tracks, &available);
             page.heading = Some(Heading {
                 title: pin.title.clone(),
                 subtitle: Some(folder_subtitle(pin.kind, tracks, playable)),
@@ -553,6 +560,7 @@ impl MainWindow {
                     && !automatic
                     && !removing
                     && outcome.as_ref().is_ok_and(|r| !r.failed && !r.restricted && !r.offer);
+                let target = this.source.offline.saving.take();
                 this.finish_download(success, cx);
                 for next in &mut this.source.offline.queued {
                     if let Change::Remove(pin) = next
@@ -567,7 +575,7 @@ impl MainWindow {
                         this.notify_plugin(tr("offline-offer").into(), false, cx);
                     } else if result.restricted && !stopped {
                         this.offline_error(tr("offline-restricted"), cx);
-                    } else if result.failed && !stopped {
+                    } else if result.failed && !stopped && !this.source.showing_resume(target) {
                         this.offline_error(tr("offline-incomplete"), cx);
                     }
                 } else if matches!(outcome, Err(Error::Denied)) {
@@ -962,6 +970,14 @@ mod tests {
         loc.request = Request::Detail { id: format!("{TAB}disc"), cursor: None };
         loc.native.origin = Some(Kind::Album);
         assert!(loc.offline_heading().is_none());
+    }
+
+    #[test]
+    fn list_availability_counts_repeated_songs_but_excludes_other_albums() {
+        let tracks = [track("one"), track("two"), track("two")];
+        assert_eq!(playable_count(&tracks, &HashSet::from(["three"])), 0);
+        assert_eq!(playable_count(&tracks, &HashSet::from(["two", "three"])), 2);
+        assert_eq!(playable_count(&tracks, &HashSet::from(["one", "two"])), 3);
     }
 
     #[test]
