@@ -368,12 +368,12 @@
       "trigger": "Press Forward or Back on the mouse.",
       "state": "Any player window, including Sound, search and full-screen lyrics.",
       "response": "Forward raises volume by five points. Back lowers it by five. Neither button selects the item under the pointer.",
-      "check": "Hold over a preset in Sound. Volume stops at 0 or 100, on pointer exit or when switching windows. If a remote player has no volume control, local volume stays unchanged.",
+      "check": "Hold over Sound's preset list. Volume stops at 0 or 100, on pointer exit or when switching windows. Swipes on macOS and remote players without volume control leave local volume unchanged.",
       "commands": [
         "volume"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/volume_buttons.rs#L64",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/volume_buttons.rs#L86",
       "motion": "Hold either button. The slider moves in smaller steps until you release it."
     },
     {

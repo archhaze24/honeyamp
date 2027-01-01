@@ -26,6 +26,11 @@ full-screen lyrics. **Forward** raises the volume by five percentage points. **B
 Keep holding after the first step to change the volume one point at a time. Release the button,
 move the pointer out of the window or switch windows to stop.
 
+On macOS, [swipe left with two fingers](configuration.md#appearance) over the library grid for
+the next tab or over the cover in the playback bar for the next track. Swipes never change the
+volume. If a side button has no effect, check your mouse app. If the button is set to **Swipe**,
+choose **Back** or **Forward** in the profile for honeyamp if available. Keep your trackpad settings.
+
 For a music service playing elsewhere, see [Playback on another device](#playback-on-another-device).
 
 By default, `[` restarts a track after the first three seconds. A restart counts as one step.

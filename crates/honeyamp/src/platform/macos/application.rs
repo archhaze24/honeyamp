@@ -3,7 +3,7 @@
 //! shows the app's own card, not the standard panel.)
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSApplication;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventType};
 
 /// Brings every window of the app to the front, in their order.
 pub(crate) fn bring_all_to_front() {
@@ -14,6 +14,17 @@ pub(crate) fn bring_all_to_front() {
 /// Whether the app is the active one: the one whose menus the menu bar shows.
 pub(crate) fn is_active() -> bool {
     MainThreadMarker::new().is_some_and(|main_thread| NSApplication::sharedApplication(main_thread).isActive())
+}
+
+/// GPUI also reports a completed swipe as a navigation press, without a release.
+/// Only an actual mouse-down event has a button number we can use here.
+pub(crate) fn other_mouse_down() -> Option<usize> {
+    let event = NSApplication::sharedApplication(MainThreadMarker::new()?).currentEvent()?;
+    (event.r#type() == NSEventType::OtherMouseDown).then(|| event.buttonNumber() as usize)
+}
+
+pub(crate) fn pressed_mouse_buttons() -> usize {
+    NSEvent::pressedMouseButtons()
 }
 
 /// Hides the app, as ⌘H does: AppKit makes the next application active and gives it

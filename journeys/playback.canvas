@@ -231,7 +231,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Use the side mouse buttons\n\nPress Forward or Back on the mouse.\n\n**Response** Forward raises volume by five points. Back lowers it by five. Neither button selects the item under the pointer.\n\n◌ Hold either button. The slider moves in smaller steps until you release it. · [[playback#R42|R42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/volume_buttons.rs#L64)"
+      "text": "### Use the side mouse buttons\n\nPress Forward or Back on the mouse.\n\n**Response** Forward raises volume by five points. Back lowers it by five. Neither button selects the item under the pointer.\n\n◌ Hold either button. The slider moves in smaller steps until you release it. · [[playback#R42|R42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/volume_buttons.rs#L86)"
     },
     {
       "id": "R16",

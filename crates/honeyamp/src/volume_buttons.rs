@@ -10,6 +10,8 @@ use honeyamp_core::command::{Change, Command};
 use crate::api::external;
 use crate::dispatch::{self, Action, Origin};
 use crate::palette::LiveState;
+#[cfg(target_os = "macos")]
+use crate::platform::macos::application;
 
 const HOLD_DELAY: Duration = Duration::from_millis(350);
 const REPEAT: Duration = Duration::from_millis(40);
@@ -60,8 +62,35 @@ fn post(change: Change, cx: &mut App) {
     dispatch::post(Action::Command(Command::Volume(change)), Origin::Gesture, cx);
 }
 
+#[cfg(any(target_os = "macos", test))]
+mod appkit {
+    use super::NavigationDirection;
+
+    fn button(direction: NavigationDirection) -> usize {
+        match direction {
+            NavigationDirection::Back => 3,
+            NavigationDirection::Forward => 4,
+        }
+    }
+
+    pub(super) fn pressed(direction: NavigationDirection, mouse_down: Option<usize>) -> bool {
+        mouse_down == Some(button(direction))
+    }
+
+    pub(super) fn held(direction: NavigationDirection, buttons: usize) -> bool {
+        buttons & (1 << button(direction)) != 0
+    }
+}
+
 impl Buttons {
     fn press(&mut self, direction: NavigationDirection, window: &mut Window, cx: &mut Context<Self>) {
+        // A new AppKit mouse-down starts its own hold even if a native panel
+        // took the previous mouse-up before the first repeat timer fired.
+        #[cfg(target_os = "macos")]
+        if !appkit::pressed(direction, application::other_mouse_down()) {
+            return;
+        }
+        #[cfg(not(target_os = "macos"))]
         if self.held.as_ref().is_some_and(|(active, _)| *active == direction) {
             return;
         }
@@ -81,6 +110,11 @@ impl Buttons {
                         || !bounds.contains(&window.mouse_position())
                         || external::device_owner(cx) != owner.as_ref()
                     {
+                        return false;
+                    }
+                    // A release can be delivered to a different app or a native panel.
+                    #[cfg(target_os = "macos")]
+                    if !appkit::held(direction, application::pressed_mouse_buttons()) {
                         return false;
                     }
                     let volume = match external::snapshot(cx) {
@@ -154,6 +188,19 @@ pub(crate) fn listen(window: &mut Window, cx: &mut App) -> gpui::Canvas<()> {
 mod tests {
     use super::*;
     use NavigationDirection::{Back, Forward};
+
+    #[test]
+    fn appkit_swipes_have_no_button_and_the_opposite_button_cannot_sustain_a_hold() {
+        for (dir, number, other) in [(Back, 3, 4), (Forward, 4, 3)] {
+            assert!(!appkit::pressed(dir, None));
+            assert!(!appkit::pressed(dir, Some(other)));
+            assert!(appkit::pressed(dir, Some(number)));
+            assert!(appkit::held(dir, 1 << number));
+            assert!(appkit::held(dir, (1 << number) | 1));
+            assert!(!appkit::held(dir, 1 << other));
+            assert!(!appkit::held(dir, 0));
+        }
+    }
 
     #[test]
     fn tap_once_then_follow_local_changes_to_either_limit() {

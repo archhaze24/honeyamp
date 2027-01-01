@@ -732,8 +732,8 @@ Motion without a recording · The message fades in with either motion setting.
 
 **Response** Forward raises volume by five points. Back lowers it by five. Neither button selects the item under the pointer.
 
-**Check** Hold over a preset in Sound. Volume stops at 0 or 100, on pointer exit or when switching windows. If a remote player has no volume control, local volume stays unchanged.
+**Check** Hold over Sound's preset list. Volume stops at 0 or 100, on pointer exit or when switching windows. Swipes on macOS and remote players without volume control leave local volume unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/volume_buttons.rs#L64) · [volume](commands.md#volume)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/volume_buttons.rs#L86) · [volume](commands.md#volume)
 
 Motion without a recording · Hold either button. The slider moves in smaller steps until you release it.
