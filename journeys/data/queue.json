@@ -67,7 +67,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1178",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1186",
       "clips": [
         "queue-append.gif"
       ]
@@ -247,7 +247,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1800",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1814",
       "see": [
         "playback"
       ]
@@ -304,7 +304,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L354",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L359",
       "see": [
         "service"
       ]
@@ -339,7 +339,7 @@
       "trigger": "The user acts on a row outside the visible queue.",
       "state": "Without marks, this covers play, remove, move, copy, like and open folder. Actions on a marked set run immediately.",
       "response": "The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.",
-      "check": "Holding the key cannot repeat removal. The user releases it before using x, dd, Enter or Shift+F10.",
+      "check": "Scroll past the cursor. Hold Delete to bring it back without removing the row. Release and press again to remove it. After scrolling away again, Tab reveals the row before leaving the queue.",
       "keys": "Enter · x · dd · v · V · Shift+F10",
       "commands": [
         "scroll-to-cursor"

@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Use the [side buttons on your mouse](docs/playback.md#playing-and-the-queue) to adjust the volume anywhere in honeyamp. Forward raises it by five points and Back lowers it by five. Keep holding for one-point steps.
 - [Check for updates](docs/getting-started.md#check-for-updates) daily or run `:check-updates`. Click `update` in the title bar to open the release in your browser.
 - [Start a radio station from a track](docs/browsing.md#track-radio) with `W` in a track list or Ctrl+Shift+Enter in search when the service supports it.
 - [Keep music offline](docs/browsing.md#listen-offline) in services that allow it. Use **Available offline** in search. Both the results and the track count update as copies expire. The track list flags files that exceed 256 MiB or cannot be saved. If the service denies access, press F5 in **Offline** to try again.
@@ -30,10 +31,12 @@ All notable changes to honeyamp are documented here. The format follows
 - With the Gamepad plugin enabled, honeyamp spends less CPU time checking for input.
 - If a song plays but you saw "Could not prepare the MP3", right-click the track or its playlist in the music service and try [**Save to local library**](docs/library.md#yandex-music) again. The player can now save MP3s without requesting them in parts.
 - [Warnings about missing MusicBrainz IDs](docs/library.md#tag-warnings) are off by default. If your config already has `musicbrainz_warnings = true`, they stay on. Change this in **Settings → Library → Tag warnings**.
-- Clicking hides the keyboard focus outline. The open album keeps a dimmer outline and the selected settings section stays highlighted. In [Settings](docs/configuration.md#configuration), press Tab to return to the setting you clicked. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
+- Clicking hides the keyboard focus outline. The open album keeps a dimmer outline and the selected settings section stays highlighted. After clicking a setting name in [Settings](docs/configuration.md#configuration), press Tab to show the outline on that setting. If you scroll past the selected item in Settings or the [playlist picker](docs/browsing.md#playlists), the first arrow key brings it back into view.
 
 ### Fixed
 
+- After a click, keyboard shortcuts such as `ga` and `gq` show the cursor again. In short windows, plugin forms and permission dialogs scroll to the selected control. If you scroll it out of view, Enter brings it back before it can submit a form or open a link.
+- You can pause with Space while dragging a playlist track and still drop it where you release the mouse.
 - On Wayland, pressing a key during startup no longer crashes honeyamp while it waits for the keyboard layout. You can keep Shift held down.
 - With shuffle off, playback follows the [track list](docs/browsing.md#track-lists-in-music-services) on an artist's page. In a music service, open [search](docs/search.md#music-service-results) with Option+Space on macOS or Ctrl+Alt+Space elsewhere. Find the artist and use the shortcut shown to open their page. Select a song with the arrow keys and press Enter. Bars mark the playing song while the cursor stays on your selection.
 - The [search popup](docs/search.md#the-popup) keeps its shortcuts visible when you keep typing with no matches.

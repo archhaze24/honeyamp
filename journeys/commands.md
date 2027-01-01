@@ -506,7 +506,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### volume
 
-[R14 · Adjust volume](playback.md#r14) · [T30 · Seek and adjust volume](lyrics.md#t30) · [X02 · Playback controls](automation.md#x02)
+[R14 · Adjust volume](playback.md#r14) · [R42 · Use the side mouse buttons](playback.md#r42) · [T30 · Seek and adjust volume](lyrics.md#t30) · [X02 · Playback controls](automation.md#x02)
 
 ### zoom
 

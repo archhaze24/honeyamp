@@ -65,6 +65,7 @@ impl Render for SoundRoot {
         div()
             .size_full()
             .child(crate::profile::phase_marks())
+            .child(crate::volume_buttons::listen(window, cx))
             .child(card)
             .child(self.0.read(cx).meter.overlay())
             .child(crate::profile::painted())

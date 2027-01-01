@@ -44,6 +44,11 @@ pub(crate) fn menu_key(
     cx: &mut App,
 ) -> bool {
     let Some((stroke, _)) = crate::keyseq::read(key, crate::keyseq::layout(cx), false) else { return true };
+    if stroke.modifiers == Modifiers::NONE
+        && matches!(stroke.key, Key::Down | Key::Up | Key::Char('j' | 'k') | Key::Home | Key::End | Key::Escape)
+    {
+        honeyamp_ui::keyboard_cursor::show(window, cx);
+    }
     match (stroke.modifiers, stroke.key) {
         (Modifiers::NONE, Key::Down | Key::Char('j')) => menu.navigate(true),
         (Modifiers::NONE, Key::Up | Key::Char('k')) => menu.navigate(false),

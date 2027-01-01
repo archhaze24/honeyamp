@@ -507,6 +507,7 @@ impl View<'_> {
         let amount = self.effects.disclosure(dialog.technical);
         let toggle =
             self.button("plugin-technical", index, Event::Dialog(index), dialog.index == index)
+                .child(dialog.scroll.control(1))
                 .child(icon(Icon::ChevronRight, 12., rgb(INK)).with_transformation(gpui::Transformation::rotate(
                     gpui::radians(std::f32::consts::FRAC_PI_2 * amount),
                 )))

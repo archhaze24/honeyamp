@@ -38,7 +38,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Press gq and check that the selection comes next. Select the inserted track and press o to check its folder. Press u to undo.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1178) · [play-next](commands.md#play-next)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1186) · [play-next](commands.md#play-next)
 
 - GIF · [Tracks join the queue at the end and after the current song](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif)
 
@@ -198,7 +198,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** The rest of the queue stays intact, including unmarked tracks. The u key restores the previously playing track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1800) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1814) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 ### Q12
 
@@ -253,7 +253,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Esc closes the menu. Clearing marks enables dragging. Right-click a single service track to check for Start track radio.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L354) · [context-menu](commands.md#context-menu) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L359) · [context-menu](commands.md#context-menu) · [Music services](service.md)
 
 ### Q15
 
@@ -288,7 +288,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Response** The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.
 
-**Check** Holding the key cannot repeat removal. The user releases it before using x, dd, Enter or Shift+F10.
+**Check** Scroll past the cursor. Hold Delete to bring it back without removing the row. Release and press again to remove it. After scrolling away again, Tab reveals the row before leaving the queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1234) · [scroll-to-cursor](commands.md#scroll-to-cursor)
 

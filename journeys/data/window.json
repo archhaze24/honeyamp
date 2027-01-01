@@ -59,7 +59,7 @@
       "trigger": "Press Ctrl+H for the left panel, Ctrl+L for the queue or Ctrl+J or Ctrl+K for the grid.",
       "state": "Main window.",
       "response": "Clicking a cover replaces the keyboard cursor with a dim outline on the open album. Arrows, hjkl and focus shortcuts bring back the keyboard cursor.",
-      "check": "Click a cover. Volume and pause leave the outline dim. Press j to move the outline to the first track.",
+      "check": "Click a cover. Pause and both side mouse buttons leave the outline dim. Press j to move the outline to the first track. Click the player bar and press gq. The queue cursor returns.",
       "keys": "Ctrl+H/L · Ctrl+J/K",
       "commands": [
         "focus",
@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L894"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L898"
     },
     {
       "id": "W05",
@@ -141,7 +141,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L945"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L949"
     },
     {
       "id": "W06",
@@ -214,7 +214,7 @@
       "title": "Context menu",
       "trigger": "Press Shift+F10 on a cover, row or heading. Use j, k or the pointer to choose an action.",
       "state": "Row, tile or heading.",
-      "response": "Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu.",
+      "response": "Enter runs the highlighted action. If you scroll past it, Enter reveals it first. Esc closes the menu and restores the keyboard cursor.",
       "check": "Try Shift+F10 in search. With Gamepad, only show shortcuts available in a text field. A keyboard press brings back the keys.",
       "keys": "Shift+F10 → j k → Enter",
       "commands": [
@@ -382,7 +382,7 @@
       "trigger": "Click the tray or menu bar icon.",
       "state": "macOS menu bar or system tray.",
       "response": "The mini player fades in. Space pauses or resumes. Left and Right change tracks. Click the waveform to seek. Click the count beside a name and choose an artist with Up, Down and Enter.",
-      "check": "Esc closes the artist list or cancels a drag. Release the mouse button after cancelling a drag. Press Esc again to close the panel.",
+      "check": "Use the side mouse buttons to adjust volume without closing the panel. Press Esc to close the artist list or cancel a drag. Release the button after cancelling a drag. Esc again closes the panel.",
       "keys": "Click · Space · ← → · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon",
       "clips": [
@@ -497,7 +497,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3279",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3296",
       "see": [
         "yandex"
       ],

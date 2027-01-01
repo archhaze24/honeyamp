@@ -979,7 +979,9 @@ Handle `interface.call` with these methods. You can [try them from the command l
   The Rust SDK provides `source::Page::section` and `source::Page::finish` to build these pages.
 - For a form, return `{"items":[],"form":{"id":"find","title":"Find music","fields":[{"id":"artist","label":"Artist"}],"submit":"Find"}}`
   or use the SDK's `source::form`. Use one to six text fields with unique IDs. Enter moves to the next field
-  or submits the last one. Handle `submit` with parameters such as `{"id":"find","fields":{"artist":"Cloud"}}`
+  or submits the last one. Tab on the last field and Shift+Tab on the first select the submit button.
+  If you scroll the selected button or field out of view, Enter brings it back first.
+  Handle `submit` with parameters such as `{"id":"find","fields":{"artist":"Cloud"}}`
   and return a page. Use [account sign-in](#account-sign-in) for credentials.
 - To play tracks, also provide `honeyamp.playback` version `1.0.0`, `1.1.0` or `1.2.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.

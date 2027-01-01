@@ -124,7 +124,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Show the containing folder\n\n`o`\n\nClear marks with Esc. Press o or choose Open folder on the track.\n\n**Response** The file manager opens the folder containing the selected file.\n\n[[files#D07|D07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L168)"
+      "text": "### Show the containing folder\n\n`o`\n\nClear marks with Esc. Press o or choose Open folder on the track.\n\n**Response** The file manager opens the folder containing the selected file.\n\n[[files#D07|D07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L169)"
     },
     {
       "id": "files-copy",
@@ -144,7 +144,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Copy text\n\n`⌘/Ctrl+C`\n\nPress ⌘/Ctrl+C or click the title in the menu.\n\n**Response** Copy the playlist name on a cover, Title - Artist on a track or a lyric line without its timestamp.\n\n[[files#D08|D08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L122) · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Copy text\n\n`⌘/Ctrl+C`\n\nPress ⌘/Ctrl+C or click the title in the menu.\n\n**Response** Copy the playlist name on a cover, Title - Artist on a track or a lyric line without its timestamp.\n\n[[files#D08|D08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L123) · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "D09",

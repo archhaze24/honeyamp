@@ -88,7 +88,7 @@ fn direction(key: Key, shift: bool) -> Option<bool> {
 }
 
 // Intercept before the focused input. Leaving focus in place also restores it on expiry.
-pub(crate) fn key(key: &Keystroke, cx: &mut App) -> bool {
+pub(crate) fn key(key: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
     let Some((run, code)) = active(cx) else { return false };
     let chip = run.chip;
     let Some((stroke, alternate)) = crate::keyseq::read(key, crate::keyseq::layout(cx), false) else { return true };
@@ -103,6 +103,7 @@ pub(crate) fn key(key: &Keystroke, cx: &mut App) -> bool {
         Key::Space | Key::Char('c' | 'C') => act(chip, Choice::Copy, cx),
         other => {
             let Some(forward) = direction(other, key.modifiers.shift) else { return true };
+            honeyamp_ui::keyboard_cursor::show(window, cx);
             if let Some(code) = cx
                 .default_global::<Directory>()
                 .background

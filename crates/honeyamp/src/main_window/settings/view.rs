@@ -185,21 +185,6 @@ struct View<'a> {
 }
 
 impl View<'_> {
-    fn wheel(&self, pane: &super::Pane) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + use<> {
-        let pane = pane.clone();
-        let painted = -f32::from(pane.handle.offset().y);
-        move |event, window, cx| {
-            let gpui::ScrollDelta::Lines(lines) = event.delta else {
-                pane.manual();
-                return;
-            };
-            // GPUI applies the native wheel step too. Start from the painted position.
-            pane.by(-lines.y * 44.0, painted, Clock::global(cx));
-            window.refresh();
-            cx.stop_propagation();
-        }
-    }
-
     fn focused(&self, focus: Focus) -> bool {
         !self.outgoing && self.state.dialog.is_none() && self.state.menu.is_none() && self.state.focus == focus
     }
@@ -255,6 +240,13 @@ impl View<'_> {
             };
             let link = self
                 .click(id, index, event)
+                .when_some(
+                    match at {
+                        Author::Dialog(dialog) => Some(dialog),
+                        _ => None,
+                    },
+                    |link, dialog| link.child(dialog.scroll.control(0)),
+                )
                 .min_w_0()
                 .rounded(px(5.0))
                 .px(px(4.0))
@@ -446,7 +438,7 @@ impl View<'_> {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&state.sidebar.handle)
-                    .on_scroll(self.wheel(&state.sidebar))
+                    .on_scroll(state.sidebar.wheel())
                     .children(nav),
             )
             .child(config)
@@ -936,7 +928,7 @@ impl View<'_> {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll.handle)
-            .when(!self.outgoing, |list| list.on_scroll(self.wheel(self.scroll)))
+            .when(!self.outgoing, |list| list.on_scroll(self.scroll.wheel()))
             .px(padding)
             .pb(padding)
             .when_some(scrolling_title, |list, title| list.pt(padding).child(title))
@@ -1031,7 +1023,7 @@ impl View<'_> {
             .overflow_y_scroll()
             .track_scroll(&menu.scroll.handle)
             .when(thumb.is_some(), |list| list.pr(px(12.)))
-            .on_scroll(self.wheel(&menu.scroll))
+            .on_scroll(menu.scroll.wheel())
             .children(options);
         div()
             .absolute()
@@ -1155,7 +1147,7 @@ impl View<'_> {
             .gap(px(if self.viewport.1 < 350. && dialog.prompt.field_count() > 0 { 7. } else { 12. }))
             .overflow_y_scroll()
             .track_scroll(&dialog.scroll.handle)
-            .on_scroll(self.wheel(&dialog.scroll));
+            .on_scroll(dialog.scroll.wheel());
         let confirm = match &dialog.prompt {
             Prompt::Plugin(review) => {
                 content = content

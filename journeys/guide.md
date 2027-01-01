@@ -360,7 +360,7 @@
 
 ### [playback / playing and the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue)
 
-[R01 · Play or pause](playback.md#r01) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [T23 · Skip a track with Up next visible](lyrics.md#t23)
+[R01 · Play or pause](playback.md#r01) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R42 · Use the side mouse buttons](playback.md#r42) · [T23 · Skip a track with Up next visible](lyrics.md#t23)
 
 ### [playback / presets and headphones](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones)
 

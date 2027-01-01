@@ -743,6 +743,7 @@ impl Render for TrayPanel {
             .pt(px(if backing.is_some() { MARGIN_X } else { MARGIN_TOP }))
             .px(px(MARGIN_X))
             .when(self.gnome_overlay, |root| root.flex().flex_col().items_end())
+            .child(crate::volume_buttons::listen(window, cx))
             .child(panel)
             .children(menu)
             .when(self.closing.is_some(), |root| root.child(div().absolute().inset_0().occlude()))

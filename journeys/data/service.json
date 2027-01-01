@@ -85,7 +85,7 @@
         "tab-list"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1846",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1804",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -159,7 +159,7 @@
         "sync"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1086",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1077",
       "clips": [
         "svc-sync.gif"
       ],
@@ -224,7 +224,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1351"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1365"
     },
     {
       "id": "U62",
@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3325",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1381",
       "see": [
         "library"
       ],
@@ -270,7 +270,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1338",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1322",
       "clips": [
         "svc-sections.gif"
       ],
@@ -354,7 +354,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1107",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1105",
       "see": [
         "playback"
       ],
@@ -439,7 +439,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2447",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2496",
       "clips": [
         "svc-rows.gif",
         "svc-track-scroll.gif",
@@ -460,7 +460,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L932",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L946",
       "clips": [
         "svc-wheel.gif"
       ],
@@ -501,7 +501,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2240",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2243",
       "clips": [
         "svc-key-menu.gif",
         "svc-menu.gif"
@@ -570,7 +570,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2051",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2006",
       "see": [
         "playback"
       ],
@@ -593,7 +593,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2447",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2496",
       "clips": [
         "svc-related.gif"
       ],
@@ -614,7 +614,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1988",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1946",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif",
@@ -736,7 +736,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2523",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2540",
       "see": [
         "queue"
       ],
@@ -936,7 +936,7 @@
       "title": "Move focus to results",
       "trigger": "The user selects a match with the arrows and presses Enter to browse.",
       "state": "List matches.",
-      "response": "Focus moves to the selected track. You can now move between columns with the arrows. Press / to return to the field with the same words.",
+      "response": "The selected track regains its outline. Use the arrows to move between columns. Press / to return to the field with the same words.",
       "check": "In A B A C, filter for A and select the second match. Enter leaves the queue alone. Press Enter again. With shuffle off and a new queue, C follows.",
       "keys": "↑ ↓ · Enter",
       "commands": [
@@ -1085,7 +1085,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1945"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1903"
     },
     {
       "id": "U35",
@@ -1105,7 +1105,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1988"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1946"
     },
     {
       "id": "U36",
@@ -1348,7 +1348,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2761",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2715",
       "see": [
         "plugins",
         "yandex"
@@ -1365,14 +1365,11 @@
       "title": "Focus a form field",
       "trigger": "The user clicks inside a field, including its padding.",
       "state": "Service form.",
-      "response": "The new outline brightens as the previous one fades over 150 ms. Clicking text places the caret at the click.",
-      "check": "Where does the caret land? The submit button must lose its highlight.",
+      "response": "The keyboard outline disappears. Clicking the text places the caret at the click.",
+      "check": "Click in the padding, then type. Only that field changes. The submit button has no outline.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L124",
-      "clips": [
-        "svc-form.gif"
-      ],
-      "demo": true
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L158",
+      "motion": "Click the padding while the button has focus. The outline disappears and a caret appears in the field."
     },
     {
       "id": "U48",
@@ -1380,15 +1377,12 @@
       "title": "Edit a field",
       "trigger": "The user types and moves the caret with the arrow keys.",
       "state": "Field editor.",
-      "response": "Text and caret position update immediately.",
+      "response": "Text and caret position update immediately. If you scroll the field out of view, typing brings it back.",
       "check": "Esc ends editing and leaves the form cursor on that field.",
       "keys": "← →",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L44",
-      "clips": [
-        "svc-form.gif"
-      ],
-      "demo": true
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L50",
+      "motion": "Scroll past the field and type a letter. The field returns with the caret after the new letter."
     },
     {
       "id": "U49",
@@ -1396,15 +1390,12 @@
       "title": "Move between fields",
       "trigger": "The user presses Tab or Shift+Tab in a field.",
       "state": "Field editor.",
-      "response": "The outlines change color and the caret moves to the new field.",
+      "response": "One outline moves with the caret. The form scrolls to the new field.",
       "check": "Tab from the last field and Shift+Tab from the first both select the button.",
       "keys": "Enter · Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L44",
-      "clips": [
-        "svc-form.gif"
-      ],
-      "demo": true
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L50",
+      "motion": "Press Tab twice and reverse with Shift+Tab. The same outline changes direction without fading out. Reduce Motion skips the glide."
     },
     {
       "id": "U50",
@@ -1412,7 +1403,7 @@
       "title": "Focus the submit button",
       "trigger": "The user moves to the submit button with the arrow keys.",
       "state": "Service form.",
-      "response": "The button outline gradually changes color.",
+      "response": "The outline moves to the button. In a short window the form scrolls until the button is visible.",
       "check": "↑ returns focus to the field and Enter starts editing.",
       "keys": "Arrow keys",
       "commands": [
@@ -1420,11 +1411,8 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L88",
-      "clips": [
-        "svc-form.gif"
-      ],
-      "demo": true
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L118",
+      "motion": "Press Shift+Tab in the first of six fields. The button scrolls into view. Reduce Motion shows it immediately."
     },
     {
       "id": "U51",
@@ -1434,7 +1422,7 @@
       "trigger": "The user presses Enter on the button or in the last field.",
       "state": "Form submission.",
       "response": "The player blocks repeat submissions until the response. Esc keeps the form open while loading or restores it afterward. Values persist.",
-      "check": "Do two more Enter presses while loading cause duplicate requests? After Esc and a late response, does a retry from the same button preserve both original values?",
+      "check": "Scroll the button or last field out of view. Hold Enter to reveal it. A new press submits once. Cancel with Esc and retry after a late response. Check that the values stay intact.",
       "keys": "Enter",
       "commands": [
         "activate",

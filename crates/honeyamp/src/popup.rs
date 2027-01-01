@@ -1173,7 +1173,9 @@ impl Render for PopupWindow {
                 cx.default_global::<keyseq::ShortcutPress>().release(&event.keystroke.key);
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
-            .when(!self.embedded, |root| root.child(crate::profile::phase_marks()))
+            .when(!self.embedded, |root| {
+                root.child(crate::profile::phase_marks()).child(crate::volume_buttons::listen(window, cx))
+            })
             .child(if self.embedded {
                 search_popup::embedded_content(&self.popup, toast, controls, window, cx)
             } else {

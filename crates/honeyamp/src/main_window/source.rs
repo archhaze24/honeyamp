@@ -918,6 +918,9 @@ impl Location {
     }
 
     fn reveal_hidden(&self, cx: &mut Context<MainWindow>) -> bool {
+        if let Some(inputs) = &self.native.form {
+            return inputs.scroll.reveal_hidden(self.cursor);
+        }
         if self.native.navigation.is_some() || self.page.items.is_empty() {
             return false;
         }
@@ -2423,6 +2426,7 @@ impl MainWindow {
             || matches!(cmd, Command::Like | Command::TrackWave | Command::GotoCursor(_)))
             && self.reveal_source_cursor(cx)
         {
+            honeyamp_ui::keyboard_cursor::show(window, cx);
             return true;
         }
         if self.offline_command(cmd, window, cx) {
@@ -2827,8 +2831,10 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let line = div().px_3().py_2().truncate().text_color(p.text_2).child(message.to_owned());
                 introduction = Some(introduction.unwrap_or_else(div).child(line));
             }
-            if let Some(form) = &loc.page.form {
-                return root.child(form::render(owner.clone(), form, loc, window, cx)).into_any_element();
+            if let (Some(form), Some(inputs)) = (&loc.page.form, &loc.native.form) {
+                return root
+                    .child(inputs.render(owner.clone(), form, loc.cursor, &frame, window, cx))
+                    .into_any_element();
             }
             use native::FocusTarget;
             let now = frame.now;

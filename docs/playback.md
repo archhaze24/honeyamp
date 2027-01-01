@@ -21,6 +21,11 @@ random album to the end.
 | `R` | Cycle through repeat modes |
 | `,x` | Stop |
 
+You can also use the side buttons on your mouse in any honeyamp window, including Sound and
+full-screen lyrics. **Forward** raises the volume by five percentage points. **Back** lowers it by five.
+Keep holding after the first step to change the volume one point at a time. Release the button,
+move the pointer out of the window or switch windows to stop.
+
 For a music service playing elsewhere, see [Playback on another device](#playback-on-another-device).
 
 By default, `[` restarts a track after the first three seconds. A restart counts as one step.
@@ -43,7 +48,9 @@ and a separate mute button.
 
 Press `m` to mute or unmute in either view. If you mute while dragging the slider,
 release the mouse button without moving to stay muted, even after a resize. Clicking
-the slider, dragging it to a new level or pressing `+` or `-` restores sound.
+the slider, dragging it to a new level or pressing `+`, `-` or either side mouse button unmutes playback.
+In the grid or queue, press [`zz`](browsing.md#moving-between-areas) to see your selection again.
+Changing areas with Tab clears marks.
 
 While the queue has keyboard focus, a track change keeps your selection in place, even when
 the next album starts. Esc clears all marks first. With nothing marked, Esc returns to the grid and follows playback again.
@@ -109,7 +116,7 @@ The queue you were listening to in honeyamp stays paused, even if you're browsin
 - Use `w` and `e` to skip back or ahead 10 seconds if the device reports the track length.
 - Press `?` and type a key. If the device can't use it, the guide explains why above the selected row.
   When available, `s` shuffles tracks and `R` cycles through repeat all, repeat one and off.
-  Adjust the volume on the device if `+` and `-` are unavailable.
+  The side mouse buttons control the remote device when it supports volume changes. Otherwise, adjust the volume on the device. Local volume stays unchanged.
 - Press `a` on a track in the same service or Shift+Enter on a [search result](search.md#music-service-results)
   to add it to the end of the device's queue. You cannot queue whole albums, insert a track next or edit your paused honeyamp queue.
 
@@ -702,7 +709,7 @@ Click **Back** in the top-right corner or press Esc to close full-screen lyrics.
 If a link has focus, press Esc twice.
 
 The volume control sits to the right of the waveform. In a narrow window, click the speaker to open
-the slider and mute button. Press Esc to close the slider. Press `m` to mute or unmute and `+` or `-` to adjust the volume.
+the slider and mute button. Esc closes the slider first and keeps you in full-screen lyrics. Press `m` to mute or unmute and `+` or `-` to adjust the volume.
 
 New profiles start with Aurora. Existing profiles keep their current visual.
 Press `v` in full-screen lyrics to cycle through these visuals. The name appears briefly on screen.

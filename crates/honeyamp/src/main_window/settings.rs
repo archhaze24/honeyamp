@@ -24,7 +24,7 @@ use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 use super::{MainWindow, popup_motion::PopupMotion, welcome::Catalog};
 use plugins::Review;
 use rows::{Item, PluginTab, RowKey, Rows, raw};
-use scroll::Pane;
+pub(super) use scroll::Pane;
 
 pub(super) enum Action {
     Close,
@@ -319,6 +319,18 @@ impl Dialog {
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => self.scroll.follow(self.index.min(2) + 1),
             _ if self.index == 0 => self.scroll.handle.set_offset(Default::default()),
             _ => self.scroll.handle.set_offset(-self.scroll.handle.max_offset()),
+        }
+    }
+
+    // A package can be much taller than the pane. Its author link and
+    // disclosure button each have their own measured target inside the body.
+    fn scroll_target(&self) -> Option<usize> {
+        match &self.prompt {
+            _ if self.index == 0 && self.prompt.author_url().is_some() => Some(0),
+            Prompt::Plugin(review) if review.is_details() && self.index + 1 == self.cancel() => Some(1),
+            Prompt::Folders(folders) if self.index <= folders.len() => Some(self.index + 1),
+            prompt if self.index < prompt.field_count() => Some(self.index + 1),
+            _ => None,
         }
     }
 
@@ -1317,10 +1329,7 @@ impl Settings {
             return menu.scroll.reveal_hidden(menu.index);
         }
         if let Some(dialog) = &self.dialog {
-            // Only fields and folder rows scroll. The action buttons stay pinned.
-            return (dialog.index < dialog.prompt.field_count()
-                || matches!(&dialog.prompt, Prompt::Folders(folders) if dialog.index <= folders.len()))
-                && dialog.scroll.reveal_hidden(dialog.index + 1);
+            return dialog.scroll_target().is_some_and(|index| dialog.scroll.reveal_hidden(index));
         }
         match self.focus {
             Focus::Sidebar => self.sidebar.reveal_hidden(self.section_index()),
@@ -1379,6 +1388,11 @@ impl Settings {
                 if repeat {
                     return handled;
                 }
+                honeyamp_ui::keyboard_cursor::show(window, cx);
+                if self.reveal_hidden_focus() {
+                    cx.default_global::<crate::keyseq::ShortcutPress>().capture(&press.keystroke.key);
+                    return handled;
+                }
                 return (true, self.event(Event::Dialog(dialog.index), window, cx));
             }
             return (false, None);
@@ -1388,8 +1402,14 @@ impl Settings {
         if navigating || matches!(key, Key::Enter | Key::Escape) {
             self.hovered.set(None);
             self.keyboard_pointer.set(Some(window.mouse_position()));
-            let reveal = (navigating && super::moves_focus(key) || activate && !editing) && self.reveal_hidden_focus();
-            if (navigating || reveal) && honeyamp_ui::keyboard_cursor::show(window, cx) {
+            // Vertical keys scroll the permission text without moving the selection.
+            let reading = vertical
+                && self.dialog.as_ref().is_some_and(|d| {
+                    matches!(d.prompt, Prompt::Plugin(_)) && d.scroll.handle.max_offset().y > gpui::px(0.)
+                });
+            let reveal = (navigating && super::moves_focus(key) && !reading || activate && !editing)
+                && self.reveal_hidden_focus();
+            if (navigating || activate) && honeyamp_ui::keyboard_cursor::show(window, cx) {
                 self.motion.jump();
             }
             if reveal {

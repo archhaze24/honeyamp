@@ -53,7 +53,7 @@ Installation, setup, permissions and the first track.
 
 **Response** Adding a folder starts a scan, reveals the last row and selects Continue. Press ↑ and Enter to toggle automatic builds.
 
-**Check** Cancel keeps the list. Removing a folder leaves files on disk. After picking with a mouse, Enter still activates Continue. Try ? and Esc first.
+**Check** Cancel keeps the list. Removing a folder leaves files on disk. Pick a folder with the mouse, then press Enter. Continue opens the network step with a visible keyboard outline.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#play-local-music-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L360) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 

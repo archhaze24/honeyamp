@@ -551,11 +551,15 @@ in the title-bar menu (…), or run `:filter-clear`.
 
 ## Moving between areas
 
-The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears all marks.
+The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears the marks you made with `v`.
 
-A click hides the keyboard cursor. The open album keeps its outline. Press `j` to move it to the first track.
-Arrow keys, `h`, `j`, `k`, `l` and Tab bring the cursor back and move it.
-If you scrolled the cursor out of view, the first press shows it. Volume and playback keys leave the outline hidden.
+A click hides the keyboard cursor. The open album keeps its outline. Press `j` to move to its first track.
+Using the slider or speaker hides the keyboard cursor but keeps your selection and marks. Enter still acts on
+the selected item if it's in view. Press `zz` to check the selection first. Playback keys and the
+[side mouse buttons](playback.md#playing-and-the-queue) keep the outline as it was.
+
+Arrow keys, `h`, `j`, `k`, `l` and Tab show the cursor and move it. If you scrolled it out of view,
+press once to bring it back, then again to move. Press `ga` to show the cursor in Albums.
 
 | Key | Goes to |
 |---|---|
@@ -566,7 +570,7 @@ If you scrolled the cursor out of view, the first press shows it. Volume and pla
 | `gq` | The queue, at the playing track |
 | `gp` | The playing playlist or album |
 | `gl` | The lyrics, at the line sung now |
-| `zz` | Scroll back to the cursor |
+| `zz` | Show the cursor and scroll to it |
 
 In a narrow window, a panel can cover the grid. The keyboard then controls the visible panel.
 Press comma then `h` to toggle [full-screen lyrics](playback.md#lyrics). Press comma then `l` to switch to the queue.

@@ -734,7 +734,7 @@ impl MainWindow {
             && let Some(state) = self.welcome.as_mut()
         {
             let reveal = (moves_focus(stroke.key) || stroke.key == Key::Enter) && state.reveal_hidden_focus();
-            if (super::navigation_key(stroke.key) || reveal) && honeyamp_ui::keyboard_cursor::show(window, cx) {
+            if honeyamp_ui::keyboard_cursor::show(window, cx) {
                 state.motion.jump();
             }
             if reveal {

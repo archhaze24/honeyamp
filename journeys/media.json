@@ -1924,7 +1924,13 @@
     "size": [792, 356]
   },
   "svc-form.gif": {
-    "caption": "A click near the field's bottom starts text entry before focus moves to the next field and button",
+    "caption": "Before the fix, field outlines faded separately as focus moved through a service form",
+    "before": [
+      "U47",
+      "U48",
+      "U49",
+      "U50"
+    ],
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "c254cc2c19a027d282575c988fd6be429ce5a2fc6f9bef82720a80712df3b2fb",
     "size": [540, 260]

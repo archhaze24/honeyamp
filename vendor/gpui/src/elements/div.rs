@@ -211,11 +211,13 @@ impl Interactivity {
         button: MouseButton,
         listener: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
     ) {
+        // A key press during a drag suppresses hover styling. The release
+        // still belongs to the hitbox under the pointer, as in on_mouse_up_out.
         self.mouse_up_listeners
             .push(Box::new(move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble
                     && event.button == button
-                    && hitbox.is_hovered(window)
+                    && hitbox.id.is_hovered_ignoring_last_input(window)
                 {
                     (listener)(event, window, cx)
                 }
@@ -232,7 +234,7 @@ impl Interactivity {
     ) {
         self.mouse_up_listeners
             .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
+                if phase == DispatchPhase::Capture && hitbox.id.is_hovered_ignoring_last_input(window) {
                     (listener)(event, window, cx)
                 }
             }));
@@ -248,7 +250,7 @@ impl Interactivity {
     ) {
         self.mouse_up_listeners
             .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+                if phase == DispatchPhase::Bubble && hitbox.id.is_hovered_ignoring_last_input(window) {
                     (listener)(event, window, cx)
                 }
             }));
@@ -288,7 +290,7 @@ impl Interactivity {
             .push(Box::new(move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture
                     && event.button == button
-                    && !hitbox.is_hovered(window)
+                    && !hitbox.id.is_hovered_ignoring_last_input(window)
                 {
                     (listener)(event, window, cx);
                 }

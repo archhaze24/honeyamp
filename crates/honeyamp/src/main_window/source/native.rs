@@ -54,7 +54,7 @@ pub(super) struct View {
     pub restore_offset: std::cell::Cell<Option<f32>>,
     pub glide: std::cell::Cell<Option<(ScrollMotion, Pixels)>>,
     pub appended: Option<(usize, Tween)>,
-    pub fields: Vec<Entity<honeyamp_ui::text_input::TextInput>>,
+    pub form: Option<Box<super::form::Inputs>>,
     pub sections: Vec<(Range<usize>, Entity<AlbumGrid>)>,
     nearby_tracks: Vec<AlbumKey>,
     pub(super) visible: Range<usize>,
@@ -792,7 +792,7 @@ impl MainWindow {
         let mut native =
             View { revision: s.generation, artist, origin, reveal, recent_count, recent, ..Default::default() };
         if let Some(form) = &page.form {
-            native.fields = super::form::inputs(form, window, cx);
+            native.form = Some(Box::new(super::form::inputs(form, window, cx)));
         }
         let mut loc = Location { request: req, page, cursor: 0, native };
         if let Some(descriptor) = &s.descriptor {

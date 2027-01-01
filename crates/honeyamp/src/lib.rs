@@ -55,6 +55,7 @@ mod profile;
 mod sound;
 mod tray;
 mod updates;
+mod volume_buttons;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

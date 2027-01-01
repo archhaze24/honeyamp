@@ -2,6 +2,7 @@ use super::*;
 use crate::file_share::collection;
 use honeyamp_core::library::TrackKey;
 use honeyamp_ui::album_grid::GridStep;
+use honeyamp_ui::keyboard_cursor;
 
 // A playlist can include a track missing from the release displayed in the grid.
 // Look it up by the same key as playback and the playlist ZIP.
@@ -189,6 +190,7 @@ impl MainWindow {
             && let Some(grid) = &self.playlists.grid
             && grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))
         {
+            keyboard_cursor::show(window, cx);
             self.awaiting_key_up = key.map(str::to_owned);
             return;
         }
@@ -212,6 +214,7 @@ impl MainWindow {
         if command_targets_cursor(cmd, self.playlists.has_marks())
             && grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))
         {
+            keyboard_cursor::show(window, cx);
             return true;
         }
         let g = grid.read(cx);

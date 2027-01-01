@@ -1,4 +1,8 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+};
 
 use gpui::{
     AnyElement, App, Bounds, Element, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, ScrollHandle,
@@ -8,11 +12,12 @@ use honeyamp_ui::motion::{Clock, Spring, Time};
 
 /// Each pane can finish its own motion while focus moves to another pane.
 #[derive(Clone, Default)]
-pub(super) struct Pane {
+pub(in crate::main_window) struct Pane {
     pub handle: ScrollHandle,
     motion: Rc<Cell<Motion>>,
     painted: Rc<Cell<Pixels>>,
     anchor: Rc<Cell<Option<(usize, Pixels)>>>,
+    controls: Rc<RefCell<BTreeMap<usize, (Pixels, Pixels)>>>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -202,7 +207,7 @@ impl Pane {
 
     pub fn follow(&self, index: usize) {
         self.anchor.set(None);
-        if self.handle.bounds_for_item(index).is_none() {
+        if !self.controls.borrow().contains_key(&index) && self.handle.bounds_for_item(index).is_none() {
             // A new menu or page has no measured rows until prepaint.
             self.handle.scroll_to_item(index);
         }
@@ -220,9 +225,31 @@ impl Pane {
         self.motion.set(Motion { repeat: true, ..self.motion.get() });
     }
 
+    // ScrollHandle measures direct children. For sections with an embedded
+    // control, follow the control itself in unscrolled pane coordinates.
+    pub fn control(&self, index: usize) -> gpui::Canvas<()> {
+        let pane = self.clone();
+        gpui::canvas(
+            move |bounds, window, _| {
+                let origin = pane.handle.bounds().top() + pane.handle.offset().y;
+                let range = (bounds.top() - origin, bounds.bottom() - origin);
+                let old = pane.controls.borrow_mut().insert(index, range);
+                if old != Some(range) && pane.following() == Some(index) {
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+
     fn row_bounds(&self, index: usize) -> Option<(f32, f32, f32)> {
-        let bounds = self.handle.bounds_for_item(index)?;
         let view = self.handle.bounds();
+        if let Some(&(top, bottom)) = self.controls.borrow().get(&index) {
+            return Some((top.into(), bottom.into(), view.size.height.into()));
+        }
+        let bounds = self.handle.bounds_for_item(index)?;
         Some(((bounds.top() - view.top()).into(), (bounds.bottom() - view.top()).into(), view.size.height.into()))
     }
 
@@ -234,6 +261,21 @@ impl Pane {
         }
         self.follow(index);
         true
+    }
+
+    pub fn wheel(&self) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + use<> {
+        let pane = self.clone();
+        let painted = -f32::from(pane.handle.offset().y);
+        move |event, window, cx| {
+            let gpui::ScrollDelta::Lines(lines) = event.delta else {
+                pane.manual();
+                return;
+            };
+            // GPUI applies the native wheel step too. Start from the painted position.
+            pane.by(-lines.y * 44.0, painted, Clock::global(cx));
+            window.refresh();
+            cx.stop_propagation();
+        }
     }
 
     pub fn manual(&self) {

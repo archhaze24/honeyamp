@@ -55,8 +55,7 @@ pub enum Origin {
     CommandLine,
     /// A click in a window: a button, a tab, a cover.
     Window,
-    /// A trackpad pinch or a modified scroll in the main window: nothing on screen says
-    /// what it changed, so it is answered like a key.
+    /// A pinch, modified scroll or side mouse button. Show feedback as for a key.
     Gesture,
     /// A `honeyamp` command over the socket.
     Remote,

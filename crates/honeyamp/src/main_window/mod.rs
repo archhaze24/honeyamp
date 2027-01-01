@@ -285,6 +285,8 @@ pub struct MainWindow {
     details: details::Details,
     keys: PendingKeys,
     awaiting_key_up: Option<String>,
+    /// A wheel can move the selection out of view without hiding the keyboard outline.
+    scrolled: bool,
     /// The album that plays, whose cover the grid keeps.
     playing_album: Option<AlbumKey>,
     /// The tile of the playing album's group, in a view of groups.
@@ -441,6 +443,7 @@ impl MainWindow {
                 // Switching apps can pause frame delivery without hiding the window.
                 honeyamp_ui::spectrum::wake(cx);
             } else {
+                keyboard_cursor::release(window, cx);
                 this.awaiting_key_up = None;
                 *cx.default_global::<keyseq::ShortcutPress>() = Default::default();
                 this.keys.cancel(Clock::global(cx));
@@ -690,6 +693,7 @@ impl MainWindow {
             details: Default::default(),
             keys: PendingKeys::default(),
             awaiting_key_up: None,
+            scrolled: false,
             playing_album: None,
             playing_group: None,
             filter_shown: String::new(),
@@ -1158,7 +1162,11 @@ impl MainWindow {
     }
 
     fn resume_navigation(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !navigates_cursor(command) || !keyboard_cursor::show(window, cx) {
+        if !navigates_cursor(command) {
+            return false;
+        }
+        let scrolled = std::mem::take(&mut self.scrolled);
+        if !keyboard_cursor::show(window, cx) && !scrolled {
             return false;
         }
         if self.screen_shown || !matches!(command, Command::Move(_) | Command::FocusNext | Command::FocusPrevious) {
@@ -1247,6 +1255,7 @@ impl MainWindow {
                 || self.grid.read(cx).visual_count().is_none())
             && self.grid.update(cx, |grid, cx| grid.reveal_hidden_cursor(cx))
         {
+            keyboard_cursor::show(window, cx);
             return Ok(None);
         }
         if area == Area::Queue
@@ -1271,6 +1280,7 @@ impl MainWindow {
             && (marking || command == Command::ContextMenu || !self.queue.read(cx).visual_active())
             && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
         {
+            keyboard_cursor::show(window, cx);
             return Ok(None);
         }
         if area == Area::Lyrics
@@ -1285,6 +1295,7 @@ impl MainWindow {
             && self.lyrics.read(cx).focus_handle(cx).is_focused(window)
             && self.lyrics.update(cx, |lyrics, cx| lyrics.reveal_hidden_cursor(cx))
         {
+            keyboard_cursor::show(window, cx);
             return Ok(None);
         }
         if area == Area::Queue && marking {
@@ -2487,7 +2498,7 @@ impl MainWindow {
             return;
         }
         if cx.default_global::<keyseq::ShortcutPress>().consume_repeat(&event.keystroke.key)
-            || crate::api::device::key(&event.keystroke, cx)
+            || crate::api::device::key(&event.keystroke, window, cx)
         {
             cx.stop_propagation();
             return;
@@ -2528,9 +2539,6 @@ impl MainWindow {
 
     fn overlay_key(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let stroke = keyseq::read(key, keyseq::layout(cx), false);
-        if !self.command_open && !self.about && stroke.is_some_and(|(s, _)| navigation_key(s.key)) {
-            keyboard_cursor::show(window, cx);
-        }
         if self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
             let context = self.key_context(window, cx);
             if let Some(menu) = self.context_menu.as_mut() {
@@ -2541,6 +2549,9 @@ impl MainWindow {
             return true;
         }
         let Some((stroke, alternate)) = stroke else { return self.about || self.confirming() };
+        if !self.command_open && !self.about && navigation_key(stroke.key) {
+            keyboard_cursor::show(window, cx);
+        }
         if (self.about || self.confirming()) && keyseq::modal_quit(&app::state(cx).config.keymap, stroke, alternate) {
             dispatch::post(Action::Command(Command::Quit), Origin::Keymap, cx);
             return true;
@@ -2702,7 +2713,7 @@ impl MainWindow {
     fn native_close_binding(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) {
         let Some(stroke) = keyseq::key_stroke(key) else { return };
         let quit = keyseq::modal_quit(&app::state(cx).config.keymap, stroke, None);
-        if crate::api::device::key(key, cx) {
+        if crate::api::device::key(key, window, cx) {
             // The device prompt posts Quit itself and ignores other Alt chords.
             if quit {
                 cx.stop_propagation();
@@ -2951,6 +2962,7 @@ impl MainWindow {
             if cmd == Command::Filter(None) && self.source.searchable_list() {
                 self.set_source_scope(false, window, cx);
             } else if self.source_shortcut_allowed(KeyContext::Grid, &cmd, cx) {
+                self.resume_navigation(&cmd, window, cx);
                 dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
             }
             cx.stop_propagation();
@@ -3056,7 +3068,9 @@ impl MainWindow {
                     let _work = honeyamp_ui::debug::ui_work(cx, "timer: main key sequence");
                     for mut resolved in this.keys.sequence.timeout() {
                         this.source.track_key(context, &mut resolved.command, cx);
-                        if !this.source_shortcut_allowed(context, &resolved.command, cx) {
+                        if !this.source_shortcut_allowed(context, &resolved.command, cx)
+                            || !context.is_text_input() && this.resume_navigation(&resolved.command, window, cx)
+                        {
                             continue;
                         }
                         dispatch::post_counted(
@@ -3461,6 +3475,7 @@ impl MainWindow {
                 return Some(self.play_filter_match(command, window, cx));
             }
             Command::SearchNext | Command::SearchPrevious => {
+                keyboard_cursor::show(window, cx);
                 if self.source.active {
                     self.step_source_match(*command == Command::SearchNext, cx);
                 } else {
@@ -3473,6 +3488,7 @@ impl MainWindow {
     }
 
     fn play_filter_match(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
+        keyboard_cursor::show(window, cx);
         let from_line = *command == Command::PlayFromLine;
         let no_line = || DispatchError::NotHere(honeyamp_i18n::tr("app-no-filter-line"));
         if from_line && (self.source.active || self.playlists.active) {
@@ -3516,6 +3532,7 @@ impl MainWindow {
         if self.source.awaiting_filter_scope() {
             return;
         }
+        keyboard_cursor::show(window, cx);
         self.focus_grid(window, cx);
         if self.source.active {
             self.source_filter(window, cx);
@@ -4042,6 +4059,9 @@ impl MainWindow {
                     if phase != DispatchPhase::Capture {
                         return;
                     }
+                    if !_event.modifiers.secondary(cx) {
+                        let _ = scroll.update(cx, |this, _| this.scrolled = true);
+                    }
                     #[cfg(target_os = "macos")]
                     if scroll.upgrade().is_some_and(|entity| {
                         let this = entity.read(cx);
@@ -4338,6 +4358,7 @@ impl Render for MainWindow {
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(crate::profile::phase_marks())
+            .child(crate::volume_buttons::listen(window, cx))
             .child(self.window_input(gestures, cx))
             .child(self.shell.clone())
             .children(playing_details)
@@ -4514,6 +4535,19 @@ fn navigates_cursor(command: &Command) -> bool {
             | Command::RevealCursor
             | Command::GotoPlaying
             | Command::GotoPlayingTrack
+            | Command::GotoPlayingIn(_)
+            | Command::View(_)
+            | Command::NextView
+            | Command::PreviousView
+            | Command::Back
+            | Command::Open
+            | Command::Close
+            | Command::QueueMoveUp
+            | Command::QueueMoveDown
+            | Command::GotoQueueCurrent
+            | Command::GotoLyricsCurrent
+            | Command::SearchPrevious
+            | Command::SearchNext
             | Command::GotoCursor(_)
             | Command::Visual
             | Command::VisualRange
@@ -4587,6 +4621,18 @@ mod tests {
         assert!(navigates_cursor(&Command::Move(Direction::Down)));
         assert!(navigates_cursor(&Command::FocusNext));
         assert!(navigates_cursor(&Command::FocusPrevious));
+        assert!(navigates_cursor(&Command::GotoPlayingIn(Facet::Album)));
+        assert!(navigates_cursor(&Command::View("Albums".into())));
+        assert!(navigates_cursor(&Command::NextView));
+        assert!(navigates_cursor(&Command::PreviousView));
+        assert!(navigates_cursor(&Command::Back));
+        assert!(navigates_cursor(&Command::Open));
+        assert!(navigates_cursor(&Command::Close));
+        assert!(navigates_cursor(&Command::QueueMoveUp));
+        assert!(navigates_cursor(&Command::GotoQueueCurrent));
+        assert!(navigates_cursor(&Command::GotoLyricsCurrent));
+        assert!(navigates_cursor(&Command::SearchNext));
+        assert!(navigates_cursor(&Command::SearchPrevious));
         assert!(!navigates_cursor(&Command::Volume(Change::By(-5))));
         assert!(!navigates_cursor(&Command::PlayPause));
         assert!(!navigates_cursor(&Command::ToggleMute));

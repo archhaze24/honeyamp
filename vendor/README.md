@@ -27,6 +27,13 @@ local copies of five GPUI 0.3.0 crates.
   `Present1` to ask Windows to update only the changed rectangles.
   If the previous frame is unavailable, the renderer draws the whole window.
 
+## Mouse input
+
+If you press a key while dragging a track, GPUI hides the hover highlight.
+The [mouse release handlers](gpui/src/elements/div.rs) still need to check
+where you released the button. We keep that check independent of the highlight
+so a playlist drop can finish even if you pressed Space to pause playback.
+
 ## Wayland input
 
 [gpui_platform_linux](gpui_platform_linux/src/linux/wayland/client.rs)
