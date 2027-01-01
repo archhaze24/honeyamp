@@ -1498,14 +1498,26 @@ impl PaintedPath {
         content_mask: ContentMask<Pixels>,
         color: Background,
     ) -> Self {
-        let content_mask = content_mask.scale(scale_factor);
-        let mut tiles = path.bin(scale_factor);
+        Self::from_tiles(
+            path.bin(scale_factor),
+            path.even_odd(),
+            content_mask.scale(scale_factor),
+            color,
+        )
+    }
+
+    pub(crate) fn from_tiles(
+        mut tiles: PathTiles,
+        even_odd: bool,
+        content_mask: ContentMask<ScaledPixels>,
+        color: Background,
+    ) -> Self {
         tiles.retain_visible(content_mask.bounds);
         let paint = PathPaint {
             bounds: tiles.bounds(),
             content_mask,
             color,
-            even_odd: path.even_odd().into(),
+            even_odd: even_odd.into(),
             pad: 0,
         };
         Self {

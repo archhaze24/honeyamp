@@ -5,7 +5,7 @@ use std::{
     sync::LazyLock,
 };
 
-use gpui::{Context, Path, Pixels, Point, Rgba, Window, point, prelude::*, px};
+use gpui::{Context, Pixels, Point, Rgba, Window, point, prelude::*, px};
 
 use crate::{motion::Time, spectrum, theme::Frame};
 
@@ -82,11 +82,11 @@ impl Render for Strings {
     }
 }
 
-fn string_path(points: &[Point<Pixels>], half: f32) -> Option<Path> {
+fn edges(points: &[Point<Pixels>], half: f32) -> impl Iterator<Item = Point<Pixels>> {
     let edge = point(px(0.0), px(half));
-    let top = points.iter().map(|p| *p - edge);
-    let bottom = points.iter().rev().map(|p| *p + edge);
-    Path::polygon(top.chain(bottom)).ok()
+    let top = points.iter().map(move |p| *p - edge);
+    let bottom = points.iter().rev().map(move |p| *p + edge);
+    top.chain(bottom)
 }
 
 fn paint_strings(window: &mut Window, bounds: gpui::Bounds<Pixels>, (phase, amplitude, ink): (f32, f32, Rgba)) {
@@ -102,9 +102,7 @@ fn paint_strings(window: &mut Window, bounds: gpui::Bounds<Pixels>, (phase, ampl
             let y = amplitude * envelope[step] * (8.5 * t + offset).sin();
             bounds.origin + point(px(t * width), px(height * 0.5 + y))
         });
-        if let Some(path) = string_path(&points, half) {
-            window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
-        }
+        let _ = window.paint_polygon(edges(&points, half), Rgba { a: ink.a * alpha, ..ink });
     }
 }
 
@@ -134,13 +132,33 @@ mod tests {
                 }
                 fill.close();
                 let reference = fill.build().unwrap();
-                let polygon = string_path(&points, half).unwrap();
                 for scale in [1., 1.25, 1.5, 2.] {
-                    let paint = |path| PaintedPath::new(path, scale, mask, rgb(0x99ccff).into());
-                    assert!(paint(reference.clone()).same_paint(&paint(polygon.clone())));
+                    let color = rgb(0x99ccff).into();
+                    let paint = PaintedPath::new(reference.clone(), scale, mask, color);
+                    let polygon = PaintedPath::polygon(edges(&points, half), scale, mask, color).unwrap();
+                    assert!(paint.same_paint(&polygon));
                 }
             }
         }
+    }
+
+    #[test]
+    fn another_polygon_cannot_change_a_retained_string() {
+        use gpui::{Bounds, ContentMask, PaintedPath, rgb, size};
+
+        let mask = ContentMask { bounds: Bounds::new(point(px(0.), px(0.)), size(px(120.), px(32.))) };
+        let draw = |y: f32| {
+            let points = [point(px(1.), px(10.)), point(px(60.), px(y)), point(px(120.), px(9.))];
+            PaintedPath::polygon(edges(&points, 0.95), 1.25, mask, rgb(0x99ccff).into())
+        };
+        let first = draw(12.).unwrap();
+        let saved = first.clone();
+        drop(first);
+        for y in 14..28 {
+            assert!(!saved.same_paint(&draw(y as f32).unwrap()));
+        }
+        assert!(draw(f32::NAN).is_err());
+        assert!(saved.same_paint(&draw(12.).unwrap()));
     }
 
     #[test]

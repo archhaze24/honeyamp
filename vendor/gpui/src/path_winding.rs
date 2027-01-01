@@ -1,3 +1,4 @@
+// Modified for honeyamp to reuse tile storage between animated frames.
 //! Path fills by per-pixel winding.
 //!
 //! [`PathBuilder`](crate::PathBuilder) turns contours into closed chains of
@@ -65,6 +66,30 @@ pub(crate) struct PathTiles {
     tiles: Vec<PathTile>,
     /// Every tile's curve list, concatenated.
     curves: Vec<PathCurve>,
+}
+
+// Paths in retained frames may share these arrays. Only the last owner
+// can return them, including when a screen is closed during thread exit.
+impl Drop for PathTiles {
+    fn drop(&mut self) {
+        let bytes = self.tiles.capacity() * size_of::<PathTile>()
+            + self.curves.capacity() * size_of::<PathCurve>();
+        if bytes == 0 || bytes > 32 * 1024 {
+            return;
+        }
+        let _ = BINNER.try_with(|binner| {
+            if let Ok(mut binner) = binner.try_borrow_mut()
+                && binner.spare.len() < 6
+            {
+                self.tiles.clear();
+                self.curves.clear();
+                binner.spare.push((
+                    std::mem::take(&mut self.tiles),
+                    std::mem::take(&mut self.curves),
+                ));
+            }
+        });
+    }
 }
 
 impl PathTiles {
@@ -204,6 +229,8 @@ struct Binner {
     runs: Vec<Run>,
     /// The previous row's runs, whose tiles the current row can extend down.
     above: Vec<Run>,
+    /// Storage released by earlier frames. Bound both the count and size.
+    spare: Vec<(Vec<PathTile>, Vec<PathCurve>)>,
 }
 
 thread_local! {
@@ -314,11 +341,12 @@ impl Binner {
             keys,
             runs,
             above,
+            spare,
             ..
         } = self;
-        let mut tiles: Vec<PathTile> = Vec::new();
+        let (mut tiles, mut curves) = spare.pop().unwrap_or_default();
         // Each listing is copied at most once.
-        let mut curves = Vec::with_capacity(keys.len());
+        curves.reserve(keys.len());
         above.clear();
         let mut cell_start = 0;
         for row in 0..grid.rows {

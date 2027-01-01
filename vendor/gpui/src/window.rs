@@ -5661,6 +5661,23 @@ impl Window {
         ));
     }
 
+    /// Paint a closed polygon in the current paint phase.
+    pub fn paint_polygon(
+        &mut self,
+        points: impl IntoIterator<Item = Point<Pixels>>,
+        color: impl Into<Background>,
+    ) -> Result<()> {
+        self.invalidator.debug_assert_paint();
+        let path = PaintedPath::polygon(
+            points,
+            self.scale_factor(),
+            self.content_mask(),
+            color.into().opacity(self.element_opacity()),
+        )?;
+        self.next_frame.scene.insert_primitive(path);
+        Ok(())
+    }
+
     /// Paint an underline into the scene for the next frame at the current z-index.
     ///
     /// This method should only be called as part of the paint phase of element drawing.

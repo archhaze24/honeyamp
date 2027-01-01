@@ -9,7 +9,7 @@ use lyon_path::{ArcFlags, Event, Polygon};
 pub use lyon_path::math::Transform;
 pub use lyon_path::{FillRule, LineCap, LineJoin};
 
-use crate::{PathCurve, PathTiles, Pixels, Point, point, px};
+use crate::{Background, ContentMask, PaintedPath, PathCurve, PathTiles, Pixels, Point, point, px};
 use std::sync::Arc;
 
 /// Style of the PathBuilder
@@ -391,27 +391,46 @@ pub struct Path {
     even_odd: bool,
 }
 
-impl Path {
-    /// Fill one closed polygon with the default fill rule. Straight edges
-    /// can go directly into the outline without a second list of commands.
-    pub fn polygon(points: impl IntoIterator<Item = Point<Pixels>>) -> Result<Self, Error> {
+impl PaintedPath {
+    /// Bin and paint a closed polygon directly, without retaining its outline.
+    pub fn polygon(
+        points: impl IntoIterator<Item = Point<Pixels>>,
+        scale_factor: f32,
+        content_mask: ContentMask<Pixels>,
+        color: Background,
+    ) -> Result<Self, Error> {
+        thread_local! {
+            static EDGES: std::cell::Cell<Vec<PathCurve>> = const { std::cell::Cell::new(Vec::new()) };
+        }
         let mut points = points.into_iter().map(|p| point(p.x.0, p.y.0));
         let mut outline = Outline {
-            curves: Vec::with_capacity(points.size_hint().0),
+            curves: EDGES.take(),
             ..Outline::default()
         };
+        outline.curves.reserve(points.size_hint().0);
         if let Some(first) = points.next() {
             outline.move_to(first);
             for p in points {
                 outline.line_to(p);
             }
         }
-        Ok(Self::from_curves(
-            outline.into_curves()?,
-            FillOptions::default().fill_rule,
+        let mut edges = outline.into_curves()?;
+        let even_odd = matches!(FillOptions::default().fill_rule, FillRule::EvenOdd);
+        let tiles = crate::path_winding::bin(&edges, even_odd, scale_factor);
+        if edges.capacity() * size_of::<PathCurve>() <= 32 * 1024 {
+            edges.clear();
+            EDGES.set(edges);
+        }
+        Ok(Self::from_tiles(
+            tiles,
+            even_odd,
+            content_mask.scale(scale_factor),
+            color,
         ))
     }
+}
 
+impl Path {
     pub(crate) fn from_curves(curves: Vec<PathCurve>, fill_rule: FillRule) -> Self {
         Self {
             curves: curves.into(),
