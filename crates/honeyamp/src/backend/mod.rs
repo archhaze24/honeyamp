@@ -42,7 +42,7 @@ use std::time::{Duration, Instant};
 use gpui::{App, AppContext, RenderImage, WeakEntity};
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{Config, GroupBy};
-use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverSource, Variant};
+use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverSource, ThumbnailColours, Variant};
 use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey, Rgb as LibraryRgb};
 use honeyamp_core::net::{ArtistWish, cached_picture};
 use honeyamp_core::player::{
@@ -133,10 +133,12 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
 
     // The same cover cache as the player's, which `cache-build` fills.
     let cache = CoverCache::new(cover_options);
+    let palettes = ThumbnailColours::default();
     let pool = CoverPool::new(cache.clone(), COVER_WORKERS, move |event| {
         let event = match event {
             CoverEvent::Image { key, variant: Variant::Small, loaded } => {
-                Thumbnail::new(key, loaded).map_or(Event::ThumbnailFailed(key), Event::Thumbnail)
+                let colors = palettes.measure(&loaded.image.pixels, || art::colors_of_image(&loaded.image));
+                Thumbnail::with_colors(key, loaded, colors).map_or(Event::ThumbnailFailed(key), Event::Thumbnail)
             }
             CoverEvent::Failed { key, variant: Some(Variant::Small), .. } => Event::ThumbnailFailed(key),
             CoverEvent::Failed { key, variant: None, .. } => Event::ColourFailed(key),

@@ -182,10 +182,49 @@ pub struct PreparedCover {
     pub generated: bool,
 }
 
+/// Colours of recent square thumbnails in a single pixel format. Retain the
+/// measurements when the grid releases the pixels. A repaired cache file can
+/// contain different pixels under the same library key.
+#[derive(Debug)]
+pub struct ThumbnailColours<T> {
+    slots: Mutex<Vec<Option<(u128, T)>>>,
+}
+
+impl<T> Default for ThumbnailColours<T> {
+    fn default() -> Self {
+        Self { slots: Mutex::new(Vec::new()) }
+    }
+}
+
+impl<T: Copy> ThumbnailColours<T> {
+    /// Measure outside the lock so both cover workers can keep decoding.
+    pub fn measure(&self, pixels: &[u8], calculate: impl FnOnce() -> T) -> T {
+        const SLOTS: usize = 4096;
+        let hash = xxhash_rust::xxh3::xxh3_128(pixels);
+        let index = hash as usize % SLOTS;
+        let lock = || self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            let mut slots = lock();
+            if slots.is_empty() {
+                slots.resize(SLOTS, None);
+            }
+            if let Some((saved, value)) = slots[index]
+                && saved == hash
+            {
+                return value;
+            }
+        }
+        let value = calculate();
+        lock()[index] = Some((hash, value));
+        value
+    }
+}
+
 /// The cover cache on disk. Cheap to clone; all work happens on the calling thread.
 #[derive(Clone, Debug)]
 pub struct CoverCache {
     options: Arc<CoverOptions>,
+    colours: Arc<ThumbnailColours<Rgb>>,
 }
 
 /// The three images of one cover, as made from the original, and its colour.
@@ -202,7 +241,7 @@ impl CoverCache {
     /// A cache with the given sizes and location. The folder is created when the first
     /// image is written.
     pub fn new(options: CoverOptions) -> CoverCache {
-        CoverCache { options: Arc::new(options) }
+        CoverCache { options: Arc::new(options), colours: Arc::default() }
     }
 
     /// The options the cache was made with.
@@ -277,11 +316,15 @@ impl CoverCache {
         Some(DynamicImage::from_decoder(decoder).ok()?.into_rgb8())
     }
 
+    fn colour(&self, thumbnail: &RgbImage) -> Rgb {
+        self.colours.measure(thumbnail.as_raw(), || dominant_colour(thumbnail))
+    }
+
     /// Read only from the cache. A missing or damaged file never sends
     /// a search worker to the original on a possibly slow drive.
     pub fn load_cached(&self, key: CoverKey, variant: Variant) -> Option<LoadedCover> {
         let cached = self.read_cached(key, variant)?;
-        let colour = (variant == Variant::Small).then(|| dominant_colour(&cached));
+        let colour = (variant == Variant::Small).then(|| self.colour(&cached));
         Some(LoadedCover { image: self.pixels(&cached), colour, generated: false })
     }
 
@@ -313,7 +356,7 @@ impl CoverCache {
             }
             // A cached thumbnail that does not decode is made again below.
             if let Some(small) = self.read_cached(source.key, Variant::Small) {
-                return Ok(PreparedCover { colour: Some(dominant_colour(&small)), generated: false });
+                return Ok(PreparedCover { colour: Some(self.colour(&small)), generated: false });
             }
         }
         let generated = self.generate(source)?;
@@ -383,7 +426,7 @@ impl CoverCache {
             Ok(cached) => cached.into_rgb8(),
             Err(error) => return Err(CoverError::Encode(error.to_string())),
         };
-        let colour = dominant_colour(&small);
+        let colour = self.colour(&small);
         self.write(source.key, Variant::Small, &small_jpeg)?;
         self.write(source.key, Variant::Large, &encode_jpeg(&large)?)?;
         self.write(source.key, Variant::Backdrop, &encode_png(&backdrop)?)?;
@@ -837,6 +880,38 @@ mod tests {
         let colour = dominant_colour(&image);
         assert!(colour.r > 200 && colour.g > 90 && colour.b < 60, "{colour:?}");
         assert_eq!(dominant_colour(&RgbImage::new(0, 0)), FALLBACK_COLOUR);
+    }
+
+    #[test]
+    fn thumbnail_colours_survive_pixel_eviction_and_allow_other_workers_to_measure() {
+        let colours = ThumbnailColours::default();
+        let pixels = vec![223, 57, 57];
+        let first = colours.measure(&pixels, || {
+            assert!(colours.slots.try_lock().is_ok());
+            7
+        });
+        drop(pixels);
+        assert_eq!(colours.measure(&[223, 57, 57], || panic!("already measured")), first);
+        assert_eq!(colours.measure(&[223, 57, 58], || 8), 8);
+    }
+
+    #[test]
+    fn a_repaired_jpeg_replaces_the_colours_under_the_same_key() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cover = dir.path().join("cover.png");
+        write_image(&cover, 32, 32, |_, _| [240, 20, 10]);
+        let source = source(&cover, 1);
+        let cache = CoverCache::new(options(dir.path()));
+        let red = cache.load(&source, Variant::Small).unwrap();
+        assert!(red.colour.unwrap().r > 200);
+        let jpeg = cache.cached_path(source.key, Variant::Small);
+        write_image(&jpeg, 32, 32, |_, _| [10, 20, 240]);
+        let blue = cache.clone().load_cached(source.key, Variant::Small).unwrap();
+        assert!(blue.colour.unwrap().b > 200);
+        assert_eq!(blue.colour, cache.prepare(&source, true).unwrap().colour);
+        fs::write(&jpeg, b"broken").unwrap();
+        assert!(cache.load_cached(source.key, Variant::Small).is_none());
+        assert_eq!(cache.load(&source, Variant::Small).unwrap(), red);
     }
 
     #[test]

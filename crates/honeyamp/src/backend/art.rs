@@ -26,6 +26,10 @@ pub(crate) struct Thumbnail {
 impl Thumbnail {
     pub(crate) fn new(key: CoverKey, loaded: LoadedCover) -> Option<Self> {
         let colors = colors_of_image(&loaded.image);
+        Self::with_colors(key, loaded, colors)
+    }
+
+    pub(super) fn with_colors(key: CoverKey, loaded: LoadedCover, colors: Option<CoverColors>) -> Option<Self> {
         Some(Self { key, image: render(loaded.image)?, colour: loaded.colour, colors })
     }
 }
