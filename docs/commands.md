@@ -22,16 +22,17 @@ Use `data-saver on` to skip preloading upcoming tracks and reduce searches as yo
 The current track can still download in full for its waveform. The [audio cache](configuration.md#network)
 can evict tracks to make room, so it cannot guarantee offline playback. Use `data-saver off` to resume preloading.
 
-Suggestions that match alike are ordered by how often and how lately you ran them from the palette, so the commands
-you use come up first; with nothing typed, the commands you run most (with the arguments you gave them) come first,
-then the rest. A command you stop using sinks over a few weeks. What you typed exactly always comes first.
+An exact match comes first. For similar matches, the palette favors commands you use often or ran recently.
+With the field empty, it shows your frequent commands with their arguments first.
 
-Unless what you typed is already a whole command, the best suggestion is selected as you type, and Enter runs it:
-`pp` runs `play-pause`. Arguments typed after a name go to that command: `vol 30` runs `volume 30`. Tab and
-Shift+Tab (or Down and Up, Control+J and Control+K) choose another suggestion; typing again selects the best one
-again. When the chosen command still needs an argument, Enter puts it in the field instead. Shift+Enter keeps the palette open for playback commands such as `volume 30` or `shuffle`.
-Navigation, actions on selected items and confirmation dialogs take focus and close the palette. Esc or a click outside closes the palette. A command that
-cannot run says why under the field.
+Enter runs the highlighted suggestion. For example, `pp` runs `play-pause` and `vol 30` runs `volume 30`.
+If you finish typing the suggested command, it stays highlighted. A complete command with no highlighted match runs as typed.
+When the footer says **Complete**, Enter puts the suggestion in the field so you can finish typing.
+
+Move through suggestions with Tab and Shift+Tab, Down and Up, or Control+J and Control+K.
+Typing again selects the best match. Shift+Enter keeps the palette open for playback commands such as `volume 30` or `shuffle`.
+Navigation, actions on selected items and confirmation dialogs close the palette.
+Press Esc or click outside to close it yourself. Errors appear under the field.
 
 If you scroll the selected suggestion out of sight, Enter or Shift+Enter brings it back first.
 Press the shortcut again to use it.

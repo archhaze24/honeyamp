@@ -115,6 +115,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [After scrolling, Enter reveals the selected song and a second press plays it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif) · [F07 · Select a result](search.md#f07)
 - [Open commands and shortcut help during setup. Esc returns to Add music folder.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/01e3c67543b390637441efaaa11386b7edfd69bd/clips/settings-intro-shortcuts.gif) · [A01 · First launch](start.md#a01) · [F17 · Open the command palette](search.md#f17) · [F21 · Find a shortcut](search.md#f21)
 - No clip · Add and delete letters with no matches. Open in window and Close stay visible. Match an album to see playback hints. · [F05 · Search by text](search.md#f05)
+- No clip · When e suggests eq, type q, press Backspace and type q again before the card finishes resizing. The eq row stays highlighted. Other rows fade as the card shrinks. Reduce Motion skips both transitions. · [F18 · Find a command](search.md#f18)
 
 ## Selections and playlists
 
@@ -220,7 +221,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
 - No clip · Press f during playback. The glow fades out as Play/Pause moves into full screen. Press f again to bring it back. Reverse the move halfway and check for flashes. · [R02 · Follow the music](playback.md#r02)
 - No clip · Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel. · [R29 · Open Sound](playback.md#r29)
-- No clip · Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [R30 · Set graphic bands](playback.md#r30)
+- No clip · Move a slider in both directions. The curve follows it. Switch Auto on and off again during the slide. With Reduce Motion both the curve and switch jump to their new positions. · [R30 · Set graphic bands](playback.md#r30)
 - No clip · Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. With Reduce Motion the graph jumps to the new value. · [R31 · Edit a filter](playback.md#r31)
 - No clip · Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [R32 · Adjust compression and Mono](playback.md#r32)
 - No clip · Change speed and watch the duration preview. Reverse the adjustment, then try it with Reduce Motion. · [R33 · Change speed and pitch](playback.md#r33)

@@ -51,7 +51,8 @@ impl Page<'_, '_> {
         let preview = self.duration();
         let sliders = row(15.).child(self.speed_box(tempo(settings))).child(self.speed_box(Parameter::Pitch));
         let remember = settings.remember_speed;
-        let toggle = self.toggle("speed-remember", Command(Remember(!remember)), tr("sound-remember"), remember);
+        let toggle =
+            self.toggle("speed-remember", Command(Remember(!remember)), tr("sound-remember"), Kbd::new("M"), remember);
         let hint = if linked { tr("sound-linked-info") } else { tr("sound-independent-info") };
         let bottom = if narrow { column(5.).items_start() } else { row(11.).justify_between() };
         let bottom = bottom.child(self.note(hint)).child(toggle);

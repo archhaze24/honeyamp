@@ -313,11 +313,11 @@ Search results, the command palette and the desktop popup.
 
 **Event** Type part of a name, its initials or a description. Try `network of`.
 
-**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.
+**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f`. The `off` row stays highlighted. Enter runs `network off`.
 
-**Check** Backspace highlights `off` again. Complete inserts the name. An external player only lists supported repeat modes. Search hides unavailable item actions. Type `eq` without a space. The row opens the equalizer. Add a space to list actions. Tab moves the highlight and shows the action syntax. `help eq` opens the same list. Check the current gain, band number and active mode.
+**Check** Backspace keeps `off` highlighted. Type `see`. With Complete beside Enter, press Enter to insert `seek`. An external player only lists supported repeat modes. Search hides unavailable item actions. Try the main window and search popup. Type `eq` and a space to list actions. Tab moves the highlight and shows the action syntax. `help eq` opens the same list. Check the current gain, band number and active mode. On a fresh line, type `eq` and press Enter to open Sound.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L391) · [Playback and audio](playback.md)
 
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
 - GIF · [Network access turns off for this session. Repeating the command after fixing config.toml saves the change.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/network-save-session.gif)

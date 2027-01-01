@@ -7,20 +7,20 @@ const TOOLBAR: f32 = 34.;
 const BAND_ROW: f32 = 31.;
 const GAP: f32 = 13.;
 
-fn plot_height(height: f32, mode: EqMode, narrow: bool) -> f32 {
+fn plot_height(height: f32, mode: EqMode, width: f32) -> f32 {
     match mode {
-        EqMode::Graphic => 114. + (height - graphic_height(narrow)).max(0.) * 0.4,
+        EqMode::Graphic => 114. + (height - graphic_height(width)).max(0.) * 0.4,
         EqMode::Parametric => {
             // Picking up a different filter must not move the graph under the pointer.
-            let fields = if narrow { 132. } else { 62. };
-            let preamp = if narrow { 66. } else { 33. };
+            let fields = if width < FIELD_ROW_WIDTH { 132. } else { 62. };
+            let preamp = if width < PREAMP_ROW_WIDTH { 66. } else { 33. };
             (height - TOOLBAR - BAND_ROW - 4. * GAP - fields - preamp).max(114.)
         }
     }
 }
 
-fn graphic_height(narrow: bool) -> f32 {
-    if narrow { 446. } else { 414. }
+fn graphic_height(width: f32) -> f32 {
+    if width < PREAMP_ROW_WIDTH { 446. } else { 414. }
 }
 
 impl Page<'_, '_> {
@@ -28,20 +28,21 @@ impl Page<'_, '_> {
         let settings = &self.view.settings;
         let toolbar = self.eq_toolbar();
         let available = super::super::view::page_height(self.window);
-        let height = plot_height(available, settings.mode, self.narrow());
+        let width = super::super::view::page_width(self.window);
+        let height = plot_height(available, settings.mode, width);
         let response = plot::equalizer(self.view, self.selected, height, self.window, self.cx);
         let body = self.body(GAP).child(toolbar).child(response);
         let body = if settings.mode == EqMode::Graphic {
             let focus =
                 (self.current && matches!(self.view.focus, Some(Control::Band(_)))).then_some(&self.view.scroll);
             let faders = plot::graphic(settings, self.selected, focus, self.window, self.cx);
-            let height = available.max(graphic_height(self.narrow()));
+            let height = available.max(graphic_height(width));
             body.h(px(height)).child(self.graphic_toolbar()).child(faders)
         } else {
             let fields = self.parametric_fields();
             body.child(self.chips()).child(fields)
         };
-        body.child(self.preamp())
+        body.child(self.preamp(width))
     }
 
     fn eq_toolbar(&mut self) -> Div {
@@ -202,7 +203,7 @@ impl Page<'_, '_> {
         }
     }
 
-    fn preamp(&mut self) -> Div {
+    fn preamp(&mut self, width: f32) -> Div {
         let settings = &self.view.settings;
         let slider = plot::slider(settings, self.selected, Parameter::Preamp, self.window, self.cx);
         let value = self
@@ -211,16 +212,21 @@ impl Page<'_, '_> {
             .min_w(px(62.))
             .text_color(self.palette.accent_soft)
             .child(format!("{} dB", self.display_value(Parameter::Preamp)));
+        let key = crate::preferences::key_hint("A").size(px(16.)).text_size(px(10.)).line_height(px(12.));
         let auto = self
-            .button("eq-auto", Command(preamp_toggle(settings)), settings.eq().auto_preamp)
-            .h(px(25.))
-            .px(px(8.))
-            .child(tr("settings-option-auto"))
-            .child(Kbd::new("A"))
+            .toggle(
+                "eq-auto",
+                Command(preamp_toggle(settings)),
+                tr("settings-option-auto"),
+                key,
+                settings.eq().auto_preamp,
+            )
+            .h(px(31.))
+            .gap(px(6.))
             .when(!self.view.has_sheet(), |d| d.tooltip(|_, cx| Tooltip::view(tr("sound-auto-info"), cx)));
         let reset = self.icon_button("eq-flat", Command(Flatten), Glyph::Reset, tr("platform-reset"), false);
         let power = self.power(Command(Eq(!settings.eq_enabled)), settings.eq_enabled, true);
-        if self.narrow() {
+        if width < PREAMP_ROW_WIDTH {
             let levels = row(8.).child(tr("sound-preamp")).child(div().flex_1()).child(value).child(auto);
             return column(3.).flex_none().child(levels).child(row(9.).child(slider).child(reset).child(power));
         }
@@ -247,14 +253,14 @@ mod tests {
         // inside the page padding. A band focus must not hide the presets.
         let controls = TOOLBAR + BAND_ROW + 2. * GAP;
         for height in [206., 218., 286., 406.] {
-            assert!(plot_height(height, EqMode::Parametric, true) + controls <= height);
+            assert!(plot_height(height, EqMode::Parametric, 480.) + controls <= height);
         }
-        assert_eq!(plot_height(406., EqMode::Graphic, false), 114.);
+        assert_eq!(plot_height(406., EqMode::Graphic, 700.), 114.);
     }
 
     #[test]
     fn wider_windows_give_space_to_curves_and_faders() {
-        let chart = |h, mode| plot_height(h, mode, false);
+        let chart = |h, mode| plot_height(h, mode, 700.);
         let extra = 460.;
         assert_eq!(chart(430. + extra, EqMode::Parametric) - chart(430., EqMode::Parametric), extra);
         let increase = chart(430. + extra, EqMode::Graphic) - chart(430., EqMode::Graphic);

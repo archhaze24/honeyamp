@@ -266,7 +266,7 @@
       "state": "Main window.",
       "response": "In Thanks, move between links with j and k or jump to the first or last with Home and End. Enter opens the link. If the selection is hidden, the first Enter reveals it.",
       "motion": "One outline moves between buttons, then between individual links in Thanks. Press j then k before it lands. The logo glow stays clear of the list. With Reduce Motion, the outline jumps, the frame skips resizing and \"you\" and the signature stay still.",
-      "check": "Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.",
+      "check": "Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow at the top left. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.",
       "keys": ":about · Enter · h · Enter · Esc · Esc",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L798",
       "commands": [

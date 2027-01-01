@@ -15,8 +15,8 @@ All notable changes to honeyamp are documented here. The format follows
 - Plugins can subscribe to library and playlist changes and read playlists during a rescan. When you update a plugin, [check **New access**](docs/plugins.md#check-a-plugin-before-installing) to see which notifications it wants to add. The [local API](docs/api.md#watch-for-changes) keeps a separate event history for each topic.
 - Music services can customize their [home and artist pages](docs/plugins.md#lay-out-a-service-page) and choose [actions in search](docs/search.md#music-service-results). Check the shortcuts below the selected result. Stations with a [plugin action](docs/plugins.md#choose-actions-in-search) now appear under **Radio** in both search popups.
 - Press `g` then `e` or choose **⋯ → Sound** to open the [equalizer](docs/playback.md#sound). It starts in Parametric mode with a band selected. Use `h` or `l` to choose another or `a` to add one in the widest gap. Press Enter. Use `h` or `l` to lower or raise the frequency and `j` or `k` to lower or raise gain. You can switch to the mouse mid-edit. Press Enter to apply the change or Esc to cancel. Press `s` to save a preset or `p` to choose one.
-- Type `:eq` and a space to see [equalizer commands](docs/commands.md#sound) and current values. Type `:eq preset` and a space to choose a preset by name. You can correct an invalid value in place.
-- The [preamp](docs/playback.md#equalizer) starts at 0 dB. In Sound, press `A` to lower the input level automatically as you boost frequencies. Press `B` to hear the song without EQ or compression and `B` again to switch back.
+- Type `:eq` and press Enter to open Sound. For [equalizer commands](docs/commands.md#sound) and current values, type a space after `:eq` instead. Type `:eq preset` and a space to choose a preset by name. If Enter reports a value outside the allowed range, edit it and press Enter again.
+- The [preamp](docs/playback.md#equalizer) starts at 0 dB. On the Equalizer tab, click **Auto** or press `A` to lower the input level automatically as you boost frequencies. Press `B` to hear the song without EQ or compression and `B` again to switch back.
 - Press `g` then capital `E` to preview a headphone profile. [Share presets](docs/playback.md#presets-and-headphones) or switch on Mono to listen with one earbud.
 - Adjust speed with `:tempo 1.2` or pitch with `:pitch +3`. Use `:speed nightcore` to raise both or `:speed daycore` to lower both. Repeat the same `:speed` command to restore your previous settings.
 - [Build caches automatically](docs/commands.md#building-the-caches) to prepare waveforms and covers and save lyrics and artist photos for offline use. Enable it during setup or in **Settings → Library**. Large builds pause on battery. Automatic builds wait 24 hours before retrying a failed lookup, even across restarts. You can retry it manually.
@@ -27,7 +27,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
-- In `:about`, the outline follows your selection between buttons. Click the arrow in **Thanks** or press Esc to return to **About**.
+- In `:about`, the outline follows your selection between buttons. In **Thanks**, click the top left arrow or press Esc to return to **About**.
 - The latest [development build](docs/getting-started.md#development-builds) uses less CPU during playback than the 0.5.0 release. When the spectrum or a long title moves, honeyamp can redraw just that part of the window. [Record a trace](docs/commands.md#report-a-stutter) with `:debug trace 10` to check which frames needed a full redraw.
 - Scrolling back through albums uses less CPU. The grid keeps more recent covers in memory so it can show them again without reloading them.
 - With the Gamepad plugin enabled, honeyamp spends less CPU time checking for input.

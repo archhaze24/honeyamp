@@ -179,7 +179,7 @@ Case matters. Press `g`, then capital `P` for `gP`. A comma starts a command seq
 - `e · w · Click or drag`   [R28 · Seek while a song loads](playback.md#r28)
 - `ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W`   [R29 · Open Sound](playback.md#r29)
 - `m · h l · Enter · j k · Esc · A · b · R`   [R30 · Set graphic bands](playback.md#r30)
-- `m · a · Enter · h j k l · J K · f · t · Del · Esc · R`   [R31 · Edit a filter](playback.md#r31)
+- `m · a · Enter · h j k l · J K · f · t · Del · Esc · A · R`   [R31 · Edit a filter](playback.md#r31)
 - `] · h j k l · Enter · Esc · c · B · o · R`   [R32 · Adjust compression and Mono](playback.md#r32)
 - `[ · n · D · R · x · M`   [R33 · Change speed and pitch](playback.md#r33)
 - `p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc`   [R34 · Load and save presets](playback.md#r34)

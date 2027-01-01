@@ -526,19 +526,19 @@ Motion without a recording · Reverse a tab change and a cursor move. The panel 
 
 **Event** On Equalizer, press m for Graphic. Select Bands to set the count. Drag a slider or select it with h or l. Press Enter, change gain with j or k, then press Enter again.
 
-**Response** The curve follows the gain. The preamp stays put until you press A. Auto follows the combined curve down to −18 dB.
+**Response** The preamp stays put until you click Auto or press A. The switch moves right. Auto follows the combined curve down to −18 dB.
 
-**Check** Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l. Drag Preamp, press Enter and adjust with k. Only Preamp changes. Press Esc to undo the keyboard change. In the palette, try `eq graphic 3`. Select `band` in the action list. Check the range ends at 3. `eq freq 1200` should ask you to switch to Parametric.
+**Check** Try 3 and 32 bands. Narrow the window until the preamp slider moves below Auto. Move between the two rows with j and k. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150% UI scale, scroll sideways with Shift and the wheel. Return with h or l. Drag Preamp, press Enter and adjust with k. Only Preamp changes. Press Esc to undo the keyboard change. In the palette, try `eq graphic 3`. Select `band` in the action list. Check the range ends at 3. `eq freq 1200` should ask you to switch to Parametric.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L27) · [eq](commands.md#eq)
 
-Motion without a recording · Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place.
+Motion without a recording · Move a slider in both directions. The curve follows it. Switch Auto on and off again during the slide. With Reduce Motion both the curve and switch jump to their new positions.
 
 ### R31
 
 **Edit a filter**
 
-`m · a · Enter · h j k l · J K · f · t · Del · Esc · R`
+`m · a · Enter · h j k l · J K · f · t · Del · Esc · A · R`
 
 **Start** Sound, Equalizer.
 
@@ -546,7 +546,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Response** A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.
 
-**Check** Compare a tap and a hold near 80 Hz and 8 kHz. Try a filter without gain. Toggle it with t. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact. Try :eq add 300 in the main window. The new band stays at 300 Hz. Cancel a mixed edit before releasing the mouse. Run `:eq filter bell`, then `:eq filter peak`. Both select Bell. Switch to Notch and check that `:eq gain 4` reports the missing control.
+**Check** Compare a tap and a hold near 80 Hz and 8 kHz. Click Auto beside Preamp. The switch moves right. Press A and check that the switch moves left and the preamp keeps its value. Try a filter without gain. Press t to disable just that filter. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact. Try :eq add 300 in the main window. The new band stays at 300 Hz. Cancel a mixed edit before releasing the mouse. Run `:eq filter bell`, then `:eq filter peak`. Both select Bell. Switch to Notch and check that `:eq gain 4` reports the missing control.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72) · [eq](commands.md#eq)
 
@@ -566,7 +566,7 @@ Motion without a recording · Hold l past a nearby peak and reverse with h. The 
 
 **Check** On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Edit Threshold, click Compare twice and check the draft. Cancel it. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. Scroll an edit out of view. The first arrow reveals the field without changing it. Run `:compressor threshold -18` and `:dsp mono on`. Check both controls. Reject a ratio above 20.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L484) · [compressor](commands.md#compressor) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L495) · [compressor](commands.md#compressor) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 
 Motion without a recording · Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately.
 

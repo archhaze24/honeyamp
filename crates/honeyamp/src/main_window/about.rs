@@ -1640,6 +1640,7 @@ fn thanks_card(
         .items_center()
         .gap(px(if narrow { 6. } else { 12. }))
         .px(px(8.0))
+        .child(HoverTint::new(back, palette.white(0.045), palette.white(0.105)))
         .when(!narrow, |header| header.child(small_icon))
         .child(
             div()
@@ -1662,8 +1663,7 @@ fn thanks_card(
                         .text_color(palette.text_3)
                         .child(tr("card-credits")),
                 ),
-        )
-        .child(HoverTint::new(back, palette.white(0.045), palette.white(0.105)));
+        );
     let card = div()
         .flex()
         .flex_col()

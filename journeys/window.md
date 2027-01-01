@@ -205,7 +205,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** In Thanks, move between links with j and k or jump to the first or last with Home and End. Enter opens the link. If the selection is hidden, the first Enter reveals it.
 
-**Check** Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.
+**Check** Open Thanks during a check and press End immediately. The last link and footer stay visible. Click the back arrow at the top left. In About, Enter highlights Thanks without reopening it. Press Enter, then quickly press Esc and Enter. Thanks reopens. Esc twice closes both cards.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L798) · [about](commands.md#about) · [Settings](settings.md)
 

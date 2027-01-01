@@ -265,6 +265,54 @@ pub struct PaletteScroll {
     wheeled: bool,
     highlight: Option<SuggestionHighlight>,
     arrival: Option<Tween>,
+    commands: CommandRows,
+}
+
+// While the card contracts, keep the disappearing rows below the last match
+// for paint only. Selection, scrolling and clicks use the live result count.
+#[derive(Default)]
+struct CommandRows(Vec<(Suggestion, Tween)>);
+
+impl CommandRows {
+    fn update(&mut self, items: &mut Vec<Suggestion>, clock: &Clock, now: Time) -> [f32; ROWS_SHOWN] {
+        let mut opacity = [1.; ROWS_SHOWN];
+        let count = items.len().min(ROWS_SHOWN);
+        let same_prefix = self
+            .0
+            .iter()
+            .zip(items.iter())
+            .all(|((old, _), new)| old.name == new.name && old.arguments == new.arguments);
+        if count == 0 || clock.reduce_motion() {
+            self.0.clear();
+            return opacity;
+        }
+        if !same_prefix {
+            self.0.clear();
+        }
+        for (index, (row, fade)) in self.0.iter_mut().enumerate() {
+            let visible = index < count;
+            let target = f32::from(visible);
+            if fade.target() != target {
+                let motion = if visible { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
+                *fade = clock.tween_at(now, fade.value(now), target, motion);
+            }
+            opacity[index] = fade.value(now);
+            if visible {
+                if *row != items[index] {
+                    row.clone_from(&items[index]);
+                }
+            } else if !fade.done(now) {
+                items.push(row.clone());
+            } else {
+                break;
+            }
+        }
+        self.0.truncate(items.len());
+        for item in items.iter().take(count).skip(self.0.len()) {
+            self.0.push((item.clone(), Tween::fixed(1.)));
+        }
+        opacity
+    }
 }
 
 struct SuggestionHighlight {
@@ -336,7 +384,8 @@ impl PaletteScroll {
     /// fade so that typing and backspacing do not restart it on every key.
     pub fn reset_query(&mut self) {
         let highlight = self.highlight.take().filter(|h| h.row.index == 0 && self.offset == 0.);
-        *self = Self { highlight, ..Self::default() };
+        let commands = std::mem::take(&mut self.commands);
+        *self = Self { highlight, commands, ..Self::default() };
     }
 
     fn highlight(
@@ -349,8 +398,8 @@ impl PaletteScroll {
         let last = self.highlight.take();
         let index = self.selected.or_else(|| last.as_ref().map(|h| h.row.index))?;
         let name = name.filter(|_| visible.contains(&index))?;
-        // A complete command clears the selection. Only fade out over the
-        // same suggestion. A replacement row must never look selected.
+        // A typed argument can clear the selection. Only fade over the same
+        // suggestion. A replacement row must never look selected.
         let target = f32::from(self.selected.is_some());
         if self.selected.is_none() && last.as_ref()?.name != *name {
             return None;
@@ -718,12 +767,30 @@ impl RenderOnce for CommandPalette {
             .children(undo);
 
         let count = content.items.len();
-        let arrival = scroll.update(cx, |state, cx| {
+        let (arrival, row_opacity) = scroll.update(cx, |state, cx| {
             if count == 0 {
                 state.highlight = None;
             }
-            state.results(preview && count == 0, Clock::global(cx), frame.now)
+            let clock = Clock::global(cx);
+            let arrival = state.results(preview && count == 0, clock, frame.now);
+            let rows = if content.mode == PaletteMode::Commands
+                && content.dig.is_none()
+                && !preview
+                && content.selected == Some(0)
+                && state.offset == 0.
+                && content.hint.is_none()
+            {
+                state.commands.update(&mut content.items, clock, frame.now)
+            } else {
+                state.commands.0.clear();
+                [1.; ROWS_SHOWN]
+            };
+            (arrival, rows)
         });
+        let painted = content.items.len();
+        if painted > count || row_opacity.iter().take(count).any(|opacity| *opacity < 1.) {
+            crate::debug::animate(window, cx, "command suggestions");
+        }
         let opacity = arrival.map_or(1., |fade| {
             crate::debug::animate(window, cx, "palette results");
             fade.value(frame.now)
@@ -763,10 +830,11 @@ impl RenderOnce for CommandPalette {
             move |index: usize, width: f32, window: &mut Window, cx: &mut App| {
                 let item = &content.items[index];
                 let fade = transition.filter(|change| index >= change.first);
-                let shown = fade.map_or(1.0, |f| f.opacity);
+                let shown = fade.map_or_else(|| row_opacity.get(index).copied().unwrap_or(1.), |f| f.opacity);
                 let selected = cursor == Some(index);
-                let hover = palette.white(if selected || preview { 0.0 } else { 0.06 });
-                let on_pick = on_pick.clone().filter(|_| fade.is_none_or(|f| f.current));
+                let current = index < count && fade.is_none_or(|f| f.current);
+                let hover = palette.white(if selected || preview || !current { 0.0 } else { 0.06 });
+                let on_pick = on_pick.clone().filter(|_| current);
                 let (surface, over) = hover_surface(("palette-row", index), window, cx, |_, _, _| {});
                 let hide = content.dig.as_ref().and_then(|dig| {
                     let album = *dig.albums.get(index)?;
@@ -847,8 +915,7 @@ impl RenderOnce for CommandPalette {
                         });
                 surface
                     .bg(Rgba { a: hover.a * over, ..hover })
-                    .cursor_pointer()
-                    .active(|style| style.opacity(0.8))
+                    .when(current, |row| row.cursor_pointer().active(|style| style.opacity(0.8)))
                     .h(px(ROW))
                     .flex_none()
                     .flex()
@@ -869,77 +936,77 @@ impl RenderOnce for CommandPalette {
                     .into_any_element()
             };
 
-        let list =
-            if count == 0 {
-                div().flex_1().min_h_0().overflow_hidden().child(hint.take().unwrap_or_else(|| {
-                    div()
-                        .h(px(EMPTY))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .px(px(LIST_PAD_X + 12.0))
-                        .text_size(px(text::SMALL.size))
-                        .text_color(palette.text_3)
-                        .child(LiveLabel::new(
-                            "palette-empty",
-                            if content.empty.is_empty() && !preview {
-                                SharedString::from(tr("ui-command-empty"))
-                            } else {
-                                content.empty.clone()
-                            },
-                        ))
-                }))
-            } else {
+        let list = if count == 0 {
+            div().flex_1().min_h_0().overflow_hidden().child(hint.take().unwrap_or_else(|| {
                 div()
-                    .flex_1()
-                    .min_h_0()
-                    .mt(px(LIST_PAD_TOP))
-                    .mb(px(LIST_PAD_BOTTOM))
-                    .mx(px(LIST_PAD_X))
-                    .overflow_hidden()
-                    .child(sized(move |bounds, window, cx| {
-                        let (range, top, highlight) = scroll.update(cx, |state, cx| {
-                            let (range, top) = state.layout(count, cursor, f32::from(bounds.size.height));
-                            let highlight =
-                                state.highlight(&range, highlight_name.as_ref(), Clock::global(cx), frame.now);
-                            (range, top, highlight)
-                        });
-                        div()
-                            .id("palette-list")
-                            .w(bounds.size.width)
-                            .h(bounds.size.height)
-                            .relative()
-                            .on_scroll(move |event, _, cx| {
-                                let dy = match event.delta {
-                                    ScrollDelta::Pixels(delta) => f32::from(delta.y),
-                                    ScrollDelta::Lines(delta) => delta.y * STRIDE,
-                                };
-                                scroll.update(cx, |state, cx| {
-                                    let next = (state.offset - dy).clamp(0.0, state.maximum(count));
-                                    if next != state.offset {
-                                        state.highlight = None;
-                                        state.offset = next;
-                                        state.wheeled = true;
-                                        cx.notify();
-                                    }
-                                });
-                            })
-                            .children(highlight.map(|(row, opacity)| {
-                                if !opacity.done(frame.now) {
-                                    crate::debug::animate(window, cx, "suggestion highlight");
+                    .h(px(EMPTY))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px(px(LIST_PAD_X + 12.0))
+                    .text_size(px(text::SMALL.size))
+                    .text_color(palette.text_3)
+                    .child(LiveLabel::new(
+                        "palette-empty",
+                        if content.empty.is_empty() && !preview {
+                            SharedString::from(tr("ui-command-empty"))
+                        } else {
+                            content.empty.clone()
+                        },
+                    ))
+            }))
+        } else {
+            div()
+                .flex_1()
+                .min_h_0()
+                .mt(px(LIST_PAD_TOP))
+                .mb(px(LIST_PAD_BOTTOM))
+                .mx(px(LIST_PAD_X))
+                .overflow_hidden()
+                .child(sized(move |bounds, window, cx| {
+                    let (range, top, highlight) = scroll.update(cx, |state, cx| {
+                        let (range, top) = state.layout(count, cursor, f32::from(bounds.size.height));
+                        let highlight = state.highlight(&range, highlight_name.as_ref(), Clock::global(cx), frame.now);
+                        (range, top, highlight)
+                    });
+                    div()
+                        .id("palette-list")
+                        .w(bounds.size.width)
+                        .h(bounds.size.height)
+                        .relative()
+                        .on_scroll(move |event, _, cx| {
+                            let dy = match event.delta {
+                                ScrollDelta::Pixels(delta) => f32::from(delta.y),
+                                ScrollDelta::Lines(delta) => delta.y * STRIDE,
+                            };
+                            scroll.update(cx, |state, cx| {
+                                let next = (state.offset - dy).clamp(0.0, state.maximum(count));
+                                if next != state.offset {
+                                    state.highlight = None;
+                                    state.offset = next;
+                                    state.wheeled = true;
+                                    cx.notify();
                                 }
-                                row.paint(frame.now, palette.white(0.12 * opacity.value(frame.now)), window, cx)
-                                    .left_0()
-                                    .w_full()
-                            }))
-                            .child(
-                                div().absolute().top(px(top)).w_full().flex().flex_col().gap(px(ROW_GAP)).children(
-                                    range.map(|index| draw_row(index, f32::from(bounds.size.width), window, cx)),
-                                ),
-                            )
-                            .into_any_element()
-                    }))
-            };
+                            });
+                        })
+                        .children(highlight.map(|(row, opacity)| {
+                            if !opacity.done(frame.now) {
+                                crate::debug::animate(window, cx, "suggestion highlight");
+                            }
+                            row.paint(frame.now, palette.white(0.12 * opacity.value(frame.now)), window, cx)
+                                .left_0()
+                                .w_full()
+                        }))
+                        .child(
+                            div().absolute().top(px(top)).w_full().flex().flex_col().gap(px(ROW_GAP)).children(
+                                range
+                                    .chain(count..painted)
+                                    .map(|index| draw_row(index, f32::from(bounds.size.width), window, cx)),
+                            ),
+                        )
+                        .into_any_element()
+                }))
+        };
 
         let mut hints = if content.preview_rows.unwrap_or(count) == 0 {
             FooterHints { hints: content.shortcuts.close_hint(0).into_iter().collect(), name_rank: 8 }
@@ -1057,7 +1124,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn completing_and_shortening_a_command_reverses_the_current_highlight() {
+    fn completing_a_command_fades_only_the_extra_rows_and_can_reverse_midway() {
+        let clock = Clock::new();
+        let mut rows = CommandRows::default();
+        let row = |name| Suggestion { name: SharedString::from(name), ..Default::default() };
+        let mut edit = |full: bool, time| {
+            let mut items = vec![row("eq")];
+            if !full {
+                items.push(row("next"));
+            }
+            let opacity = rows.update(&mut items, &clock, Time(time));
+            assert_eq!(opacity[0], 1.);
+            (items.len(), opacity[1])
+        };
+        assert_eq!(edit(false, 0.), (2, 1.));
+        assert_eq!(edit(true, 1.), (2, 1.));
+        let mid = edit(true, 1.05);
+        assert!(mid.1 > 0. && mid.1 < 1.);
+        assert_eq!(edit(false, 1.05), mid);
+        assert_eq!(edit(false, 1.3), (2, 1.));
+        assert_eq!(edit(true, 1.4), (2, 1.));
+        assert_eq!(edit(true, 1.6).0, 1);
+    }
+
+    #[test]
+    fn reordering_or_reducing_motion_cannot_replay_discarded_commands() {
+        let mut clock = Clock::new();
+        let mut rows = CommandRows::default();
+        let row = |name| Suggestion { name: SharedString::from(name), ..Default::default() };
+        for reduce in [false, true] {
+            let mut items = vec![row("eq"), row("next")];
+            rows.update(&mut items, &clock, Time(1.));
+            clock.set_reduce_motion(reduce);
+            let name = if reduce { "eq" } else { "next" };
+            let mut rest = vec![row(name)];
+            rows.update(&mut rest, &clock, Time(1.1));
+            assert_eq!(rest, vec![row(name)]);
+        }
+    }
+
+    #[test]
+    fn clearing_and_restoring_the_selection_reverses_the_current_highlight() {
         let clock = Clock::new();
         let mut list = PaletteScroll::default();
         let off = SharedString::from("off");

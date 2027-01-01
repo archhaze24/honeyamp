@@ -113,6 +113,10 @@ fn order(settings: &SoundSettings, selected: usize, page: SoundPage) -> Vec<Cont
     rows(settings, selected, page, f32::INFINITY).into_iter().flatten().collect()
 }
 
+const FIELD_ROW_WIDTH: f32 = 540.;
+// Leave room for the translated preamp label, Auto switch and EQ button.
+const PREAMP_ROW_WIDTH: f32 = 600.;
+
 // The band strip is one stop when entering a row. Horizontal navigation
 // traverses its individual points before continuing to the adjacent buttons.
 fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) -> Vec<Vec<Control>> {
@@ -137,7 +141,7 @@ fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) 
                 }
                 rows.push(strip);
                 let mut fields = vec![Control::Kind, Field(Parameter::Frequency)];
-                if width < 540. {
+                if width < FIELD_ROW_WIDTH {
                     rows.push(std::mem::take(&mut fields));
                 }
                 if band.kind.uses_gain() {
@@ -147,7 +151,7 @@ fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) 
                 rows.push(fields);
             }
             let mut levels = vec![Field(Parameter::Preamp), Command(preamp_toggle(settings))];
-            if width < 540. {
+            if width < PREAMP_ROW_WIDTH {
                 rows.push(std::mem::take(&mut levels));
             }
             levels.extend([Command(Flatten), Command(Eq(!settings.eq_enabled))]);
@@ -279,7 +283,7 @@ fn row(gap: f32) -> Div {
 
 impl Page<'_, '_> {
     fn narrow(&self) -> bool {
-        super::view::page_width(self.window) < 540.
+        super::view::page_width(self.window) < FIELD_ROW_WIDTH
     }
 
     fn body(&self, gap: f32) -> Div {
@@ -412,7 +416,14 @@ impl Page<'_, '_> {
             .child(Kbd::new(key))
     }
 
-    fn toggle(&mut self, id: &'static str, control: Control, label: &'static str, on: bool) -> Stateful<Div> {
+    fn toggle(
+        &mut self,
+        id: &'static str,
+        control: Control,
+        label: &'static str,
+        key: impl IntoElement,
+        on: bool,
+    ) -> Stateful<Div> {
         let p = self.palette;
         let focused = self.view.focus.as_ref() == Some(&control);
         let [amount] = plot::follow(id, [f32::from(on)], self.window, self.cx);
@@ -431,7 +442,7 @@ impl Page<'_, '_> {
                 d.child(self.view.scroll.cursor.marker()).child(self.view.scroll.marker(false))
             })
             .child(label)
-            .child(Kbd::new(if matches!(control, Command(SoundCommand::Mono(_))) { "o" } else { "M" }))
+            .child(key)
             .child(crate::preferences::toggle(div().id("sound-switch"), p, amount))
             .on_click(self.cx.listener(move |view, _, window, cx| view.activate(control.clone(), window, cx)))
     }
@@ -503,6 +514,7 @@ impl Page<'_, '_> {
             "sound-mono",
             Command(SoundCommand::Mono(!mono)),
             tr("sound-mono"),
+            Kbd::new("o"),
             mono,
         ));
         self.body(17.).child(toolbar).child(graph).child(fields).child(output)
@@ -537,6 +549,21 @@ mod tests {
         let full = order(&settings, MAX_BANDS - 1, SoundPage::Equalizer);
         assert!(full.contains(&Field(Parameter::Gain)));
         assert!(!full.contains(&Command(SoundCommand::Add(None))));
+    }
+
+    #[test]
+    fn auto_and_reset_wrap_before_the_filter_fields_in_both_modes() {
+        for mode in [EqMode::Parametric, EqMode::Graphic] {
+            let settings = SoundSettings { mode, ..Default::default() };
+            let auto = Command(preamp_toggle(&settings));
+            let reset = Command(SoundCommand::Flatten);
+            let wide = rows(&settings, 0, SoundPage::Equalizer, PREAMP_ROW_WIDTH);
+            let stacked = rows(&settings, 0, SoundPage::Equalizer, FIELD_ROW_WIDTH);
+            assert_eq!(stacked.len(), wide.len() + 1);
+            assert_eq!(neighbor(&wide, &auto, Key::Right, 5), Some(reset.clone()));
+            assert_eq!(neighbor(&stacked, &Field(Parameter::Preamp), Key::Down, 5), Some(reset));
+            assert_eq!(neighbor(&stacked, &Field(Parameter::Preamp), Key::Right, 5), Some(auto));
+        }
     }
 
     #[test]

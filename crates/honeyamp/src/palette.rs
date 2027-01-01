@@ -331,8 +331,7 @@ impl Palette {
     }
 
     /// Lists what fits `text`, the whole content of the field, and clears the message.
-    /// Unless the text is empty or a whole command already, the best suggestion is
-    /// selected: Return runs it. In the keys mode, text typed replaces a key pressed.
+    /// Select the suggestion Return would run. In keys mode, typed text replaces a pressed key.
     pub(crate) fn refresh(&mut self, text: &str, cx: &mut App) {
         self.device = external::snapshot(cx).map(external::Snapshot::commands);
         if let Some(scroll) = &self.scroll {
@@ -415,13 +414,15 @@ impl Palette {
     }
 
     fn list_presets(&mut self, query: &str, presets: Vec<String>) {
+        let folded = query.to_lowercase();
         let mut choices: Vec<_> = presets
             .into_iter()
             .filter_map(|name| {
                 let (score, ranges) =
                     if query.is_empty() { (0, Vec::new()) } else { command::command_matches(query, "", &name)? };
+                let exact = !query.is_empty() && name.to_lowercase() == folded;
                 Some((
-                    score,
+                    (exact, score),
                     Suggestion {
                         kind: SuggestionKind::Argument,
                         line: format!("eq preset {name}"),
@@ -433,13 +434,10 @@ impl Palette {
                 ))
             })
             .collect();
-        choices.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+        // A complete name wins even if a longer name happens to rank first.
+        choices.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
         self.suggestions = choices.into_iter().map(|(_, row)| row).collect();
-        // Bare eq preset opens the picker. A complete name always wins over a partial match.
-        self.selected = self
-            .suggestions
-            .first()
-            .and_then(|row| (!query.is_empty() && row.label.to_lowercase() != query.to_lowercase()).then_some(0));
+        self.selected = (!query.is_empty() && !self.suggestions.is_empty()).then_some(0);
     }
 
     fn list_bands(&mut self, text: &str, count: usize) {
@@ -700,8 +698,7 @@ impl Palette {
         }
     }
 
-    /// What Return takes for `typed`: the selected suggestion (the best one, unless the
-    /// text is a whole command or another was chosen), or the text; text that is no
+    /// What Return takes for `typed`: the selected suggestion, or the text. Text that is no
     /// command yet but that the best suggestion continues (its rest shown dimmed in the
     /// field) takes that suggestion, as what is seen is what runs. Arguments typed after
     /// a name that is no command go with the command taken (`vol 30` runs
@@ -1299,9 +1296,8 @@ fn needs_value(text: &str) -> bool {
         )
 }
 
-/// Which suggestion is selected as `text` is typed: the best one, so that Return runs
-/// it, unless nothing is typed or the text is a whole command already (Return runs
-/// what is typed).
+/// Keep the highlight when the last keystroke completes the selected command.
+/// A valid line that differs from the suggestion still runs exactly as typed.
 fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
     let typed = text.trim();
     if needs_value(text) {
@@ -1310,7 +1306,7 @@ fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
     let best = suggestions.first()?;
     // A partial action name already parses as a valid identifier.
     let completing_action = best.line.starts_with("plugin ") && best.line != typed && best.line.starts_with(typed);
-    (!typed.is_empty() && (command::parse(typed).is_err() || completing_action)).then_some(0)
+    (!typed.is_empty() && (best.line == typed || command::parse(typed).is_err() || completing_action)).then_some(0)
 }
 
 /// A typed search binding has no target after the palette replaces the results.
@@ -2074,7 +2070,12 @@ mod tests {
 
     #[test]
     fn eq_opens_the_editor_and_lists_its_actions_only_after_a_space() {
+        let prefix = palette_for("e");
+        assert_eq!(prefix.selected, Some(0));
+        assert_eq!(prefix.suggestions[0].line, "eq");
         let mut bare = palette_for("eq");
+        assert_eq!(bare.selected, Some(0));
+        assert_eq!(bare.completion("eq"), "");
         let row = item(&bare.suggestions[0], Vec::new());
         assert!(row.arguments.is_empty());
         assert_eq!(row.description.as_ref(), honeyamp_i18n::tr("command-eq"));
@@ -2087,6 +2088,7 @@ mod tests {
             let help = format!("help {}", text.trim());
             assert_eq!(palette_for(&help).take(&help), Taken::Fill(text.into()));
             let mut list = palette_for(text);
+            assert_eq!(list.selected, None);
             assert!(list.len() > 1);
             assert!(assist(text, &list.suggestions, None).hint.is_some());
             assert_eq!(list.completion(text), "");
@@ -2136,11 +2138,13 @@ mod tests {
             ("", "eq preset"),
             ("Warm b", "eq preset Warm bass"),
             ("Warm", "eq preset Warm"),
+            ("warm", "eq preset Warm"),
             ("missing", "eq preset missing"),
         ] {
             let text = format!("eq preset {query}");
             let mut palette = palette_for(&text);
             palette.list_presets(query, vec!["Warm bass".into(), "Warm".into()]);
+            assert_eq!(palette.selected, (!query.is_empty() && query != "missing").then_some(0));
             assert_eq!(palette.take(&text), Taken::Run(command::parse(expected).unwrap()));
         }
         let mut actions = palette_for("eq ");
@@ -2159,6 +2163,19 @@ mod tests {
     }
 
     #[test]
+    fn completing_the_selected_row_keeps_it_selected_without_adding_arguments() {
+        for text in ["play", "network off", "eq", "eq on", "eq gain 4", "volume 30"] {
+            let mut list = palette_for(text);
+            assert_eq!(list.selected, Some(0), "{text}");
+            assert_eq!(list.completion(text), "");
+            assert_eq!(list.take(text), Taken::Run(command::parse(text).unwrap()), "{text}");
+        }
+        let mut default = palette_for("eq ");
+        assert_eq!(default.selected, None);
+        assert_eq!(default.take("eq "), Taken::Run(Command::OPEN_SOUND));
+    }
+
+    #[test]
     fn the_best_suggestion_is_selected_and_return_runs_it() {
         // Not a command: the best suggestion is selected and runs, no error.
         let mut typed = palette_for("pp");
@@ -2170,8 +2187,8 @@ mod tests {
         let mut volume = palette_for("vol 30");
         assert_eq!(volume.suggestions[0].label, "volume");
         assert_eq!(volume.take("vol 30"), Taken::Run(Command::Volume(command::Change::To(30))));
-        // A whole command selects nothing: it runs as typed.
-        assert_eq!(palette_for("play").selected, None);
+        // A complete command keeps its own row highlighted.
+        assert_eq!(palette_for("play").selected, Some(0));
         assert_eq!(palette_for("").selected, None);
         // The arrows still move the selection; an edit puts it back on the first row.
         let mut moved = palette_for("togg");

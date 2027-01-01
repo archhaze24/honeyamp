@@ -260,7 +260,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a command\n\n`Tab · Shift+Tab`\n\nType part of a name, its initials or a description. Try `network of`.\n\n**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F18|F18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342) · [[playback.canvas|Playback and audio]]"
+      "text": "### Find a command\n\n`Tab · Shift+Tab`\n\nType part of a name, its initials or a description. Try `network of`.\n\n**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f`. The `off` row stays highlighted. Enter runs `network off`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F18|F18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L391) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "F19",

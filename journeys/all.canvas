@@ -1487,7 +1487,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a command\n\n`Tab · Shift+Tab`\n\nType part of a name, its initials or a description. Try `network of`.\n\n**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F18|F18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342) · [[playback.canvas|Playback and audio]]"
+      "text": "### Find a command\n\n`Tab · Shift+Tab`\n\nType part of a name, its initials or a description. Try `network of`.\n\n**Response** Tab and Shift+Tab select matches. In `network of`, type the last `f`. The `off` row stays highlighted. Enter runs `network off`.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif) · [[search#F18|F18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L391) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "F19",
@@ -3009,7 +3009,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Set graphic bands\n\n`m · h l · Enter · j k · Esc · A · b · R`\n\nOn Equalizer, press m for Graphic. Select Bands to set the count. Drag a slider or select it with h or l. Press Enter, change gain with j or k, then press Enter again.\n\n**Response** The curve follows the gain. The preamp stays put until you press A. Auto follows the combined curve down to −18 dB.\n\n◌ Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L27)"
+      "text": "### Set graphic bands\n\n`m · h l · Enter · j k · Esc · A · b · R`\n\nOn Equalizer, press m for Graphic. Select Bands to set the count. Drag a slider or select it with h or l. Press Enter, change gain with j or k, then press Enter again.\n\n**Response** The preamp stays put until you click Auto or press A. The switch moves right. Auto follows the combined curve down to −18 dB.\n\n◌ Move a slider in both directions. The curve follows it. Switch Auto on and off again during the slide. With Reduce Motion both the curve and switch jump to their new positions. · [[playback#R30|R30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L27)"
     },
     {
       "id": "R31",
@@ -3018,7 +3018,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Edit a filter\n\n`m · a · Enter · h j k l · J K · f · t · Del · Esc · R`\n\nIn Parametric, press a to add a band. Press Enter on its point.\n\n**Response** A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.\n\n◌ Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. With Reduce Motion the graph jumps to the new value. · [[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72)"
+      "text": "### Edit a filter\n\n`m · a · Enter · h j k l · J K · f · t · Del · Esc · A · R`\n\nIn Parametric, press a to add a band. Press Enter on its point.\n\n**Response** A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.\n\n◌ Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. With Reduce Motion the graph jumps to the new value. · [[playback#R31|R31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72)"
     },
     {
       "id": "R32",
@@ -3027,7 +3027,7 @@
       "y": 9186,
       "width": 452,
       "height": 358,
-      "text": "### Adjust compression and Mono\n\n`] · h j k l · Enter · Esc · c · B · o · R`\n\nPress ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.\n\n**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.\n\n◌ Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L484)"
+      "text": "### Adjust compression and Mono\n\n`] · h j k l · Enter · Esc · c · B · o · R`\n\nPress ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.\n\n**Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.\n\n◌ Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately. · [[playback#R32|R32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L495)"
     },
     {
       "id": "R33",

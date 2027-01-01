@@ -177,19 +177,23 @@ Press Space in the main window to resume your local queue.
 
 ### Equalizer
 
-The EQ is off on first use. Changing a band's gain, frequency or Q turns it on.
-**Parametric** starts with five bands at 0 dB, so the sound is unchanged. Each point controls a filter for one band.
-Press `m` for **Graphic** if you prefer sliders at fixed frequencies. Press it again to switch back.
+The EQ is off on first use. Each band controls a range of frequencies. Gain makes that range louder or quieter.
+Changing a band's gain, frequency or Q turns the EQ on.
+**Parametric** starts with five bands at 0 dB, so the sound is unchanged. Each point controls one band.
+Click **Graphic** for sliders at fixed frequencies. Press `m` to switch between the two modes.
 
 **Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass or on the right
-for more treble. To change the count, select **Bands**, type a number and press Enter.
+for more treble. From the slider row, press `k` to reach **Bands**, type a number and press Enter.
 On the slider row, choose a band with `h` or `l`. Press Enter, use `j` or `k` to make that range
-quieter or louder and press Enter again. For an exact change, select **Gain** and type the number of decibels.
+quieter or louder and press Enter again. For an exact gain, press `k` then `l` from the slider row.
+Type the number of decibels and press Enter.
 
 **Parametric** lets you place up to 32 filters on the graph. Click **+** or press `a` to add one in the widest gap on the graph. The bin removes the selected point.
 For a point at 300 Hz, run `:eq add 300` in the main window.
-Click a point and choose its type under **Filter**. Drag sideways to change frequency or vertically to change gain
-where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
+Click a point and choose its type under **Filter**. Drag sideways to change frequency.
+For **Bell**, **Low shelf** and **High shelf**, drag vertically to change gain.
+If you started the edit with the mouse, release the button to keep the change.
+For more bass, try a **Low shelf** at 100 Hz with +2 dB.
 To soften a narrow range, try a **Bell** and lower its gain. Scroll over the point
 to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value. Click **Apply** to keep it or click outside the dialog to cancel.
 To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
@@ -202,9 +206,12 @@ Keyboard focus starts on the band row below the graph. Use `j` or `k` to return 
 Select a point with `h` or `l`. Press `f` for the filter menu. Choose a type with `j` or `k` and press Enter.
 Press Enter on the point to move it on the graph. Use `h` and `l` for frequency, `j` and `k` for gain
 and `J` and `K` to widen or narrow the affected range. You can keep moving the same point with the mouse
-or scroll over it to adjust Q. Press Enter to keep the whole move as one edit or Esc to put the point back.
+or scroll over it to adjust Q. After you release the mouse, the keyboard edit stays open.
+Press Enter to keep the whole move as one edit or Esc to put the point back.
 Each horizontal step covers more Hz at higher frequencies.
-For an exact value, move down to the field under the graph. Type `5000` in **Frequency** for 5 kHz.
+For an exact value, press `j` on the band row. Use `h` and `l` to select **Frequency**, **Gain** or **Q**.
+In a narrow window, press `j` again for the second row. Type a number and press Enter.
+For example, enter `5000` in **Frequency** for 5 kHz.
 
 On the **Equalizer** tab, press `R` to reset the current EQ. Parametric returns to its five original filters.
 Graphic keeps your slider count and sets each gain to zero. Both resets turn off **Auto** and set the preamp to 0 dB.
@@ -217,7 +224,8 @@ to the previous EQ with the point where you left it.
 
 The preamp sets the level going into the EQ. It starts at 0 dB and stays put as you edit bands.
 Built-in presets can set a lower level to leave room for boosts.
-Press `A` to turn on **Auto**. It lowers the preamp by up to 18 dB to offset the highest peak in the curve for all bands together.
+Click the **Auto** switch or press `A`. With the switch on, the knob sits on the right.
+Auto lowers the preamp by up to 18 dB to offset the highest peak in the curve for all bands together.
 For a +4 dB peak, the preamp drops to −4 dB. Press `A` again to keep that level as you edit.
 [ReplayGain](#loudness) adjusts track or album volume independently.
 
