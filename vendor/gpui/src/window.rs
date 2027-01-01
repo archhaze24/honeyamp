@@ -1604,6 +1604,7 @@ pub struct Window {
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
     animation_hook: Option<fn(&mut Window, &mut App, bool)>,
+    spare_canvases: Vec<Option<Rc<Scene>>>,
     stable_key_target: Option<fn(&Window, &App) -> Option<EntityId>>,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) focus: Option<FocusId>,
@@ -2813,6 +2814,7 @@ impl Window {
             long_press_capture: None,
             refreshing: false,
             animation_hook: None,
+            spare_canvases: Vec::new(),
             stable_key_target: None,
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
@@ -4326,6 +4328,7 @@ impl Window {
         mem::swap(&mut self.rendered_frame, &mut self.next_frame);
         self.scene_animation_interval
             .set(self.rendered_frame.scene.animation_frame_interval());
+        self.recycle_animation_canvases();
         self.next_frame.clear();
         self.image_atlas_cache.finish_frame(
             self.sprite_atlas.as_ref(),

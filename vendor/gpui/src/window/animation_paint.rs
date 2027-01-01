@@ -19,7 +19,53 @@ pub(super) struct AnimationPaint {
     moves_layout: bool,
 }
 
+fn recycle_canvas(mut canvas: Rc<Scene>) -> Option<Rc<Scene>> {
+    // Replayed views can still be using this canvas in the new frame.
+    Rc::get_mut(&mut canvas)?.clear();
+    Some(canvas)
+}
+
 impl Window {
+    // After the frame swap, keep at most one spare per active canvas.
+    // Replayed views haven't used their spare and still share the old scene.
+    pub(super) fn recycle_animation_canvases(&mut self) {
+        self.spare_canvases
+            .resize_with(self.rendered_frame.animation_paints.len(), || None);
+        for (spare, old) in self
+            .spare_canvases
+            .iter_mut()
+            .zip(&mut self.next_frame.animation_paints)
+        {
+            if spare.is_none() {
+                *spare = old.canvas.take().and_then(recycle_canvas);
+            }
+        }
+    }
+
+    // Keep a cleared scene at each paint index so large canvases don't
+    // repeatedly grow the buffers of neighboring labels or the root scene.
+    // Order can change on layout. Only capacity survives, never commands.
+    fn draw_animation_canvas(
+        &mut self,
+        index: usize,
+        view: EntityId,
+        draw: impl FnOnce(&mut Window) -> bool,
+    ) -> (Rc<Scene>, bool) {
+        let mut canvas = self
+            .spare_canvases
+            .get_mut(index)
+            .and_then(Option::take)
+            .unwrap_or_default();
+        let scene = Rc::get_mut(&mut canvas).expect("only unshared canvases are recycled");
+        std::mem::swap(scene, &mut self.next_frame.scene);
+        let ready = self.with_rendered_view(view, draw);
+        std::mem::swap(scene, &mut self.next_frame.scene);
+        if ready && scene.is_canvas() {
+            scene.finish();
+        }
+        (canvas, ready)
+    }
+
     /// Enable paint-only frames for this window. The hook runs before and after each.
     pub fn set_animation_paint_hook(&mut self, hook: Option<fn(&mut Window, &mut App, bool)>) {
         // Cached views must register their callbacks again after an overlay
@@ -163,13 +209,14 @@ impl Window {
         let mut order = 0;
         let mut canvas = None;
         if self.next_frame.scene.accepts_canvas() {
-            let frame = std::mem::take(&mut self.next_frame.scene);
-            self.with_rendered_view(view, |window| first(window, cx));
-            let mut painted = std::mem::replace(&mut self.next_frame.scene, frame);
+            let index = self.next_frame.animation_paints.len();
+            let (painted, _) = self.draw_animation_canvas(index, view, |window| {
+                first(window, cx);
+                true
+            });
             if painted.is_canvas() {
-                painted.finish();
                 order = self.next_frame.scene.append_canvas(&painted);
-                canvas = Some(Rc::new(painted));
+                canvas = Some(painted);
             } else {
                 self.next_frame.scene.replay(0..painted.len(), &painted);
             }
@@ -312,22 +359,21 @@ impl Window {
             }
         }
         let mut layout = false;
-        for layer in &mut layers {
+        for (index, layer) in layers.iter_mut().enumerate() {
             if !dirty.contains(&layer.view) && !self.dirty_views.contains(&layer.owner) {
                 continue;
             }
             let opacity = std::mem::replace(&mut self.element_opacity, layer.opacity);
             self.content_mask_stack.push(layer.mask);
-            let ready = self.with_rendered_view(layer.view, |window| (layer.draw)(window, cx));
+            let (canvas, ready) =
+                self.draw_animation_canvas(index, layer.view, |window| (layer.draw)(window, cx));
             self.content_mask_stack.pop();
             self.element_opacity = opacity;
-            let canvas = &mut self.next_frame.scene;
             // Keep the frame's atlas references in step with the displayed sprites.
             // Changing the number of images would invalidate cached paint indices.
             let images = &mut self.next_frame.painted_images;
             if !ready || images.len() != layer.images.len() {
                 images.clear();
-                canvas.clear();
                 layout = true;
                 break;
             }
@@ -336,21 +382,14 @@ impl Window {
                 images.clear();
             }
             if !canvas.is_canvas() {
-                canvas.clear();
                 self.refreshing = true;
                 break;
             }
-            canvas.finish();
             let cached = layer.canvas.as_mut().expect("checked above");
             self.rendered_frame
                 .scene
-                .update_canvas(layer.order, Some(cached), canvas);
-            if let Some(previous) = Rc::get_mut(cached) {
-                std::mem::swap(previous, canvas);
-                canvas.clear();
-            } else {
-                *cached = Rc::new(std::mem::take(canvas));
-            }
+                .update_canvas(layer.order, Some(cached), &canvas);
+            self.spare_canvases[index] = recycle_canvas(std::mem::replace(cached, canvas));
         }
         self.dirty_views.clear();
         self.rendered_frame.animation_paints = layers;
