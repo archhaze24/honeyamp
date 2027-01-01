@@ -37,7 +37,7 @@ use crate::{
 use session::Session;
 use view::SoundWindow;
 
-pub(crate) use catalogue::{dismiss_suggestion, suggestion};
+pub(crate) use catalogue::{dismiss_suggestion, has_suggestion, suggestion};
 
 pub(crate) struct Sound {
     session: Session,

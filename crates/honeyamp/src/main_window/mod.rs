@@ -432,7 +432,7 @@ impl MainWindow {
         })
         .detach();
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
-        cx.observe_global::<crate::sound::Sound>(|_, cx| cx.notify()).detach();
+        Self::observe_sound(cx);
         cx.observe_global::<crate::updates::State>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
@@ -4116,6 +4116,20 @@ fn zoom_by(steps: i32, cx: &mut App) {
 impl MainWindow {
     pub(crate) fn grid_cover_usage(&self, cx: &App) -> honeyamp_ui::album_grid::GridCoverUsage {
         self.grid.read(cx).cover_usage()
+    }
+
+    fn observe_sound(cx: &mut Context<Self>) {
+        // The editor previews every adjustment. Only settings and the AutoEq
+        // offer display Sound state here, including the offer's exit animation.
+        let mut had_offer = crate::sound::has_suggestion(cx);
+        cx.observe_global::<crate::sound::Sound>(move |this, cx| {
+            let offer = crate::sound::has_suggestion(cx);
+            if had_offer || offer || this.settings.is_some() {
+                cx.notify();
+            }
+            had_offer = offer;
+        })
+        .detach();
     }
 
     /// Keep transient feedback clear of the buttons while the selection bar slides.

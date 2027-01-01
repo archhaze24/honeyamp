@@ -345,6 +345,10 @@ pub(crate) fn suggestion(
     )
 }
 
+pub(crate) fn has_suggestion(cx: &App) -> bool {
+    cx.try_global::<Sound>().is_some_and(|sound| sound.catalogue.offer.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
