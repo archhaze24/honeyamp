@@ -450,16 +450,27 @@ impl Store {
     }
 }
 
-// TRUNCATE normally holds the writer lock while waiting for old readers.
-// Give the lock back between attempts so new downloads can commit. The
-// deletion already committed, so a busy journal is safe to leave in use.
+// Even without a busy timeout, TRUNCATE holds the writer lock while it
+// copies pages back to disk. Do that work without the lock first. An old
+// reader can pin the journal, but new downloads must still be able to write.
+fn try_release_journal(db: &Connection) -> rusqlite::Result<bool> {
+    let ready = db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
+        Ok(row.get::<_, i32>(0)? == 0 && row.get::<_, i32>(1)? == row.get::<_, i32>(2)?)
+    })?;
+    if !ready {
+        return Ok(false);
+    }
+    db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| Ok(row.get::<_, i32>(0)? == 0))
+}
+
+// The deletion already committed, so a busy journal is safe to leave in use.
 fn release_journal(db: &Connection, patience: Duration) {
     if db.busy_timeout(Duration::ZERO).is_err() {
         return;
     }
     let deadline = Instant::now() + patience;
     let mut pause = Duration::from_millis(10);
-    while let Ok(1) = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get::<_, i32>(0)) {
+    while let Ok(false) = try_release_journal(db) {
         if Instant::now() + pause > deadline {
             break;
         }
@@ -575,6 +586,26 @@ mod tests {
         rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
         clear.join().unwrap();
         assert_eq!(cache.usage().unwrap(), CacheUsage { audio_bytes: 0, metadata_bytes: 3, pinned_bytes: 0 });
+    }
+
+    #[test]
+    fn a_partial_checkpoint_defers_truncation_until_the_reader_releases_its_snapshot() {
+        let root = tempfile::tempdir().unwrap();
+        let audio = Store::new(root.path(), "ranges.sqlite", GIB);
+        assert!(audio.put(&[1; 32], b"old"));
+        let reader = audio.open().unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        assert_eq!(total(&reader).unwrap(), 3);
+        let db = audio.open().unwrap();
+        db.busy_timeout(Duration::ZERO).unwrap();
+        db.execute("DELETE FROM entries", []).unwrap();
+        assert!(!try_release_journal(&db).unwrap());
+        assert!(audio.put(&[2; 32], b"newer"));
+        assert!(!try_release_journal(&db).unwrap());
+        assert_eq!(total(&reader).unwrap(), 3);
+        reader.execute_batch("COMMIT").unwrap();
+        assert!(try_release_journal(&db).unwrap());
+        assert_eq!(total(&db).unwrap(), 5);
     }
 
     #[test]
