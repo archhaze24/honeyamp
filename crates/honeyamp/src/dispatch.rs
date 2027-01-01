@@ -353,6 +353,7 @@ pub(crate) fn keeps_palette(command: &Command) -> bool {
     match route(command) {
         Route::Window => false,
         Route::Player => !changes_view(command),
+        Route::App if let Command::Sound(edit) = command => crate::sound::edits_in_place(edit),
         Route::App => matches!(
             command,
             Command::HistorySyncOff
@@ -986,7 +987,14 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
                 let error = command::parse(&name).err().unwrap_or(command::ParseError::Empty);
                 DispatchError::Help(error)
             })?;
-            Ok(Some(format!("{}: {}", spec.usage(), spec.description)))
+            let mut usage = format!("{}: {}", spec.usage(), spec.localized_description());
+            if origin == Origin::Remote {
+                for action in spec.action_usages() {
+                    usage.push_str("\n  ");
+                    usage.push_str(&action);
+                }
+            }
+            Ok(Some(usage))
         }
         // The popup speaks for itself in the window; the message is for the terminal.
         Command::ToggleSearchPopup => return app::toggle_popup(origin.in_main_window(), activation_token, cx),
@@ -1258,6 +1266,16 @@ mod tests {
         }
     }
     use honeyamp_core::command::{Area, Direction, Panel, Vertical};
+
+    #[test]
+    fn shift_enter_only_keeps_sound_edits_inside_the_palette() {
+        for line in ["eq", "eq preset", "eq save", "eq export", "eq import", "dsp info", "compressor", "speed"] {
+            assert!(!keeps_palette(&command::parse(line).unwrap()), "{line}");
+        }
+        for line in ["eq gain -2", "eq preset Flat", "eq save Loud", "dsp mono on", "pitch 3", "compressor on"] {
+            assert!(keeps_palette(&command::parse(line).unwrap()), "{line}");
+        }
+    }
 
     #[test]
     fn every_command_has_its_route() {

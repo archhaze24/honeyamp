@@ -1311,7 +1311,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Search from the desktop\n\n`⌥+Space / Ctrl+Alt+Space`\n\nUse the global shortcut or run `honeyamp search-popup`.\n\n**Response** Search fades in above the desktop. Type when the field has focus. Press Esc to close it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/search-desktop.gif) · [[search#F03|F03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1325) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
+      "text": "### Search from the desktop\n\n`⌥+Space / Ctrl+Alt+Space`\n\nUse the global shortcut or run `honeyamp search-popup`.\n\n**Response** Search fades in above the desktop. Type when the field has focus. Press Esc to close it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/search-desktop.gif) · [[search#F03|F03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1293) · [[window.canvas|Window and focus]] · [[start.canvas|First launch]]"
     },
     {
       "id": "search-scope",
@@ -1438,7 +1438,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Open a related item\n\n`⌘/Alt+O · ⌘/Alt + 1…4`\n\nThe user jumps to a result or related view.\n\n**Response** The main window shows the selected item, album, artist, year or genre. If a dialog or plugin panel is open there, global search keeps the result and explains why.\n\n[[search#F13|F13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L791) · [[library.canvas|Library]]"
+      "text": "### Open a related item\n\n`⌘/Alt+O · ⌘/Alt + 1…4`\n\nThe user jumps to a result or related view.\n\n**Response** The main window shows the selected item, album, artist, year or genre. If a dialog or plugin panel is open there, global search keeps the result and explains why.\n\n[[search#F13|F13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L759) · [[library.canvas|Library]]"
     },
     {
       "id": "F14",
@@ -1467,7 +1467,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available actions and shortcuts. Right-click a second service result and choose Start track radio. The station uses the clicked track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L684) · [[service.canvas|Music services]]"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available actions and shortcuts. Right-click a second service result and choose Start track radio. The station uses the clicked track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L652) · [[service.canvas|Music services]]"
     },
     {
       "id": "F17",
@@ -1477,7 +1477,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress and hold `:`, then release it.\n\n**Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3914) · [[start.canvas|First launch]]"
+      "text": "### Open the command palette\n\n`: · ⌘+Shift+P on macOS · Alt+Shift+P elsewhere`\n\nPress and hold `:`, then release it.\n\n**Response** The palette shows frequent commands. Type a name without the colon, or press Esc to close.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif) · [[search#F17|F17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3910) · [[start.canvas|First launch]]"
     },
     {
       "id": "F18",
@@ -3045,7 +3045,7 @@
       "y": 8646,
       "width": 452,
       "height": 358,
-      "text": "### Load and save presets\n\n`p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc`\n\nPress p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.\n\n**Response** Save the EQ or all effects under a name of 1 to 128 characters. All effects also saves the compressor, Mono, speed and pitch. The name appears in Settings.\n\n◌ Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc keeps the query and row. Reduce Motion skips travel. · [[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L227) · [[settings.canvas|Settings]]"
+      "text": "### Load and save presets\n\n`p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc`\n\nPress p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.\n\n**Response** Use j or k to choose EQ only or all effects. Press Enter, name the preset and press Enter again. All effects also saves the compressor, Mono, speed and pitch.\n\n◌ Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc cancels deletion and keeps the query and row. Reduce Motion skips travel. · [[playback#R34|R34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L227) · [[settings.canvas|Settings]]"
     },
     {
       "id": "R35",
@@ -3581,7 +3581,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L385) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L386) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "T26",

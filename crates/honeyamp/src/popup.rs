@@ -397,16 +397,18 @@ impl PopupWindow {
                     self.leave_command_mode(window, cx);
                     return;
                 }
-                palette::remember(&command, cx);
                 if command == Command::ToggleSearchPopup {
+                    palette::remember(&command, cx);
                     self.hide(window, cx);
                     return;
                 }
                 if let Command::Search(query) = &command {
+                    palette::remember(&command, cx);
                     self.show_search(query.as_deref(), window, cx);
                     return;
                 }
                 if dispatch::needs_window(&command) {
+                    palette::remember(&command, cx);
                     self.hide(window, cx);
                     let restore = !dispatch::changes_view(&command);
                     let scope = SearchScope::for_command(&command, cx);
@@ -421,65 +423,31 @@ impl PopupWindow {
                     return;
                 }
                 let stay = stay && dispatch::keeps_palette(&command);
-                if stay && let Some(current) = &mut self.palette {
-                    current.refresh("", cx);
-                    self.popup
-                        .update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text("", window, cx)));
-                    self.show_palette(cx);
-                }
-                // A usage line is an answer to read: the palette stays to show it.
-                let answer_to_read = matches!(command, Command::Help(Some(_)));
-                let ran = command.to_string();
-                let popup = cx.entity().downgrade();
-                let handle = window.window_handle();
-                cx.defer(move |cx| {
-                    dispatch::dispatch(Action::Command(command), Origin::Popup, None, cx, move |outcome, cx| {
-                        if let Err(error) = &outcome {
-                            log::info(error);
+                let help = matches!(command, Command::Help(Some(_)));
+                // Leave the actual preset name visible without making Enter save a second copy.
+                let saved = matches!(&command, Command::Sound(honeyamp_core::command::sound::SoundCommand::Save(_, name)) if !name.is_empty());
+                palette::run_with_reply(command, Origin::Popup, window, cx, move |this, outcome, ran, window, cx| {
+                    if this.is_hiding() || this.popup.read(cx).input().read(cx).text() != typed {
+                        return;
+                    }
+                    let Some(current) = &mut this.palette else { return };
+                    if outcome.is_ok() {
+                        if !stay && !help && !saved {
+                            this.hide(window, cx);
+                            return;
                         }
-                        handle
-                            .update(cx, |_, window, cx| {
-                                popup
-                                    .update(cx, |this, cx| {
-                                        this.command_done(outcome, stay || answer_to_read, &ran, window, cx);
-                                    })
-                                    .ok();
-                            })
-                            .ok();
-                    });
+                        if stay || saved {
+                            current.refresh("", cx);
+                            this.popup.update(cx, |popup, cx| {
+                                popup.input().update(cx, |input, cx| input.set_text("", window, cx))
+                            });
+                        }
+                    }
+                    current.set_message(palette::reply_hint(outcome, ran));
+                    this.show_palette(cx);
                 });
             }
         }
-    }
-
-    /// What became of a command run from the palette: an error, or with `stay` what it
-    /// answered, shows in the palette; otherwise the popup goes.
-    fn command_done(
-        &mut self,
-        outcome: dispatch::Outcome,
-        stay: bool,
-        ran: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_hiding() {
-            return;
-        }
-        let message = match outcome {
-            Err(error) => PaletteHint::Error(sentence(&error.to_string()).into()),
-            Ok(_) if !stay => {
-                self.hide(window, cx);
-                return;
-            }
-            Ok(Some(message)) => PaletteHint::Done(sentence(&message).into()),
-            Ok(None) => {
-                PaletteHint::Done(honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into())
-            }
-        };
-        if let Some(palette) = &mut self.palette {
-            palette.set_message(message);
-        }
-        self.show_palette(cx);
     }
 
     /// Shows results that arrived later for `query`, if it is still what is typed.

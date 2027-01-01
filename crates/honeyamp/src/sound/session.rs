@@ -179,7 +179,7 @@ impl Session {
     }
 
     fn assign(&mut self, active: bool) -> Result<bool, &'static str> {
-        let device = self.output.as_deref().ok_or("This output has no device identifier")?;
+        let device = self.output.as_deref().ok_or_else(|| honeyamp_i18n::tr("sound-no-output-id"))?;
         if self.assigned() == active {
             return Ok(false);
         }
@@ -232,7 +232,7 @@ impl Session {
                 Ok(())
             }),
             Assign(enabled) => self.assign(*enabled),
-            Preset(name) => self.apply(&self.library.named(name).ok_or("Unknown sound preset")?),
+            Preset(name) => self.apply(&self.library.named(name).ok_or_else(|| honeyamp_i18n::tr("sound-no-match"))?),
             Save(scope, name) => self.save(name, *scope).map(|_| true),
             Undo | Redo => {
                 let (from, to) = if matches!(command, Undo) {

@@ -81,7 +81,7 @@ pub(super) fn unit(parameter: Parameter) -> &'static str {
     }
 }
 
-fn value(parameter: Parameter, number: f32) -> String {
+pub(super) fn value(parameter: Parameter, number: f32) -> String {
     match parameter {
         Parameter::Pitch if number > 0. => format!("+{number:.2}"),
         Parameter::Pitch | Parameter::Tempo | Parameter::Rate | Parameter::Q => format!("{number:.2}"),

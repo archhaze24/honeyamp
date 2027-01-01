@@ -103,6 +103,23 @@ impl CommandSpec {
         usage
     }
 
+    /// These commands can open a page or take an action with its own arguments.
+    pub fn has_actions(&self) -> bool {
+        matches!(self.name, "eq" | "dsp" | "speed" | "compressor")
+    }
+
+    /// One syntax per action in terminal help.
+    pub fn action_usages(&self) -> impl Iterator<Item = String> + '_ {
+        let actions = self.args.first().filter(|_| self.has_actions());
+        actions.into_iter().flat_map(|arg| arg.forms.split('|')).map(|action| {
+            let mut line = format!("{} {action}", self.name);
+            if let Some(setting) = sound::setting(self.name, action) {
+                let _ = write!(line, " {setting}");
+            }
+            line
+        })
+    }
+
     /// Whether `name` is this command's name or one of its aliases.
     fn answers_to(&self, name: &str) -> bool {
         self.name == name || self.aliases.contains(&name)
@@ -232,8 +249,12 @@ impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use honeyamp_i18n::format;
 
-        let argument_label =
-            |name: &'static str| honeyamp_i18n::lookup(&format!("key-arg-{}", name.replace(' ', "-"))).unwrap_or(name);
+        let argument_label = |name: &'static str| {
+            let key = name.replace(' ', "-");
+            honeyamp_i18n::lookup(&format!("key-arg-{key}"))
+                .or_else(|| honeyamp_i18n::lookup(&format!("sound-{key}")))
+                .unwrap_or(name)
+        };
         let text = match self {
             Self::Empty => return f.write_str(honeyamp_i18n::tr("key-empty")),
             Self::UnknownCommand { name, suggestions } => {
@@ -253,6 +274,9 @@ impl std::fmt::Display for ParseError {
                     ("usage", usage.as_str().into()),
                 ],
             ),
+            Self::InvalidArgument { command: "eq" | "dsp", argument: "name", .. } => {
+                return f.write_str(honeyamp_i18n::tr("sound-name-error"));
+            }
             Self::InvalidArgument { command, argument, value, expected } => format(
                 "key-invalid",
                 &[
@@ -274,7 +298,7 @@ impl std::fmt::Display for ParseError {
 const NO_ARGS: &[ArgSpec] = &[];
 const SEEK_ARG: &[ArgSpec] = &[ArgSpec { name: "position", forms: "+SECS|-SECS|[H:]M:SS", optional: false }];
 const VOLUME_ARG: &[ArgSpec] = &[ArgSpec { name: "volume", forms: "0-100|+N|-N", optional: false }];
-const SOUND_VALUE: ArgSpec = ArgSpec { name: "setting", forms: "VALUE", optional: true };
+const SOUND_VALUE: ArgSpec = ArgSpec { name: "argument", forms: "VALUE", optional: true };
 const EQ_ARGS: &[ArgSpec] = &[
     ArgSpec {
         name: "action",
@@ -283,16 +307,14 @@ const EQ_ARGS: &[ArgSpec] = &[
     },
     SOUND_VALUE,
 ];
-const DSP_ARGS: &[ArgSpec] = &[
-    ArgSpec { name: "action", forms: "equalizer|dynamics|speed|info|mono|save|export", optional: true },
-    ArgSpec { name: "setting", forms: "NAME", optional: true },
-];
+const DSP_ARGS: &[ArgSpec] =
+    &[ArgSpec { name: "action", forms: "equalizer|dynamics|speed|info|mono|save|export", optional: true }, SOUND_VALUE];
 const SPEED_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "action", forms: "link|remember|nightcore|daycore|reset", optional: true },
     ArgSpec { name: "switch", forms: "on|off", optional: true },
 ];
-const RATE_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "0.5-2", optional: false }];
-const PITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "-12..12", optional: false }];
+const RATE_ARG: &[ArgSpec] = &[ArgSpec { name: "tempo", forms: "0.5-2", optional: false }];
+const PITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "pitch", forms: "-12..12", optional: false }];
 const COMPRESSOR_ARGS: &[ArgSpec] =
     &[ArgSpec { name: "action", forms: "on|off|threshold|ratio|attack|release|makeup", optional: true }, SOUND_VALUE];
 const LINE_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "next|previous", optional: false }];
@@ -1004,6 +1026,9 @@ pub fn help_text() -> String {
             let _ = writeln!(text, "{}", spec.category.title());
         }
         let _ = writeln!(text, "  {left:width$}  {}", spec.localized_description());
+        for action in spec.action_usages() {
+            let _ = writeln!(text, "    {action}");
+        }
     }
     text
 }
@@ -1419,6 +1444,15 @@ mod tests {
         let help = help_text();
         for spec in commands() {
             assert!(help.contains(&spec.usage()), "{}", spec.name);
+        }
+        for usage in [
+            "eq assign <on|off>",
+            "eq add [20-20000]",
+            "dsp mono <on|off>",
+            "speed reset",
+            "compressor attack <0.1-200>",
+        ] {
+            assert!(help.lines().any(|line| line.trim() == usage), "{usage}");
         }
         assert!(help.starts_with("Playback\n"));
         assert!(help.contains("quit (q)"));

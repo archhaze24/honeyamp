@@ -8,6 +8,7 @@ mod files;
 mod keys;
 mod overlay;
 mod pages;
+pub(crate) mod palette;
 mod placement;
 mod plot;
 mod presets;
@@ -202,6 +203,10 @@ pub(crate) fn external(cx: &App) -> bool {
     crate::api::external::snapshot(cx).is_some()
 }
 
+pub(crate) fn band_count(cx: &App) -> Option<usize> {
+    cx.try_global::<Sound>().map(|sound| sound.session.now.settings.eq().bands.len())
+}
+
 pub(crate) fn profiles(cx: &App) -> Vec<String> {
     let mut names: Vec<_> = built_in_presets().into_iter().map(|p| p.name).collect();
     if let Some(sound) = cx.try_global::<Sound>() {
@@ -286,21 +291,33 @@ fn edit_session(
     result.map(|_| ())
 }
 
-pub(crate) fn dispatch(command: SoundCommand, cx: &mut App) -> Outcome {
+fn window_request(command: &SoundCommand) -> Option<view::Show> {
     use SoundCommand::*;
-    let show = match command {
-        Open(page) => Some(view::Show::Page(page)),
+    match command {
+        Open(page) => Some(view::Show::Page(*page)),
         AutoEq => Some(view::Show::AutoEq),
-        Preset(ref name) if name.is_empty() => Some(view::Show::Browse),
-        Save(scope, ref name) if name.is_empty() => Some(view::Show::Name(scope)),
+        Preset(name) if name.is_empty() => Some(view::Show::Browse),
+        Save(scope, name) if name.is_empty() => Some(view::Show::Name(*scope)),
         Import => Some(view::Show::Import),
-        Export(scope) => Some(view::Show::Export(scope)),
+        Export(scope) => Some(view::Show::Export(*scope)),
         _ => None,
-    };
-    if let Some(request) = show {
+    }
+}
+
+pub(crate) fn edits_in_place(command: &SoundCommand) -> bool {
+    window_request(command).is_none()
+}
+
+pub(crate) fn dispatch(command: SoundCommand, cx: &mut App) -> Outcome {
+    if let Some(request) = window_request(&command) {
         view::show(request, cx);
-    } else {
-        edit_session(cx, |s| s.command(&command)).map_err(DispatchError::NotHere)?;
+        return Ok(None);
+    }
+    edit_session(cx, |s| s.command(&command)).map_err(DispatchError::NotHere)?;
+    if matches!(command, SoundCommand::Save(..))
+        && let Some(name) = &cx.global::<Sound>().session.now.settings.preset_name
+    {
+        return Ok(Some(honeyamp_i18n::format("sound-preset-saved", &[("name", name.as_str().into())])));
     }
     Ok(None)
 }

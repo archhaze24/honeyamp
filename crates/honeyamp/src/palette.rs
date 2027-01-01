@@ -31,6 +31,7 @@ use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, Pal
 
 use crate::api::external::{self, DeviceCommands};
 use crate::app;
+use crate::dispatch::{self, Action, Origin, Outcome};
 use crate::main_window::Watched;
 use crate::main_window::feedback::{output_delay, seconds};
 use crate::main_window::grid_keys::{GridKeys, GridShortcut};
@@ -99,6 +100,41 @@ pub(crate) fn remember(command: &Command, cx: &mut App) {
         usage.clone()
     };
     player::with(cx, |player, cx| player.save_command_usage(usage, cx));
+}
+
+/// Let both palettes keep the typed line until an edit succeeds. Dispatch
+/// after releasing the current window so commands can inspect it safely.
+pub(crate) fn run_with_reply<T: 'static>(
+    command: Command,
+    origin: Origin,
+    window: &gpui::Window,
+    cx: &mut gpui::Context<T>,
+    reply: impl FnOnce(&mut T, Outcome, &str, &mut gpui::Window, &mut gpui::Context<T>) + 'static,
+) {
+    let owner = cx.entity().downgrade();
+    let handle = window.window_handle();
+    let ran = command.to_string();
+    cx.defer(move |cx| {
+        dispatch::dispatch(Action::Command(command.clone()), origin, None, cx, move |outcome, cx| {
+            if let Err(error) = &outcome {
+                crate::log::info(error);
+            } else {
+                remember(&command, cx);
+            }
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = owner.update(cx, |this, cx| reply(this, outcome, &ran, window, cx));
+            });
+        });
+    });
+}
+
+pub(crate) fn reply_hint(outcome: Outcome, ran: &str) -> PaletteHint {
+    use crate::main_window::feedback::sentence;
+    match outcome {
+        Err(error) => PaletteHint::Error(sentence(&error.to_string()).into()),
+        Ok(Some(message)) => PaletteHint::Done(sentence(&message).into()),
+        Ok(None) => PaletteHint::Done(honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into()),
+    }
 }
 
 /// Runs `f` with the commands run from the palettes.
@@ -369,7 +405,63 @@ impl Palette {
         );
         if let Some(query) = self.source_query(text) {
             self.list_sources(query, crate::api::music_sources(cx), crate::api::active_library(cx).map(|s| s.0));
+        } else if let Some(("preset", query)) = eq_query(text) {
+            self.list_presets(query, crate::sound::profiles(cx));
+        } else if self.suggestions.iter().any(|row| row.line.starts_with("eq band "))
+            && let Some(count) = crate::sound::band_count(cx)
+        {
+            self.list_bands(text, count);
         }
+    }
+
+    fn list_presets(&mut self, query: &str, presets: Vec<String>) {
+        let mut choices: Vec<_> = presets
+            .into_iter()
+            .filter_map(|name| {
+                let (score, ranges) =
+                    if query.is_empty() { (0, Vec::new()) } else { command::command_matches(query, "", &name)? };
+                Some((
+                    score,
+                    Suggestion {
+                        kind: SuggestionKind::Argument,
+                        line: format!("eq preset {name}"),
+                        label: name,
+                        ranges,
+                        usage: "eq preset [NAME]".into(),
+                        description: honeyamp_i18n::tr("sound-presets"),
+                    },
+                ))
+            })
+            .collect();
+        choices.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+        self.suggestions = choices.into_iter().map(|(_, row)| row).collect();
+        // Bare eq preset opens the picker. A complete name always wins over a partial match.
+        self.selected = self
+            .suggestions
+            .first()
+            .and_then(|row| (!query.is_empty() && row.label.to_lowercase() != query.to_lowercase()).then_some(0));
+    }
+
+    fn list_bands(&mut self, text: &str, count: usize) {
+        let usage = if count == 1 { "eq band <on|off|1>".to_string() } else { format!("eq band <on|off|1..{count}>") };
+        for row in &mut self.suggestions {
+            if row.line.starts_with("eq band ") {
+                row.usage.clone_from(&usage);
+            }
+        }
+        if !matches!(eq_query(text), Some(("band", ""))) {
+            return;
+        }
+        self.suggestions.retain(|row| row.kind == SuggestionKind::Argument);
+        self.suggestions.extend((1..=count).map(|i| Suggestion {
+            kind: SuggestionKind::Argument,
+            line: format!("eq band {i}"),
+            label: i.to_string(),
+            ranges: Vec::new(),
+            usage: usage.clone(),
+            description: honeyamp_i18n::tr("sound-bands"),
+        }));
+        self.selected = None;
     }
 
     fn source_query<'a>(&self, text: &'a str) -> Option<&'a str> {
@@ -553,6 +645,13 @@ impl Palette {
         found.retain(|suggestion| !recent.iter().any(|known| known.line == suggestion.line));
         self.recent = recent.len();
         self.suggestions = recent.into_iter().chain(found).collect();
+        for row in &mut self.suggestions {
+            if let Some(args) = row.line.strip_prefix("eq ")
+                && let Some(action) = args.split_whitespace().next()
+            {
+                row.description = crate::sound::palette::describe_eq(action);
+            }
+        }
         self.arguments = arguments;
         self.selected = first_selected(text, &self.suggestions);
     }
@@ -659,6 +758,9 @@ impl Palette {
             return Ok(Taken::Source(row.line.strip_prefix("source plugin ").map(str::to_owned)));
         }
         let completed = self.suggestions.first().filter(|best| {
+            if needs_value(typed) {
+                return false;
+            }
             let typed = typed.trim_start();
             !typed.is_empty() && best.line != typed && best.line.starts_with(typed) && command::parse(typed).is_err()
         });
@@ -677,8 +779,18 @@ impl Palette {
         match command::parse(&line) {
             // Keep the search shortcut hint visible without running or recording the line.
             Ok(Command::ShowInWindow(Some(_)) | Command::PickResult { .. }) => Ok(Taken::Invalid),
+            // The action list fits neither a toast nor a single usage line.
+            Ok(Command::Help(Some(name))) if command::find(&name).is_some_and(|spec| spec.has_actions()) => {
+                Ok(Taken::Fill(format!("{name} ")))
+            }
             Ok(command) => Ok(Taken::Run(command)),
-            Err(error) => {
+            Err(mut error) => {
+                if let command::ParseError::MissingArgument { command: "eq", argument: "bands", usage } = &mut error
+                    && let Some(row) = self.suggestions.first()
+                    && row.line.starts_with("eq band ")
+                {
+                    usage.clone_from(&row.usage);
+                }
                 let name = line.split_whitespace().next().unwrap_or_default();
                 // Nothing fits the name: say so, without guesses of another matcher
                 // than the palette's own (which found nothing).
@@ -749,6 +861,7 @@ impl Palette {
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
         let login = login::state();
         let data_saver = app::state(cx).config.network.data_saver;
+        let sound = crate::sound::palette::Values::new(cx);
         let argument_list =
             self.message.is_none() && self.suggestions.iter().all(|s| s.kind == SuggestionKind::Argument);
         let items = self
@@ -769,7 +882,11 @@ impl Palette {
                 } else if argument_list && !suggestion.line.starts_with("language ") {
                     item.description = SharedString::default();
                 }
-                item.state = state_of(suggestion, live, login, data_saver).map(Into::into);
+                item.state = sound
+                    .as_ref()
+                    .and_then(|s| s.state(&suggestion.line))
+                    .or_else(|| state_of(suggestion, live, login, data_saver))
+                    .map(Into::into);
                 if suggestion.kind == SuggestionKind::Argument
                     && suggestion.line.starts_with("source ")
                     && suggestion.line.strip_prefix("source plugin ")
@@ -1157,11 +1274,39 @@ fn action_match(typed: &str, line: String, label: String, alias: Option<&str>) -
     Some((score, suggestion))
 }
 
+fn eq_query(text: &str) -> Option<(&str, &str)> {
+    let (name, args) = text.trim_start().split_once(char::is_whitespace)?;
+    if name != "eq" {
+        return None;
+    }
+    let (action, query) = args.trim_start().split_once(char::is_whitespace)?;
+    Some((action, query.trim()))
+}
+
+// History can put "off" first. Never remove an output profile just by
+// submitting "eq assign ", or guess a value the listener hasn't entered.
+fn needs_value(text: &str) -> bool {
+    if let Some(("assign", value)) = eq_query(text) {
+        return !matches!(value, "on" | "off");
+    }
+    text.ends_with(char::is_whitespace)
+        && matches!(
+            command::parse(text),
+            Err(command::ParseError::MissingArgument {
+                command: "eq" | "compressor" | "dsp" | "pitch" | "tempo" | "rate" | "speed",
+                ..
+            })
+        )
+}
+
 /// Which suggestion is selected as `text` is typed: the best one, so that Return runs
 /// it, unless nothing is typed or the text is a whole command already (Return runs
 /// what is typed).
 fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
     let typed = text.trim();
+    if needs_value(text) {
+        return None;
+    }
     let best = suggestions.first()?;
     // A partial action name already parses as a valid identifier.
     let completing_action = best.line.starts_with("plugin ") && best.line != typed && best.line.starts_with(typed);
@@ -1204,6 +1349,10 @@ fn suggestion_shortcuts(
     let line = suggestion.line.trim();
     let exact = command::parse(line).ok();
     let name = line.split_whitespace().next().unwrap_or_default();
+    // Opening the EQ or AutoEq is not a shortcut for a partial action like "eq gain ".
+    if exact.is_none() && command::find(name).is_some_and(|spec| spec.has_actions()) {
+        return Vec::new();
+    }
     let wanted = |bound: &Command| match &exact {
         Some(command) => bound == command,
         None => bound.name() == name,
@@ -1272,6 +1421,7 @@ fn device_suggestion(device: DeviceCommands, row: &mut Suggestion, recent: bool)
 /// A suggestion as the list shows it, with the keys bound to it.
 fn item(suggestion: &Suggestion, keys: Vec<String>) -> Item {
     let arguments = match suggestion.kind {
+        SuggestionKind::Command if suggestion.line == "eq" => String::new(),
         // The usage without the name: what the command takes.
         SuggestionKind::Command => {
             suggestion.usage.strip_prefix(&suggestion.label).unwrap_or_default().trim().to_string()
@@ -1303,7 +1453,21 @@ fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> As
     if chosen.line.starts_with("plugin ") && !typed.starts_with("plugin ") {
         return Assist { completion: chosen.label.strip_prefix(typed).unwrap_or_default().to_owned(), hint: None };
     }
-    let completion = chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string();
+    // A space lists actions. Enter still opens Sound until the user picks one.
+    if selected.is_none()
+        && chosen.kind == SuggestionKind::Argument
+        && let Some(spec) = command::find(typed.trim_end()).filter(|spec| spec.has_actions())
+    {
+        return Assist {
+            completion: String::new(),
+            hint: Some(format!("{}   {}", spec.name, spec.localized_description())),
+        };
+    }
+    let completion = if selected.is_none() && (needs_value(text) || matches!(eq_query(text), Some(("preset", "")))) {
+        String::new()
+    } else {
+        chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string()
+    };
     // Command rows already give the full usage and description. Keep the
     // syntax above argument choices, where the row only names the value.
     let hint = (chosen.kind == SuggestionKind::Argument).then(|| {
@@ -1906,6 +2070,92 @@ mod tests {
             scattered.record("toggle-panel left", SystemTime::now());
         }
         assert_eq!(palette_used("tog", &scattered).suggestions[0].label.split('-').next(), Some("toggle"));
+    }
+
+    #[test]
+    fn eq_opens_the_editor_and_lists_its_actions_only_after_a_space() {
+        let mut bare = palette_for("eq");
+        let row = item(&bare.suggestions[0], Vec::new());
+        assert!(row.arguments.is_empty());
+        assert_eq!(row.description.as_ref(), honeyamp_i18n::tr("command-eq"));
+        assert_eq!(bare.take("eq"), Taken::Run(Command::OPEN_SOUND));
+
+        let keymap = Keymap::default();
+        assert_eq!(keys_of(&keymap, Context::Grid, "eq", "eq"), ["g e"]);
+        assert!(keys_of(&keymap, Context::Grid, "eq ", "gain").is_empty());
+        for text in ["eq ", "dsp ", "speed ", "compressor "] {
+            let help = format!("help {}", text.trim());
+            assert_eq!(palette_for(&help).take(&help), Taken::Fill(text.into()));
+            let mut list = palette_for(text);
+            assert!(list.len() > 1);
+            assert!(assist(text, &list.suggestions, None).hint.is_some());
+            assert_eq!(list.completion(text), "");
+            assert_eq!(list.take(text), Taken::Run(command::parse(text).unwrap()));
+            list.step(true);
+            assert!(!list.completion(text).is_empty());
+        }
+        let eq = palette_for("eq ");
+        assert!(eq.suggestions.iter().all(|row| !row.description.is_empty() && !row.usage.contains("ACTION")));
+        let gain = palette_for("eq gain ");
+        let row = item(&gain.suggestions[0], Vec::new());
+        assert_eq!(row.arguments.as_ref(), "gain <-12..12>");
+        assert_eq!(row.description.as_ref(), honeyamp_i18n::tr("sound-gain"));
+    }
+
+    #[test]
+    fn sound_values_require_typing_or_an_explicit_choice_even_with_history() {
+        let mut history = CommandUsage::default();
+        history.record("eq assign off", SystemTime::now());
+        for text in [
+            "eq assign ",
+            " eq  assign  ",
+            "eq assign o",
+            "eq gain ",
+            "eq band ",
+            "speed link ",
+            "rate ",
+            "compressor ratio ",
+        ] {
+            let mut palette = palette_used(text, &history);
+            assert_eq!(palette.selected, None, "{text}");
+            assert_eq!(palette.completion(text), "");
+            assert_eq!(palette.take(text), Taken::Invalid, "{text}");
+            assert!(palette.message.is_some());
+        }
+        let text = "eq assign ";
+        let mut palette = palette_used(text, &history);
+        palette.step(true);
+        assert_eq!(palette.take(text), Taken::Run(command::parse("eq assign off").unwrap()));
+        assert_eq!(palette_for("eq assign").take("eq assign"), Taken::Fill(text.into()));
+        assert_eq!(palette_for("eq gai").take("eq gai"), Taken::Fill("eq gain ".into()));
+    }
+
+    #[test]
+    fn preset_choices_keep_the_bare_picker_and_complete_names_with_spaces() {
+        for (query, expected) in [
+            ("", "eq preset"),
+            ("Warm b", "eq preset Warm bass"),
+            ("Warm", "eq preset Warm"),
+            ("missing", "eq preset missing"),
+        ] {
+            let text = format!("eq preset {query}");
+            let mut palette = palette_for(&text);
+            palette.list_presets(query, vec!["Warm bass".into(), "Warm".into()]);
+            assert_eq!(palette.take(&text), Taken::Run(command::parse(expected).unwrap()));
+        }
+        let mut actions = palette_for("eq ");
+        let count = actions.len();
+        actions.list_bands("eq ", 3);
+        assert_eq!(actions.len(), count);
+        assert!(actions.suggestions.iter().any(|row| row.usage == "eq band <on|off|1..3>"));
+        let text = "eq band ";
+        let mut palette = palette_for(text);
+        palette.list_bands(text, 3);
+        assert!(palette.suggestions.iter().all(|row| row.usage == "eq band <on|off|1..3>"));
+        assert_eq!(palette.suggestions.len(), 5);
+        assert_eq!(palette.take(text), Taken::Invalid);
+        palette.step(false);
+        assert_eq!(palette.take(text), Taken::Run(command::parse("eq band 3").unwrap()));
     }
 
     #[test]

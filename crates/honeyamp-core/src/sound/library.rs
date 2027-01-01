@@ -181,7 +181,7 @@ impl SoundLibrary {
     /// Capture the current EQ without changing the one used on speakers or other outputs.
     pub fn assign(&mut self, device: &str, settings: &SoundSettings) -> Result<(), &'static str> {
         if device.trim().is_empty() {
-            return Err("This output has no device identifier");
+            return Err(honeyamp_i18n::tr("sound-no-output-id"));
         }
         settings.validate()?;
         self.outputs.insert(device.into(), Equalizer::capture(settings));

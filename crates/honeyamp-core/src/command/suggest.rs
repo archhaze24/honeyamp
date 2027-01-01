@@ -222,7 +222,7 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
         typed = rest.trim_start();
         index += 1;
     }
-    let sound_action = action.filter(|_| matches!(spec.name, "eq" | "dsp" | "speed" | "compressor"));
+    let sound_action = action.filter(|_| spec.has_actions());
     let setting = sound_action.and_then(|action| sound::setting(spec.name, action));
     let arg = if sound_action.is_some() { setting } else { spec.args.get(index) };
     let values: Vec<String> = match arg {
@@ -243,6 +243,8 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
         let mut alone = command_suggestion(spec, Vec::new());
         if let Some(setting) = setting {
             alone.usage = format!("{before} {setting}");
+        } else if sound_action.is_some() {
+            alone.usage.clone_from(&before);
         }
         alone.line = format!("{before} {typed}").trim_end().to_string();
         if typed.is_empty() && arg.is_some() {
@@ -270,6 +272,8 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
                     line.push(' ');
                 }
                 usage
+            } else if spec.has_actions() {
+                line.clone()
             } else {
                 spec.usage()
             };

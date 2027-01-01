@@ -510,7 +510,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.
 
-**Check** Resize Sound, reopen with ge and check the size. Check p and s appear only by their buttons. Start an edit, close Sound and check that it was discarded. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns.
+**Check** Resize Sound, reopen with ge and check the size. Check p and s appear only by their buttons. Start an edit, close Sound and check that it was discarded. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns. In the main window, try `:dsp equalizer`, `:dsp dynamics` and `:dsp speed`. Each opens the matching page.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L110) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [close-window](commands.md#close-window) · [quit](commands.md#quit) · [Window and focus](window.md) · [Settings](settings.md) · [Search and commands](search.md)
 
@@ -528,7 +528,7 @@ Motion without a recording · Reverse a tab change and a cursor move. The panel 
 
 **Response** The curve follows the gain. The preamp stays put until you press A. Auto follows the combined curve down to −18 dB.
 
-**Check** Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l. Drag Preamp, press Enter and adjust with k. Only Preamp changes. Press Esc to undo the keyboard change.
+**Check** Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l. Drag Preamp, press Enter and adjust with k. Only Preamp changes. Press Esc to undo the keyboard change. In the palette, try `eq graphic 3`. Select `band` in the action list. Check the range ends at 3. `eq freq 1200` should ask you to switch to Parametric.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L27) · [eq](commands.md#eq)
 
@@ -546,7 +546,7 @@ Motion without a recording · Move a slider in both directions. The curve follow
 
 **Response** A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.
 
-**Check** Compare a tap and a hold near 80 Hz and 8 kHz. Try a filter without gain. Toggle it with t. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact. Try :eq add 300 in the main window. The new band stays at 300 Hz. Cancel a mixed edit before releasing the mouse.
+**Check** Compare a tap and a hold near 80 Hz and 8 kHz. Try a filter without gain. Toggle it with t. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact. Try :eq add 300 in the main window. The new band stays at 300 Hz. Cancel a mixed edit before releasing the mouse. Run `:eq filter bell`, then `:eq filter peak`. Both select Bell. Switch to Notch and check that `:eq gain 4` reports the missing control.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72) · [eq](commands.md#eq)
 
@@ -558,13 +558,13 @@ Motion without a recording · Hold l past a nearby peak and reverse with h. The 
 
 `] · h j k l · Enter · Esc · c · B · o · R`
 
-**Start** Play a song with steady bass. Press ge. Turn on EQ and start with compression off.
+**Start** Play a song with steady bass. Press ge. On Equalizer, press b if the EQ is off. Start with the compressor off.
 
 **Event** Press ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.
 
 **Response** Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.
 
-**Check** On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Edit Threshold, click Compare twice and check the draft. Cancel it. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. Scroll an edit out of view. The first arrow reveals the field without changing it.
+**Check** On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Edit Threshold, click Compare twice and check the draft. Cancel it. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. Scroll an edit out of view. The first arrow reveals the field without changing it. Run `:compressor threshold -18` and `:dsp mono on`. Check both controls. Reject a ratio above 20.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L484) · [compressor](commands.md#compressor) · [eq](commands.md#eq) · [dsp](commands.md#dsp)
 
@@ -582,7 +582,7 @@ Motion without a recording · Toggle Compare twice in quick succession. The swit
 
 **Response** The effects link speed and pitch at 1.25× and 0.8×. Toggling the active effect restores the speed, pitch and link setting from before the first effect.
 
-**Check** Press c and b. Neither changes the sound. Try :tempo 0.5 and :pitch +5 before toggling. Check timing after seeking, pausing and skipping. Try Nightcore as a song ends. Toggle Remember with M. Restart with it off, then on. Press r. Nothing changes. Press R for normal speed and pitch. Drag Pitch and type a value. Toggle the waveform in the player and check the preview updates without a keypress in Sound.
+**Check** Press c and b. Neither changes the sound. Try :tempo 0.5 and :pitch +5 before toggling. Check timing after seeking, pausing and skipping. Try Nightcore as a song ends. Toggle Remember with M. Restart with it off, then on. Press r. Nothing changes. Press R for normal speed and pitch. Drag Pitch and type a value. Toggle the waveform in the player and check the preview updates without a keypress in Sound. Run `:rate 1.25`, then `:speed nightcore`. Speed returns to normal. Try `:speed remember on`, then restart.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#speed-and-pitch) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/speed.rs#L8) · [speed](commands.md#speed) · [rate](commands.md#rate) · [tempo](commands.md#tempo) · [pitch](commands.md#pitch) · [Lyrics and Now Playing](lyrics.md) · [CLI and API](automation.md)
 
@@ -598,13 +598,13 @@ Motion without a recording · Change speed and watch the duration preview. Rever
 
 **Event** Press p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.
 
-**Response** Save the EQ or all effects under a name of 1 to 128 characters. All effects also saves the compressor, Mono, speed and pitch. The name appears in Settings.
+**Response** Use j or k to choose EQ only or all effects. Press Enter, name the preset and press Enter again. All effects also saves the compressor, Mono, speed and pitch.
 
-**Check** Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved. Scroll the keyboard selection off screen. The first Enter reveals it, the second applies it.
+**Check** Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved. Scroll the keyboard selection off screen. The first Enter reveals it, the second applies it. Save `:eq save Warm bass`. Check that the message names a new copy. Type `:eq preset` followed by a space. Select the copy by name and check the curve.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L227) · [eq](commands.md#eq) · [dsp](commands.md#dsp) · [Settings](settings.md)
 
-Motion without a recording · Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc keeps the query and row. Reduce Motion skips travel.
+Motion without a recording · Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc cancels deletion and keeps the query and row. Reduce Motion skips travel.
 
 ### R35
 
@@ -636,7 +636,7 @@ Motion without a recording · The suggestion rises above the player bar and fade
 
 **Response** The assigned EQ applies from the first sound after reconnecting. Speakers on a different output keep their own curve.
 
-**Check** Set Gain on band 1 to 2 dB and turn on Auto. Type 3 and switch outputs before Enter. The field closes. Reconnect and check for 2 dB and Auto. Resume with Sound closed. Each output gets its own EQ. Use d to unassign.
+**Check** Set Gain on band 1 to 2 dB and turn on Auto. Type 3 and switch outputs before Enter. The field closes. Reconnect and check for 2 dB and Auto. Resume with Sound closed. Each output gets its own EQ. Use d to unassign. Assign again and make an edit. Type `:eq assign` and a space. Enter alone must keep the assignment. Select `off` explicitly to remove it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L181) · [eq](commands.md#eq)
 

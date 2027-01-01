@@ -92,7 +92,7 @@
       "clips": [
         "search-desktop.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1325"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1293"
     },
     {
       "id": "search-scope",
@@ -288,7 +288,7 @@
       "see": [
         "library"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L791"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L759"
     },
     {
       "id": "F14",
@@ -341,7 +341,7 @@
         "search-menu-resume.gif",
         "search-pointer.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L684",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L652",
       "see": [
         "service"
       ]
@@ -366,7 +366,7 @@
         "search-palette-reopen.gif",
         "settings-intro-shortcuts.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3914",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3910",
       "see": [
         "start"
       ]
@@ -379,7 +379,7 @@
       "trigger": "Type part of a name, its initials or a description. Try `network of`.",
       "state": "The command palette is open.",
       "response": "Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.",
-      "check": "Backspace highlights `off` again. Complete inserts the name. An external player only lists supported repeat modes. Search hides unavailable item actions.",
+      "check": "Backspace highlights `off` again. Complete inserts the name. An external player only lists supported repeat modes. Search hides unavailable item actions. Type `eq` without a space. The row opens the equalizer. Add a space to list actions. Tab moves the highlight and shows the action syntax. `help eq` opens the same list. Check the current gain, band number and active mode.",
       "keys": "Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
@@ -400,7 +400,7 @@
       "trigger": "Press Enter or Shift+Enter.",
       "state": "The palette shows Run beside Enter.",
       "response": "Enter runs a command. Plugin actions and :track-wave use the result selected before the palette opened. Shift+Enter keeps playback controls open. Esc cancels.",
-      "check": "Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the shortcut without changing music or history. During a dialog, `:view 2` shows an error in global search.",
+      "check": "Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the shortcut without changing music or history. During a dialog, `:view 2` shows an error in global search. In both palettes, use Shift+Enter on `eq graphic 3`. Run `eq band 4`. The error leaves the number in place. Correct it to 2, press Shift+Enter and set `eq gain -2,5`. Check the second slider in Sound.",
       "keys": "Enter · Shift+Enter",
       "commands": [
         "activate"

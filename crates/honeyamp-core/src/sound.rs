@@ -153,7 +153,7 @@ impl SoundSettings {
     /// Append a parametric filter without changing the selected equalizer.
     pub fn add_band(&mut self, band: Band) -> Result<(), &'static str> {
         if self.parametric.bands.len() >= MAX_BANDS {
-            return Err("Parametric EQ supports up to 32 bands");
+            return Err(honeyamp_i18n::tr("sound-apo-count"));
         }
         DspSettings { bands: vec![band], ..DspSettings::default() }.validate()?;
         self.parametric.bands.push(band);
@@ -163,10 +163,10 @@ impl SoundSettings {
     /// Remove a parametric filter by its zero-based index.
     pub fn remove_band(&mut self, index: usize) -> Result<(), &'static str> {
         if index >= self.parametric.bands.len() {
-            return Err("No such parametric band");
+            return Err(honeyamp_i18n::tr("sound-no-band"));
         }
         if self.parametric.bands.len() == 1 {
-            return Err("Keep at least one parametric band");
+            return Err(honeyamp_i18n::tr("sound-last-band"));
         }
         self.parametric.bands.remove(index);
         Ok(())

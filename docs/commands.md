@@ -101,24 +101,35 @@ tied albums once a day at midnight UTC.
 
 ## Sound
 
-Type `:` in the main window to use these commands. In [Sound](playback.md#sound), use the [shortcuts](playback.md#sound-shortcuts).
-You can also [bind them to keys](configuration.md#keymap). Values are absolute, even with a sign.
+In the main window, type `:eq` and press Enter to open [Sound](playback.md#sound).
+To change a setting without opening the window, type a space after `:eq` and choose an action.
+For example, type `:eq band 2`, press Shift+Enter to keep the palette open, then type `eq gain -2.5` and press Enter.
+This sets the second band's gain to −2.5 dB. Decimal commas work too.
+Your adjustments leave saved presets unchanged. Use `eq save My EQ` to keep a copy before switching presets.
+To try several presets, select a name after `eq preset` and press Shift+Enter.
+The palette clears the field. Type `eq preset` and a space again for the next one.
+In Sound, press `p`, type part of a name and use Ctrl+J or Ctrl+K to select it. Press Enter to apply it or Esc to close the list.
+
+Type `:help eq`, `:help dsp`, `:help compressor` or `:help speed` to browse actions in the palette.
+In a terminal, `honeyamp cmd help eq` lists each action and its arguments.
+You can [bind a command to a key](configuration.md#keymap) or use the [shortcuts in Sound](playback.md#sound-shortcuts).
 
 | Command | What it does |
 |---|---|
-| `eq`, `dsp` | Open Sound at the equalizer |
+| `eq`, `dsp`, `dsp equalizer` | Open Sound at the equalizer |
+| `dsp dynamics`, `dsp speed` | Open Dynamics or Speed & pitch |
 | `eq on`, `eq off` | Enable or bypass the current EQ |
-| `eq reset` | Restore the five original filters in Parametric or zero the existing sliders in Graphic. Both turn off Auto and reset the preamp to 0 dB |
-| `eq graphic 15`, `eq parametric` | Choose 3 to 32 sliders or switch to individual filters |
-| `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable or enable it |
-| `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Frequency and Q need Parametric |
-| `eq add 300`, `eq remove` | Add a filter at 300 Hz or remove the selected filter |
-| `eq filter peak` | Choose a [filter](playback.md#equalizer) with `peak` for Bell, `low shelf`, `high shelf`, `low cut`, `high cut` or `notch` |
+| `eq reset` | Restore the five original filters in Parametric or zero the existing sliders in Graphic. Both turn off automatic preamp adjustment and set the preamp to 0 dB |
+| `eq graphic`, `eq graphic 15`, `eq parametric` | Use the current set of sliders, choose a count from 3 to 32 or switch to individual filters |
+| `eq band 2`, `eq band off`, `eq band on` | Select a band by number, disable it or enable it. In Parametric, find its number below the graph |
+| `eq gain -2.5`, `eq freq 1200`, `eq q 1.4` | Set gain in dB, frequency in Hz or filter width. Higher Q narrows the range. Frequency and Q need Parametric |
+| `eq add`, `eq add 300`, `eq remove` | Add a filter in the widest gap or at 300 Hz, or remove the selected filter. Keep at least one filter |
+| `eq filter bell` | Choose `bell`, `low shelf` or `high shelf` to adjust gain. The [filters](playback.md#equalizer) `low cut`, `high cut` and `notch` have no gain control. `peak` also selects Bell |
 | `eq preamp -4`, `eq preamp auto` | Set the preamp in dB or leave room for boosts automatically |
 | `eq undo`, `eq redo` | Undo or redo a sound edit |
 | `eq autoeq` | Preview a matching headphone profile or search the AutoEq list |
-| `eq preset`, `eq preset Warm bass` | Browse presets or apply one by name |
-| `eq save My EQ`, `dsp save Night ride` | Save the equalizer or all effects. Omit the name to enter it in Sound |
+| `eq preset`, `eq preset Warm bass` | Open the [preset browser](playback.md#presets-and-headphones) or apply a preset by name. Type a space after `preset` to see names in the palette |
+| `eq save My EQ`, `dsp save Night ride` | Save the equalizer or all effects. Omit the name to enter it in Sound. If the name is taken, check the message for the new name |
 | `eq import`, `eq export`, `dsp export` | Import a preset, export the EQ or export all effects |
 | `eq assign on`, `eq assign off` | Remember this output's EQ. Turning the assignment off discards its edits and restores the shared EQ |
 | `compressor`, `compressor on`, `compressor off` | Open Dynamics, enable compression or bypass it |

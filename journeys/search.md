@@ -57,7 +57,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Type an unmatched word and keep typing. The bottom shortcuts stay still. Reopen while closing. On Wayland the desktop chooses the screen. If focus stays behind, open the player and press comma then f. In demo mode use comma then f.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1325) · [search-popup](commands.md#search-popup) · [Window and focus](window.md) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L1293) · [search-popup](commands.md#search-popup) · [Window and focus](window.md) · [First launch](start.md)
 
 - GIF · [Open desktop search, find Blue in the local library and press Esc](https://raw.githubusercontent.com/archhaze24/honeyamp-media/065d9866f9abacb6db0f82708c966b6c4f796f8d/clips/search-desktop.gif)
 
@@ -228,7 +228,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Use gb to return. On PC with Ctrl selected, Ctrl+O opens the result and Alt+1 through 4 open related views. With Super selected use Super for both.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L791) · [open-in-window](commands.md#open-in-window) · [back](commands.md#back) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L759) · [open-in-window](commands.md#open-in-window) · [back](commands.md#back) · [Library](library.md)
 
 ### F14
 
@@ -276,7 +276,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Click the heading to copy the result. Reopen the menu during the fade. Its bottom rows stay visible. If a dialog blocks Open, the results stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L684) · [context-menu](commands.md#context-menu) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#music-service-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L652) · [context-menu](commands.md#context-menu) · [Music services](service.md)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
 - GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
@@ -296,7 +296,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Up and Down on the keyboard or gamepad move the highlight and leave the field empty. Only active buttons appear below the field. Click Play on the bar to dismiss. A second click during the fade resumes playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3914) · [command-palette](commands.md#command-palette) · [First launch](start.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3910) · [command-palette](commands.md#command-palette) · [First launch](start.md)
 
 - GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/37011b45a1e556af93df8ceb0ab48c2f3b7f72ea/clips/search-command.gif)
@@ -315,7 +315,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Tab and Shift+Tab select matches. In `network of`, type the last `f` without pressing Tab. The highlight fades. Enter now runs `network off`.
 
-**Check** Backspace highlights `off` again. Complete inserts the name. An external player only lists supported repeat modes. Search hides unavailable item actions.
+**Check** Backspace highlights `off` again. Complete inserts the name. An external player only lists supported repeat modes. Search hides unavailable item actions. Type `eq` without a space. The row opens the equalizer. Add a space to list actions. Tab moves the highlight and shows the action syntax. `help eq` opens the same list. Check the current gain, band number and active mode.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/command_palette.rs#L342) · [Playback and audio](playback.md)
 
@@ -335,7 +335,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Enter runs a command. Plugin actions and :track-wave use the result selected before the palette opened. Shift+Enter keeps playback controls open. Esc cancels.
 
-**Check** Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the shortcut without changing music or history. During a dialog, `:view 2` shows an error in global search.
+**Check** Try `seek +1` twice with Shift+Enter and Enter. `pick-result 1` shows the shortcut without changing music or history. During a dialog, `:view 2` shows an error in global search. In both palettes, use Shift+Enter on `eq graphic 3`. Run `eq band 4`. The error leaves the number in place. Correct it to 2, press Shift+Enter and set `eq gain -2,5`. Check the second slider in Sound.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [activate](commands.md#activate) · [Music services](service.md)
 

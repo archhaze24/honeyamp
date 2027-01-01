@@ -3822,41 +3822,37 @@ impl MainWindow {
                     }
                     return;
                 }
-                palette::remember(&command, cx);
-                if !stay || !dispatch::keeps_palette(&command) {
+                let edit = matches!(&command, Command::Sound(cmd) if crate::sound::edits_in_place(cmd));
+                if !edit && (!stay || !dispatch::keeps_palette(&command)) {
+                    palette::remember(&command, cx);
                     self.close_command_line(window, cx);
                     dispatch::post(Action::Command(command), Origin::CommandLine, cx);
                     return;
                 }
-                self.command.update(cx, |input, cx| input.set_text("", window, cx));
-                self.palette.refresh("", cx);
-                self.show_palette(cx);
-                let main = cx.entity().downgrade();
-                let ran = command.to_string();
-                cx.defer(move |cx| {
-                    dispatch::dispatch(Action::Command(command), Origin::CommandLine, None, cx, move |outcome, cx| {
-                        // The toasts give way to the palette: what became of the command
-                        // shows in it instead.
-                        let message = match &outcome {
-                            Ok(Some(message)) => PaletteHint::Done(feedback::sentence(message).into()),
-                            Ok(None) => PaletteHint::Done(
-                                honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into(),
-                            ),
-                            Err(error) => PaletteHint::Error(feedback::sentence(&error.to_string()).into()),
-                        };
-                        if let Err(error) = &outcome {
-                            log::info(error);
+                palette::run_with_reply(
+                    command,
+                    Origin::CommandLine,
+                    window,
+                    cx,
+                    move |this, outcome, ran, window, cx| {
+                        if !this.command_open || this.command.read(cx).text() != typed {
+                            return;
                         }
-                        if let Some(main) = main.upgrade() {
-                            main.update(cx, |this, cx| {
-                                if this.command_open {
-                                    this.palette.set_message(message);
-                                    this.show_palette(cx);
+                        if outcome.is_ok() {
+                            if !stay {
+                                this.close_command_line(window, cx);
+                                if let Ok(Some(message)) = outcome {
+                                    this.notify_user(message, window, cx);
                                 }
-                            });
+                                return;
+                            }
+                            this.command.update(cx, |input, cx| input.set_text("", window, cx));
+                            this.palette.refresh("", cx);
                         }
-                    });
-                });
+                        this.palette.set_message(palette::reply_hint(outcome, ran));
+                        this.show_palette(cx);
+                    },
+                );
             }
         }
     }

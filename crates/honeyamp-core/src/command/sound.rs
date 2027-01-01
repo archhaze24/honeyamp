@@ -2,6 +2,7 @@
 
 use honeyamp_audio::PlaybackSpeed;
 use honeyamp_audio::dsp::{FilterKind, MAX_BANDS, MIN_GRAPHIC_BANDS};
+use honeyamp_i18n::tr;
 use std::fmt;
 
 use super::ArgSpec;
@@ -117,11 +118,11 @@ impl Parameter {
             }
             Gain | Frequency | Q => {
                 if self != Gain && settings.mode != EqMode::Parametric {
-                    return Err("Select the parametric equalizer first");
+                    return Err(tr("sound-need-parametric"));
                 }
-                let selected = settings.eq_mut().bands.get_mut(band).ok_or("Select a band first")?;
+                let selected = settings.eq_mut().bands.get_mut(band).ok_or_else(|| tr("sound-no-band"))?;
                 match self {
-                    Gain if !selected.kind.uses_gain() => return Err("This filter has no gain control"),
+                    Gain if !selected.kind.uses_gain() => return Err(tr("sound-no-gain")),
                     Gain => selected.gain_db = value,
                     Frequency => selected.frequency_hz = value,
                     _ => selected.q = value,
@@ -203,7 +204,7 @@ fn state(enabled: bool) -> &'static str {
 }
 
 pub const FILTERS: [(FilterKind, &str); 6] = [
-    (FilterKind::Peak, "peak"),
+    (FilterKind::Peak, "bell"),
     (FilterKind::LowShelf, "low shelf"),
     (FilterKind::HighShelf, "high shelf"),
     (FilterKind::LowCut, "low cut"),
@@ -217,21 +218,22 @@ pub(super) fn setting(name: &str, action: &str) -> Option<&'static ArgSpec> {
         ("eq", "assign") | ("dsp", "mono") | ("speed", "link" | "remember") => {
             &ArgSpec { name: "switch", forms: "on|off", optional: false }
         }
-        ("eq" | "dsp", "save") | ("eq", "preset") => &ArgSpec { name: "setting", forms: "NAME", optional: true },
-        ("eq", "graphic") => &ArgSpec { name: "setting", forms: "3-32", optional: true },
-        ("eq", "band") => &ArgSpec { name: "setting", forms: "on|off|1-32", optional: false },
-        ("eq", "add") => &ArgSpec { name: "setting", forms: "20-20000", optional: true },
+        ("eq" | "dsp", "save") | ("eq", "preset") => &ArgSpec { name: "name", forms: "NAME", optional: true },
+        ("eq", "graphic") => &ArgSpec { name: "bands", forms: "3-32", optional: true },
+        ("eq", "band") => &ArgSpec { name: "bands", forms: "on|off|1-32", optional: false },
+        ("eq", "add") => &ArgSpec { name: "frequency", forms: "20-20000", optional: true },
         ("eq", "filter") => {
-            &ArgSpec { name: "setting", forms: "peak|low shelf|high shelf|low cut|high cut|notch", optional: false }
+            &ArgSpec { name: "filter", forms: "bell|low shelf|high shelf|low cut|high cut|notch", optional: false }
         }
-        ("eq", "preamp") => &ArgSpec { name: "setting", forms: "auto|-18..6", optional: false },
-        ("eq", "gain") | ("compressor", "makeup") => &ArgSpec { name: "setting", forms: "-12..12", optional: false },
-        ("eq", "freq") => &ArgSpec { name: "setting", forms: "20-20000", optional: false },
-        ("eq", "q") => &ArgSpec { name: "setting", forms: "0.1-12", optional: false },
-        ("compressor", "threshold") => &ArgSpec { name: "setting", forms: "-48..0", optional: false },
-        ("compressor", "ratio") => &ArgSpec { name: "setting", forms: "1-20", optional: false },
-        ("compressor", "attack") => &ArgSpec { name: "setting", forms: "0.1-200", optional: false },
-        ("compressor", "release") => &ArgSpec { name: "setting", forms: "10-2000", optional: false },
+        ("eq", "preamp") => &ArgSpec { name: "preamp", forms: "auto|-18..6", optional: false },
+        ("eq", "gain") => &ArgSpec { name: "gain", forms: "-12..12", optional: false },
+        ("compressor", "makeup") => &ArgSpec { name: "makeup", forms: "-12..12", optional: false },
+        ("eq", "freq") => &ArgSpec { name: "frequency", forms: "20-20000", optional: false },
+        ("eq", "q") => &ArgSpec { name: "Q", forms: "0.1-12", optional: false },
+        ("compressor", "threshold") => &ArgSpec { name: "threshold", forms: "-48..0", optional: false },
+        ("compressor", "ratio") => &ArgSpec { name: "ratio", forms: "1-20", optional: false },
+        ("compressor", "attack") => &ArgSpec { name: "attack", forms: "0.1-200", optional: false },
+        ("compressor", "release") => &ArgSpec { name: "release", forms: "10-2000", optional: false },
         _ => return None,
     })
 }
@@ -277,7 +279,9 @@ impl SoundCommand {
         use SoundCommand::*;
         let text = text.trim();
         let (verb, arg) = text.split_once(char::is_whitespace).map_or((text, ""), |(v, a)| (v, a.trim()));
-        let numeric = |p: Parameter, s: &str| p.set(s.parse().ok()?);
+        // Match the numeric fields in Sound without changing commas in preset names.
+        let number = |s: &str| s.replace(',', ".").parse::<f32>().ok();
+        let numeric = |p: Parameter, s: &str| p.set(number(s)?);
         let scope = if name == "eq" { PresetScope::Eq } else { PresetScope::Chain };
         if matches!(name, "eq" | "dsp") {
             if verb == "save" && (arg.is_empty() || crate::sound::Preset::valid_name(arg)) {
@@ -320,11 +324,10 @@ impl SoundCommand {
                 "graphic" => Graphic(Some(arg.parse().ok().filter(|n| (MIN_GRAPHIC_BANDS..=MAX_BANDS).contains(n))?)),
                 "band" if toggle(arg).is_some() => Band(toggle(arg)?),
                 "band" => Select(arg.parse::<usize>().ok().filter(|n| (1..=MAX_BANDS).contains(n))? - 1),
-                "add" => {
-                    Add(Some(Amount(arg.parse::<f32>().ok().filter(|hz| (20.0..=20000.0).contains(hz))?.to_bits())))
-                }
+                "add" => Add(Some(Amount(number(arg).filter(|hz| (20.0..=20000.0).contains(hz))?.to_bits()))),
+                "filter" if arg == "peak" => Filter(FilterKind::Peak),
                 "filter" => Filter(FILTERS.into_iter().find(|(_, key)| *key == arg)?.0),
-                "preset" if arg.chars().count() <= 160 && !arg.chars().any(char::is_control) => Preset(arg.to_string()),
+                "preset" if arg.is_empty() || crate::sound::Preset::valid_name(arg) => Preset(arg.to_string()),
                 "assign" => Assign(toggle(arg)?),
                 _ => numeric([Gain, Q, Frequency, Preamp].into_iter().find(|p| p.key() == verb)?, arg)?,
             },
@@ -347,11 +350,13 @@ impl SoundCommand {
             Parametric => settings.mode = EqMode::Parametric,
             Select(i) => {
                 if i >= SoundSettings::eq(settings).bands.len() {
-                    return Err("No such band in the current equalizer");
+                    return Err(tr("sound-no-band"));
                 }
                 *selected = i;
             }
-            Band(enabled) => settings.eq_mut().bands.get_mut(*selected).ok_or("Select a band first")?.enabled = enabled,
+            Band(enabled) => {
+                settings.eq_mut().bands.get_mut(*selected).ok_or_else(|| tr("sound-no-band"))?.enabled = enabled
+            }
             Add(freq) => {
                 settings.add_band(honeyamp_audio::dsp::Band {
                     frequency_hz: freq.map_or_else(|| free_frequency(settings), Amount::get),
@@ -362,10 +367,10 @@ impl SoundCommand {
             }
             Remove if parametric => settings.remove_band(*selected)?,
             Filter(kind) if parametric => {
-                settings.eq_mut().bands.get_mut(*selected).ok_or("Select a band first")?.kind = kind;
+                settings.eq_mut().bands.get_mut(*selected).ok_or_else(|| tr("sound-no-band"))?.kind = kind;
                 settings.eq_enabled = true;
             }
-            Remove | Filter(_) => return Err("Select the parametric equalizer first"),
+            Remove | Filter(_) => return Err(tr("sound-need-parametric")),
             AutoPreamp => settings.eq_mut().auto_preamp = true,
             Flatten => settings.flatten(),
             Compressor(on) => settings.compressor.enabled = on,
@@ -561,10 +566,33 @@ mod tests {
     #[test]
     fn preset_names_accept_the_same_length_as_the_library() {
         let name = "音".repeat(128);
-        for action in ["eq save", "dsp save"] {
+        for action in ["eq save", "dsp save", "eq preset"] {
             assert!(parse(&format!("{action} {name}")).is_ok());
             assert!(parse(&format!("{action} {name}x")).is_err());
             assert!(parse(&format!("{action} one\ntwo")).is_err());
+        }
+    }
+
+    #[test]
+    fn filter_names_and_decimal_commas_match_the_sound_window() {
+        for (input, canonical) in [
+            ("eq filter peak", "eq filter bell"),
+            ("eq gain +2,5", "eq gain 2.5"),
+            ("eq add 300,25", "eq add 300.25"),
+            ("eq freq 880,5", "eq freq 880.5"),
+            ("eq q 1,25", "eq q 1.25"),
+            ("compressor attack 0,1", "compressor attack 0.1"),
+            ("tempo 1,5", "tempo 1.5"),
+            ("pitch -2,5", "pitch -2.5"),
+            ("eq preset Rock, live", "eq preset Rock, live"),
+            ("dsp save Rock, live", "dsp save Rock, live"),
+        ] {
+            let cmd = parse(input).unwrap();
+            assert_eq!(cmd.to_string(), canonical);
+            assert_eq!(parse(canonical), Ok(cmd));
+        }
+        for text in ["eq q 1,1,1", "eq gain 1.2,3", "eq add NaN", "eq band 2,0", "eq graphic 5,0"] {
+            assert!(parse(text).is_err(), "{text}");
         }
     }
 
