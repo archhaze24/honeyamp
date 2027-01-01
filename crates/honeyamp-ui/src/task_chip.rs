@@ -65,6 +65,7 @@ pub struct ChipSlot {
     /// How far it has appeared: the width it takes in the bar, and its opacity.
     reveal: Reveal,
     progress: Tween,
+    progress_tick: Option<gpui::Entity<()>>,
     label: ChangingLabel,
     detail: ChangingLabel,
 }
@@ -75,6 +76,7 @@ impl Default for ChipSlot {
             chip: None,
             reveal: Reveal::new(false),
             progress: Tween::fixed(0.0),
+            progress_tick: None,
             label: ChangingLabel::default(),
             detail: ChangingLabel::default(),
         }
@@ -108,10 +110,24 @@ impl ChipSlot {
 
     /// Whether the chip or its contents are changing at `now`.
     pub fn is_animating(&self, now: Time) -> bool {
-        self.reveal.is_animating(now)
-            || !self.progress.done(now)
-            || self.label.is_animating(now)
-            || self.detail.is_animating(now)
+        self.chip_animating(now) || !self.progress.done(now)
+    }
+
+    fn chip_animating(&self, now: Time) -> bool {
+        self.reveal.is_animating(now) || self.label.is_animating(now) || self.detail.is_animating(now)
+    }
+
+    /// The chip moves the waveform while it opens and closes. Once it
+    /// settles, only the line needs frames between progress reports.
+    pub(crate) fn schedule(&mut self, now: Time, window: &Window, cx: &mut App) {
+        if self.chip.is_some() && window.animation_paint_enabled() && !self.chip_animating(now) {
+            self.progress_tick.get_or_insert_with(|| cx.new(|_| ()));
+        } else {
+            self.progress_tick = None;
+            if self.is_animating(now) {
+                crate::debug::animate(window, cx, "task chip");
+            }
+        }
     }
 
     /// Room to reserve beside the seek bar.
@@ -148,19 +164,40 @@ fn chip_element(
     palette: &Palette,
     width: f32,
 ) -> AnyElement {
-    let fraction = slot.progress.value(now);
+    let progress = slot.progress;
+    let tick = slot.progress_tick.clone();
     // Resizing can stop at any width. Keep exactly one readable label at rest.
     let compact = width < 124.0;
     let expansion = ((width - 60.0) / 64.0).clamp(0.0, 1.0);
     let (track, filled) = (palette.white(0.16), palette.accent_soft);
     let line = canvas(
         |_, _, _| (),
-        move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
-            window.paint_quad(fill(bounds, track).corner_radii(px(1.0)));
-            if fraction > 0.0 {
-                let mut done = bounds;
-                done.size.width = bounds.size.width * fraction;
-                window.paint_quad(fill(done, filled).corner_radii(px(1.0)));
+        move |bounds: Bounds<Pixels>, _, window: &mut Window, cx| {
+            let independent = tick.is_some();
+            let draw = move |now: Time, window: &mut Window, cx: &mut App| {
+                window.paint_quad(fill(bounds, track).corner_radii(px(1.0)));
+                let fraction = progress.value(now);
+                if fraction > 0.0 {
+                    let mut done = bounds;
+                    done.size.width = bounds.size.width * fraction;
+                    window.paint_quad(fill(done, filled).corner_radii(px(1.0)));
+                }
+                // The tween moves in one direction. Once GPUI rounds the
+                // edge to its final pixel, later samples paint the same line.
+                let edge = |value| window.pixel_snap(bounds.left() + bounds.size.width * value);
+                if independent && !progress.done(now) && edge(fraction) != edge(progress.target()) {
+                    crate::debug::animate(window, cx, "task chip");
+                }
+            };
+            if let Some(tick) = tick {
+                window.paint_animation_for(
+                    Some(&tick),
+                    cx,
+                    |window, cx| draw(now, window, cx),
+                    move |window, cx| draw(Clock::global(cx).now(), window, cx),
+                );
+            } else {
+                draw(now, window, cx);
             }
         },
     )
@@ -266,6 +303,7 @@ mod tests {
         let now = clock.now();
         assert!(slot.progress.value(now) >= before && slot.progress.value(now) < 0.75);
         assert!(slot.is_animating(now));
+        assert!(!slot.chip_animating(now));
         assert!(!slot.label.is_animating(now));
         assert!(!slot.detail.is_animating(now), "only the progress bar moves");
         let progress = slot.progress;

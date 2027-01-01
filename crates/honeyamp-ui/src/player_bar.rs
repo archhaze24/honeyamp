@@ -865,9 +865,7 @@ impl PlayerBar {
 
         // ---- work in the background, spectrum, format, volume --------------------
         let mut aux = div().flex().flex_none().items_center().pl(px(14.0)).pr(px(18.0));
-        if self.task.is_animating(now) {
-            crate::debug::animate(window, cx, "task chip");
-        }
+        self.task.schedule(now, window, cx);
         // Let metadata give way before either time or the task button overlaps the waveform.
         let mut seek = div().flex_1().min_w(slot * 2.0 + px(40.0 + reserved)).relative().h(px(76.0)).child(
             div()

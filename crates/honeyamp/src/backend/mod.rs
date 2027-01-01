@@ -1413,11 +1413,8 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
     }
 }
 
-/// Keeps how far long-running work is and shows it: the chip of the player bar, the
-/// menu bar panel and the value the palettes show beside `cache-build`.
-/// Tells the player whether the machine runs at full power, when that changed: the
-/// cache build follows it. Looked at with every state and every report of a task, so
-/// a build that runs follows the power source within a second.
+/// Check for power changes on every state and task report, including
+/// repeated reports, so a running build can adapt within a second.
 fn tell_power(shared: &Rc<RefCell<Shared>>, cx: &App) {
     let full = honeyamp_ui::power::tier(cx) == honeyamp_ui::power::Tier::Full;
     let mut state = shared.borrow_mut();
@@ -1427,6 +1424,24 @@ fn tell_power(shared: &Rc<RefCell<Shared>>, cx: &App) {
     }
 }
 
+/// Record the report and return whether the task displays need an update.
+fn record_task(tasks: &mut BTreeMap<TaskKind, (Instant, TaskProgress)>, progress: TaskProgress) -> bool {
+    if progress.finished {
+        tasks.remove(&progress.kind);
+        return true;
+    }
+    let previous = tasks.get(&progress.kind);
+    // A single lookup can span many cache reports. A concurrent scan can
+    // become visible after RESCAN_SHOWN_AFTER even if its counts stay put.
+    if progress.kind == TaskKind::CacheBuild && tasks.len() == 1 && previous.is_some_and(|(_, last)| last == &progress)
+    {
+        return false;
+    }
+    let since = previous.map_or_else(Instant::now, |(since, _)| *since);
+    tasks.insert(progress.kind, (since, progress));
+    true
+}
+
 fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App) {
     tell_power(shared, cx);
     if progress.kind.is_scan() {
@@ -1434,11 +1449,8 @@ fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App)
     }
     let (shown, watched) = {
         let mut state = shared.borrow_mut();
-        if progress.finished {
-            state.tasks.remove(&progress.kind);
-        } else {
-            let since = state.tasks.get(&progress.kind).map_or_else(Instant::now, |(since, _)| *since);
-            state.tasks.insert(progress.kind, (since, progress));
+        if !record_task(&mut state.tasks, progress) {
+            return;
         }
         (state.shown_tasks(), state.watched(cx))
     };
@@ -2559,6 +2571,39 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
 #[cfg(test)]
 mod tests {
     use super::{Duration, EntryId, Event, Update, push_event, seed_window};
+
+    #[test]
+    fn only_a_lone_unchanged_cache_job_can_skip_an_update() {
+        use super::{BTreeMap, TaskKind, TaskProgress, record_task};
+        use honeyamp_core::task::CacheNetworkProgress;
+
+        let mut tasks = BTreeMap::new();
+        let kind = TaskKind::CacheBuild;
+        let mut job = TaskProgress::started(kind);
+        job.network = Some(CacheNetworkProgress {
+            pictures_done: 0,
+            pictures_total: 0,
+            lyrics_done: 0,
+            lyrics_total: 3,
+            stopped: false,
+        });
+        assert!(record_task(&mut tasks, job.clone()));
+        let since = tasks[&kind].0;
+        assert!(!record_task(&mut tasks, job.clone()));
+        job.network.as_mut().unwrap().lyrics_done += 1;
+        assert!(record_task(&mut tasks, job.clone()));
+        assert_eq!(tasks[&kind].0, since);
+
+        let scan = TaskProgress::started(TaskKind::Rescan);
+        assert!(record_task(&mut tasks, scan.clone()));
+        assert!(record_task(&mut tasks, job.clone()));
+        assert!(record_task(&mut tasks, scan));
+        assert!(record_task(&mut tasks, TaskProgress::finished(TaskKind::Rescan)));
+        assert!(!record_task(&mut tasks, job.clone()));
+        assert!(record_task(&mut tasks, TaskProgress::finished(kind)));
+        assert!(tasks.is_empty());
+        assert!(record_task(&mut tasks, job));
+    }
 
     #[test]
     fn recent_listening_is_pending_until_the_empty_query_returns() {
