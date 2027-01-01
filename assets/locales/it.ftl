@@ -941,7 +941,14 @@ sound-confirm-delete = Eliminare questo preset?
 sound-reset = Ripristina
 sound-source = Brano
 sound-rate = Frequenza di campionamento
-sound-channels = Canali
+sound-band-count = { $count ->
+    [one] { $count } banda
+   *[other] { $count } bande
+    }
+sound-channel-count = { $count ->
+    [one] { $count } canale
+   *[other] { $count } canali
+    }
 sound-buffer = Ritardo di uscita
 sound-protection = Protezione dai picchi
 command-eq = Apri o regola l'equalizzatore

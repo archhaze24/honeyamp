@@ -56,7 +56,7 @@ impl Global for Sound {}
 #[derive(Default, PartialEq)]
 struct Signal {
     device: Option<OutputInfo>,
-    format: String,
+    format: Option<String>,
     duration: Duration,
     delay: Duration,
     external: bool,
@@ -162,11 +162,11 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) {
     let Some(sound) = cx.try_global::<Sound>() else { return };
     let track = state.now_playing.as_ref();
     let duration = track.and_then(|t| t.duration).unwrap_or_default();
-    let format = track.map_or("", |t| t.format.as_str());
+    let format = track.map(|t| t.format.as_str());
     let remote = external(cx);
     let output_changed = sound.initial || sound.signal.device != state.device;
     if !output_changed
-        && sound.signal.format == format
+        && sound.signal.format.as_deref() == format
         && sound.signal.duration == duration
         && sound.signal.delay == state.output.delay
         && sound.signal.external == remote
@@ -180,7 +180,7 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) {
     }
     sound.signal = Signal {
         device: state.device.clone(),
-        format: format.into(),
+        format: format.map(str::to_owned),
         duration,
         delay: state.output.delay,
         external: remote,

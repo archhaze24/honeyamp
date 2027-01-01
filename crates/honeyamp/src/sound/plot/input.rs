@@ -13,7 +13,7 @@ use honeyamp_core::{
 };
 
 use super::{SoundWindow, frequency, position};
-use crate::sound::Sound;
+use crate::sound::{Sound, pages::Control};
 
 #[derive(Clone, Copy)]
 pub(super) struct Handle {
@@ -88,7 +88,6 @@ impl Drag {
 
 #[derive(Clone, Copy)]
 pub(super) struct Slider {
-    pub index: usize,
     pub parameter: Parameter,
     pub linked: bool,
     pub left: f32,
@@ -149,9 +148,9 @@ impl Input {
         self.drag.get().is_some_and(|(epoch, _)| epoch == self.epoch)
     }
 
-    fn send(&self, index: usize, changes: &[(Parameter, f32)], finished: bool, cx: &mut App) {
+    fn send(&self, target: Control, changes: &[(Parameter, f32)], finished: bool, cx: &mut App) {
         if self.epoch == cx.global::<Sound>().session.drag_epoch {
-            self.view.update(cx, |view, cx| view.plot_edit(index, changes, finished, cx));
+            self.view.update(cx, |view, cx| view.plot_edit(target, changes, finished, cx));
         }
     }
 
@@ -159,12 +158,12 @@ impl Input {
         if event.click_count == 2 {
             self.drag.set(None);
             let reset = if handle.band.kind.uses_gain() { (Parameter::Gain, 0.) } else { (Parameter::Q, 1.) };
-            self.send(handle.index, &[reset], true, cx);
+            self.send(Control::Band(handle.index), &[reset], true, cx);
         } else {
             let mut drag = Drag { handle, surface, start: event.position, last: handle.band };
             let changes = drag.changes(event.position);
             self.drag.set(Some((self.epoch, Gesture::Band(drag))));
-            self.send(handle.index, &changes, false, cx);
+            self.send(Control::Band(handle.index), &changes, false, cx);
         }
         cx.stop_propagation();
     }
@@ -174,15 +173,19 @@ impl Input {
         if epoch != self.epoch {
             return;
         }
-        let (index, changes) = match &mut drag {
-            Gesture::Band(band) => (band.handle.index, position.map_or_else(Vec::new, |p| band.changes(p))),
-            Gesture::Slider(slider) => (slider.index, position.map_or_else(Vec::new, |p| slider.changes(p.x.into()))),
+        let (target, changes) = match &mut drag {
+            Gesture::Band(band) => {
+                (Control::Band(band.handle.index), position.map_or_else(Vec::new, |p| band.changes(p)))
+            }
+            Gesture::Slider(slider) => {
+                (Control::Field(slider.parameter), position.map_or_else(Vec::new, |p| slider.changes(p.x.into())))
+            }
         };
         if !finished {
             self.drag.set(Some((epoch, drag)));
         }
         if finished || !changes.is_empty() {
-            self.send(index, &changes, finished, cx);
+            self.send(target, &changes, finished, cx);
         }
     }
 
@@ -286,7 +289,7 @@ impl Input {
                         let q = clamp(Parameter::Q, ((before + delta) * 100.).round() / 100.);
                         if q != before {
                             last = Some((handle.index, q));
-                            scroll.send(handle.index, &[(Parameter::Q, q)], true, cx);
+                            scroll.send(Control::Band(handle.index), &[(Parameter::Q, q)], true, cx);
                         }
                         cx.stop_propagation();
                     }
@@ -391,8 +394,7 @@ mod tests {
 
     #[test]
     fn linked_pitch_drags_send_a_rate_and_manual_pitch_stays_independent() {
-        let mut slider =
-            Slider { index: 0, parameter: Parameter::Pitch, linked: true, left: 10., width: 200., value: 0. };
+        let mut slider = Slider { parameter: Parameter::Pitch, linked: true, left: 10., width: 200., value: 0. };
         assert_eq!(slider.thumb(), 110.);
         slider.value = honeyamp_core::audio::PlaybackSpeed::linked(1.25).pitch_semitones;
         assert!(slider.changes(slider.thumb()).is_empty());

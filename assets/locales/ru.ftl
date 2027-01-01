@@ -949,7 +949,18 @@ sound-confirm-delete = Удалить этот пресет?
 sound-reset = Сбросить
 sound-source = Трек
 sound-rate = Частота дискретизации
-sound-channels = Каналы
+sound-band-count = { $count ->
+    [one] { $count } полоса
+    [few] { $count } полосы
+    [many] { $count } полос
+   *[other] { $count } полосы
+    }
+sound-channel-count = { $count ->
+    [one] { $count } канал
+    [few] { $count } канала
+    [many] { $count } каналов
+   *[other] { $count } канала
+    }
 sound-buffer = Задержка вывода
 sound-protection = Защита от пиков
 command-eq = Открыть или настроить эквалайзер

@@ -938,7 +938,14 @@ sound-confirm-delete = Dieses Preset löschen?
 sound-reset = Zurücksetzen
 sound-source = Titel
 sound-rate = Abtastrate
-sound-channels = Kanäle
+sound-band-count = { $count ->
+    [one] { $count } Band
+   *[other] { $count } Bänder
+    }
+sound-channel-count = { $count ->
+    [one] { $count } Kanal
+   *[other] { $count } Kanäle
+    }
 sound-buffer = Ausgabeverzögerung
 sound-protection = Spitzenbegrenzung
 command-eq = Equalizer öffnen oder einstellen

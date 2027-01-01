@@ -145,15 +145,17 @@ impl SoundWindow {
         canvas(
             |_, _, _| (),
             move |_, _, window, _| {
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
+                window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && event.button == gpui::MouseButton::Left {
                         let _ = view.update(cx, |view, cx| {
                             view.keys = WindowKeys::default();
-                            view.scroll.cursor.reset();
+                            if !view.has_sheet() && !view.scroll.pointer {
+                                view.scroll.use_pointer();
+                                cx.notify();
+                            }
                             if let Some(browser) = &view.browser {
                                 browser.reset_cursor();
                             }
-                            view.finish_adjustment(false, cx);
                         });
                     }
                 });
@@ -204,6 +206,9 @@ impl SoundWindow {
             }
             return;
         }
+        if !self.has_sheet() && !mods.ctrl && !mods.cmd && !mods.alt {
+            self.scroll.pointer = false;
+        }
         if let Some(editor) = &self.editor {
             let value = match key {
                 Key::Enter if !event.is_held => Some(editor.text(cx)),
@@ -230,7 +235,11 @@ impl SoundWindow {
                 if !event.is_held {
                     self.compare(cx);
                 }
-            } else {
+            } else if key == Key::Char('z') && (mods.ctrl || mods.cmd) && !mods.shift && !mods.alt {
+                if !event.is_held {
+                    self.command(SoundCommand::Undo, cx);
+                }
+            } else if key == Key::Escape || !self.scroll.reveal_before_edit(event.is_held) {
                 self.adjust_key(stroke, event.is_held, cx);
             }
         } else if key == Key::Escape {

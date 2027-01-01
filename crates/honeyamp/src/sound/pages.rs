@@ -38,6 +38,10 @@ use Control::{Command, Field};
 const DYNAMICS: [Parameter; 5] =
     [Parameter::Threshold, Parameter::Ratio, Parameter::Attack, Parameter::Release, Parameter::Makeup];
 
+pub(super) fn band_count(count: usize) -> String {
+    honeyamp_i18n::format("sound-band-count", &[("count", count.into())])
+}
+
 pub(super) fn label(parameter: Parameter) -> &'static str {
     match parameter {
         Parameter::Preamp => tr("sound-preamp"),
@@ -133,10 +137,10 @@ fn rows(settings: &SoundSettings, selected: usize, page: SoundPage, width: f32) 
                 }
                 rows.push(strip);
                 let mut fields = vec![Control::Kind, Field(Parameter::Frequency)];
+                if width < 540. {
+                    rows.push(std::mem::take(&mut fields));
+                }
                 if band.kind.uses_gain() {
-                    if width < 540. {
-                        rows.push(std::mem::take(&mut fields));
-                    }
                     fields.push(Field(Parameter::Gain));
                 }
                 fields.push(Field(Parameter::Q));
@@ -526,6 +530,8 @@ mod tests {
         assert!(last.contains(&Control::Kind));
         assert!(last.contains(&Field(Parameter::Frequency)));
         assert!(!last.contains(&Field(Parameter::Gain)));
+        let narrow = rows(&settings, 0, SoundPage::Equalizer, 480.);
+        assert_eq!(neighbor(&narrow, &Field(Parameter::Frequency), Key::Down, 1), Some(Field(Parameter::Q)));
         assert!(!last.contains(&Command(SoundCommand::Remove)));
         settings.parametric.bands.resize(MAX_BANDS, Default::default());
         let full = order(&settings, MAX_BANDS - 1, SoundPage::Equalizer);

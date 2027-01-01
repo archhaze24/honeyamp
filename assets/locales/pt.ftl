@@ -941,7 +941,14 @@ sound-confirm-delete = Excluir esta predefinição?
 sound-reset = Restaurar
 sound-source = Faixa
 sound-rate = Taxa de amostragem
-sound-channels = Canais
+sound-band-count = { $count ->
+    [one] { $count } banda
+   *[other] { $count } bandas
+    }
+sound-channel-count = { $count ->
+    [one] { $count } canal
+   *[other] { $count } canais
+    }
 sound-buffer = Atraso de saída
 sound-protection = Proteção contra picos
 command-eq = Abrir ou ajustar o equalizador

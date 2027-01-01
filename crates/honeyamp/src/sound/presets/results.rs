@@ -48,6 +48,7 @@ pub(super) struct Results {
     pub current: String,
     pub device: String,
     query: String,
+    pub navigated: bool,
 }
 
 impl Results {
@@ -64,6 +65,7 @@ impl Results {
             current: String::new(),
             device: String::new(),
             query: String::new(),
+            navigated: false,
         };
         results.search(query);
         results
@@ -74,27 +76,44 @@ impl Results {
     pub fn sync(&mut self, data: &Data<'_>) -> bool {
         data.current.clone_into(&mut self.current);
         let mine_changed = self.mine != data.library.presets;
-        if mine_changed {
-            self.mine.clone_from(&data.library.presets);
-        }
         let loaded = self.loading && !data.loading;
         self.loading = data.loading;
         let models_changed = self.models.len() != data.models.len() || (loaded && self.models != data.models);
+        let recognize = models_changed || self.device != data.device;
+        if !mine_changed && !recognize {
+            return false;
+        }
+        // A late catalogue can insert device matches above a row the user
+        // chose. Keep that exact measurement or preset under Enter and Delete.
+        let previous = self.selected;
+        let choice = self.selected().and_then(|item| match item {
+            Item::Mine(i) if mine_changed => {
+                data.library.presets.iter().position(|p| p.name == self.mine[i].name).map(Item::Mine)
+            }
+            Item::Model(i) if models_changed => data.models.iter().position(|m| m == &self.models[i]).map(Item::Model),
+            _ => Some(item),
+        });
+        if mine_changed {
+            self.mine.clone_from(&data.library.presets);
+        }
         if models_changed {
             data.models.clone_into(&mut self.models);
         }
-        if models_changed || self.device != data.device {
+        if recognize {
             data.device.clone_into(&mut self.device);
             self.recognized =
                 self.models.iter().map(|m| !self.device.is_empty() && m.recognizes(&self.device)).collect();
-        } else if !mine_changed {
-            return false;
         }
         self.refresh();
+        if self.navigated {
+            let at = choice.and_then(|item| self.visible.iter().position(|&i| i == item));
+            self.select(at.unwrap_or(previous));
+        }
         true
     }
 
     pub fn search(&mut self, query: &str) {
+        self.navigated = false;
         self.query = query.trim().chars().take(MAX_QUERY_CHARS).collect();
         self.refresh();
     }
@@ -144,15 +163,17 @@ impl Results {
 
     pub fn step(&mut self, down: bool) {
         let last = self.visible.len().saturating_sub(1);
-        self.selected = match (down, self.selected) {
+        let next = match (down, self.selected) {
             (false, 0) => last,
             (false, i) => i - 1,
             (true, i) if i < last => i + 1,
             (true, _) => 0,
         };
+        self.select(next);
     }
 
     pub fn select(&mut self, index: usize) {
+        self.navigated = !self.visible.is_empty();
         self.selected = index.min(self.visible.len().saturating_sub(1));
     }
 
@@ -244,6 +265,16 @@ mod tests {
         let device = "Headphones (HX-400 Stereo)";
         let data = Data { library: &library, models: &models, loading: false, device, current: "" };
         let mut rows = Results::new("");
+        rows.sync(&Data { models: &[], loading: true, ..data });
+        rows.step(true);
+        assert_eq!(rows.selected(), Some(Item::BuiltIn(1)));
+        rows.sync(&data);
+        assert_eq!(rows.selected(), Some(Item::BuiltIn(1)));
+        rows.search("");
+        assert_eq!(rows.selected(), Some(Item::Model(1)));
+        rows.step(true);
+        rows.sync(&Data { device: "", ..data });
+        assert_eq!(rows.selected(), Some(Item::Model(2)));
         rows.sync(&data);
         assert_eq!(&rows.visible[..2], &[Item::Model(1), Item::Model(2)]);
         assert_eq!(rows.visible.last(), Some(&Item::Model(0)));
@@ -254,6 +285,35 @@ mod tests {
         assert!(matches!(rows.delete(), Action::Handled));
         rows.sync(&Data { loading: true, ..data });
         assert!(matches!(rows.choose(), Action::Handled));
+    }
+
+    #[test]
+    fn deleting_a_preset_keeps_the_choice_or_its_nearest_neighbor() {
+        let mut library = SoundLibrary::default();
+        for name in ["First", "Second", "Third", "Fourth"] {
+            let mut preset = built_in_presets().remove(0);
+            preset.name = name.to_string();
+            library.presets.push(preset);
+        }
+        let mut rows = Results::new("");
+        rows.filter = Filter::Mine;
+        let sync = |rows: &mut Results, library: &SoundLibrary| {
+            rows.sync(&Data { library, models: &[], loading: false, device: "", current: "" });
+        };
+        sync(&mut rows, &library);
+        rows.select(1);
+        library.presets.remove(0);
+        sync(&mut rows, &library);
+        assert!(matches!(rows.delete(), Action::Delete(name) if name == "Third"));
+        library.presets.remove(1);
+        sync(&mut rows, &library);
+        assert!(matches!(rows.delete(), Action::Delete(name) if name == "Second"));
+        library.presets.remove(0);
+        sync(&mut rows, &library);
+        assert!(matches!(rows.delete(), Action::Delete(name) if name == "Fourth"));
+        library.presets.clear();
+        sync(&mut rows, &library);
+        assert!(matches!(rows.delete(), Action::Handled));
     }
 
     #[test]

@@ -938,7 +938,12 @@ sound-confirm-delete = Bu ön ayar silinsin mi?
 sound-reset = Sıfırla
 sound-source = Parça
 sound-rate = Örnekleme hızı
-sound-channels = Kanallar
+sound-band-count = { $count ->
+   *[other] { $count } bant
+    }
+sound-channel-count = { $count ->
+   *[other] { $count } kanal
+    }
 sound-buffer = Çıkış gecikmesi
 sound-protection = Tepe koruması
 command-eq = Ekolayzırı aç veya ayarla

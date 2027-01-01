@@ -14,6 +14,7 @@ pub(super) fn short_window(window: &gpui::Window) -> bool {
 #[derive(Default)]
 pub(super) struct PageScroll {
     pub handle: ScrollHandle,
+    pub pointer: bool,
     pub cursor: honeyamp_ui::controls::Outline<Option<super::pages::Control>>,
     measured: Rc<Cell<Option<Row>>>,
     clipped_band: Rc<Cell<bool>>,
@@ -61,6 +62,12 @@ impl Row {
 }
 
 impl PageScroll {
+    pub fn use_pointer(&mut self) {
+        self.pointer = true;
+        self.cursor.reset();
+        self.revealed.set(false);
+    }
+
     pub fn reset(&self) {
         self.handle.set_offset(Default::default());
         self.revealed.set(false);
@@ -83,7 +90,7 @@ impl PageScroll {
     }
 
     pub fn follow_band(&self, strip: &ScrollHandle, index: usize) {
-        if self.measured.get().is_none() {
+        if !self.pointer && self.measured.get().is_none() {
             strip.scroll_to_item(index);
         }
     }
@@ -92,13 +99,14 @@ impl PageScroll {
         let clipped = self.clipped_band.clone();
         let scroll = self.handle.clone();
         let measured = self.measured.clone();
+        let pointer = self.pointer;
         canvas(
             move |bounds, window, _| {
                 let mask = window.content_mask().bounds;
                 clipped.set(band && (bounds.left() < mask.left() - px(0.5) || bounds.right() > mask.right() + px(0.5)));
                 let at = scroll.offset();
                 let row = Row::new(bounds, scroll.bounds(), at.y);
-                if measured.replace(Some(row)).is_none_or(|last| row.moved(last)) {
+                if measured.replace(Some(row)).is_none_or(|last| row.moved(last)) && !pointer {
                     let y = row.reveal(at.y, scroll.max_offset().y);
                     if (at.y - y).abs() > px(0.5) {
                         scroll.set_offset(point(at.x, y));

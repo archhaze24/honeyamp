@@ -17,6 +17,15 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion};
 use std::sync::Arc;
 
+fn continues_edit(focus: Option<&Control>, target: &Control, selected: usize) -> bool {
+    let band = |control: &Control| match control {
+        Control::Band(index) => Some(*index),
+        Control::Field(Parameter::Frequency | Parameter::Gain | Parameter::Q) => Some(selected),
+        _ => None,
+    };
+    focus == Some(target) || band(target).is_some_and(|index| focus.and_then(band) == Some(index))
+}
+
 impl SoundWindow {
     /// A command from another window can change what Enter would edit.
     pub(super) fn edit_interrupted(&self, sound: &Sound) -> bool {
@@ -33,8 +42,10 @@ impl SoundWindow {
                 None => return false,
             },
         };
-        let next = &sound.session.now;
-        output_changed || edit.interrupted(&self.settings, &next.settings, self.selected != next.selected)
+        let next = sound.session.audible();
+        output_changed
+            || (self.adjusting && !sound.session.previewing())
+            || edit.interrupted(&self.settings, &next.settings, self.selected != next.selected)
     }
 
     pub fn present(&mut self, request: Show, window: &mut Window, cx: &mut Context<Self>) {
@@ -74,6 +85,7 @@ impl SoundWindow {
         self.keys = Default::default();
         cx.global_mut::<Sound>().session.end_drag();
         self.dismissing = false;
+        self.choice_cursor.reset();
         let clock = Clock::global(cx);
         let now = clock.now();
         let start = if clock.reduce_motion() { 1. } else { 0. };
@@ -169,6 +181,11 @@ impl SoundWindow {
     }
 
     pub fn command(&mut self, command: SoundCommand, cx: &mut Context<Self>) {
+        self.download = None;
+        if self.adjusting && command == SoundCommand::Undo {
+            self.finish_adjustment(false, cx);
+            return;
+        }
         self.message = super::dispatch(command, cx).err().map(|error| error.to_string());
         self.sync(cx);
         cx.notify();
@@ -178,6 +195,14 @@ impl SoundWindow {
         if external(cx) {
             return;
         }
+        if self.adjusting && continues_edit(self.focus.as_ref(), &control, self.selected) {
+            // Clicking the current band or opening one of its fields keeps the audition.
+            if let Control::Field(p) = control {
+                self.edit(Edit::Exact(p), window, cx);
+            }
+            return;
+        }
+        self.finish_adjustment(false, cx);
         self.focus = Some(control.clone());
         match control {
             Control::Band(i) => self.command(SoundCommand::Select(i), cx),
@@ -202,33 +227,47 @@ impl SoundWindow {
         }
     }
 
-    pub fn plot_edit(&mut self, selected: usize, changes: &[(Parameter, f32)], finished: bool, cx: &mut Context<Self>) {
-        if self.editor.is_some() || self.browser.is_some() || self.modal.is_some() || external(cx) {
+    pub fn plot_edit(&mut self, target: Control, changes: &[(Parameter, f32)], finished: bool, cx: &mut Context<Self>) {
+        if self.has_sheet() || self.closing.is_some() || external(cx) {
             return;
         }
+        let selected = match target {
+            Control::Band(index) => index,
+            Control::Field(_) => self.selected,
+            _ => return,
+        };
+        if selected >= self.settings.eq().bands.len() {
+            return;
+        }
+        self.download = None;
+        self.scroll.use_pointer();
         let mut invalid = None;
-        let result = edit_session(cx, |session| {
-            session.drag(!finished, |s| {
-                // A preset change can remove the point before the final pointer event.
-                if selected >= s.settings.eq().bands.len() {
-                    return Ok(());
-                }
-                s.selected = selected;
-                for &(parameter, value) in changes {
-                    parameter
-                        .set(value)
-                        .ok_or_else(|| {
-                            invalid = Some(Edit::Exact(parameter).range_error());
-                            tr("sound-write-error")
-                        })?
-                        .edit(&mut s.settings, &mut s.selected)?;
-                }
-                Ok(())
-            })
-        });
+        let edit = |s: &mut super::session::Snapshot| {
+            s.selected = selected;
+            for &(parameter, value) in changes {
+                parameter
+                    .set(value)
+                    .ok_or_else(|| {
+                        invalid = Some(Edit::Exact(parameter).range_error());
+                        tr("sound-write-error")
+                    })?
+                    .edit(&mut s.settings, &mut s.selected)?;
+            }
+            Ok(())
+        };
+        let result = if self.adjusting && continues_edit(self.focus.as_ref(), &target, self.selected) {
+            self.digits.clear();
+            let result = cx.global_mut::<Sound>().session.adjust_with(edit);
+            if result.is_ok() && !changes.is_empty() {
+                super::send(cx);
+            }
+            result
+        } else {
+            edit_session(cx, |session| session.drag(!finished, edit))
+        };
         self.message = invalid.or_else(|| result.err().map(str::to_owned));
+        self.focus = Some(target);
         self.sync(cx);
-        self.focus = None;
         cx.notify();
     }
 
@@ -271,7 +310,14 @@ impl SoundWindow {
         };
         match self.entered(editor.mode, &value) {
             Ok(cmd) => {
-                self.command(cmd, cx);
+                if self.adjusting && matches!(editor.mode, Edit::Exact(_)) {
+                    match cx.global_mut::<Sound>().session.adjust(&cmd) {
+                        Ok(()) => self.finish_adjustment(true, cx),
+                        Err(error) => self.message = Some(error.into()),
+                    }
+                } else {
+                    self.command(cmd, cx);
+                }
                 if self.message.is_none() {
                     self.close_sheet(window, cx);
                 }
@@ -369,5 +415,28 @@ impl SoundWindow {
             }
             _ => Parameter::Gain,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_gesture_on_the_same_band_or_slider_continues_an_edit() {
+        let field = Control::Field;
+        let gain = field(Parameter::Gain);
+        let preamp = field(Parameter::Preamp);
+        let point = Control::Band(2);
+        for from in [&point, &gain] {
+            for to in [&point, &gain, &field(Parameter::Q), &field(Parameter::Frequency)] {
+                assert!(continues_edit(Some(from), to, 2));
+            }
+            assert!(!continues_edit(Some(from), &Control::Band(1), 2));
+            assert!(!continues_edit(Some(from), &preamp, 2));
+        }
+        assert!(continues_edit(Some(&preamp), &preamp, 2));
+        assert!(!continues_edit(Some(&preamp), &point, 2));
+        assert!(!continues_edit(None, &point, 2));
     }
 }

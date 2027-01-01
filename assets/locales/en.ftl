@@ -938,7 +938,14 @@ sound-confirm-delete = Delete this preset?
 sound-reset = Reset
 sound-source = Track
 sound-rate = Sample rate
-sound-channels = Channels
+sound-band-count = { $count ->
+    [one] { $count } band
+   *[other] { $count } bands
+    }
+sound-channel-count = { $count ->
+    [one] { $count } channel
+   *[other] { $count } channels
+    }
 sound-buffer = Output delay
 sound-protection = Peak protection
 command-eq = Open or adjust the equalizer

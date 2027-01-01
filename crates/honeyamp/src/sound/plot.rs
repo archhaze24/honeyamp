@@ -134,7 +134,7 @@ pub(super) fn slider(
         move |bounds, hitbox, window, _| {
             let left = f32::from(bounds.left()) + 8.;
             let width = (f32::from(bounds.size.width) - 16.).max(1.);
-            let slider = Slider { index: selected, parameter, linked, left, width, value };
+            let slider = Slider { parameter, linked, left, width, value };
             let center = point(px(slider.thumb()), bounds.center().y);
             let line = Bounds::new(point(px(left), center.y - px(1.5)), size(px(width), px(3.)));
             window.paint_quad(fill(line, palette.white(0.16)).corner_radii(px(1.5)));
@@ -354,7 +354,11 @@ pub(super) fn graphic(
                 .bg(palette.white(if hot { 0.045 } else { 0. }))
                 .hover(move |d| d.bg(palette.white(0.065)))
                 .when(!band.enabled, |d| d.opacity(0.52))
-                .on_click(cx.listener(move |view, _, _, cx| view.plot_edit(index, &[], true, cx)))
+                .on_click(
+                    cx.listener(move |view, _, _, cx| {
+                        view.plot_edit(super::pages::Control::Band(index), &[], true, cx)
+                    }),
+                )
                 .child(
                     div()
                         .font_weight(gpui::FontWeight::SEMIBOLD)

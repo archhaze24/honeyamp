@@ -935,7 +935,12 @@ sound-confirm-delete = このプリセットを削除しますか？
 sound-reset = リセット
 sound-source = 曲
 sound-rate = サンプルレート
-sound-channels = チャンネル数
+sound-band-count = { $count ->
+   *[other] { $count }バンド
+    }
+sound-channel-count = { $count ->
+   *[other] { $count }チャンネル
+    }
 sound-buffer = 出力遅延
 sound-protection = ピーク保護
 command-eq = イコライザーを開く、または調整する

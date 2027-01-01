@@ -236,6 +236,25 @@ pub(super) fn setting(name: &str, action: &str) -> Option<&'static ArgSpec> {
     })
 }
 
+/// Horizontal distance on the plot is the log of a frequency ratio. Prefer
+/// an interior gap on a tie so the first new point isn't against the edge.
+fn free_frequency(settings: &SoundSettings) -> f32 {
+    let (low, high) = Parameter::Frequency.range();
+    let mut edges = vec![low, high];
+    edges.extend(settings.parametric.bands.iter().map(|b| b.frequency_hz));
+    edges.sort_unstable_by(f32::total_cmp);
+    let mut widest = (low, low);
+    for pair in edges.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let ratio = b / a;
+        let best = widest.1 / widest.0;
+        if ratio > best || (ratio == best && widest.0 == low && b < high) {
+            widest = (a, b);
+        }
+    }
+    (widest.0 * widest.1).sqrt().round()
+}
+
 impl SoundCommand {
     pub fn name(&self) -> &'static str {
         use SoundCommand::*;
@@ -335,7 +354,7 @@ impl SoundCommand {
             Band(enabled) => settings.eq_mut().bands.get_mut(*selected).ok_or("Select a band first")?.enabled = enabled,
             Add(freq) => {
                 settings.add_band(honeyamp_audio::dsp::Band {
-                    frequency_hz: freq.map_or(1000., Amount::get),
+                    frequency_hz: freq.map_or_else(|| free_frequency(settings), Amount::get),
                     ..Default::default()
                 })?;
                 settings.mode = EqMode::Parametric;
@@ -412,6 +431,31 @@ impl SoundCommand {
 mod tests {
     use super::*;
     use crate::command::{Command, ParseError, parse, suggest};
+
+    #[test]
+    fn new_points_split_the_widest_log_gap_without_moving_existing_bands() {
+        let mut settings = SoundSettings::default();
+        let mut selected = 0;
+        for expected in [500., 2000., 40.] {
+            let previous = settings.parametric.bands.clone();
+            SoundCommand::Add(None).edit(&mut settings, &mut selected).unwrap();
+            assert_eq!(selected, previous.len());
+            assert_eq!(&settings.parametric.bands[..selected], &previous);
+            assert_eq!(settings.parametric.bands[selected].frequency_hz, expected);
+        }
+        let Command::Sound(explicit) = parse("eq add 300").unwrap() else { panic!() };
+        for _ in 0..2 {
+            explicit.edit(&mut settings, &mut selected).unwrap();
+            assert_eq!(settings.parametric.bands[selected].frequency_hz, 300.);
+        }
+        settings.parametric.bands.reverse();
+        while settings.parametric.bands.len() < MAX_BANDS {
+            SoundCommand::Add(None).edit(&mut settings, &mut selected).unwrap();
+            let bands = &settings.parametric.bands;
+            assert!(bands[..selected].iter().all(|b| b.frequency_hz != bands[selected].frequency_hz));
+        }
+        assert!(SoundCommand::Add(None).edit(&mut settings, &mut selected).is_err());
+    }
 
     #[test]
     fn sound_commands_round_trip() {

@@ -9,6 +9,7 @@ use super::{
     presets::Browser,
     scroll::PageScroll,
 };
+use crate::platform::media;
 use crate::preferences::{self, DIM, INK};
 use gpui::{
     ActivationPolicy, App, AppContext, Context, Div, FocusHandle, FontWeight, Render, Window,
@@ -28,7 +29,7 @@ use honeyamp_ui::{
     theme::{Frame, Theme, radius},
     tint::mix,
 };
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 pub(super) enum Show {
     Page(SoundPage),
@@ -84,12 +85,15 @@ pub(super) struct SoundWindow {
     pub settings: SoundSettings,
     pub rate: u32,
     pub duration: Duration,
+    pub waveform: Option<Arc<[f32]>>,
     pub selected: usize,
     pub preset: String,
     pub editor: Option<Editor>,
     pub browser: Option<Browser>,
     pub modal: Option<Modal>,
     pub index: usize,
+    pub choice_cursor: honeyamp_ui::controls::Outline<usize>,
+    info_return: Option<(Option<Control>, gpui::Point<gpui::Pixels>)>,
     pub message: Option<String>,
     pub download: Option<gpui::Task<()>>,
     pub output: Option<super::OutputInfo>,
@@ -225,6 +229,16 @@ impl SoundWindow {
         honeyamp_ui::debug::name_window(window, cx, "sound");
         honeyamp_ui::spectrum::observe(cx);
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<media::Media>(|view, cx| {
+            if view.page == SoundPage::Speed {
+                let next = media::visible_waveform(cx);
+                if view.waveform.as_ref().map(Arc::as_ptr) != next.as_ref().map(Arc::as_ptr) {
+                    view.waveform = next;
+                    cx.notify();
+                }
+            }
+        })
+        .detach();
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         // The same handlers read the live control on press and release.
@@ -268,12 +282,15 @@ impl SoundWindow {
             settings: SoundSettings::default(),
             rate: 48000,
             duration: Duration::ZERO,
+            waveform: None,
             selected: 0,
             preset: String::new(),
             editor: None,
             browser: None,
             modal: None,
             index: 0,
+            choice_cursor: Default::default(),
+            info_return: None,
             message: None,
             download: None,
             output: None,
@@ -294,6 +311,7 @@ impl SoundWindow {
         if self.closing.is_some() {
             return;
         }
+        self.download = None;
         if !window.is_maximized() && !window.is_fullscreen() {
             // The compositor adds its resize margins again when reopening.
             let scale = honeyamp_ui::ui_scale();
@@ -359,6 +377,7 @@ impl SoundWindow {
 
     pub fn page(&mut self, page: SoundPage, cx: &mut Context<Self>) {
         if self.page != page {
+            self.download = None;
             self.finish_adjustment(false, cx);
             cx.global_mut::<Sound>().session.end_drag();
             let clock = Clock::global(cx);
@@ -371,10 +390,23 @@ impl SoundWindow {
                 0.
             };
             self.transition = clock.tween_at(now, start, 1., Motion { seconds: 0.21, ..Motion::REFLOW });
+            let returning = self.page == SoundPage::Info && self.previous == page;
+            let saved = self.info_return.take();
+            if page == SoundPage::Info {
+                self.info_return = Some((self.focus.take(), self.scroll.handle.offset()));
+            }
             self.previous = self.page;
             self.page = page;
+            if page == SoundPage::Speed {
+                self.waveform = media::visible_waveform(cx);
+            }
             self.focus = None;
             self.scroll.reset();
+            if returning && let Some((focus, offset)) = saved {
+                self.focus = focus;
+                self.sync(cx);
+                self.scroll.handle.set_offset(offset);
+            }
         }
         self.message = None;
         cx.notify();
@@ -596,7 +628,7 @@ impl SoundWindow {
             .bg(p.accent_soft)
             .shadow(honeyamp_ui::theme::glow(p.accent_wash(0.20), 8., 0.));
         let session = &cx.global::<Sound>().session;
-        let (undo, redo) = (session.can_undo(), session.can_redo());
+        let (undo, redo) = (self.adjusting || session.can_undo(), !self.adjusting && session.can_redo());
         let compare = tr("sound-compare");
         let compare_width = label_width(&compare.into(), FontWeight::NORMAL, 12., window, cx);
         let show_label = space > compare_width + 92.;
@@ -691,17 +723,25 @@ impl SoundWindow {
         let signal = &cx.global::<Sound>().signal;
         let name = signal.name().to_owned();
         let known = signal.device.as_ref();
+        let eq_active = self.settings.eq_enabled && !self.comparing;
         let rows = [
-            ("sound-source", signal.format.clone()),
+            ("sound-source", signal.format.clone().unwrap_or_else(|| tr("ui-nothing-playing").into())),
             (
                 "sound-equalizer",
-                if self.settings.eq_enabled && !self.comparing {
-                    format!("{} · {} {}", self.preset, self.settings.eq().bands.len(), tr("sound-bands"))
+                if eq_active {
+                    format!("{} · {}", self.preset, pages::band_count(self.settings.eq().bands.len()))
                 } else {
                     tr("sound-bypassed").into()
                 },
             ),
-            ("sound-preamp", format!("{:+.1} dB", self.settings.eq().preamp_db)),
+            (
+                "sound-preamp",
+                if eq_active {
+                    format!("{:+.1} dB", self.settings.eq().preamp_db)
+                } else {
+                    tr("sound-bypassed").into()
+                },
+            ),
             (
                 "sound-compressor",
                 if self.settings.compressor.enabled && !self.comparing {
@@ -720,7 +760,11 @@ impl SoundWindow {
             (
                 "sound-rate",
                 known.map_or_else(String::new, |d| {
-                    format!("{} · {} {}", khz(d.sample_rate), d.channels, tr("sound-channels"))
+                    format!(
+                        "{} · {}",
+                        khz(d.sample_rate),
+                        honeyamp_i18n::format("sound-channel-count", &[("count", d.channels.into())])
+                    )
                 }),
             ),
             ("sound-buffer", known.map_or_else(String::new, |_| format!("{} ms", signal.delay.as_millis()))),
@@ -889,7 +933,9 @@ impl Render for SoundWindow {
                         .overflow_y_scroll()
                         // Leave the slide and each panel's shadow inside the scroll viewport.
                         .child(div().py(px(15.)).px(px(20.)).w_full().child(page))
-                        .child(self.scroll.cursor.overlay(self.focus.clone(), radius, width, color)),
+                        .when(!self.scroll.pointer, |d| {
+                            d.child(self.scroll.cursor.overlay(self.focus.clone(), radius, width, color))
+                        }),
                 )
         };
         if !self.fade.done(frame.now)

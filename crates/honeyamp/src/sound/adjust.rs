@@ -32,6 +32,7 @@ impl SoundWindow {
     }
 
     pub(super) fn begin_adjustment(&mut self, target: Control, cx: &mut Context<Self>) {
+        self.download = None;
         self.focus = Some(target);
         cx.global_mut::<Sound>().session.begin();
         self.sync(cx);
@@ -42,7 +43,10 @@ impl SoundWindow {
         if !self.adjusting {
             return;
         }
-        let Some(next) = cx.global_mut::<Sound>().session.take_preview() else {
+        // Esc or Enter can arrive before button-up on the same point.
+        let session = &mut cx.global_mut::<Sound>().session;
+        session.end_drag();
+        let Some(next) = session.take_preview() else {
             self.sync(cx);
             return;
         };

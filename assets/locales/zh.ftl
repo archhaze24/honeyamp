@@ -935,7 +935,12 @@ sound-confirm-delete = 要删除此预设吗？
 sound-reset = 重置
 sound-source = 曲目
 sound-rate = 采样率
-sound-channels = 声道数
+sound-band-count = { $count ->
+   *[other] { $count }个频段
+    }
+sound-channel-count = { $count ->
+   *[other] { $count }个声道
+    }
 sound-buffer = 输出延迟
 sound-protection = 峰值保护
 command-eq = 打开或调整均衡器

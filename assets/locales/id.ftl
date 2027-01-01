@@ -935,7 +935,12 @@ sound-confirm-delete = Hapus preset ini?
 sound-reset = Atur ulang
 sound-source = Lagu
 sound-rate = Laju sampel
-sound-channels = Kanal
+sound-band-count = { $count ->
+   *[other] { $count } pita
+    }
+sound-channel-count = { $count ->
+   *[other] { $count } kanal
+    }
 sound-buffer = Jeda keluaran
 sound-protection = Perlindungan puncak sinyal
 command-eq = Buka atau atur ekualiser

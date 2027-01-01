@@ -935,7 +935,12 @@ sound-confirm-delete = 이 프리셋을 삭제할까요?
 sound-reset = 초기화
 sound-source = 곡
 sound-rate = 샘플 레이트
-sound-channels = 채널 수
+sound-band-count = { $count ->
+   *[other] { $count }밴드
+    }
+sound-channel-count = { $count ->
+   *[other] { $count }채널
+    }
 sound-buffer = 출력 지연
 sound-protection = 피크 보호
 command-eq = 이퀄라이저 열기 또는 조정

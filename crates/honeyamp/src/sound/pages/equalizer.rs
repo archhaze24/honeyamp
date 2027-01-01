@@ -7,11 +7,12 @@ const TOOLBAR: f32 = 34.;
 const BAND_ROW: f32 = 31.;
 const GAP: f32 = 13.;
 
-fn plot_height(height: f32, mode: EqMode, narrow: bool, gain: bool) -> f32 {
+fn plot_height(height: f32, mode: EqMode, narrow: bool) -> f32 {
     match mode {
         EqMode::Graphic => 114. + (height - graphic_height(narrow)).max(0.) * 0.4,
         EqMode::Parametric => {
-            let fields = if narrow && gain { 132. } else { 62. };
+            // Picking up a different filter must not move the graph under the pointer.
+            let fields = if narrow { 132. } else { 62. };
             let preamp = if narrow { 66. } else { 33. };
             (height - TOOLBAR - BAND_ROW - 4. * GAP - fields - preamp).max(114.)
         }
@@ -27,8 +28,7 @@ impl Page<'_, '_> {
         let settings = &self.view.settings;
         let toolbar = self.eq_toolbar();
         let available = super::super::view::page_height(self.window);
-        let height =
-            plot_height(available, settings.mode, self.narrow(), settings.eq().bands[self.selected].kind.uses_gain());
+        let height = plot_height(available, settings.mode, self.narrow());
         let response = plot::equalizer(self.view, self.selected, height, self.window, self.cx);
         let body = self.body(GAP).child(toolbar).child(response);
         let body = if settings.mode == EqMode::Graphic {
@@ -192,8 +192,10 @@ impl Page<'_, '_> {
                     .child(icon(Icon::ChevronDown, 13., self.palette.text_2)),
             );
         let first = row(8.).child(filter).child(self.field(Parameter::Frequency));
-        if self.narrow() && band.kind.uses_gain() {
-            let second = row(8.).child(self.field(Parameter::Gain)).child(self.field(Parameter::Q));
+        if self.narrow() {
+            let second = row(8.)
+                .when(band.kind.uses_gain(), |d| d.child(self.field(Parameter::Gain)))
+                .child(self.field(Parameter::Q));
             column(8.).child(first).child(second)
         } else {
             first.when(band.kind.uses_gain(), |d| d.child(self.field(Parameter::Gain))).child(self.field(Parameter::Q))
@@ -245,14 +247,14 @@ mod tests {
         // inside the page padding. A band focus must not hide the presets.
         let controls = TOOLBAR + BAND_ROW + 2. * GAP;
         for height in [206., 218., 286., 406.] {
-            assert!(plot_height(height, EqMode::Parametric, true, true) + controls <= height);
+            assert!(plot_height(height, EqMode::Parametric, true) + controls <= height);
         }
-        assert_eq!(plot_height(406., EqMode::Graphic, false, true), 114.);
+        assert_eq!(plot_height(406., EqMode::Graphic, false), 114.);
     }
 
     #[test]
     fn wider_windows_give_space_to_curves_and_faders() {
-        let chart = |h, mode| plot_height(h, mode, false, true);
+        let chart = |h, mode| plot_height(h, mode, false);
         let extra = 460.;
         assert_eq!(chart(430. + extra, EqMode::Parametric) - chart(430., EqMode::Parametric), extra);
         let increase = chart(430. + extra, EqMode::Graphic) - chart(430., EqMode::Graphic);

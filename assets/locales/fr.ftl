@@ -941,7 +941,14 @@ sound-confirm-delete = Supprimer ce préréglage ?
 sound-reset = Réinitialiser
 sound-source = Morceau
 sound-rate = Fréquence d'échantillonnage
-sound-channels = Canaux
+sound-band-count = { $count ->
+    [one] { $count } bande
+   *[other] { $count } bandes
+    }
+sound-channel-count = { $count ->
+    [one] { $count } canal
+   *[other] { $count } canaux
+    }
 sound-buffer = Délai de sortie
 sound-protection = Protection contre les crêtes
 command-eq = Ouvrir ou régler l'égaliseur

@@ -656,7 +656,7 @@
       "trigger": "Press ge, choose ⋯ → Sound or run :eq.",
       "state": "Main window.",
       "response": "Sound opens separately. Parametric is on the left. New profiles use it with Auto off. The brackets beside the tabs switch pages. Move with h, j, k and l. Esc closes Sound without stopping playback.",
-      "check": "Resize Sound, reopen with ge and check the size. Check p and s appear only by their buttons. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns.",
+      "check": "Resize Sound, reopen with ge and check the size. Check p and s appear only by their buttons. Start an edit, close Sound and check that it was discarded. Press p. Connect Spotify as in R27. Presets closes. Disconnect and check that the preset returns.",
       "keys": "ge · :eq · [ ] · h j k l · p · Esc · ⌘/Ctrl+W",
       "commands": [
         "eq",
@@ -665,7 +665,7 @@
         "quit"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L105",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L109",
       "motion": "Reverse a tab change and a cursor move. The panel slides without clipping. One outline moves and resizes. Esc stays steady between Gain and Reset. Reduce Motion keeps the fade and skips travel.",
       "see": [
         "window",
@@ -680,13 +680,13 @@
       "trigger": "On Equalizer, press m for Graphic. Select Bands to set the count. Drag a slider or select it with h or l. Press Enter, change gain with j or k, then press Enter again.",
       "state": "Sound, Equalizer.",
       "response": "The curve follows the gain. The preamp stays put until you press A. Auto follows the combined curve down to −18 dB.",
-      "check": "Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l.",
+      "check": "Try 3 and 32 bands. Type 15 for Gain. Check the limits before and after Enter. Correct it to 12 with Backspace. Press R. Sliders and preamp read zero, Auto is off and the count stays put. Undo. At 150%, scroll sideways with Shift and the wheel. Return with h or l. Drag Preamp, press Enter and adjust with k. Only Preamp changes. Press Esc to undo the keyboard change.",
       "keys": "m · h l · Enter · j k · Esc · A · b · R",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L26",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages/equalizer.rs#L27",
       "motion": "Move a slider in both directions. The curve follows it. With Reduce Motion the curve changes without gliding into place."
     },
     {
@@ -695,14 +695,14 @@
       "title": "Edit a filter",
       "trigger": "In Parametric, press a to add a band. Press Enter on its point.",
       "state": "Sound, Equalizer.",
-      "response": "Use h and l for frequency, j and k for gain and J and K for Q. Hear the changes as the point moves. Press Esc to restore the starting values or Enter to keep all changes in one undo step.",
-      "check": "Compare a tap and a hold near 80 Hz and 8 kHz. Try a filter without gain. Toggle it with t. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact.",
+      "response": "A new point goes in the widest gap on the graph. Use h and l for frequency, j and k for gain and J and K for Q. Continue by dragging or scrolling on the same point. Press Esc to restore the starting values or Enter to save one undo step.",
+      "check": "Compare a tap and a hold near 80 Hz and 8 kHz. Try a filter without gain. Toggle it with t. Press R to restore five filters. Undo once. At 150%, drag a point and undo. Switch presets during a drag and check that the new curve stays intact. Try :eq add 300 in the main window. The new band stays at 300 Hz. Cancel a mixed edit before releasing the mouse.",
       "keys": "m · a · Enter · h j k l · J K · f · t · Del · Esc · R",
       "commands": [
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#equalizer",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L68",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/adjust.rs#L72",
       "motion": "Hold l past a nearby peak and reverse with h. The label and handle follow the curve together. Drag with the pointer. With Reduce Motion the graph jumps to the new value."
     },
     {
@@ -712,7 +712,7 @@
       "trigger": "Press ] for Dynamics, then c. Move from Threshold to Ratio with l. Press Enter to edit.",
       "state": "Play a song with steady bass. Press ge. Turn on EQ and start with compression off.",
       "response": "Moving between fields keeps the sound unchanged. Use j or k to adjust or type a value. Press Enter to keep it. Press o for Mono. Press B to compare without EQ and compression.",
-      "check": "On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Cancel an edit. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. The first arrow reveals a hidden field.",
+      "check": "On Dynamics, b leaves EQ alone. Enter 4 for Ratio. Threshold stays put. Edit Threshold, click Compare twice and check the draft. Cancel it. Press B and check the status on each tab. Press B again. Mono and speed stay the same. Press R to reset only the compressor. Undo. Scroll an edit out of view. The first arrow reveals the field without changing it.",
       "keys": "] · h j k l · Enter · Esc · c · B · o · R",
       "commands": [
         "compressor",
@@ -720,7 +720,7 @@
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#dynamics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L480",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/pages.rs#L484",
       "motion": "Toggle Compare twice in quick succession. The switch and status follow the change without moving the tabs. Reduce Motion shows each state immediately."
     },
     {
@@ -730,7 +730,7 @@
       "trigger": "Press n for Nightcore, then D for Daycore. Press D again.",
       "state": "Play a track with timed lyrics. Press ge and select Speed & pitch with [.",
       "response": "The effects link speed and pitch at 1.25× and 0.8×. Toggling the active effect restores the speed, pitch and link setting from before the first effect.",
-      "check": "Press c and b. Neither changes the sound. Try :tempo 0.5 and :pitch +5 before toggling. Check timing after seeking, pausing and skipping. Try Nightcore as a song ends. Toggle Remember with M. Restart with it off, then on. Press r. Nothing changes. Press R for normal speed and pitch.",
+      "check": "Press c and b. Neither changes the sound. Try :tempo 0.5 and :pitch +5 before toggling. Check timing after seeking, pausing and skipping. Try Nightcore as a song ends. Toggle Remember with M. Restart with it off, then on. Press r. Nothing changes. Press R for normal speed and pitch. Drag Pitch and type a value. Toggle the waveform in the player and check the preview updates without a keypress in Sound.",
       "keys": "[ · n · D · R · x · M",
       "commands": [
         "speed",
@@ -753,18 +753,18 @@
       "trigger": "Press p. Type warm. Use Ctrl+j or Ctrl+k to select Warm bass and press Enter. Press s.",
       "state": "Sound, Equalizer.",
       "response": "Save the EQ or all effects under a name of 1 to 128 characters. All effects also saves the compressor, Mono, speed and pitch. The name appears in Settings.",
-      "check": "Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved.",
+      "check": "Turn on Mono in Dynamics. Return to Equalizer and save all effects. Turn Mono off. Apply an EQ preset, then the saved preset. Only the latter should restore Mono. While naming a copy, change the curve in the player. The copy stays unsaved. Scroll the keyboard selection off screen. The first Enter reveals it, the second applies it.",
       "keys": "p · Ctrl+j · Ctrl+k · Enter · s · Tab · Delete · Esc",
       "commands": [
         "eq",
         "dsp"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L196",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/presets.rs#L227",
       "see": [
         "settings"
       ],
-      "motion": "Type a name and Tab to the list. Delete opens confirmation over the list. Esc keeps the search and selected row. Check the bin and confirm too. The background stays dim. Reduce Motion skips travel."
+      "motion": "Hold Ctrl+j and reverse with Ctrl+k. One highlight follows the selected preset. Both sides stay visible at the ends. Tab to the list and delete by key or bin. The background stays dim. Esc keeps the query and row. Reduce Motion skips travel."
     },
     {
       "id": "R35",
@@ -773,7 +773,7 @@
       "trigger": "Connect recognized headphones. Click Preview or press gE.",
       "state": "An unassigned output or the preset list.",
       "response": "The suggestion stays for 30 seconds. After it disappears, gE still previews the match for the current output. With no match, it opens AutoEq search. Only Apply changes playback.",
-      "check": "Dismiss with Esc and check that a dialog gets Esc first. Try gE after timeout and after switching outputs. Check a late reply, denied access, Data Saver and a cached profile offline.",
+      "check": "Dismiss with Esc and check that a dialog gets Esc first. Try gE after timeout and after switching outputs. Switch to Dynamics before a preview loads. A late reply must leave Enter with the current field. Try denied access, Data Saver and a cached profile offline.",
       "keys": "gE · Esc · p · Enter",
       "commands": [
         "eq"
@@ -798,7 +798,7 @@
         "eq"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L173",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/session.rs#L181",
       "motion": "Switch outputs as the number field opens. It fades away. With Reduce Motion it closes immediately."
     },
     {
@@ -807,7 +807,7 @@
       "title": "Check the signal path",
       "trigger": "Press ge in the player. Press i or click the output name in Sound.",
       "state": "Play a local file at low volume. For the hum check, use a 50 Hz tone. Open a terminal in a folder listed in Settings → Library → Music folders. With FFmpeg installed, run `ffmpeg -f lavfi -i sine=frequency=50:duration=120 -n hum.wav`. Run `:rescan` in honeyamp and play hum.wav.",
-      "response": "Check the format, effects, automatic limiter, output rate, channels and delay. Press Esc to return to the last tab.",
+      "response": "Check the format, effects, automatic limiter, output rate, channel count and delay. With no track loaded, Track reads Nothing playing. Press Esc to return to the same control and scroll position.",
       "check": "Use j and k to scroll. At 150% interface scale, End shows delay and Home the format. Change the default output in your system sound settings while paused and while playing. Listen for skips or volume jumps. If playback pauses, resume it. For the tone, press Esc once in Sound to show the equalizer. Check that you can hear the tone on both outputs. If the top of Sound shows Remove assignment, that output has its own EQ. On that output, repeat the filter setup below. Turn on the EQ, click Parametric and press a. Choose Notch under Filter. Click Frequency, type 50 and press Enter. Set Q to 12 the same way for a narrow cut. The tone should disappear. Click the main window, type `:tempo 1.5` and press Enter. Run `:tempo 1` to return to normal speed. Repeat the two commands, this time switching outputs between them. The tone should stay silent in both tests. Open Sound with `:eq` and remove the test filter on each output.",
       "keys": "i · j k · Home · End · Esc",
       "commands": [
@@ -817,8 +817,8 @@
         "rescan-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sound",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L689",
-      "motion": "Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path."
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L721",
+      "motion": "Check the dim corner gradients with grey and coloured accents at 100% and 150%. They should stay smooth and still. Press b or c. Neither should change the signal path. Return with i to the same control and scroll position. While comparing, check that Preamp shows Bypassed."
     },
     {
       "id": "R38",
@@ -826,7 +826,7 @@
       "title": "Exchange a preset",
       "trigger": "Press `p`. Use Tab to reach Export, then Enter. Choose Equalizer only. Export twice to a new folder, first as Test.txt and then as Test.json.",
       "state": "In the main window run `:eq preset Afterglow`, then `:eq`. In Sound, press `s`, choose Equalizer only and save as Amber.",
-      "response": "Use `p` → Import to preview either file. Test.txt shows Test and Test.json shows Amber. Apply saves a preset and changes the sound. Esc cancels.",
+      "response": "Use `p` → Import to preview each file. Test.txt shows Test and Test.json shows Amber. Check the band count and preamp. Apply saves a preset and changes the sound. Esc cancels.",
       "check": "Copy both files elsewhere. Change Gain on the first band and replace only Test.json. Compare with the copies in a text editor. Only Test.json should differ. Update its copy. Preview Test.json and press Esc. Import Test.txt and choose Apply. Both files should now match their copies. Press `p` and select Amber to restore its saved gain. If another output has its own EQ, switch to it in system settings during preview. Cancel and check that its assigned EQ stays active. Export must never replace sound.json, the file that stores all presets.",
       "keys": "p · Tab · Enter",
       "commands": [
@@ -873,7 +873,7 @@
         "ui-scale"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#presets-and-headphones",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L753",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/sound/view.rs#L797",
       "see": [
         "settings"
       ],

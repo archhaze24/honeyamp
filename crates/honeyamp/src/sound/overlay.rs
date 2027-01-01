@@ -123,10 +123,9 @@ impl SoundWindow {
             Modal::Delete(name) => panel = panel.child(div().truncate().text_color(p.text_2).child(name.clone())),
             Modal::Preview(preset) => {
                 let line = format!(
-                    "{} · {} {} · {} {} dB",
+                    "{} · {} · {} {} dB",
                     if preset.chain.is_some() { tr("sound-chain") } else { tr("sound-eq-only") },
-                    tr("sound-bands"),
-                    preset.eq.bands.len(),
+                    super::pages::band_count(preset.eq.bands.len()),
                     tr("sound-preamp"),
                     preset.eq.preamp_db
                 );
@@ -156,7 +155,8 @@ impl SoundWindow {
             .rounded(px(radius::ROW))
             .cursor_pointer()
             .border_1()
-            .border_color(if active { p.accent } else { p.white(0.02) })
+            .border_color(p.white(0.02))
+            .when(active, |d| d.child(self.choice_cursor.marker()))
             .text_color(if active { p.accent_soft } else { p.text })
             .flex()
             .items_center()
@@ -169,6 +169,6 @@ impl SoundWindow {
             .on_click(cx.listener(move |v, _, window, cx| v.choose(index, window, cx)));
             panel = panel.child(button);
         }
-        (410., panel)
+        (410., panel.child(self.choice_cursor.overlay(self.index, radius::ROW, 1., p.accent)))
     }
 }

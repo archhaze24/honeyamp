@@ -147,35 +147,39 @@ Use `h` or `j` to lower it and `k` or `l` to raise it. Hold a key to move faster
 To enter a value directly, start typing on the number without pressing Enter first.
 If it falls outside the limits, use Backspace to correct it.
 Press Enter to keep the change or Esc to cancel.
-Press Esc again to close Sound. Closing the window discards an unfinished edit and keeps the track playing. Your equalizer (EQ) settings carry over to the next track.
+Dragging a point or slider saves the change as you go. If you started editing it with the keyboard,
+you can continue with the mouse and still press Enter to save or Esc to cancel the whole edit.
+Press Esc again to close Sound. Closing the window discards an unfinished edit and keeps the track playing. honeyamp remembers your equalizer (EQ) settings when you quit, even without a named preset.
 
 To switch presets without opening Sound, use **Settings → Audio → Preset**.
-On **Equalizer**, press `s` to save your edits before choosing another preset.
+On **Equalizer**, press `s` to [save a preset](#presets-and-headphones) before trying another.
 
 Sound affects only audio that honeyamp plays. If you [control Spotify](#playback-on-another-device),
 use Spotify's own sound settings, even when both apps use the same headphones.
 
 Before choosing **Use player controls**, press Enter to confirm a number or choose **Apply**
-in a preview. Switching to Spotify cancels unfinished keyboard edits. Dragging a slider with the mouse
-applies the change immediately.
+in a preview. Switching to Spotify cancels unfinished keyboard edits.
 
 To disconnect, run `:stop` in the main window or click × in its playback bar. The controls in Sound return automatically.
 Press Space in the main window to resume your local queue.
 
 ### Equalizer
 
-On first use, **Parametric** has five filters at 0 dB. They leave the sound unchanged. Press `m` to switch to **Graphic** or back.
+The EQ is off on first use. Changing a band's gain, frequency or Q turns it on.
+**Parametric** starts with five bands at 0 dB, so the sound is unchanged. Each point controls a filter for one band.
+Press `m` for **Graphic** if you prefer sliders at fixed frequencies. Press it again to switch back.
 
 **Graphic** gives you 3 to 32 sliders. Raise the sliders on the left for more bass or on the right
 for more treble. To change the count, select **Bands**, type a number and press Enter.
 On the slider row, choose a band with `h` or `l`. Press Enter, use `j` or `k` to make that range
 quieter or louder and press Enter again. For an exact change, select **Gain** and type the number of decibels.
 
-**Parametric** lets you place up to 32 filters on the graph. Press `a` to add one.
+**Parametric** lets you place up to 32 filters on the graph. Click **+** or press `a` to add one in the widest gap on the graph. The bin removes the selected point.
+For a point at 300 Hz, run `:eq add 300` in the main window.
 Click a point and choose its type under **Filter**. Drag sideways to change frequency or vertically to change gain
 where the filter supports it. For more bass, try a **Low shelf** at 100 Hz with +2 dB.
 To soften a narrow range, try a **Bell** and lower its gain. Scroll over the point
-to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value.
+to change **Q**. A higher Q narrows the affected range. Click a number to enter an exact value. Click **Apply** to keep it or click outside the dialog to cancel.
 To tame harsh treble, try a **High shelf** at 5 kHz with −2 dB. A shelf changes one end of the range
 by a fixed amount. A cut rolls off more and more of that end. Try **Low cut** for rumble, **High cut**
 for hiss or **Notch** to remove a single ringing frequency.
@@ -185,8 +189,8 @@ keeps both sets for that output. Loading an EQ preset selects its mode and leave
 Keyboard focus starts on the band row below the graph. Use `j` or `k` to return to it.
 Select a point with `h` or `l`. Press `f` for the filter menu. Choose a type with `j` or `k` and press Enter.
 Press Enter on the point to move it on the graph. Use `h` and `l` for frequency, `j` and `k` for gain
-and `J` and `K` to widen or narrow the affected range. Press Enter to keep the whole move as one edit
-or Esc to put the point back.
+and `J` and `K` to widen or narrow the affected range. You can keep moving the same point with the mouse
+or scroll over it to adjust Q. Press Enter to keep the whole move as one edit or Esc to put the point back.
 Each horizontal step covers more Hz at higher frequencies.
 For an exact value, move down to the field under the graph. Type `5000` in **Frequency** for 5 kHz.
 
@@ -207,13 +211,14 @@ For a +4 dB peak, the preamp drops to −4 dB. Press `A` again to keep that leve
 
 After accepting or cancelling an edit, press `b` to toggle EQ, including its preamp. The button next to the reset arrow shows **EQ On** or **EQ Off**.
 The volume can change when you do this.
-Press `B` to compare with EQ and compression off, even while adjusting a band.
+Click **Compare** or press `B` to hear the song without EQ or compression, even while adjusting a band.
 **EQ and compressor off** appears at the top of Sound during comparison.
 Press `B` again to hear your settings, including the value you are trying out. Mono, speed and pitch stay as you set them.
 Press Enter to keep the edit. Closing Sound ends comparison and discards any unfinished edit.
 
 To compare with your previous EQ settings and keep compression on, accept the edit first.
-Undo one edit at a time with Ctrl+Z or Command+Z, then redo with Ctrl+Y or Command+Shift+Z.
+Undo one edit at a time with Ctrl+Z or Command+Z. During an unfinished edit this cancels only that edit.
+Redo a saved change with Ctrl+Y or Command+Shift+Z.
 
 ### Dynamics
 
@@ -232,8 +237,21 @@ It releases gradually to keep a sustained bass note from changing volume between
 
 ### Presets and headphones
 
-On the **Equalizer** tab in [Sound](#sound), press `p` to search built-in and saved presets.
+On **Equalizer**, click the disk icon next to the preset name or press `s`.
+Click **Equalizer only** or **All effects**, or choose with `j` or `k` and press Enter.
+Type a name of 1 to 128 characters on one line, without tabs. Click **Save preset** or press Enter.
+Both choices save the current EQ mode, preamp level and **Auto** setting.
+To save both EQ modes, switch with `m` and save the other under a different name.
+**All effects** also restores the compressor, Mono, speed, pitch and whether speed and pitch are linked.
+It remembers whether the EQ and compressor were on.
+**Equalizer only** turns on the EQ and leaves the other effects alone.
+Editing a loaded preset leaves the saved copy intact. Save under the same name with different settings
+and honeyamp adds a number, as in **Warm bass (2)**. Saving an identical copy twice adds no duplicate.
+To reuse the exact name, delete the old preset first. Deleting it leaves the current sound in place.
+
+On **Equalizer**, click the preset name above the graph or press `p`. Click a built-in or saved preset to apply it.
 Use `Ctrl+j` and `Ctrl+k` to move down and up the results while typing. Press Enter to apply a preset or Esc to close the list.
+If you scroll the selected preset out of view, the first Enter brings it back. Press Enter again to apply it.
 [AutoEq](https://github.com/jaakkopasanen/AutoEq)
 uses headphone measurements to suggest a correction for each model. In the main window, run `:settings`
 and allow network access under **Network**. Back in **Equalizer**, press `p`, use Tab to reach
@@ -269,17 +287,8 @@ in system settings. Click the main window and press Space to resume.
 If you changed the shared EQ for your headphones, assign it to them before switching outputs
 or quitting. The other unassigned outputs get the EQ you had when you switched to the headphones.
 **Remove assignment** or `d` switches back to the shared EQ and discards edits for this output.
-Save a preset first to keep your edits. Each preset saves one EQ mode, so save twice if you edited both.
+Save a preset first to keep your edits.
 All outputs share the compressor, Mono, speed and pitch.
-
-On **Equalizer**, press `s`. Use `j` or `k` to choose **Equalizer only** or **All effects** and press Enter.
-Type a name of 1 to 128 characters on one line, without tabs, then press Enter.
-Both choices save the preamp level and its **Auto** setting.
-**All effects** also restores the compressor, Mono, speed, pitch and the link between them.
-It remembers whether the EQ and compressor were on.
-**Equalizer only** turns on the EQ and leaves the other effects alone.
-If the name already belongs to different settings, honeyamp adds a number, as in **Warm bass (2)**.
-To reuse the exact name, delete the old preset first. Deleting it leaves the current sound in place.
 
 After applying a preset, undo the sound change with Ctrl+Z or Command+Z.
 To delete a saved preset, press `p`, search for it and press Tab until the outline reaches the result.

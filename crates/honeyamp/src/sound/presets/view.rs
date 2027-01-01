@@ -8,6 +8,7 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::{Kbd, Tooltip, button_surface, focus_fade, palette},
     icon::{Icon, icon},
+    motion::Clock,
     theme::{radius, tabular, text},
     tint::{Palette, mix},
 };
@@ -100,7 +101,28 @@ impl Browser {
             };
             list = list.flex().items_center().justify_center().text_color(p.text_2).child(label);
         } else {
-            list = list.child(
+            let clock = Clock::global(cx);
+            let slide = self.motion.sample(clock, clock.now(), window.scale_factor());
+            if slide.is_some() {
+                honeyamp_ui::debug::animate(window, cx, "preset list");
+            }
+            // Keep one highlight in the viewport even when the new row is still
+            // outside the range mounted by the virtual list.
+            let y = self.results.selected as f32 * ROW + f32::from(self.motion.handle.offset().y);
+            let highlight = div()
+                .absolute()
+                .top(px(y + slide.unwrap_or_default() + 1.))
+                .w_full()
+                .h(px(ROW - 2.))
+                .rounded(px(radius::ROW))
+                .bg(p.accent_wash(0.12))
+                // The layout rounds the inset before the outline expands it.
+                // Keep both sides inside the list's clip at fractional scales.
+                .border(px(2.))
+                .border_color(p.white(0.))
+                .when(self.focus == Focus::List, |d| d.child(self.cursor.marker()));
+            let wheel = self.motion.clone();
+            list = list.relative().child(highlight).child(
                 uniform_list(
                     "preset-results",
                     count,
@@ -110,6 +132,7 @@ impl Browser {
                     }),
                 )
                 .track_scroll(&self.scroll)
+                .on_scroll(move |_, _, _| wheel.stop())
                 .size_full(),
             );
         }
@@ -129,7 +152,7 @@ impl Browser {
             .child(list)
             .child(self.footer(p, window, cx))
             .child(self.cursor.overlay(
-                (self.focus, matches!(self.focus, Focus::List | Focus::Delete).then_some(self.results.selected)),
+                (self.focus, (self.focus == Focus::Delete).then_some(self.results.selected)),
                 if self.focus == Focus::Search { radius::COVER_SMALL } else { radius::ROW },
                 1.5,
                 p.accent,
@@ -241,8 +264,7 @@ impl Browser {
         let results = &self.results;
         let item = *results.visible.get(index)?;
         let selected = index == results.selected;
-        let amount = focus_fade(("preset-selected", index), selected, window, cx);
-        let title_color = mix(p.text, p.accent_soft, amount);
+        let title_color = if selected { p.accent_soft } else { p.text };
         let preview = |preset: &super::Preset, source: Filter| {
             let mode = if preset.mode == EqMode::Graphic { tr("sound-graphic") } else { tr("sound-parametric") };
             let mut info = format!("{} · {mode}", source.label());
@@ -298,20 +320,14 @@ impl Browser {
                     if browser.results.visible.get(index) != Some(&item) {
                         return;
                     }
+                    browser.motion.stop();
                     browser.results.select(index);
                     let action = browser.results.choose();
                     view.browser_action(action, window, cx);
                 }))
             });
-        let mut result = row(3.)
-            .w_full()
-            .h_full()
-            .rounded(px(radius::ROW))
-            .bg(p.accent_wash(0.12 * amount))
-            .border(px(1.5))
-            .border_color(p.white(0.))
-            .when(selected && self.focus == Focus::List, |d| d.child(self.cursor.marker()))
-            .child(choice);
+        let mut result =
+            row(3.).w_full().h_full().rounded(px(radius::ROW)).border(px(1.5)).border_color(p.white(0.)).child(choice);
         if let Item::Mine(i) = item {
             let name = results.mine[i].name.clone();
             result = result.child(

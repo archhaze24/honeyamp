@@ -5,7 +5,7 @@ mod results;
 mod view;
 
 use gpui::{
-    Context, Entity, FocusHandle, Focusable, KeyDownEvent, ScrollStrategy, UniformListScrollHandle, Window, prelude::*,
+    Context, Entity, FocusHandle, Focusable, KeyDownEvent, UniformListScrollHandle, Window, point, prelude::*, px,
 };
 use honeyamp_core::{
     command::{Command, Direction},
@@ -14,7 +14,11 @@ use honeyamp_core::{
     sound::{Preset, SoundLibrary, autoeq::Model},
 };
 use honeyamp_i18n::tr;
-use honeyamp_ui::text_input::{TextInput, TextInputEvent};
+use honeyamp_ui::{
+    menu_scroll::MenuScroll,
+    motion::Clock,
+    text_input::{TextInput, TextInputEvent},
+};
 
 use super::SoundWindow;
 use crate::{app, keyseq};
@@ -42,6 +46,12 @@ pub(super) enum Action {
 
 const ROW: f32 = 52.;
 
+fn visible_offset(selected: usize, count: usize, height: f32, target: f32) -> f32 {
+    let top = selected as f32 * ROW;
+    let limit = (count as f32 * ROW - height).max(0.);
+    target.max(top + ROW - height).min(top).clamp(0., limit)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Focus {
     Search,
@@ -59,6 +69,7 @@ pub(super) struct Browser {
     handle: FocusHandle,
     focus: Focus,
     scroll: UniformListScrollHandle,
+    motion: MenuScroll,
     cursor: honeyamp_ui::controls::Outline<(Focus, Option<usize>)>,
     height: f32,
     results: Results,
@@ -98,11 +109,15 @@ impl Browser {
         })
         .detach();
         window.focus(&input.read(cx).focus_handle(cx), cx);
+        let motion = MenuScroll::default();
+        let scroll = UniformListScrollHandle::new();
+        scroll.0.borrow_mut().base_handle = motion.handle.clone();
         Self {
             input,
             handle: cx.focus_handle(),
             focus: Focus::Search,
-            scroll: UniformListScrollHandle::new(),
+            scroll,
+            motion,
             cursor: Default::default(),
             height: 0.,
             results: Results::new(query),
@@ -126,23 +141,39 @@ impl Browser {
         self.cursor.reset();
     }
 
+    fn offset(&self) -> f32 {
+        visible_offset(self.results.selected, self.results.visible.len(), self.height, self.motion.target())
+    }
+
     fn reveal(&self) {
-        if !self.results.visible.is_empty() {
-            self.scroll.scroll_to_item(self.results.selected, ScrollStrategy::Nearest);
-        }
+        let offset = self.offset();
+        self.motion.stop();
+        self.motion.handle.set_offset(point(px(0.), px(-offset)));
     }
 
     fn hidden(&self) -> bool {
-        let scroll = self.scroll.0.borrow();
-        let top = self.results.selected as f32 * ROW + f32::from(scroll.base_handle.offset().y);
-        let height = f32::from(scroll.base_handle.bounds().size.height);
-        height >= ROW && (top < -0.5 || top + ROW > height + 0.5)
+        (self.offset() - self.motion.target()).abs() > 0.5
+    }
+
+    fn follow(&mut self, from: usize, window: &mut Window, cx: &mut Context<SoundWindow>) {
+        if self.results.visible.is_empty() {
+            return;
+        }
+        let clock = Clock::global(cx);
+        self.motion.follow(from as f32 * ROW, self.results.selected as f32 * ROW, self.offset(), clock, clock.now());
+        if self.focus != Focus::Search {
+            self.focus(Focus::List, window, cx);
+        }
+        cx.notify();
     }
 
     fn focus(&mut self, focus: Focus, window: &mut Window, cx: &mut Context<SoundWindow>) {
         self.focus = focus;
         if matches!(focus, Focus::List | Focus::Delete) {
-            self.reveal();
+            self.results.navigated = true;
+            if self.hidden() {
+                self.reveal();
+            }
         }
         self.restore_focus(window, cx);
         cx.notify();
@@ -200,18 +231,14 @@ impl Browser {
         cx: &mut Context<SoundWindow>,
     ) -> Option<Action> {
         let typing = self.focus == Focus::Search;
+        let from = self.results.selected;
         let (stroke, _) = keyseq::read(&event.keystroke, keyseq::layout(cx), typing)?;
         let mods = stroke.modifiers;
         let key = stroke.key;
         if mods.ctrl || mods.alt || mods.cmd {
             let direction = result_move(&app::state(cx).config.keymap, stroke)?;
             self.results.step(direction == Direction::Down);
-            if typing || self.results.visible.is_empty() {
-                self.reveal();
-                cx.notify();
-            } else {
-                self.focus(Focus::List, window, cx);
-            }
+            self.follow(from, window, cx);
             return Some(Action::Handled);
         }
         match key {
@@ -243,19 +270,16 @@ impl Browser {
                 if matches!(key, Key::Up | Key::Down) {
                     self.results.step(key == Key::Down);
                 } else {
-                    let delta = if key == Key::PageUp { -5 } else { 5 };
+                    let page = (self.height / ROW).max(1.) as isize;
+                    let delta = if key == Key::PageUp { -page } else { page };
                     self.results.select(self.results.selected.saturating_add_signed(delta));
                 }
-                if typing {
-                    self.reveal();
-                } else if !self.results.visible.is_empty() {
-                    self.focus(Focus::List, window, cx);
-                }
+                self.follow(from, window, cx);
             }
             _ if typing => return None,
             Key::Home | Key::End if !self.results.visible.is_empty() => {
                 self.results.select(if key == Key::Home { 0 } else { usize::MAX });
-                self.focus(Focus::List, window, cx);
+                self.follow(from, window, cx);
             }
             Key::Left | Key::Right => self.focus(self.tab(key == Key::Left), window, cx),
             Key::Delete | Key::Backspace if matches!(self.focus, Focus::List | Focus::Delete) && !event.is_held => {
@@ -276,6 +300,22 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_reverses_at_the_pending_offset_and_reclamps_after_a_resize_or_search() {
+        let height = 5. * ROW;
+        let mut offset = 0.;
+        for i in 0..15 {
+            offset = visible_offset(i, 20, height, offset);
+            assert_eq!(offset, (i as f32 - 4.).max(0.) * ROW);
+        }
+        assert_eq!(visible_offset(13, 20, height, offset), offset);
+        assert_eq!(visible_offset(9, 20, height, offset), 9. * ROW);
+        assert_eq!(visible_offset(14, 20, ROW, offset), 14. * ROW);
+        assert_eq!(visible_offset(10, 11, height, offset), 6. * ROW);
+        assert_eq!(visible_offset(0, 0, height, offset), 0.);
+        assert_eq!(visible_offset(0, 3, height, offset), 0.);
+    }
 
     #[test]
     fn search_movement_uses_the_popup_bindings_and_respects_text_entry() {

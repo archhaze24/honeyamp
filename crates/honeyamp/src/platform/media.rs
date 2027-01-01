@@ -82,6 +82,11 @@ struct State {
 }
 
 impl State {
+    fn peaks(&self) -> Option<Arc<[f32]>> {
+        let current = self.snapshot.track.as_ref()?.id;
+        self.waveform.as_ref().filter(|(entry, _)| entry.0 == current).map(|(_, peaks)| peaks.clone())
+    }
+
     // Volume, position and output latency can change many times between
     // tracks. Search the rows only when the queue or its successor changes.
     fn update_next(&mut self, queue: &Arc<QueueView>, entry: Option<EntryId>) -> bool {
@@ -376,6 +381,16 @@ pub(crate) fn displayed_track(cx: &App) -> Option<u64> {
     held.external.as_ref().unwrap_or(&held.snapshot).track.as_ref().map(|track| track.id)
 }
 
+/// Sound shows the same waveform as the seek bar, even when it arrives after
+/// the track starts. Other media updates do not change these samples.
+pub(crate) fn visible_waveform(cx: &App) -> Option<Arc<[f32]>> {
+    let state = cx.try_global::<Media>()?.state.borrow();
+    if state.external.is_some() || !state.waveform_shown {
+        return None;
+    }
+    state.peaks().filter(|peaks| !peaks.is_empty())
+}
+
 /// What the panel shows now, or `None` before the media controls are installed.
 pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
     let held = cx.try_global::<Media>()?.state.borrow();
@@ -397,7 +412,7 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
     }
     let cover = held.cover.as_ref().filter(|(album, _)| Some(*album) == held.album).map(|(_, image)| image.clone());
     let current = held.snapshot.track.as_ref().map(|track| track.id);
-    let peaks = held.waveform.as_ref().filter(|(entry, _)| Some(entry.0) == current).map(|(_, peaks)| peaks.clone());
+    let peaks = held.peaks();
     let links = held
         .links
         .as_ref()

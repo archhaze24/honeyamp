@@ -87,10 +87,7 @@ impl Page<'_, '_> {
         let speed = settings.speed.tempo;
         let [shown] = plot::follow("speed-duration", [speed], self.window, self.cx);
         let adjusted = if settings.linked { tr("sound-linked") } else { tr("sound-adjusted") };
-        let peaks = crate::platform::media::now_showing(self.cx)
-            .filter(|m| m.waveform_shown)
-            .and_then(|m| m.peaks)
-            .filter(|peaks| !peaks.is_empty());
+        let peaks = &self.view.waveform;
         let line = |name, duration, fraction, color| {
             row(12.)
                 .w_full()

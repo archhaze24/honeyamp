@@ -100,9 +100,17 @@ impl Session {
     }
 
     pub fn adjust(&mut self, command: &SoundCommand) -> Result<(), &'static str> {
+        self.adjust_with(|s| command.edit(&mut s.settings, &mut s.selected))
+    }
+
+    /// Apply both axes of a pointer gesture to the live edit in one step.
+    pub fn adjust_with(
+        &mut self,
+        edit: impl FnOnce(&mut Snapshot) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
         let Some(draft) = &mut self.preview else { return Ok(()) };
         let mut next = draft.clone();
-        command.edit(&mut next.settings, &mut next.selected)?;
+        edit(&mut next)?;
         next.settings.update_preamp(self.rate)?;
         *draft = next;
         Ok(())
@@ -343,6 +351,33 @@ mod tests {
         command(&mut s, "speed daycore");
         assert!(s.now.settings.linked);
         assert_eq!(s.now.settings.speed, PlaybackSpeed::linked(1.1));
+    }
+
+    #[test]
+    fn a_keyboard_edit_and_a_pointer_move_share_one_audition_and_undo_step() {
+        let mut s = Session::new(SoundLibrary::default());
+        let before = s.now.settings.clone();
+        s.begin();
+        s.adjust(&Parameter::Q.set(2.).unwrap()).unwrap();
+        s.adjust_with(|draft| {
+            Parameter::Gain.set(3.).unwrap().edit(&mut draft.settings, &mut draft.selected)?;
+            Parameter::Frequency.set(200.).unwrap().edit(&mut draft.settings, &mut draft.selected)
+        })
+        .unwrap();
+        let band = s.audible().settings.eq().bands[0];
+        assert_eq!((band.frequency_hz, band.gain_db, band.q), (200., 3., 2.));
+        assert_eq!(s.now.settings, before);
+        assert!(s.undo.is_empty());
+        let edited = s.take_preview().unwrap();
+        s.edit(|draft| {
+            *draft = edited;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s.now.settings.eq().bands[0], band);
+        command(&mut s, "eq undo");
+        assert_eq!(s.now.settings, before);
+        assert!(s.undo.is_empty());
     }
 
     #[test]
