@@ -10,12 +10,52 @@ use gpui::{Bounds, ScaledPixels, Scene};
 #[derive(Clone, Default)]
 pub(super) struct Coverage {
     pub(super) revision: u64,
-    pub(super) quads: Vec<Rect>,
-    pub(super) shadows: Vec<Rect>,
-    pub(super) underlines: Vec<Rect>,
-    pub(super) monochrome_sprites: Vec<Rect>,
-    pub(super) subpixel_sprites: Vec<Rect>,
-    pub(super) polychrome_sprites: Vec<Rect>,
+    pub(super) quads: Areas,
+    pub(super) shadows: Areas,
+    pub(super) underlines: Areas,
+    pub(super) monochrome_sprites: Areas,
+    pub(super) subpixel_sprites: Areas,
+    pub(super) polychrome_sprites: Areas,
+}
+
+// Paint order places adjacent glyphs and waveform bars together. A small
+// update can reject a whole run by testing its enclosing rectangle first.
+const RUN: usize = 16;
+
+#[derive(Clone, Default)]
+pub(super) struct Areas {
+    pub(super) items: Vec<Rect>,
+    runs: Vec<Rect>,
+}
+
+impl Areas {
+    pub(super) fn replace<T: Paint>(&mut self, range: std::ops::Range<usize>, screen: Rect, items: &[T]) {
+        let start = range.start / RUN;
+        let end = range.start + items.len();
+        let same_len = range.len() == items.len();
+        self.items.splice(range, items.iter().map(|item| Coverage::bounds(screen, item)));
+        // Inserting or removing items can move every later run boundary.
+        let stop = if same_len { end } else { self.items.len() }.div_ceil(RUN);
+        self.runs.resize(self.items.len().div_ceil(RUN), Rect::screen(0, 0));
+        for (area, run) in self.runs[start..stop].iter_mut().zip(self.items[start * RUN..].chunks(RUN)) {
+            *area = run.iter().copied().reduce(Rect::union).unwrap();
+        }
+    }
+
+    fn copy<T: Copy>(&self, changed: &[Rect], items: &[T], out: &mut Vec<T>) {
+        debug_assert_eq!(items.len(), self.items.len());
+        let visible = |area| changed.iter().any(|r| r.overlaps(area));
+        for (i, &area) in self.runs.iter().enumerate() {
+            if visible(area) {
+                let start = i * RUN;
+                for (offset, &b) in self.items[start..].iter().take(RUN).enumerate() {
+                    if visible(b) {
+                        out.push(items[start + offset]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl Coverage {
@@ -26,8 +66,7 @@ impl Coverage {
     pub(super) fn rebuild(&mut self, screen: Rect, scene: &Scene) {
         macro_rules! index {
             ($($list:ident),*) => { $(
-                self.$list.clear();
-                self.$list.extend(scene.$list.iter().map(|item| Self::bounds(screen, item)));
+                self.$list.replace(0..self.$list.items.len(), screen, &scene.$list);
             )* };
         }
         index!(shadows, quads, underlines, monochrome_sprites, subpixel_sprites, polychrome_sprites);
@@ -46,12 +85,7 @@ impl Damage {
         macro_rules! copy {
             ($($list:ident),*) => { $(
                 if let Some(c) = coverage {
-                    debug_assert_eq!(c.$list.len(), scene.$list.len());
-                    for (i,&area) in c.$list.iter().enumerate() {
-                        if self.changed.iter().any(|r| r.overlaps(area)) {
-                            visible.$list.push(scene.$list[i]);
-                        }
-                    }
+                    c.$list.copy(&self.changed, &scene.$list, &mut visible.$list);
                 } else {
                     visible.$list.extend(scene.$list.iter().filter(|item| {
                         self.screen.clip(item.footprint()).is_some_and(|b| self.changed.iter().any(|r| r.overlaps(b)))
@@ -133,9 +167,19 @@ impl Rect {
 
     /// The opaque pass reads the quad buffer in reverse order.
     pub fn opaque_instances(self, scene: &Scene) -> std::ops::Range<usize> {
-        let n = scene.quads.len();
-        let mut range = 0..n;
-        self.trim(&scene.quads, &mut range);
-        n - range.end..n - range.start
+        // Match is_opaque_rectangle in the three vertex shaders. Small
+        // updates often contain only glyphs and rounded or translucent
+        // quads, so no geometry survives this pass.
+        let visible = |quad: &gpui::Quad| {
+            quad.background.as_solid().is_some_and(|color| color.a >= 1.0)
+                && quad.corner_radii == Default::default()
+                && quad.border_widths == Default::default()
+                && self.touches(quad.footprint())
+        };
+        let mut indices = scene.quads.iter().rev().enumerate().filter_map(|(i, q)| visible(q).then_some(i));
+        let Some(first) = indices.next() else {
+            return 0..0;
+        };
+        first..indices.next_back().unwrap_or(first) + 1
     }
 }

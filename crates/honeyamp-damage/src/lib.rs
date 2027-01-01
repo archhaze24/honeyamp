@@ -431,7 +431,7 @@ fn replace_run<T: Paint>(
     end: usize,
     next: &[T],
     dirty: &mut Damage,
-    coverage: Option<&mut Vec<Rect>>,
+    coverage: Option<&mut visibility::Areas>,
 ) {
     let before = &old[start..end];
     let prefix = before.iter().zip(next).take_while(|(a, b)| a.same(b)).count();
@@ -443,7 +443,7 @@ fn replace_run<T: Paint>(
     let (a, b) = (start + prefix, end - suffix);
     mark_edits(&old[a..b], changed, dirty);
     if let Some(bounds) = coverage {
-        bounds.splice(a..b, changed.iter().map(|item| Coverage::bounds(dirty.screen, item)));
+        bounds.replace(a..b, dirty.screen, changed);
     }
     if changed.len() == b - a {
         old[a..b].clone_from_slice(changed);
@@ -459,7 +459,7 @@ fn update_canvases<T: Paint>(
     new: &[T],
     edits: &[std::ops::Range<u32>],
     dirty: &mut Damage,
-    mut coverage: Option<&mut Vec<Rect>>,
+    mut coverage: Option<&mut visibility::Areas>,
 ) {
     for edit in edits {
         let start = new.partition_point(|item| item.order() < edit.start);

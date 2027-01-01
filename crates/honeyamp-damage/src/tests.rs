@@ -451,6 +451,29 @@ fn an_inserted_glyph_and_a_second_animation_leave_the_grid_untouched() {
 }
 
 #[test]
+fn the_opaque_pass_skips_quads_that_only_draw_in_the_color_pass() {
+    let square = sample(10., 100., 1);
+    let mut translucent = square;
+    translucent.background = gpui::rgba(0xff0000fe).into();
+    let mut rounded = square;
+    rounded.corner_radii.bottom_left = ScaledPixels(1.);
+    let mut border = square;
+    border.border_widths.right = ScaledPixels(1.);
+    let mut pattern = square;
+    pattern.background = gpui::checkerboard(rgb(1), 2.);
+    let region = rect(10, 104, 8, 8);
+    let mut scene = Scene::default();
+    scene.quads.extend([translucent, rounded, border, pattern]);
+    assert!(region.opaque_instances(&scene).is_empty());
+
+    scene.quads.insert(1, square);
+    scene.quads.insert(3, square);
+    assert_eq!(region.opaque_instances(&scene), 2..5);
+    scene.quads[1].content_mask.bounds = bounds(100., 200., 20., 20.);
+    assert_eq!(region.opaque_instances(&scene), 2..3);
+}
+
+#[test]
 fn clipping_disjoint_batches_preserves_depth_and_reverse_opaque_indices() {
     use gpui::PrimitiveBatch;
     let mut scene = Scene::default();
@@ -507,15 +530,41 @@ fn cached_and_direct_visibility_include_the_same_instances() {
 }
 
 #[test]
+fn inserting_and_removing_items_keeps_later_runs_visible() {
+    let screen = Rect::screen(800, 600);
+    let mut scene = Scene::default();
+    let mut coverage = Arc::new(Coverage::default());
+    for (index, (range, n)) in
+        [(0..0, 81), (16..32, 0), (15..18, 3), (17..29, 1), (0..0, 10), (64..64, 1), (63..65, 0), (0..63, 0)]
+            .into_iter()
+            .enumerate()
+    {
+        let added: Vec<_> = (0..n).map(|i| sample(i as f32 * 8., 50. * index as f32, i)).collect();
+        Arc::make_mut(&mut coverage).quads.replace(range.clone(), screen, &added);
+        scene.quads.splice(range, added);
+        for x in (0..710).step_by(7) {
+            let mut dirty = Damage::new(screen);
+            dirty.include(rect(x, 0, 3, 500));
+            let direct = dirty.visible(&scene);
+            dirty.coverage = Some(coverage.clone());
+            let cached = dirty.visible(&scene);
+            assert_eq!(direct.quads.len(), cached.quads.len());
+            assert!(direct.quads.iter().zip(&cached.quads).all(|(a, b)| a.same(b)));
+        }
+    }
+}
+
+#[test]
 fn replacing_canvases_keeps_the_rest_of_the_scene_in_order() {
     let at = |order, x| Quad { order, ..sample(x, 100., order) };
     let static_row = [at(20, 200.), at(24, 240.)];
     let mut previous = vec![at(1, 10.), at(11, 55.), static_row[0], static_row[1], at(34, 400.), at(51, 700.)];
     let next = [at(1, 10.), at(12, 72.), at(13, 91.), static_row[0], static_row[1], at(41, 500.), at(51, 700.)];
     let mut dirty = Damage::new(Rect::screen(800, 600));
-    let mut bounds = previous.iter().map(|q| Coverage::bounds(dirty.screen, q)).collect();
+    let mut bounds = visibility::Areas::default();
+    bounds.replace(0..0, dirty.screen, &previous);
     update_canvases(&mut previous, &next, &[10..20, 30..40, 40..50], &mut dirty, Some(&mut bounds));
-    assert_eq!(bounds, next.map(|q| Coverage::bounds(dirty.screen, &q)));
+    assert_eq!(bounds.items, next.map(|q| Coverage::bounds(dirty.screen, &q)));
     assert_eq!(previous.len(), next.len());
     assert!(previous.iter().zip(next).all(|(a, b)| a.same(&b)));
     let damage = dirty.finish().unwrap();
