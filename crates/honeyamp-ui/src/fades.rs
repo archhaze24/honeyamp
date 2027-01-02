@@ -184,13 +184,18 @@ impl<T> Layers<T> {
             top.value = value;
             return;
         }
+        self.discard_pending(start);
+        self.layers.push(Layer { value, opacity: clock.tween_at(start, 0.0, 1.0, motion) });
+    }
+
+    /// Withdraw a delayed replacement before its first visible frame.
+    pub(crate) fn discard_pending(&mut self, now: Time) {
         if let Some(top) = self.layers.last()
             && top.opacity.target() > 0.0
-            && top.opacity.value(start) <= 0.0
+            && top.opacity.value(now) <= 0.0
         {
             self.layers.pop();
         }
-        self.layers.push(Layer { value, opacity: clock.tween_at(start, 0.0, 1.0, motion) });
     }
 
     /// Shows `value` at once, without a transition, in place of everything.

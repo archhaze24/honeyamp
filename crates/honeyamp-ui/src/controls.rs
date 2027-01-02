@@ -733,6 +733,13 @@ pub fn tabs_that_fit(widths: &[f32], current: usize, width: f32) -> Vec<usize> {
     kept
 }
 
+/// Keep the current tab legible when it cannot share the strip with More.
+/// The current label and a chevron then open the same hidden tabs menu.
+fn single_tab_width(tab: f32, room: f32, more: f32) -> (f32, bool) {
+    let available = (room - more - TAB_GAP).max(0.);
+    if available < tab.min(MORE_CHIP) { ((tab + 12.).min(room.max(0.)), true) } else { (tab.min(available), false) }
+}
+
 /// Center the initial choice. On resize, move only as far as necessary to keep
 /// the selected row visible, leaving the same padding at both ends.
 fn tab_scroll(initial: Option<f32>, index: usize, count: usize, pitch: f32, height: f32) -> f32 {
@@ -785,13 +792,18 @@ impl RenderOnce for Tabs {
         let hidden: Vec<_> = (0..widths.len()).filter(|index| !kept.contains(index)).collect();
         let chip = SharedString::from(honeyamp_i18n::format("ui-more", &[("count", hidden.len().into())]));
         let mut clipped = false;
+        let mut compact = false;
         if let [index] = kept.as_slice() {
-            let reserved =
-                if hidden.is_empty() { 0.0 } else { tab_label_width(&chip, FontWeight::NORMAL, window, cx) + TAB_GAP };
-            let limit = (room - reserved).max(0.0);
-            clipped = widths[*index] > limit;
-            widths[*index] = widths[*index].min(limit);
+            let tab = widths[*index];
+            if hidden.is_empty() {
+                widths[*index] = tab.min(room.max(0.));
+            } else {
+                let more = tab_label_width(&chip, FontWeight::NORMAL, window, cx);
+                (widths[*index], compact) = single_tab_width(tab, room, more);
+            }
+            clipped = widths[*index] < tab;
         }
+        let visible = if compact { &[][..] } else { kept.as_slice() };
         let left = kept.iter().take_while(|&&i| i != current).map(|&i| widths[i] + TAB_GAP).sum();
         let width = widths.get(current).copied().unwrap_or_default();
         let menu = self.fit.as_ref().and_then(|fit| fit.menu);
@@ -831,7 +843,7 @@ impl RenderOnce for Tabs {
                     state.items.clone_from(&self.labels);
                     state.cursor = self.menu_cursor.filter(|&i| i < state.items.len());
                 } else {
-                    state.anchor = kept.iter().map(|&i| widths[i] + TAB_GAP).sum();
+                    state.anchor = visible.iter().map(|&i| widths[i] + TAB_GAP).sum();
                     state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
                     state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
                 }
@@ -895,7 +907,7 @@ impl RenderOnce for Tabs {
                         .bg(palette.white(0.12)),
                 ),
             })
-            .children(kept.iter().map(|&index| {
+            .children(visible.iter().map(|&index| {
                 let label = self.labels[index].clone();
                 let (tab, amount) = hover_surface(("tab", index), window, cx, |_, _, _| {});
                 tab.w(px(widths[index]))
@@ -1054,7 +1066,25 @@ impl RenderOnce for Tabs {
                 .when(!open, |chip| {
                     chip.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| toggle(window, cx))
                 })
-                .child(chip),
+                .map(|more| {
+                    if !compact {
+                        return more.child(chip);
+                    }
+                    let label = self.labels[current].clone();
+                    let hint = format!("{label} · {chip}");
+                    more.w(px(width))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(4.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(palette.text)
+                        .bg(palette.white(0.08 * amount))
+                        .when(width >= 60., |more| more.child(div().min_w_0().truncate().child(label)))
+                        .child(icon(Icon::ChevronDown, 12., palette.text))
+                        .when(!open, |more| more.tooltip(move |_, cx| Tooltip::view(hint.clone(), cx)))
+                }),
         )
     }
 }
@@ -1146,6 +1176,14 @@ mod tests {
         assert!((station.value(Time(0.10)) + tile.value(Time(0.10)) - 1.).abs() < 0.001);
         assert_eq!(tile.value(Time(0.21)), 0.);
         assert_eq!(station.value(Time(0.21)), 1.);
+    }
+
+    #[test]
+    fn crowded_tabs_use_one_menu_without_pushing_buttons_out_of_the_window() {
+        assert_eq!(single_tab_width(67., 77., 72.), (77., true));
+        assert_eq!(single_tab_width(67., 143., 72.), (67., false));
+        assert_eq!(single_tab_width(180., 116., 96.), (116., true));
+        assert_eq!(single_tab_width(180., 200., 96.), (100., false));
     }
 
     #[test]

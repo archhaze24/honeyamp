@@ -29,13 +29,28 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-// Control characters cannot occur in a provider's validated tab or item IDs.
+// Control characters cannot occur in a provider's validated tab IDs.
 const TAB: &str = "\u{1f}offline";
-const UPDATE: &str = "\u{1f}update";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OfflineAction {
+    Update,
+    Stop,
+}
+
+impl OfflineAction {
+    pub(in crate::main_window) fn label(self) -> &'static str {
+        tr(match self {
+            Self::Update => "offline-update",
+            Self::Stop => "offline-cancel",
+        })
+    }
+}
 
 #[derive(Default)]
 pub(super) struct State {
     library: Option<Library>,
+    can_update: bool,
     incomplete: HashMap<String, (usize, usize)>,
     pub(super) images: covers::Images,
     saving: Option<(Kind, String)>,
@@ -64,22 +79,15 @@ impl State {
         self.job.is_some()
     }
 
-    // Derive the button on the UI thread. A job can start or finish while the list loads.
-    pub(super) fn action(&self) -> Option<Item> {
-        let library = self.library.as_ref()?;
-        let (label, subtitle) = if self.busy() {
-            ("offline-cancel", None)
-        } else if library.lists.is_empty() && !library.needs_covers() {
-            return None;
+    fn action(&self) -> Option<OfflineAction> {
+        self.library.as_ref()?;
+        // An access check or a removal is not a download. Show Stop only
+        // while the progress indicator can cancel the current transfer.
+        if self.busy() && self.progress.is_some() {
+            Some(OfflineAction::Stop)
         } else {
-            let subtitle = if library.pending.len() > library.restrictions.len() {
-                Some(tr("offline-incomplete").into())
-            } else {
-                (!library.restrictions.is_empty()).then(|| tr("offline-restricted").into())
-            };
-            ("offline-update", subtitle)
-        };
-        Some(folder(UPDATE.into(), Kind::Collection, tr(label).into(), subtitle))
+            self.can_update.then_some(OfflineAction::Update)
+        }
     }
 
     fn queue_if_busy(&mut self, change: Change) -> Option<Change> {
@@ -165,6 +173,12 @@ impl State {
                 });
             })
         });
+        self.replace_library(snapshot);
+    }
+
+    fn replace_library(&mut self, snapshot: Option<Library>) {
+        // Check for missing covers once per snapshot, not on every keystroke or scroll.
+        self.can_update = snapshot.as_ref().is_some_and(|lib| !lib.lists.is_empty() || lib.needs_covers());
         self.incomplete.clear();
         if let Some(lib) = &snapshot
             && !lib.pending.is_empty()
@@ -407,18 +421,13 @@ impl Browser {
         self.in_flight.is_none() && !self.offline.busy() && std::mem::take(&mut self.offline.restore_tabs)
     }
 
-    fn sync_offline_action(&mut self) {
-        for loc in self.current.iter_mut().chain(&mut self.history) {
-            if matches!(&loc.request, Request::Browse {tab, ..} if tab == TAB)
-                && let Some(hit) = &mut loc.native.filter
-            {
-                hit.invalidate_last_row();
-            }
-            if let Some(button) = loc.page.items.last_mut().filter(|row| row.id == UPDATE)
-                && let Some(action) = self.offline.action()
-            {
-                *button = action;
-            }
+    // The control updates the whole offline library. Keep it out of the media
+    // rows, including filtered copies and the pages in navigation history.
+    pub(in crate::main_window) fn offline_action(&self) -> Option<OfflineAction> {
+        if self.active && matches!(&self.current.as_ref()?.request, Request::Browse { tab, .. } if tab == TAB) {
+            self.offline.action()
+        } else {
+            None
         }
     }
 
@@ -562,7 +571,6 @@ impl MainWindow {
             }
             return;
         }
-        self.source.sync_offline_action();
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
             while let Ok(counts) = progress.recv().await {
@@ -645,7 +653,6 @@ impl MainWindow {
         if self.context_menu.as_ref().is_some_and(|menu| self.source.offline.menu.matches(menu)) {
             self.dismiss_menu(cx);
         }
-        self.source.sync_offline_action();
         self.source.invalidate_tabs(source, &[TAB]);
         cx.set_global(api::offline::Changed(source.clone()));
         self.restore_offline_tabs(cx);
@@ -659,6 +666,17 @@ impl MainWindow {
             self.reload_changed_tab(cx);
         }
         self.center.update(cx, |_, cx| cx.notify());
+    }
+
+    pub(in crate::main_window) fn run_offline_action(&mut self, action: OfflineAction, cx: &mut Context<Self>) {
+        if !self.source.active || self.source.offline.action() != Some(action) {
+            return;
+        }
+        match action {
+            OfflineAction::Update if self.source.showing_offline() => self.change_offline(Change::Update, cx),
+            OfflineAction::Update => {}
+            OfflineAction::Stop => self.stop_offline(cx),
+        }
     }
 
     fn stop_offline(&mut self, cx: &mut Context<Self>) {
@@ -675,7 +693,9 @@ impl MainWindow {
         hint: Option<gpui::SharedString>,
         cx: &mut Context<Self>,
     ) -> Vec<MenuItem> {
-        let Some(lib) = self.source.offline.library.as_ref() else { return Vec::new() };
+        if self.source.offline.library.is_none() {
+            return Vec::new();
+        }
         let Some(id) = self.source.selected.clone() else { return Vec::new() };
         let Some(session) = api::active_session(&id, cx) else { return Vec::new() };
         let mut menu = Vec::new();
@@ -705,17 +725,13 @@ impl MainWindow {
                 }
             }));
         }
-        if self.source.offline.busy() || local && (!lib.lists.is_empty() || lib.needs_covers()) {
-            let busy = self.source.offline.job.is_some();
-            menu.push(MenuItem::new(tr(if busy { "offline-cancel" } else { "offline-update" }), None, move |_, cx| {
+        if let Some(action) = self.source.offline.action()
+            && (local || action == OfflineAction::Stop)
+        {
+            let hint = (self.source.offline_action() == Some(OfflineAction::Update)).then(|| "F5".into());
+            menu.push(MenuItem::new(action.label(), hint, move |_, cx| {
                 if current(cx) {
-                    let _ = owner.update(cx, |this, cx| {
-                        if busy {
-                            this.stop_offline(cx);
-                        } else {
-                            this.change_offline(Change::Update, cx);
-                        }
-                    });
+                    let _ = owner.update(cx, |this, cx| this.run_offline_action(action, cx));
                 }
             }));
         }
@@ -776,16 +792,7 @@ impl MainWindow {
         let Some(loc) = &mut self.source.current else { return true };
         loc.select_item(index, cx);
         self.focus_grid(window, cx);
-        if item.id == UPDATE {
-            if !matches!(cmd, Command::Activate | Command::Open) || self.source.offline.action().is_none() {
-                return true;
-            }
-            if self.source.offline.job.is_some() {
-                self.stop_offline(cx);
-            } else {
-                self.change_offline(Change::Update, cx);
-            }
-        } else if item.kind != Kind::Track && matches!(cmd, Command::Activate | Command::Open) {
+        if item.kind != Kind::Track && matches!(cmd, Command::Activate | Command::Open) {
             self.fetch_source(Request::Detail { id: item.id, cursor: None }, cx);
         } else {
             let launch = match cmd {
@@ -1292,7 +1299,7 @@ mod tests {
     fn a_cache_only_service_never_suggests_unavailable_pin_actions() {
         let mut b = super::super::tests::browser();
         for can_pin in [true, false] {
-            b.offline.library = Some(Library {
+            b.offline.replace_library(Some(Library {
                 covers: HashSet::new(),
                 cover_lookup: false,
                 lists: vec![],
@@ -1301,7 +1308,7 @@ mod tests {
                 pending: HashSet::new(),
                 restrictions: HashMap::new(),
                 valid_until: 1,
-            });
+            }));
             let message = if can_pin { "offline-empty" } else { "offline-cache-empty" };
             assert_eq!(b.offline_empty(), tr(message));
         }
@@ -1310,7 +1317,7 @@ mod tests {
     #[test]
     fn a_streamed_track_can_refresh_missing_art_without_pinning_or_replaying_it() {
         let mut b = super::super::tests::browser();
-        b.offline.library = Some(Library {
+        b.offline.replace_library(Some(Library {
             covers: HashSet::new(),
             cover_lookup: true,
             lists: vec![],
@@ -1319,15 +1326,18 @@ mod tests {
             pending: HashSet::new(),
             restrictions: HashMap::new(),
             valid_until: 1,
-        });
+        }));
         let item = api::offline::item(&track("old"));
         assert!(b.offline.state(&item, true).is_none());
-        assert_eq!(b.offline.action().unwrap().title, tr("offline-update"));
-        b.offline.library.as_mut().unwrap().covers.insert("old".into());
+        assert_eq!(b.offline.action(), Some(OfflineAction::Update));
+        let mut lib = b.offline.library.take().unwrap();
+        lib.covers.insert("old".into());
+        b.offline.replace_library(Some(lib));
         assert!(b.offline.action().is_none());
-        let lib = b.offline.library.as_mut().unwrap();
+        let mut lib = b.offline.library.take().unwrap();
         lib.covers.clear();
         lib.cover_lookup = false;
+        b.offline.replace_library(Some(lib));
         assert!(b.offline.action().is_none());
     }
 
@@ -1407,46 +1417,42 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_download_changes_the_action_in_the_filter_and_its_original_list() {
+    fn the_offline_control_changes_without_adding_a_row_or_moving_the_cursor() {
         use super::super::tests::{browser, location};
         let mut b = browser();
-        b.offline.library = Some(Library {
+        b.offline.replace_library(Some(Library {
             covers: HashSet::new(),
-            cover_lookup: false,
+            cover_lookup: true,
             lists: vec![],
-            available: vec![],
+            available: vec![track("one"), track("two")],
             can_pin: true,
-            pending: HashSet::from(["one".into(), "two".into()]),
+            pending: HashSet::new(),
             restrictions: HashMap::new(),
             valid_until: 1,
-        });
-        let page = || {
-            let mut loc = location(1);
-            loc.request = Request::Browse { tab: TAB.into(), cursor: None };
-            loc.page.items = vec![
-                api::offline::item(&track("one")),
-                folder(
-                    UPDATE.into(),
-                    Kind::Collection,
-                    tr("offline-update").into(),
-                    Some(tr("offline-incomplete").into()),
-                ),
-            ];
-            loc
-        };
-        b.current = Some(page());
-        b.history.push(page());
-        b.offline.job = Some(Arc::new(AtomicBool::new(false)));
-        b.sync_offline_action();
-        for list in b.current.iter().chain(&b.history) {
-            assert_eq!(list.cursor, 1);
-            assert_eq!(list.page.items[0].id, "one");
-            let button = &list.page.items[1];
-            assert_eq!(button.title, tr("offline-cancel"));
-            assert!(button.subtitle.is_none());
-        }
+        }));
+        let mut loc = location(1);
+        loc.request = Request::Browse { tab: TAB.into(), cursor: None };
+        let Some(Reply::Page(page)) = render(b.offline.library.as_ref().unwrap(), &loc.request) else { panic!() };
+        loc.page = *page;
+        b.current = Some(loc);
+        assert_eq!(b.offline_action(), Some(OfflineAction::Update));
+        let job = Arc::new(AtomicBool::new(false));
+        b.offline.job = Some(job.clone());
+        assert_eq!(b.offline_action(), Some(OfflineAction::Update));
+        b.offline.progress = Some(progress::Chip::new(&job, None));
+        assert_eq!(b.offline_action(), Some(OfflineAction::Stop));
+        b.offline.stop();
+        assert_eq!(b.offline_action(), Some(OfflineAction::Update));
         b.offline.cancel();
-        assert!(b.offline.action().is_none());
+        assert_eq!(b.offline_action(), Some(OfflineAction::Update));
+        let loc = b.current.as_ref().unwrap();
+        assert_eq!(loc.page.items.len(), 2);
+        assert_eq!(loc.page.items[loc.cursor].id, "two");
+        b.active = false;
+        assert!(b.offline_action().is_none());
+        b.active = true;
+        b.current.as_mut().unwrap().request = Request::Detail { id: format!("{TAB}1"), cursor: None };
+        assert!(b.offline_action().is_none());
     }
 
     #[test]

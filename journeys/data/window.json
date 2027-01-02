@@ -120,7 +120,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L898"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L904"
     },
     {
       "id": "W05",
@@ -141,14 +141,14 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L949"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L955"
     },
     {
       "id": "W06",
       "box": [-640, 1080, 452, 358],
       "color": "4",
       "title": "Hidden tabs",
-      "trigger": "Click More. Hold j or k to move through hidden tabs. Press Enter to open one.",
+      "trigger": "Click More or the arrow on the current tab in a narrow window. Hold j or k to move. Enter opens the tab.",
       "state": "Tabs overflow the window.",
       "response": "The list scrolls under the highlight. The selected tab replaces the current view.",
       "check": "Scroll past the highlight with the wheel. Enter reveals it first. Esc closes the menu. Use gv to include visible tabs too.",
@@ -157,7 +157,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L161",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L165",
       "clips": [
         "window-more.gif",
         "window-more-scroll.gif",
@@ -182,7 +182,7 @@
         "library",
         "service"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L141",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L145",
       "clips": [
         "window-tab-list.gif",
         "window-tab-wrap.gif",
@@ -493,7 +493,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3299",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3309",
       "see": [
         "yandex"
       ],

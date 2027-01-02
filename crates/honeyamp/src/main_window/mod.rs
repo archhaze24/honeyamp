@@ -522,9 +522,12 @@ impl MainWindow {
             } else {
                 matches!(this.back.last(), Some(BackTarget::Service))
             };
-            if this.title.read(cx).can_go_back != available {
+            let offline = this.source.offline_action();
+            let title = this.title.read(cx);
+            if title.can_go_back != available || title.offline_action != offline {
                 this.title.update(cx, |title, cx| {
                     title.can_go_back = available;
+                    title.offline_action = offline;
                     cx.notify();
                 });
             }
@@ -542,6 +545,9 @@ impl MainWindow {
             }
             if let TitleMenu::SourceTab(i) = event {
                 this.source_tab(*i, window, cx);
+            }
+            if let TitleMenu::Offline(action) = event {
+                this.run_offline_action(*action, cx);
             }
             if let TitleMenu::Application(position) = event {
                 this.open_application_menu(*position, window, cx);
@@ -2807,14 +2813,19 @@ impl MainWindow {
         if self.active_search(cx).is_some() {
             return;
         }
+        let context = self.key_context(window, cx);
         let retry_toast = self.can_retry() && self.toast_room.target() > 0.;
-        if (retry_toast || self.source.offline_retry())
+        let update_offline = self.source.offline_action() == Some(source::OfflineAction::Update)
+            && matches!(context, KeyContext::Grid | KeyContext::Album);
+        if (retry_toast || self.source.offline_retry() || update_offline)
             && keyseq::read(&event.keystroke, keyseq::layout(cx), false)
                 .is_some_and(|(key, _)| key == KeyStroke::plain(Key::F(5)))
         {
             if !event.is_held {
                 if retry_toast {
                     self.retry_toast(cx);
+                } else if update_offline {
+                    self.run_offline_action(source::OfflineAction::Update, cx);
                 } else {
                     self.retry_offline(cx);
                 }
@@ -2825,7 +2836,6 @@ impl MainWindow {
         if self.source_field_key(&event.keystroke, window, cx) {
             return;
         }
-        let context = self.key_context(window, cx);
         if !context.is_text_input() {
             self.handle_key(&event.keystroke, event.is_held, context, window, cx);
         }

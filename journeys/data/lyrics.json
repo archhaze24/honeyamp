@@ -63,7 +63,7 @@
         "toggle-panel"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1186",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1192",
       "clips": [
         "focus-lyric-panel.gif"
       ]
@@ -118,13 +118,13 @@
       "trigger": "The user presses p on another album.",
       "state": "Left pane.",
       "response": "Colors and labels change. The new cover fades in over the old one.",
-      "check": "Album colors remain visible while the image loads.",
+      "check": "Album colors stay visible while the image loads. Switch saved tracks with the same cover, then change albums. Check for a flash or a missing cover icon.",
       "keys": "p",
       "commands": [
         "play-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L325",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L331",
       "clips": [
         "focus-lyric-art.gif"
       ]
@@ -247,7 +247,7 @@
         "focus-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2195"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2201"
     },
     {
       "id": "T06",
@@ -343,7 +343,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L638",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L652",
       "clips": [
         "focus-lyric-link.gif",
         "artist-focus.gif"
@@ -358,7 +358,7 @@
       "response": "The label color or button background changes gradually.",
       "check": "Moving away restores the original appearance.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L733",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L747",
       "clips": [
         "focus-lyric-link-hover.gif",
         "focus-full-link-hover.gif"
@@ -379,7 +379,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3219",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3229",
       "see": [
         "library"
       ],
@@ -410,7 +410,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1391"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1418"
     },
     {
       "id": "T08",
@@ -589,7 +589,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2368",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2374",
       "clips": [
         "focus-lyric-full.gif",
         "focus-full-back.gif",
@@ -612,7 +612,7 @@
       "response": "Lyrics fill the window. Widen it again to return to the same line in the panel.",
       "check": "Try widening the window mid-transition. Enter still seeks to the selected line. Esc in the narrow window closes lyrics and clears the selection.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L949",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L955",
       "see": [
         "window"
       ],
@@ -725,7 +725,7 @@
         "like"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1415",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1421",
       "see": [
         "service"
       ],
@@ -1024,7 +1024,7 @@
       "check": "Moving away returns the title to the start. Saver mode and reduced motion keep the ellipsis.",
       "keys": "Hover",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1115",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1129",
       "clips": [
         "title-scroll.gif"
       ]

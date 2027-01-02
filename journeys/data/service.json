@@ -85,7 +85,7 @@
         "tab-list"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1834",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1829",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -128,7 +128,7 @@
       "id": "U56",
       "box": [-640, 1080, 452, 358],
       "title": "Choose a service tab",
-      "trigger": "Press gv to list all tabs or click More for just the hidden ones. Move with ↑ or ↓ and press Enter.",
+      "trigger": "Press gv for all tabs. More lists hidden tabs. In a narrow window click the tab with the arrow. Use ↑ or ↓ and Enter.",
       "state": "Service page.",
       "response": "The list highlights the current tab when opened with gv. Enter opens the chosen page.",
       "check": "Home and End select the first and last items. Esc closes the menu without selecting a tab.",
@@ -138,7 +138,7 @@
         "tab-list"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L161",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L165",
       "clips": [
         "svc-more.gif",
         "svc-tab-list.gif"
@@ -159,7 +159,7 @@
         "sync"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1078",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1079",
       "clips": [
         "svc-sync.gif"
       ],
@@ -224,7 +224,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1365"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1371"
     },
     {
       "id": "U62",
@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1381",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1387",
       "see": [
         "library"
       ],
@@ -439,7 +439,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2530",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2525",
       "clips": [
         "svc-rows.gif",
         "svc-track-scroll.gif",
@@ -460,7 +460,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L946",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L947",
       "clips": [
         "svc-wheel.gif"
       ],
@@ -501,7 +501,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#track-lists-in-music-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2273",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2268",
       "clips": [
         "svc-key-menu.gif",
         "svc-menu.gif"
@@ -570,7 +570,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2036",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2031",
       "see": [
         "playback"
       ],
@@ -593,7 +593,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2530",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2525",
       "clips": [
         "svc-related.gif"
       ],
@@ -614,7 +614,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1971",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif",
@@ -653,7 +653,7 @@
       "check": "Navigating away removes the old retry action.",
       "keys": "F5",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L73",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L74",
       "clips": [
         "svc-row-error.gif"
       ],
@@ -736,7 +736,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2574",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2569",
       "see": [
         "queue"
       ],
@@ -892,7 +892,7 @@
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L587",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582",
       "clips": [
         "svc-scope.gif"
       ],
@@ -907,7 +907,7 @@
       "response": "Loaded matches appear first. Missing pages load in sequence. After a restart, the filter checks saved track details against the current list of likes.",
       "check": "Queries of two or more letters also check the other keyboard layout. Watch the covers below row three while typing. Do any turn into a music note?",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L349",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L344",
       "clips": [
         "svc-filter.gif"
       ],
@@ -923,7 +923,7 @@
       "response": "New matches fade in while existing matches stay visible.",
       "check": "A page without matches must leave the animation idle.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L349",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L344",
       "clips": [
         "svc-filter.gif"
       ],
@@ -945,7 +945,7 @@
         "focus"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L230",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L225",
       "clips": [
         "svc-filter.gif",
         "svc-filter-columns.gif"
@@ -968,7 +968,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L491",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L486",
       "see": [
         "queue"
       ],
@@ -992,7 +992,7 @@
         "filter-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L237",
       "clips": [
         "svc-filter.gif"
       ],
@@ -1008,7 +1008,7 @@
       "response": "The player retries the failed page and focuses the selected result. Enter in the field does the same.",
       "check": "Hold the mouse button down. Try again should stay under the pointer until release. Editing the query alone never retries the request.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L587",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582",
       "clips": [
         "svc-partial-retry.gif"
       ],
@@ -1045,7 +1045,7 @@
       "response": "The label dims slightly, then brightens again.",
       "check": "Does the selected option stay put? Hover over List to see its full name.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L587",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582",
       "clips": [
         "svc-scope.gif"
       ],
@@ -1062,7 +1062,7 @@
       "check": "Tab again returns to the list with the same text. In a narrow window, the buttons read List and Catalog.",
       "keys": "Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L587",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582",
       "clips": [
         "svc-scope.gif"
       ],
@@ -1085,7 +1085,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1933"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1928"
     },
     {
       "id": "U35",
@@ -1105,7 +1105,7 @@
         "svc-catalog.gif"
       ],
       "demo": true,
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1976"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1971"
     },
     {
       "id": "U36",
@@ -1348,7 +1348,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2749",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2744",
       "see": [
         "plugins",
         "yandex"
@@ -1588,7 +1588,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L500",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L509",
       "see": [
         "settings",
         "lyrics"
@@ -1603,18 +1603,18 @@
       "trigger": "Choose the Offline tab. Open a saved album or playlist.",
       "state": "Start on a signed-in service with cached or saved music. Let a local scan finish as the tabs load.",
       "response": "Look for Album and the artist, or Playlist. The count falls as copies expire. Missing songs stay dimmed in place. Unknown durations stay blank.",
-      "check": "Reconnect with over 24 older songs missing covers. Restart offline and check the last cover in the list and queue. Esc returns from a saved list. Some services only cache.",
-      "keys": "gt · Enter · Esc",
+      "check": "Reconnect with over 24 old songs missing covers. Restart offline. Press End and check the last cover in the list and queue. Filtering should find only music.",
+      "keys": "gt · End · Enter · Esc",
       "commands": [
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L280",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L294",
       "see": [
         "settings",
         "lyrics"
       ],
-      "motion": "Open the album offline. The saved cover fades in. Press Esc to return to the same album row."
+      "motion": "Open the album offline. Press Esc to return to its row. In a long list, End lands on the last song."
     },
     {
       "id": "U74",
@@ -1628,13 +1628,13 @@
       "keys": "Enter · Esc",
       "commands": [],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L808",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L815",
       "see": [
         "queue",
         "playback",
         "lyrics"
       ],
-      "motion": "Watch the playing marker move within the existing queue on click and Enter. Let a copy expire during confirmation. The menu closes. Choose Play again and check the count."
+      "motion": "Click or press Enter. Only the playing marker moves in the queue. Same artwork stays still. A new cover fades in without a placeholder. Check the count after expiry."
     },
     {
       "id": "U75",
@@ -1659,22 +1659,22 @@
       "box": [2560, 4860, 452, 358],
       "color": "5",
       "title": "Update a saved playlist",
-      "trigger": "Reconnect. Repeat with Data Saver on and choose Update offline music in Offline.",
+      "trigger": "Reconnect. With Data Saver on, open Offline and press F5 or click the circular arrow by the filter.",
       "state": "A saved playlist has changed on another device.",
-      "response": "Unless Data Saver is on, playlists update and missing covers and lyrics can load. Stop downloading appears during work. The queue stays the same.",
+      "response": "Without Data Saver, playlists update automatically. Missing covers and lyrics can load. The queue stays the same.",
       "check": "Add a song twice. Both copies appear. Stop during refresh. The old list stays. Retry. Verify that only songs you chose to keep trigger lyric lookups.",
-      "keys": ":data-saver on · :network on",
+      "keys": ":data-saver on · :network on · F5",
       "commands": [
         "data-saver",
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L431",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L440",
       "see": [
         "settings",
         "lyrics"
       ],
-      "motion": "The playback bar shows the count during downloads. Click the indicator to stop. With Data Saver on, an offer to update appears instead."
+      "motion": "Watch the count in the playback bar. Click it or the square by the filter to stop. The arrow returns. Holding F5 must not stop the download."
     },
     {
       "id": "U77",
@@ -1733,7 +1733,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L725",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L741",
       "see": [
         "playlists"
       ],
@@ -1796,7 +1796,7 @@
         "network"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L478",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L487",
       "see": [
         "settings",
         "search"
@@ -1818,7 +1818,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L212",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L226",
       "see": [
         "settings",
         "search"

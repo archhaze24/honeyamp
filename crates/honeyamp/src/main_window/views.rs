@@ -25,6 +25,7 @@ use honeyamp_ui::text_input::TextInput;
 use honeyamp_ui::theme::{self, Frame, Theme, text};
 use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 
+use super::source::OfflineAction;
 use super::surface::LinkTags;
 use crate::dispatch::{self, Action, Origin};
 use crate::{app, build_info, updates};
@@ -40,6 +41,7 @@ pub(crate) struct TitleView {
     pub(super) highlight: TabHighlight,
     pub(super) source_return: Option<SharedString>,
     pub(super) can_go_back: bool,
+    pub(super) offline_action: Option<OfflineAction>,
     pub(super) source_tabs: Option<(Vec<SharedString>, usize)>,
     current: usize,
     more: Option<More>,
@@ -88,6 +90,7 @@ pub(crate) enum TitleMenu {
     Back,
     Application(Point<Pixels>),
     SourceTab(usize),
+    Offline(OfflineAction),
     More,
 }
 
@@ -105,6 +108,7 @@ impl TitleView {
             highlight: TabHighlight::default(),
             source_return: None,
             can_go_back: false,
+            offline_action: None,
             source_tabs: None,
             current: 0,
             more: None,
@@ -223,6 +227,7 @@ impl Render for TitleView {
         let current = self.source_tabs.as_ref().map_or(self.current, |(_, i)| *i);
         let service = self.source_tabs.is_some();
         let back = self.can_go_back;
+        let offline = self.offline_action.filter(|_| service);
         let reserve_back = service || self.source_return.is_some();
         let menu = self.more.as_ref().map(|more| more.menu);
         let cursor = self.more.as_ref().and_then(More::selected);
@@ -234,9 +239,14 @@ impl Render for TitleView {
         };
         let entity = cx.entity();
         sized(move |bounds, window, cx| {
-            let width = f32::from(bounds.size.width);
+            let offline_width = if offline.is_some() { HEADER_BUTTON + TITLE_GAP } else { 0. };
+            let width = f32::from(bounds.size.width) - offline_width;
             let back_width = if reserve_back { HEADER_BUTTON + TITLE_GAP } else { 0. };
             let badges = TitleBadges::new(width, back_width, build_info::Mark::current(), updates::available(cx));
+            // Give the tab an unused Back slot before reducing it to a chevron.
+            let reserve_back = reserve_back
+                && (back || title_tabs_room(width - back_width, badges.actions_width(), None, false) >= 76.);
+            let back_width = if reserve_back { back_width } else { 0. };
             // Keep a focused filter visible even in a narrow window.
             let field = if width >= 640.0 {
                 Some(200.0)
@@ -333,6 +343,23 @@ impl Render for TitleView {
                 });
             let previous = entity.clone();
             let mut actions = div().flex().flex_none().items_center().gap(px(TITLE_GAP));
+            if let Some(action) = offline {
+                let (id, icon, hint) = match action {
+                    OfflineAction::Update => ("offline-update", Icon::Refresh, format!("{} · F5", action.label())),
+                    OfflineAction::Stop => ("offline-stop", Icon::Stop, action.label().to_owned()),
+                };
+                let title = entity.clone();
+                actions = actions.child(
+                    IconButton::new(id, icon).active(action == OfflineAction::Stop).tooltip(hint).on_click(
+                        move |event, _, cx| {
+                            // A double click on refresh must not cancel the download.
+                            if event.click_count() == 1 {
+                                title.update(cx, |_, cx| cx.emit(TitleMenu::Offline(action)));
+                            }
+                        },
+                    ),
+                );
+            }
             if let Some(field) = field {
                 let filter = SearchField::new(filter)
                     .width(field)

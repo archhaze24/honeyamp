@@ -242,7 +242,7 @@ pub struct PanelCover {
 impl PanelCover {
     fn of(track: &PanelTrack) -> Self {
         Self {
-            marked: !track.artists.is_empty() || !track.album.is_empty(),
+            marked: track.full.is_none() && (!track.artists.is_empty() || !track.album.is_empty()),
             hero: track.cover.clone(),
             full: track.full.clone(),
             color: track.colors.primary,
@@ -253,7 +253,13 @@ impl PanelCover {
     /// same colour.
     fn same(&self, other: &Self) -> bool {
         let same_image = |a: &Option<Arc<RenderImage>>, b: &Option<Arc<RenderImage>>| match (a, b) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.id == b.id,
+            // Offline tracks can decode the same cover under different track IDs.
+            // Compare pixels only when a new image arrives, never while drawing frames.
+            (Some(a), Some(b)) => {
+                Arc::ptr_eq(a, b)
+                    || a.id == b.id
+                    || (a.size(0) == b.size(0) && a.as_bytes(0).is_some_and(|data| Some(data) == b.as_bytes(0)))
+            }
             (None, None) => true,
             _ => false,
         };
@@ -334,9 +340,17 @@ impl PanelFades {
     fn update(&mut self, track: &PanelTrack, clock: &Clock, refresh: bool) {
         let cover = PanelCover::of(track);
         let now = clock.now();
+        // A queue image can arrive before its panel crop. Cancel any scheduled
+        // placeholder and keep the previous crop until the worker finishes.
         let missing = cover.hero.is_none() && cover.full.is_none();
-        let start = if missing && self.covers.top().is_some() { now.after(fades::COVER_GRACE) } else { now };
-        self.covers.show(cover, PanelCover::same, start, Motion::TRACK_CHANGE, clock);
+        if !missing {
+            self.covers.discard_pending(now);
+        }
+        let has_crop = self.covers.top().is_some_and(|top| top.hero.is_some());
+        if missing || cover.hero.is_some() || !has_crop {
+            let start = if missing && self.covers.top().is_some() { now.after(fades::COVER_GRACE) } else { now };
+            self.covers.show(cover, PanelCover::same, start, Motion::TRACK_CHANGE, clock);
+        }
         let set = |swap: &mut Option<Swap<SharedString>>, value: SharedString| match swap {
             Some(swap) => swap.set(value, |a, b| a == b, clock),
             None => *swap = Some(Swap::new(value)),
@@ -1210,6 +1224,64 @@ fn track_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn track_with_cover(shade: u8) -> PanelTrack {
+        let mut track = PanelTrack::plain("Song", CoverColors::single(crate::tint::Rgb::hex(0x232323)));
+        track.album = vec![MetaPart::text("Album")];
+        let pixels = [shade, 0, 0, 255].repeat(4);
+        track.cover = crate::images::hero(2, 2, &pixels);
+        track.full = crate::images::render_image(2, 2, pixels);
+        track
+    }
+
+    #[test]
+    fn a_saved_cover_stays_still_while_the_next_track_prepares_the_same_art() {
+        for reduced in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(reduced);
+            let first = track_with_cover(123);
+            let mut fades = PanelFades::new(&first);
+            let mut next = track_with_cover(123);
+            next.title = "Next".into();
+            let ready = next.cover.take();
+            let full = next.full.take();
+            fades.show(&next, &clock);
+            next.full = full;
+            fades.refresh(&next, &clock);
+            // Even a slow crop must not expose the scheduled missing-art mark.
+            let waiting = fades.frame(clock.now().after(1.));
+            assert_eq!(waiting.titles[0].value, "Next");
+            assert_eq!(waiting.covers.len(), 1);
+            assert!(waiting.covers[0].0.same(&PanelCover::of(&first)));
+            next.cover = ready;
+            fades.refresh(&next, &clock);
+            assert!(!fades.covers.is_animating(clock.now()));
+            assert_eq!(fades.frame(clock.now()).covers.len(), 1);
+        }
+    }
+
+    #[test]
+    fn different_art_crossfades_and_a_real_gap_still_shows_the_mark() {
+        let clock = Clock::new();
+        let mut fades = PanelFades::new(&track_with_cover(5));
+        let mut next = track_with_cover(80);
+        let ready = next.cover.take();
+        fades.show(&next, &clock);
+        assert!(!PanelCover::of(&next).marked);
+        next.cover = ready;
+        fades.refresh(&next, &clock);
+        let halfway = fades.frame(clock.now().after(0.1));
+        assert_eq!(halfway.covers.len(), 2);
+        assert!(halfway.covers.iter().all(|(layer, _)| layer.hero.is_some()));
+        assert!(fades.frame(clock.now().after(1.)).covers[0].0.same(&PanelCover::of(&next)));
+        next.cover = None;
+        next.full = None;
+        fades.show(&next, &clock);
+        assert!(!fades.frame(clock.now()).covers[0].0.marked);
+        let missing = fades.frame(clock.now().after(1.));
+        assert_eq!(missing.covers.len(), 1);
+        assert!(missing.covers[0].0.marked);
+    }
 
     #[test]
     fn late_year_keeps_the_album_visible_in_every_frame() {

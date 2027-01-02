@@ -122,6 +122,7 @@ impl MainWindow {
     pub(super) fn offline_progress(&mut self, job: &Arc<AtomicBool>, counts: Progress, cx: &mut Context<Self>) {
         let state = &mut self.source.offline;
         if !job.load(Ordering::Acquire) && state.job.as_ref().is_some_and(|current| Arc::ptr_eq(current, job)) {
+            let started = state.progress.is_none();
             let progress = state.progress.get_or_insert_with(|| Chip::new(job, None));
             let audio_ready =
                 matches!(counts, Progress::Lyrics { .. }) && !matches!(progress.counts, Some(Progress::Lyrics { .. }));
@@ -130,6 +131,9 @@ impl MainWindow {
             // The recording and cover are usable while optional lyrics are still pending.
             if audio_ready && let Some(id) = self.source.selected.clone() {
                 self.reload_offline(&id, cx);
+            } else if started && self.source.showing_offline() {
+                // A background transfer now has a Stop button in the title bar.
+                self.center.update(cx, |_, cx| cx.notify());
             }
         }
     }

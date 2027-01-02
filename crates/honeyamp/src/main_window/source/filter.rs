@@ -81,11 +81,6 @@ impl Matches {
         if self.panel { original.more_tracks() } else { original.next() }
     }
 
-    // The local list can change its last action even when the query hides it.
-    pub(super) fn invalidate_last_row(&mut self) {
-        self.folded.truncate(self.scanned.saturating_sub(1));
-    }
-
     pub(super) fn rebuild(&mut self, page: &Page) -> Vec<Item> {
         *self = Self { query: std::mem::take(&mut self.query), ..Default::default() };
         let mut results = Vec::new();
@@ -919,27 +914,6 @@ mod tests {
         assert_eq!(revised.rows, [0]);
         assert!(!revised.can_scan());
         assert!(Matches::edited("sky".into(), None).can_scan());
-    }
-
-    #[test]
-    fn editing_a_filter_reads_the_new_action_label_even_if_it_was_hidden() {
-        let mut page: Page = serde_json::from_value(json!({"items":[
-            {"id":"a","kind":"track","title":"Sky"},
-            {"id":"b","kind":"collection","title":"Update","subtitle":"Incomplete"}
-        ]}))
-        .unwrap();
-        let mut hit = Matches::edited("sky".into(), None);
-        hit.extend(&page, &mut Vec::new());
-        assert_eq!(hit.rows, [0]);
-        page.items[1].title = "Stop".into();
-        page.items[1].subtitle = None;
-        hit.invalidate_last_row();
-        assert_eq!(hit.folded.len(), 1);
-        for (query, expected) in [("stop", vec![1]), ("incomplete", vec![])] {
-            hit = Matches::edited(query.into(), Some(&mut hit));
-            hit.extend(&page, &mut Vec::new());
-            assert_eq!(hit.rows, expected);
-        }
     }
 
     #[test]

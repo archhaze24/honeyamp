@@ -44,6 +44,10 @@ pub enum Icon {
     ArrowUp,
     /// An arrow pointing down.
     ArrowDown,
+    /// Reload the current content.
+    Refresh,
+    /// Stop a download.
+    Stop,
     /// A cross.
     Close,
     /// Add to the queue.
@@ -84,6 +88,8 @@ impl Icon {
             Icon::Shift => include_bytes!("../assets/icons/lucide/arrow-big-up.svg"),
             Icon::ArrowUp => include_bytes!("../assets/icons/lucide/arrow-up.svg"),
             Icon::ArrowDown => include_bytes!("../assets/icons/lucide/arrow-down.svg"),
+            Icon::Refresh => include_bytes!("../assets/icons/honeyamp/refresh.svg"),
+            Icon::Stop => include_bytes!("../assets/icons/honeyamp/stop.svg"),
             Icon::Close => include_bytes!("../assets/icons/lucide/x.svg"),
             Icon::Add => include_bytes!("../assets/icons/honeyamp/add.svg"),
             Icon::WindowClose => include_bytes!("../assets/icons/honeyamp/window-close.svg"),

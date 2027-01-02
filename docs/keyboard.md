@@ -156,6 +156,7 @@ After opening an album, press ↓ until a track is highlighted. Enter plays the 
 If the service lets you [keep music offline](browsing.md#listen-offline), press `d` to save
 the selected track, album or playlist. Inside an album or playlist, press Shift+D for the whole list.
 For example, select a song in **Recently played**, press `gca` and then Shift+D to save its album.
+In the **Offline** tab, press F5 on the main list to update all saved music.
 
 Press `M` or Shift+F10 to open the selected track's menu, or right-click a track.
 If the track is out of view, press the shortcut once to show the selection and again to open
@@ -362,7 +363,7 @@ press Enter once to bring it back and again to run the action.
 
 Press `g` then `v` outside a text field. If you're typing a library filter, press Enter first to keep the results
 and return to the grid. The list opens on the current tab and shows every tab in the library or service.
-Clicking **More** lists only the hidden tabs.
+Click **More** for just the hidden tabs. In a narrow window, click the down arrow on the current tab instead.
 
 Use ↑ and ↓ or `k` and `j` to move. Pressing ↓ on the last tab takes you back to the first.
 Home and End jump to the first and last tabs. Enter opens the highlighted tab. Esc closes the list without switching.

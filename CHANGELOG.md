@@ -11,11 +11,11 @@ All notable changes to honeyamp are documented here. The format follows
 - **Sound.** Press `ge` or type `:eq` to open the [equalizer](docs/playback.md#sound). Drag a point on the curve or press `m` for graphic sliders. Press `B` to hear the song without EQ or compression, then `B` again to switch back. Try `gE` for [headphone profiles](docs/playback.md#presets-and-headphones). You can save a different EQ for each output.
 - **Speed and pitch.** Slow a song down with `:tempo 0.8` without changing the pitch. Raise it three semitones with `:pitch +3`. Type [`:speed reset`](docs/playback.md#speed-and-pitch) to return both to normal. Listening with one earbud? Type `:mono` to hear both channels.
 - **Offline listening.** In [services that support downloads](docs/browsing.md#listen-offline), press `d` on a track or `Shift+D` inside an album or playlist. Follow progress in the playback bar. Open **Offline** to play saved songs with their covers and any lyrics honeyamp found. The service decides how long copies stay available.
-- **Lower CPU use during playback.** When the spectrum moves or a long title scrolls, honeyamp can redraw just that part of the window. Scrolling back through the album grid also reuses more covers.
+- **Energy Impact fell by about 80% on our Mac!** With music playing and the album grid open, we saw honeyamp's score in Activity Monitor drop from around 100 to between 15 and 20. We even [patched GPUI](vendor/README.md), our UI framework, so the spectrum and scrolling titles can move without redrawing the whole window. In a 30-second test at 180 Hz, honeyamp redrew just 1.25% of the window per frame on average.
 
 ### Upgrading from 0.5.0
 
-Quit honeyamp before [updating](docs/configuration.md#upgrading-honeyamp). If you use a package manager, wait until it offers 0.6.0. Check the installed version in **About**.
+For a stable build, look for 0.6.0 on [GitHub Releases](https://github.com/archhaze24/honeyamp/releases) or in your package manager. Until then, these changes require a [development build](docs/getting-started.md#development-builds). Quit honeyamp before [updating](docs/configuration.md#upgrading-honeyamp). Check the installed version in **About**.
 
 For offline listening in Yandex Music, [check the plugin version](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#update-yandex-music). You need 0.6.0-beta.33 or later. Updating honeyamp leaves the plugin in place. Updating the plugin itself means you need to save your music again.
 
@@ -23,7 +23,7 @@ On first launch, **Background tasks** asks about settings you haven't chosen yet
 
 ### Also in 0.6.0
 
-- Remember a line but not the title? Press `/` in your library to search [saved lyrics](docs/playback.md#lyrics-from-lrclib), even offline.
+- Library search now includes lyrics honeyamp [saved from the LRCLIB lyrics service](docs/playback.md#lyrics-from-lrclib). Press `/` and type a line you remember, even offline.
 - Use the [side buttons on your mouse](docs/playback.md#playing-and-the-queue) to adjust volume. Forward raises it and Back lowers it.
 - Press `W` on a track to [start a radio station](docs/browsing.md#track-radio) in supported services. Recommendations replace the rest of the queue.
 - Plugins can customize [service pages](docs/plugins.md#lay-out-a-service-page) and subscribe to [library and playlist changes](docs/api.md#watch-for-changes).

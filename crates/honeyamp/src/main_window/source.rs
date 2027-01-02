@@ -11,6 +11,7 @@ mod likes;
 mod native;
 mod navigation;
 mod offline;
+pub(super) use offline::OfflineAction;
 mod playing;
 mod position;
 pub(crate) mod shortcuts;
@@ -1515,12 +1516,6 @@ impl MainWindow {
                             this.open_source_destination(&id, d, position, window, cx);
                         }
                         Ok(Reply::Page(mut page)) => {
-                            if matches!(req, Request::Browse { .. })
-                                && offline::local(&req)
-                                && let Some(action) = this.source.offline.action()
-                            {
-                                page.items.push(action);
-                            }
                             let opening = this.source.current.is_none() || this.source.position.is_some();
                             let recent_count = stream_likes::add_recent(&mut page, &this.source.listened.items);
                             if let Some((artist, album)) = this.source.release.take() {
