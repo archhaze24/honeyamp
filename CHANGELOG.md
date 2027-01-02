@@ -11,7 +11,7 @@ All notable changes to honeyamp are documented here. The format follows
 - **Sound.** Press `ge` or type `:eq` to open the [equalizer](docs/playback.md#sound). Drag a point on the curve or press `m` for graphic sliders. Press `B` to hear the song without EQ or compression, then `B` again to switch back. Try `gE` for [headphone profiles](docs/playback.md#presets-and-headphones). You can save a different EQ for each output.
 - **Speed and pitch.** Slow a song down with `:tempo 0.8` without changing the pitch. Raise it three semitones with `:pitch +3`. Type [`:speed reset`](docs/playback.md#speed-and-pitch) to return both to normal. Listening with one earbud? Type `:mono` to hear both channels.
 - **Offline listening.** In [services that support downloads](docs/browsing.md#listen-offline), press `d` on a track or `Shift+D` inside an album or playlist. Follow progress in the playback bar. Open **Offline** to play saved songs with their covers and any lyrics honeyamp found. The service decides how long copies stay available.
-- **Energy Impact fell by about 80% on our Mac!** With music playing and the album grid open, we saw honeyamp's score in Activity Monitor drop from around 100 to between 15 and 20. We even [patched GPUI](vendor/README.md), our UI framework, so the spectrum and scrolling titles can move without redrawing the whole window. In a 30-second test at 180 Hz, honeyamp redrew just 1.25% of the window per frame on average.
+- **Up to 80% lower Energy Impact during playback!** We even [patched GPUI](vendor/README.md), our UI framework, so the spectrum and scrolling titles can move without redrawing the whole window. With the album grid open at 180 Hz, honeyamp redrew just 1.25% of the window per frame on average.
 
 ### Upgrading from 0.5.0
 
