@@ -375,7 +375,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Missing required tags hide the button. The user switches back to the player afterward.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1418) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1467) · [activate](commands.md#activate)
 
 ### B21
 
@@ -389,7 +389,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Response** The alphabet index hides. Nearby covers slide together. Other covers fade. The old title fades before its replacement appears. An album closes if it no longer matches.
 
-**Check** A rescan or a change of view keeps the latest query. Shorten it if nothing matches. Click × to clear it. The magnifying glass opens a separate search. Close any dialog before running `cmd filter`.
+**Check** A rescan or a change of view keeps the query. If the filter hides the magnifying glass, click × to clear the filter. The glass opens a separate search. Close any dialog before running `honeyamp cmd filter sky` in a terminal.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#local-library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L707) · [filter](commands.md#filter) · [Route 02](routes.md#route-02) · [Route 19](routes.md#route-19)
 

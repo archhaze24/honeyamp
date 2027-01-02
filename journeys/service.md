@@ -465,11 +465,11 @@ Motion without a recording · Tab moves
 
 **Event** Press `/`.
 
-**Response** The field gains focus. The bar above the results expands to show where to search.
+**Response** The field gains focus. The bar above the results expands to show where to search. In a very narrow window the field can replace the search and refresh buttons.
 
-**Check** In a narrow window, Catalog means Entire catalog. Close any dialog before running `cmd filter QUERY`. In a list it switches back to List. On Home it fills the field and waits for Enter.
+**Check** Press Enter to keep list matches and restore the buttons. Close any dialog. In a terminal, `honeyamp cmd filter sky` switches to List. On Home it fills the field and waits for Enter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582) · [filter](commands.md#filter) · [Route 12](routes.md#route-12) · [Route 19](routes.md#route-19)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L585) · [filter](commands.md#filter) · [Route 12](routes.md#route-12) · [Route 19](routes.md#route-19)
 
 - Demo · [Tab switches between the list and the catalog.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif)
 
@@ -573,7 +573,7 @@ Motion without a recording · Tab moves
 
 **Check** Does the selected option stay put? Hover over List to see its full name.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L585)
 
 - Demo · [Tab switches between the list and the catalog.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif)
 
@@ -591,7 +591,7 @@ Motion without a recording · Tab moves
 
 **Check** Tab again returns to the list with the same text. In a narrow window, the buttons read List and Catalog.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L585)
 
 - Demo · [Tab switches between the list and the catalog.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-scope.gif)
 
@@ -962,7 +962,7 @@ Motion without a recording · Press Shift+Tab in the first of six fields. The bu
 
 **Check** Hold the mouse button down. Try again should stay under the pointer until release. Editing the query alone never retries the request.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L582) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L585) · [Route 12](routes.md#route-12)
 
 - Demo · [Click Try again or press Enter in the field to retry. Enter in the results plays the selected track.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/830f3640c50bc27f74a40e4fe25ea1903d3ffde1/clips/svc-partial-retry.gif)
 
@@ -1350,19 +1350,19 @@ Motion without a recording · Switch between offline and online results. Check t
 
 **Update a saved playlist**
 
-`:data-saver on · :network on · F5`
+`F5`
 
 **Start** A saved playlist has changed on another device.
 
-**Event** Reconnect. With Data Saver on, open Offline and press F5 or click the circular arrow by the filter.
+**Event** Reconnect. Choose your service with `:source` and open Offline. If typing a list filter, press Enter. Then press F5 or click the circular arrow to update all saved music for that service.
 
-**Response** Without Data Saver, playlists update automatically. Missing covers and lyrics can load. The queue stays the same.
+**Response** Playlists also update automatically unless Settings → Network → Data Saver is on. Missing covers and lyrics can load. The queue stays the same.
 
-**Check** Add a song twice. Both copies appear. Stop during refresh. The old list stays. Retry. Verify that only songs you chose to keep trigger lyric lookups.
+**Check** If a song appears twice, both copies stay. Stopping an update leaves the old list available. Retry with F5. Only songs you chose to keep trigger lyric lookups.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/offline.rs#L440) · [data-saver](commands.md#data-saver) · [network](commands.md#network) · [Settings](settings.md) · [Lyrics and Now Playing](lyrics.md) · [Route 20](routes.md#route-20)
 
-Motion without a recording · Watch the count in the playback bar. Click it or the square by the filter to stop. The arrow returns. Holding F5 must not stop the download.
+Motion without a recording · The playback bar counts downloaded tracks. Click the count or the square in the title bar to stop. The arrow returns when the update stops or finishes. Holding F5 must not stop the download.
 
 ### U77
 

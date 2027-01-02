@@ -500,7 +500,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - No clip · Open the album offline. Press Esc to return to its row. In a long list, End lands on the last song. · [U73 · Open Offline](service.md#u73)
 - No clip · Click or press Enter. Only the playing marker moves in the queue. Same artwork stays still. A new cover fades in without a placeholder. Check the count after expiry. · [U74 · Play available tracks](service.md#u74)
 - No clip · Switch between offline and online results. Check that the query stays and that only online results can offer track radio. · [U75 · Search offline](service.md#u75)
-- No clip · Watch the count in the playback bar. Click it or the square by the filter to stop. The arrow returns. Holding F5 must not stop the download. · [U76 · Update a saved playlist](service.md#u76)
+- No clip · The playback bar counts downloaded tracks. Click the count or the square in the title bar to stop. The arrow returns when the update stops or finishes. Holding F5 must not stop the download. · [U76 · Update a saved playlist](service.md#u76)
 - No clip · Watch the row selection after removing the album. · [U77 · Remove an offline copy](service.md#u77)
 - No clip · Let access expire with Keep copies selected. The warning replaces the choices. Close it and reopen the service online. · [U78 · Choose what to keep](service.md#u78)
 - No clip · Try an edit while a song is playing and check that playback continues. · [U79 · Retry an edit after connecting](service.md#u79)

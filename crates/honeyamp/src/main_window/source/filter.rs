@@ -545,14 +545,17 @@ fn pill_bounds(list: Bounds<Pixels>, catalog: Bounds<Pixels>, amount: f32) -> Bo
 // the count together. Keep the two buttons still while the highlight travels.
 struct ScopeRoom {
     group: f32,
+    max_group: f32,
     spare: f32,
 }
 
 impl ScopeRoom {
     fn new(width: f32, action: f32, count: f32) -> Self {
         // Outer padding, two gaps and the action's horizontal padding.
-        let room = (width - 16. - 16. - (action + 26.) - count).max(0.);
-        Self { group: room, spare: 0. }
+        let room = width - 16. - 16. - (action + 26.);
+        // The count can lose its suffix before List loses its name. Leave
+        // space for the digits even when the retry button is present.
+        Self { group: (room - count).max(0.), max_group: (room - count.min(52.)).max(0.), spare: 0. }
     }
 
     fn fit_group(&mut self, labels: f32, switch: bool, icons: bool) {
@@ -560,7 +563,7 @@ impl ScopeRoom {
         let buttons = if switch { 2. } else { 1. };
         let wanted = labels + 6. + buttons * padding;
         self.spare = (self.group - wanted).max(0.);
-        self.group = self.group.min(wanted);
+        self.group = if icons { self.group } else { self.max_group }.min(wanted);
     }
 
     fn reserve(&mut self, width: f32) -> bool {
@@ -805,6 +808,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn compact_scope_labels_fit_before_the_result_count_suffix() {
+        let mut room = super::ScopeRoom::new(348., 80., 107.);
+        room.fit_group(93., true, false);
+        assert_eq!(room.group, 131.);
+        assert!(!room.reserve(40.));
+        let mut limited = super::ScopeRoom::new(306., 80., 107.);
+        limited.fit_group(93., true, false);
+        assert_eq!(limited.group + 58. + 80. + 52., 306.);
     }
 
     #[test]

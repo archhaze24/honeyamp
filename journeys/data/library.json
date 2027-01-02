@@ -473,7 +473,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1418"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1467"
     },
     {
       "id": "library-group",
@@ -489,7 +489,7 @@
       "trigger": "Press `/`. Holding it leaves the field empty. Type a title, artist, year, genre or lyric. Press Enter to browse the matches.",
       "state": "Library tab.",
       "response": "The alphabet index hides. Nearby covers slide together. Other covers fade. The old title fades before its replacement appears. An album closes if it no longer matches.",
-      "check": "A rescan or a change of view keeps the latest query. Shorten it if nothing matches. Click × to clear it. The magnifying glass opens a separate search. Close any dialog before running `cmd filter`.",
+      "check": "A rescan or a change of view keeps the query. If the filter hides the magnifying glass, click × to clear the filter. The glass opens a separate search. Close any dialog before running `honeyamp cmd filter sky` in a terminal.",
       "keys": "/ · ⌘/Ctrl+F",
       "commands": [
         "filter"

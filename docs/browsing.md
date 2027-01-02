@@ -5,9 +5,18 @@ panel shows the playing track: its cover, its artists and album as links, and it
 queue. `,h` and `,l` hide and show the panels: `,` is the leader key, which starts the keys for switching parts of
 the window on and off.
 
-Click the magnifying glass in the title bar to [search the selected source](search.md). The ellipsis opens a menu with
+In the main window, type `:source`, choose **Local library** or a music service and press Enter.
+Click the magnifying glass in the title bar to [search](search.md). It opens the search popup in your library
+or **Entire catalog** in a service, where you can find songs you haven't saved. The ellipsis opens a menu with
 **Search this view**, **Clear search**, **Add music folder…**, **Open config**, **Command palette**,
 **Keyboard shortcuts** and **About honeyamp**. Menus show the current shortcut on the right where one is assigned.
+
+Press `/` or choose **Search this view** to [filter the current view](#the-live-filter). Press Esc to clear the filter.
+In a service list, press Enter to keep the matches and restore any buttons the field hid in a narrow window.
+
+To [update saved music](#listen-offline), open **Offline** in the tabs at the top. If you're typing a list filter,
+press Enter first. Then press F5 or click the circular arrow. This updates all saved music for that service,
+even with a filter applied or Data Saver on.
 
 ## Views
 

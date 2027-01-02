@@ -226,9 +226,12 @@ impl Render for TitleView {
         let language = crate::app::language_opacity(window, cx);
         let current = self.source_tabs.as_ref().map_or(self.current, |(_, i)| *i);
         let service = self.source_tabs.is_some();
-        let back = self.can_go_back;
         let offline = self.offline_action.filter(|_| service);
-        let reserve_back = service || self.source_return.is_some();
+        let buttons = TitleButtons {
+            back: self.can_go_back,
+            reserve_back: service || self.source_return.is_some(),
+            offline: offline.is_some(),
+        };
         let menu = self.more.as_ref().map(|more| more.menu);
         let cursor = self.more.as_ref().and_then(More::selected);
         let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
@@ -239,14 +242,13 @@ impl Render for TitleView {
         };
         let entity = cx.entity();
         sized(move |bounds, window, cx| {
-            let offline_width = if offline.is_some() { HEADER_BUTTON + TITLE_GAP } else { 0. };
-            let width = f32::from(bounds.size.width) - offline_width;
-            let back_width = if reserve_back { HEADER_BUTTON + TITLE_GAP } else { 0. };
-            let badges = TitleBadges::new(width, back_width, build_info::Mark::current(), updates::available(cx));
-            // Give the tab an unused Back slot before reducing it to a chevron.
-            let reserve_back = reserve_back
-                && (back || title_tabs_room(width - back_width, badges.actions_width(), None, false) >= 76.);
-            let back_width = if reserve_back { back_width } else { 0. };
+            let width = f32::from(bounds.size.width) - button_space(buttons.offline);
+            let badges = TitleBadges::new(
+                width,
+                button_space(buttons.reserve_back),
+                build_info::Mark::current(),
+                updates::available(cx),
+            );
             // Keep a focused filter visible even in a narrow window.
             let field = if width >= 640.0 {
                 Some(200.0)
@@ -256,7 +258,8 @@ impl Render for TitleView {
                 None
             };
             let show_correction = width >= 900.0 && correction.is_some();
-            let mut tabs_room = title_tabs_room(width - back_width, badges.actions_width(), field, show_correction);
+            let strip = buttons.fit(width, &badges, field.is_some());
+            let mut tabs_room = strip.tabs_room(field, show_correction);
             let bumpers = (crate::controller::active(cx) && tabs_room >= 400.0)
                 .then(|| {
                     let cap = |command| super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &command);
@@ -269,8 +272,7 @@ impl Render for TitleView {
             }
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
             // In a narrow window the tabs and filter take turns in the same space.
-            // Keep the search, menu and panel buttons steady through the swap.
-            let field = if show_tabs { field } else { field.map(|w| (w + tabs_room + TITLE_GAP).max(0.0)) };
+            let field = if show_tabs { field } else { field.map(|w| (w + tabs_room + strip.gap).max(0.0)) };
             let layout = [show_tabs, field.is_some()];
             let state =
                 window.use_keyed_state("title-layout", cx, |_, _| layout.map(|shown| (shown, Tween::fixed(1.0))));
@@ -342,8 +344,8 @@ impl Render for TitleView {
                     })
                 });
             let previous = entity.clone();
-            let mut actions = div().flex().flex_none().items_center().gap(px(TITLE_GAP));
-            if let Some(action) = offline {
+            let mut actions = div().flex().flex_none().items_center().gap(px(strip.gap));
+            if let Some(action) = offline.filter(|_| !strip.filter_only) {
                 let (id, icon, hint) = match action {
                     OfflineAction::Update => ("offline-update", Icon::Refresh, format!("{} · F5", action.label())),
                     OfflineAction::Stop => ("offline-stop", Icon::Stop, action.label().to_owned()),
@@ -372,13 +374,15 @@ impl Render for TitleView {
             }
             let palette = honeyamp_ui::controls::palette(window, cx);
             actions = actions
-                .child(
-                    IconButton::new("search-library", Icon::Search)
-                        .tooltip(honeyamp_i18n::tr(if service { "source-search-all" } else { "app-search-lib" }))
-                        .on_click(|_, _, cx| {
-                            dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
-                        }),
-                )
+                .when(!strip.filter_only, |actions| {
+                    actions.child(
+                        IconButton::new("search-library", Icon::Search)
+                            .tooltip(honeyamp_i18n::tr(if service { "source-search-all" } else { "app-search-lib" }))
+                            .on_click(|_, _, cx| {
+                                dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
+                            }),
+                    )
+                })
                 .child(
                     honeyamp_ui::controls::button_surface(
                         "application-menu",
@@ -403,9 +407,9 @@ impl Render for TitleView {
                 );
             let actions = actions.children(badges.element(&palette, window, cx)).child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
-            row.gap(px(TITLE_GAP))
-                .when(reserve_back, |row| {
-                    if !back {
+            row.gap(px(strip.gap))
+                .when(strip.back, |row| {
+                    if !buttons.back {
                         return row.child(div().flex_none().w(px(HEADER_BUTTON)));
                     }
                     let label = honeyamp_i18n::tr("source-back");
@@ -457,7 +461,7 @@ impl Render for TitleView {
                         .child(div().flex_none().opacity(tabs_alpha * language).child(tabs))
                         .when_some(bumpers, |r, pair| r.child(cap(pair.1)))
                 })
-                .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
+                .when(!strip.filter_only, |row| row.child(drag_area().flex_1().min_w_0()))
                 .child(actions)
                 .into_any_element()
         })
@@ -485,11 +489,54 @@ fn title_opacities(parts: &mut [(bool, Tween); 2], layout: [bool; 2], clock: &Cl
     parts.map(|(_, opacity)| opacity.value(now))
 }
 
-fn title_tabs_room(width: f32, actions: f32, field: Option<f32>, correction: bool) -> f32 {
-    width
-        - (DRAG_MIN + 2.0 * TITLE_GAP + actions)
-        - field.map_or(0.0, |field| field + TITLE_GAP)
-        - if correction { FILTER_CORRECTION } else { 0.0 }
+fn button_space(visible: bool) -> f32 {
+    if visible { HEADER_BUTTON + TITLE_GAP } else { 0. }
+}
+
+#[derive(Default)]
+struct TitleButtons {
+    back: bool,
+    reserve_back: bool,
+    offline: bool,
+}
+
+impl TitleButtons {
+    fn fit(&self, width: f32, badges: &TitleBadges, field: bool) -> TitleLayout {
+        // A service filter adds Back with the first character. Keep the text still
+        // as it appears, but give an unused slot to a short tab with a chevron.
+        const MIN_LABEL: f32 = 88.;
+        let back = self.back || self.reserve_back && (field || badges.room(width - button_space(true)) >= MIN_LABEL);
+        let room = badges.room(width - button_space(back));
+        // Two gaps around the drag area, one each for Search and the menu,
+        // and one per optional button. Close gaps before clipping a label.
+        let badge = badges.mark.is_some() || badges.release.is_some();
+        let gaps = 4. + f32::from(back) + f32::from(self.offline) + f32::from(badge);
+        let available = room + gaps * TITLE_GAP;
+        if field && available < MIN_LABEL {
+            // At maximum zoom keep Back, the input and the application menu.
+            let buttons = 1. + f32::from(back);
+            let gap = 2.;
+            let room = width + button_space(self.offline) - buttons * HEADER_BUTTON - (buttons + 1.) * gap;
+            return TitleLayout { back, gap, room, filter_only: true };
+        }
+        let gap = ((available - MIN_LABEL) / gaps).clamp(0., TITLE_GAP);
+        let room = available - gap * gaps;
+        // The last few pixels of drag space can fit the rest of the tab button.
+        TitleLayout { back, gap, room: room.max(HEADER_BUTTON), filter_only: false }
+    }
+}
+
+struct TitleLayout {
+    back: bool,
+    gap: f32,
+    room: f32,
+    filter_only: bool,
+}
+
+impl TitleLayout {
+    fn tabs_room(&self, field: Option<f32>, correction: bool) -> f32 {
+        self.room - field.map_or(0., |w| w + self.gap) - if correction { FILTER_CORRECTION } else { 0. }
+    }
 }
 
 fn build_badge_width(mark: build_info::Mark) -> f32 {
@@ -516,10 +563,12 @@ impl TitleBadges {
         let mut badges = Self { mark, release, stacked: false };
         // Two 20 px pills fit vertically in the strip. Keep the space for the
         // current tab and More, or the filter when it takes their place.
-        badges.stacked = badges.mark.is_some()
-            && badges.release.is_some()
-            && title_tabs_room(width - back, badges.actions_width(), None, false) < NARROW_FILTER;
+        badges.stacked = badges.mark.is_some() && badges.release.is_some() && badges.room(width - back) < NARROW_FILTER;
         badges
+    }
+
+    fn room(&self, width: f32) -> f32 {
+        width - DRAG_MIN - 2. * TITLE_GAP - self.actions_width()
     }
 
     fn actions_width(&self) -> f32 {
@@ -1555,12 +1604,13 @@ mod tests {
 
     #[test]
     fn the_filter_correction_takes_room_from_the_tabs() {
-        let actions = TitleBadges::new(944.0, 0.0, Some(build_info::Mark::Source(None)), None).actions_width();
-        let normal = title_tabs_room(944.0, actions, Some(200.0), false);
-        let corrected = title_tabs_room(944.0, actions, Some(200.0), true);
+        let badges = TitleBadges::new(944.0, 0.0, Some(build_info::Mark::Source(None)), None);
+        let strip = TitleButtons::default().fit(944., &badges, true);
+        let normal = strip.tabs_room(Some(200.0), false);
+        let corrected = strip.tabs_room(Some(200.0), true);
         assert_eq!(normal, 560.0);
         assert_eq!(corrected, 330.0);
-        assert_eq!(title_tabs_room(334.0, actions, None, false), 162.0);
+        assert_eq!(badges.room(334.0), 162.0);
     }
 
     #[test]
@@ -1580,13 +1630,43 @@ mod tests {
             |width, back| TitleBadges::new(width, back, Some(build_info::Mark::EarlyRelease), Some("0.6.0".into()));
         let narrow = badges(334.0, back);
         assert!(narrow.stacked);
-        assert_eq!(title_tabs_room(334.0 - back, narrow.actions_width(), None, false), 116.0);
-        let room = title_tabs_room(334.0 - back, narrow.actions_width(), Some(NARROW_FILTER), false);
+        let strip = TitleButtons { back: true, reserve_back: true, offline: false }.fit(334., &narrow, true);
+        assert_eq!(strip.room, 116.0);
+        let room = strip.tabs_room(Some(NARROW_FILTER), false);
         assert_eq!(NARROW_FILTER + room + TITLE_GAP, 116.0);
         assert!(!badges(400.0, 0.0).stacked);
         assert!(badges(400.0, back).stacked);
         let scaled = badges(280.0, back);
         assert!(scaled.mark.is_none() && scaled.release.is_none());
+    }
+
+    #[test]
+    fn a_scaled_offline_strip_fits_the_tab_and_keeps_the_caret_still_when_back_appears() {
+        let offline = |width: f32, back, editing| {
+            let width = width - button_space(true);
+            let badges = TitleBadges::new(width, button_space(true), None, None);
+            TitleButtons { back, reserve_back: true, offline: true }.fit(width, &badges, editing)
+        };
+        let tab = offline(269., false, false);
+        assert!(!tab.back);
+        assert!(tab.room >= 87.);
+        assert_eq!(tab.gap, TITLE_GAP);
+        for step in 0..=540 {
+            let width = 140. + step as f32 / 3.;
+            let empty = offline(width, false, true);
+            let typed = offline(width, true, true);
+            assert!(empty.back && typed.back);
+            assert_eq!(empty.room, typed.room);
+            assert!(typed.room >= 78.);
+            assert_eq!(typed.filter_only, width < 4. * HEADER_BUTTON + DRAG_MIN + 88.);
+            for back in [false, true] {
+                let tab = offline(width, back, false);
+                assert!(!tab.filter_only);
+                assert!(tab.room >= HEADER_BUTTON);
+                let buttons = 3. + f32::from(tab.back);
+                assert!(tab.room + buttons * HEADER_BUTTON + (buttons + 2.) * tab.gap <= width + 0.01);
+            }
+        }
     }
 
     #[test]
@@ -1626,8 +1706,8 @@ mod tests {
 
     #[test]
     fn full_width_below_the_camera_fits_all_six_library_tabs() {
-        let actions = TitleBadges::new(1260.0, 0.0, Some(build_info::Mark::EarlyRelease), None).actions_width();
-        let room = title_tabs_room(1260.0, actions, Some(200.0), false);
+        let badges = TitleBadges::new(1260.0, 0.0, Some(build_info::Mark::EarlyRelease), None);
+        let room = TitleButtons::default().fit(1260., &badges, true).tabs_room(Some(200.0), false);
         let widths = [76.0, 68.0, 61.0, 73.0, 128.0, 122.0];
         assert_eq!(honeyamp_ui::controls::tabs_that_fit(&widths, 0, room).len(), widths.len());
     }

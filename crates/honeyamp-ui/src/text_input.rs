@@ -1267,7 +1267,19 @@ impl Element for TextElement {
         };
 
         let font_size = style.font_size.to_pixels(window.rem_size());
-        let line = window.text_system().shape_line(display_text, font_size, &runs, None);
+        let mut line = window.text_system().shape_line(display_text, font_size, &runs, None);
+        // A placeholder cannot scroll. Keep the last visible letter whole in narrow fields.
+        if content.is_empty() && line.width > bounds.size.width {
+            let mut wrapper = cx.text_system().line_wrapper(run.font.clone(), font_size);
+            let (label, runs) = wrapper.truncate_line(
+                input.placeholder.clone(),
+                bounds.size.width,
+                "…",
+                &runs,
+                gpui::TruncateFrom::End,
+            );
+            line = window.text_system().shape_line(label, font_size, &runs, None);
+        }
         let text_width = if content.is_empty() { px(0.) } else { line.width };
 
         // The completion hint follows the text while the caret is at its end.
