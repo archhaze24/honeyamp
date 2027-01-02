@@ -4873,7 +4873,7 @@
       "y": 17264,
       "width": 452,
       "height": 358,
-      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears the ordinary music cache and stops filling it. Playback continues. Copies saved with Keep offline stay on disk.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L112) · [[service.canvas|Music services]]"
+      "text": "### Music cache limit (GiB)\n\n`Enter → Tab`\n\nPress Enter, type a limit of 0 to 65535 GiB and press Tab to save.\n\n**Response** Zero clears the ordinary music cache and stops filling it. Playback continues. Copies saved with Keep offline stay on disk.\n\n[[settings#S48|S48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L116) · [[service.canvas|Music services]]"
     },
     {
       "id": "S49",

@@ -827,7 +827,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Check the open album in Offline. Its count drops as cached tracks disappear. Restart to check the limit. Press r on the row to restore 5 GiB.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L112) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L116) · [Music services](service.md)
 
 ### S49
 

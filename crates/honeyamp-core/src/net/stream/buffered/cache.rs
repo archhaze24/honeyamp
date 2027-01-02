@@ -1,6 +1,6 @@
 //! A completed response is one cache entry. A URL change, another session or an
 //! expired entry requires a new GET. Never join two bodies without a validator.
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::Arc;
 
 use super::super::{Access, RangeCache, header, plugin_http};
 use super::LIMIT;
@@ -60,39 +60,14 @@ impl Slot {
     }
 
     pub(super) fn save(&self, bytes: Arc<Vec<u8>>, access: &Access) {
-        // Keep hashing and SQLite off the decoder thread. Skip an optional write
-        // if another completed response is already waiting for disk space.
-        static WRITER: OnceLock<Option<mpsc::SyncSender<Job>>> = OnceLock::new();
-        if let Some(writer) = WRITER.get_or_init(|| {
-            let (send, receive) = mpsc::sync_channel::<Job>(1);
-            std::thread::Builder::new()
-                .name("ha-buffer-cache".into())
-                .spawn(move || {
-                    for job in receive {
-                        job.write();
-                    }
-                })
-                .ok()?;
-            Some(send)
-        }) {
-            let _ = writer.try_send(Job { slot: self.clone(), bytes, access: access.clone() });
-        }
-    }
-}
-
-struct Job {
-    slot: Slot,
-    bytes: Arc<Vec<u8>>,
-    access: Access,
-}
-
-impl Job {
-    fn write(self) {
-        let slot = &self.slot;
-        let Some(expires) = expiration(&self.bytes) else { return };
-        let part = Part { version: slot.id, size: (self.bytes.len() - PREFIX) as u64, block: 0, expires };
-        slot.store.put_audio(&slot.id, &self.bytes, part, || {
-            slot.current((self.bytes.len() - PREFIX) as u64) && fresh(&self.bytes) && self.access.check().is_ok()
+        let slot = self.clone();
+        let access = access.clone();
+        self.store.write_buffered(move || {
+            let Some(expires) = expiration(&bytes) else { return };
+            let part = Part { version: slot.id, size: (bytes.len() - PREFIX) as u64, block: 0, expires };
+            slot.store.put_audio(&slot.id, &bytes, part, || {
+                slot.current(part.size) && fresh(&bytes) && access.check().is_ok()
+            });
         });
     }
 }

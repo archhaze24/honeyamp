@@ -866,7 +866,7 @@
       "check": "Check the open album in Offline. Its count drops as cached tracks disappear. Restart to check the limit. Press r on the row to restore 5 GiB.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#clear-streamed-music-and-covers",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L112",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/media_cache.rs#L116",
       "see": [
         "service"
       ]

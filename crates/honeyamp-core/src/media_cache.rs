@@ -8,8 +8,9 @@ pub use source::SourceCache;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicU64, Ordering},
+    mpsc,
 };
 use std::time::{Duration, Instant};
 
@@ -39,6 +40,8 @@ pub struct MediaCache {
     pub(crate) metadata: Store,
 }
 
+type BufferedWrite = Box<dyn FnOnce() + Send>;
+
 #[derive(Clone)]
 pub(crate) struct Store {
     // Present only on the decoder's clone, for a service with explicit permission.
@@ -53,6 +56,7 @@ pub(crate) struct Store {
     // Keep a single connection warm so each LRU touch need not close and
     // checkpoint the WAL. Never hold this lock while SQLite is busy.
     idle: Arc<Mutex<Option<Connection>>>,
+    writer: Arc<OnceLock<Option<mpsc::SyncSender<BufferedWrite>>>>,
 }
 
 struct Lease<'a> {
@@ -172,6 +176,26 @@ impl Store {
             generation: Arc::new(AtomicU64::new(pending)),
             pending_clear: Arc::new(AtomicU64::new(pending)),
             idle: Arc::default(),
+            writer: Arc::default(),
+        }
+    }
+
+    /// Keep hashing and SQLite off the decoder thread. Clones of this cache
+    /// share one pending write. A busy profile cannot evict another's work.
+    pub(crate) fn write_buffered(&self, write: impl FnOnce() + Send + 'static) {
+        if let Some(writer) = self.writer.get_or_init(|| {
+            let (send, receive) = mpsc::sync_channel::<BufferedWrite>(1);
+            std::thread::Builder::new()
+                .name("ha-buffer-cache".into())
+                .spawn(move || {
+                    for write in receive {
+                        write();
+                    }
+                })
+                .ok()?;
+            Some(send)
+        }) {
+            let _ = writer.try_send(Box::new(write));
         }
     }
 

@@ -113,6 +113,45 @@ fn one_get_plays_and_rewinds_the_prefix_before_the_tail_arrives() {
 }
 
 #[test]
+fn buffered_writes_do_not_compete_across_profiles() {
+    use std::sync::mpsc;
+
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let first = Slot::new(&(MediaCache::new(a.path(), 1).audio, [1; 32]), URL).unwrap();
+    let second = Slot::new(&(MediaCache::new(b.path(), 1).audio, [1; 32]), URL).unwrap();
+    let mut bytes = (unix_now() + 60).to_le_bytes().to_vec();
+    bytes.extend(tone(1));
+    let bytes = Arc::new(bytes);
+
+    // Hold one write in the first profile and fill its one waiting slot.
+    let (started, writing) = mpsc::channel();
+    let (release, wait) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let blocked = Access {
+        allowed: Arc::new(move || {
+            let _ = started.send(());
+            let _ = wait.lock().unwrap().recv_timeout(TIMEOUT);
+            false
+        }),
+        cancelled: Arc::default(),
+    };
+    first.save(bytes.clone(), &blocked);
+    writing.recv_timeout(TIMEOUT).unwrap();
+    first.save(bytes.clone(), &blocked);
+
+    let (checked, check) = mpsc::channel();
+    second.save(bytes, &Access { allowed: Arc::new(move || checked.send(()).is_ok()), cancelled: Arc::default() });
+    check.recv_timeout(TIMEOUT).expect("another profile discarded the write");
+    drop(release);
+    let deadline = Instant::now() + TIMEOUT;
+    while second.load().is_none() {
+        assert!(Instant::now() < deadline, "the second profile never saved its recording");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
 fn replay_requires_a_complete_decoded_response_and_the_original_grant() {
     let root = tempfile::tempdir().unwrap();
     let media = MediaCache::new(root.path(), 1);
