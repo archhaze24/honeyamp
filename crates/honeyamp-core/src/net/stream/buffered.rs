@@ -216,25 +216,32 @@ impl Buffer {
             return None;
         }
         let cursor = Cursor { buffer: self.clone(), pos: 0, stop: Some(stop.clone()) };
-        let peaks = honeyamp_audio::stream_peaks_with_progress(Box::new(cursor), extension, 1024, &stop, |frame| {
-            self.decoded_to(frame);
-        })
+        let peaks = honeyamp_audio::stream_peaks_with_progress(
+            Box::new(cursor),
+            extension,
+            super::WaveformCache::N,
+            &stop,
+            |frame| self.decoded_to(frame),
+        )
         .ok()?;
         // A demuxer can stop at the last audio packet before trailing tags or
         // the HTTP end marker. Never persist an unconfirmed prefix.
         let mut tail = [0; 8192];
-        loop {
+        let bytes = loop {
             let pos = {
                 let state = self.state.lock().ok()?;
                 match state.status {
-                    Status::Complete => break,
+                    Status::Complete => break state.bytes.clone(),
                     Status::Growing => state.len(),
                     _ => return None,
                 }
             };
             self.read_at(pos, &mut tail, Some(&stop)).ok()?;
-        }
+        };
         self.access.check().ok()?;
+        if peaks.frames > 0 && self.analysis_active(&stop, 0) {
+            self.slot.as_ref()?.save_peaks(&bytes, extension, &peaks, || self.analysis_active(&stop, 0));
+        }
         (peaks.frames > 0 && self.analysis_active(&stop, 0)).then_some(Waveform {
             entry,
             path: Default::default(),

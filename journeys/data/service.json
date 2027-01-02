@@ -345,9 +345,9 @@
       "color": "4",
       "title": "Play from a track",
       "trigger": "Press Enter on a track.",
-      "state": "A service album or track list is open.",
-      "response": "An unavailable row never starts another song. On an artist page with shuffle off, choose the second popular track. The third plays next. Check Show All too.",
-      "check": "While tracks load, switch sources, press Stop or play another queue entry. A late reply cannot change the active source, restart playback or interrupt the new song.",
+      "state": "Open a service album or track list. Include a saved song and one whose copy has expired.",
+      "response": "A matching saved copy plays locally. An expired copy needs a stream. An unavailable row never starts another song.",
+      "check": "On an artist page with shuffle off, choose the second popular track. The third plays next. Check Show All too. While tracks load, switch sources, press Stop or play another queue entry. A late reply cannot change the active source, restart playback or interrupt the new song.",
       "keys": "Enter",
       "commands": [
         "activate",
@@ -361,6 +361,7 @@
       "clips": [
         "svc-album-play.gif"
       ],
+      "motion": "Open an online album with track metadata. Play a seekable saved song, skip ahead, switch songs and return. Expect a full waveform without another `resolve` call or audio download.",
       "demo": true
     },
     {
@@ -1579,7 +1580,7 @@
       "title": "Keep music offline",
       "trigger": "Press d on a track, album or playlist. Or press gca on a song, then Shift+D or Keep offline to save the open album.",
       "state": "Start with a service that allows downloads. Check that Keep offline appears even if the local library is still loading.",
-      "response": "The playback bar counts tracks, then covers and permitted lyrics. Shift+D again keeps the saved list. Playback and the queue stay put.",
+      "response": "The player saves waveforms with the audio. The bar counts tracks, then covers and permitted lyrics. Shift+D skips a completed list. Playback and the queue stay put.",
       "check": "Click progress to stop. Choose Resume download or Shift+D. If no item appeared, use Keep offline. Save a second album while lyrics load. Audio goes first.",
       "keys": "d · Shift+D · Shift+F10 · Enter",
       "commands": [
@@ -1690,7 +1691,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L543",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L544",
       "see": [
         "settings"
       ],

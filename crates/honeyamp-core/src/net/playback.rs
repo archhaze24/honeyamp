@@ -433,6 +433,13 @@ struct Live {
 }
 
 impl Live {
+    fn reset_response(&mut self) {
+        self.reset_analysis();
+        self.buffer = Default::default();
+        self.saved = None;
+        self.metadata = None;
+    }
+
     fn reset_analysis(&mut self) {
         self.cancel.store(true, Ordering::Release);
         self.cancel = Arc::default();
@@ -510,7 +517,10 @@ impl Source {
         {
             return None;
         }
-        self.open_cancellable(cancelled).ok()?;
+        if let Some(cached) = self.with_saved_peaks(|peaks| wave.and_then(|entry| peaks.read(entry))) {
+            return cached;
+        }
+        self.open_stream(cancelled).ok()?;
         let Analysis::Ranges(reader) = self.live.lock().ok()?.pending.take()? else { return None };
         if let Some(entry) = wave {
             return reader.analyse(&self.item.extension, entry, true);
@@ -521,7 +531,6 @@ impl Source {
 
     fn prepare(&self, reader: StreamReader) -> Box<dyn MediaSource> {
         if let Ok(mut live) = self.live.lock() {
-            live.reset_analysis();
             live.pending = reader.analysis_reader(live.cancel.clone()).map(|r| Analysis::Ranges(Box::new(r)));
         }
         Box::new(reader)
@@ -542,7 +551,7 @@ impl Source {
             return None;
         }
         // The network setting controls downloads. Saved copies are already complete.
-        if (analyse_streams || self.item.offline_only())
+        if (analyse_streams || live.saved.is_some())
             && let Some(reader) = live.pending.take()
         {
             // Start only once the player is listening, never for a queued successor.
@@ -576,8 +585,8 @@ impl Source {
 
     /// Stop downloads after the user disables stream analysis or the audio cache.
     pub(crate) fn cancel_analysis(&self) {
-        if !self.item.offline_only()
-            && let Ok(live) = self.live.lock()
+        if let Ok(live) = self.live.lock()
+            && live.saved.is_none()
             && live.pending.is_none()
         {
             live.cancel.store(true, Ordering::Release);
@@ -602,11 +611,13 @@ impl StreamSource for Source {
     }
 
     fn check_access(&self) -> io::Result<()> {
-        let allowed = if self.item.offline_only() {
-            let check = self.live.lock().ok().and_then(|live| live.saved.as_ref().map(|saved| saved.check.clone()));
-            check.is_some_and(|active| active())
+        let check =
+            self.live.lock().map_err(|_| io::ErrorKind::PermissionDenied)?.saved.as_ref().map(|s| s.check.clone());
+        let allowed = if let Some(active) = check {
+            active()
         } else {
-            self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire))
+            !self.item.offline_only()
+                && self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire))
         };
         if allowed { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
     }
@@ -621,6 +632,25 @@ impl StreamSource for Source {
         if self.item.offline_only() || !self.item.buffered {
             return Ok(None);
         }
+        self.open_response(cancelled)
+    }
+
+    fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+        if let Some(buffer) = self.open_response(cancelled.clone())? {
+            return buffer.reader();
+        }
+        self.open_stream(cancelled)
+    }
+}
+
+impl Source {
+    fn open_response(&self, cancelled: Arc<AtomicBool>) -> io::Result<Option<Arc<dyn StreamBuffer>>> {
+        if let Some(saved) = self.saved_response(&cancelled)? {
+            return Ok(Some(saved));
+        }
+        if !self.item.buffered {
+            return Ok(None);
+        }
         let _opening = super::stream::Foreground::enter();
         let (url, allowed, targets) = self.resolve(&cancelled)?;
         let open = Buffer::open;
@@ -632,7 +662,6 @@ impl StreamSource for Source {
         };
         let buffer = open(&url, allowed, cancelled, &targets)?;
         if let Ok(mut live) = self.live.lock() {
-            live.reset_analysis();
             live.buffer = Arc::downgrade(&buffer);
             if buffer.can_analyse() {
                 live.pending = Some(Analysis::Buffered(live.buffer.clone()));
@@ -641,21 +670,7 @@ impl StreamSource for Source {
         Ok(Some(buffer))
     }
 
-    fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
-        if self.item.offline_only() {
-            // A retry can lose access before there is a reader to signal
-            // revocation. Keep that entry paused instead of skipping it.
-            return self.open_saved(cancelled.clone()).inspect_err(|error| {
-                if matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound)
-                    && !cancelled.load(Ordering::Acquire)
-                {
-                    self.revoked.store(true, Ordering::Release);
-                }
-            });
-        }
-        if let Some(buffer) = self.open_buffer(cancelled.clone())? {
-            return buffer.reader();
-        }
+    fn open_stream(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
         let _opening = super::stream::Foreground::enter();
         let (url, allowed, mut targets) = self.resolve(&cancelled)?;
         #[cfg(test)]
@@ -686,12 +701,9 @@ impl StreamSource for Source {
         }));
         Ok(self.prepare(StreamReader::open_granted(url, allowed, cancelled, targets)?))
     }
-}
 
-type Access = Arc<dyn Fn() -> bool + Send + Sync>;
-
-impl Source {
     fn resolve(&self, cancelled: &AtomicBool) -> io::Result<(String, Access, super::stream::Targets)> {
+        self.live.lock().map_err(|_| io::ErrorKind::PermissionDenied)?.reset_response();
         self.resolve_until(cancelled, Instant::now() + Duration::from_secs(6))
     }
 
@@ -743,6 +755,8 @@ impl Source {
         Ok((stream.url, allowed, targets))
     }
 }
+
+type Access = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// A user-requested MP3 transfer with the same account and redirect checks as playback.
 /// No signed URL leaves this module.
@@ -948,7 +962,7 @@ impl StreamRequest {
                     Remote::new(item.provider.clone(), item.digest, item.id.clone(), &stream).in_session(session);
                 cache.resume_offline(&db, &item.provider, item.digest).ok().and_then(|grant| {
                     let scope = grant.cache_key(&scope);
-                    let record = super::offline::CacheRecord::new(grant, &track).ok()?;
+                    let record = super::offline::CacheRecord::new(grant, &track, &cache.metadata).ok()?;
                     let cover = track.artwork.as_ref().or(item.artwork.as_ref()).and_then(|url| {
                         crate::media_cache::SourceCache::new(
                             &db,

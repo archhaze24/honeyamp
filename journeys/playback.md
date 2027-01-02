@@ -164,13 +164,13 @@ Transport controls, output devices, frame rates and session recovery.
 
 `,w`
 
-**Start** Enable Waveform in Settings → Appearance. Try a file and a song in Offline.
+**Start** Enable Waveform in Settings → Appearance. Try a file, then the same saved song from its online album and Offline.
 
 **Event** Press `,` then `w`.
 
 **Response** Dots replace the bars. Press `,w` again to restore them. Hover to preview a time or drag to seek.
 
-**Check** Hold `w` after the comma. It switches once without seeking. Skip while loading. Check the new song through its last bars and restart on pause with the network off.
+**Check** Hold `w` after the comma. It switches once without seeking. Skip while loading. The new song's waveform should reach the end of the bar. Restart on pause. In Offline, try this without a connection.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L496) · [toggle-waveform](commands.md#toggle-waveform)
 
@@ -494,7 +494,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** When the hint appears, drag near the end. The time returns to the current position. Wait and press e again. Once the next ten seconds load, the time moves ahead. Press w to return.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275) · [seek](commands.md#seek) · [Settings](settings.md) · [Music services](service.md) · [Route 18](routes.md#route-18)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L282) · [seek](commands.md#seek) · [Settings](settings.md) · [Music services](service.md) · [Route 18](routes.md#route-18)
 
 - GIF · [A simulated service track stays paused after an early seek. Once it loads, jump ten seconds ahead and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif)
 

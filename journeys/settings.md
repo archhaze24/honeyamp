@@ -835,15 +835,15 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 `Enter`
 
-**Start** Settings → Network. The audio cache has room for a streamed track.
+**Start** Settings → Network. The server allows caching and the audio cache has room for the track.
 
 **Event** Turn on Analyse full streamed tracks.
 
 **Response** The player can download the whole current track for the waveform and spectrum, even on pause.
 
-**Check** With Data Saver on, pause a new stream. Watch the waveform fill. Turn analysis off. New streams show played peaks. Songs in Offline still get full waveforms.
+**Check** With Data Saver on, pause a new stream. Watch the waveform fill. Turn analysis off. New streams show dots ahead of playback. Play a saved track from its online album. Its full waveform still appears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L37)
 
 ### S50
 
@@ -859,7 +859,7 @@ Motion without a recording · In Appearance, click Waveform and press Tab. The o
 
 **Check** Playlist pages and likes load as you scroll. Search waits 550 ms. AutoEq skips background downloads. Try Find headphones manually. Disable Analyse full streamed tracks to stop waveform downloads while paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35) · [data-saver](commands.md#data-saver) · [Playback and audio](playback.md) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L37) · [data-saver](commands.md#data-saver) · [Playback and audio](playback.md) · [Window and focus](window.md)
 
 ### S51
 

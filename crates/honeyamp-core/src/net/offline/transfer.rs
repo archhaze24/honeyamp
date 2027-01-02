@@ -1,5 +1,8 @@
 use super::{Download, Error, Grant, Offline, Registry, Result, audio::Cached, cache, params};
-use crate::{media_cache::MediaCache, net::playback};
+use crate::{
+    media_cache::MediaCache,
+    net::{playback, stream::WaveformCache},
+};
 use std::{
     io,
     path::Path,
@@ -54,17 +57,19 @@ impl Offline<'_> {
 }
 
 // A successful HTTP response can still be an error page or a truncated recording.
-fn verify(data: Vec<u8>, job: &Download, cancelled: &AtomicBool) -> Result<Arc<[u8]>> {
+// Keep the peaks from this mandatory decode for the first play.
+fn verify(data: Vec<u8>, job: &Download, cancelled: &AtomicBool) -> Result<(Arc<[u8]>, honeyamp_audio::Peaks)> {
     let data: Arc<[u8]> = data.into();
     let reader = io::Cursor::new(data.clone());
-    let peaks = honeyamp_audio::stream_peaks(Box::new(reader), &job.track.extension, 1, cancelled);
+    let peaks = honeyamp_audio::stream_peaks(Box::new(reader), &job.track.extension, WaveformCache::N, cancelled);
     if cancelled.load(Ordering::Acquire) {
         return Err(Error::Stale);
     }
-    if !peaks.is_ok_and(|peaks| peaks.frames > 0) {
+    let peaks = peaks.map_err(|_| Error::Incomplete)?;
+    if peaks.frames == 0 {
         return Err(Error::Incomplete);
     }
-    Ok(data)
+    Ok((data, peaks))
 }
 
 impl MediaCache {
@@ -111,14 +116,18 @@ impl MediaCache {
                     cache.offline(&registry, &approved, |store| store.check_job(&pending)).is_ok()
                 })
         };
+        let generation = self.metadata.generation();
         let (data, expires, allowed) = playback::download(path, &job.track, active, cancelled.clone())?;
-        let data = verify(data, job, &cancelled)?;
+        let (data, peaks) = verify(data, job, &cancelled)?;
         if !allowed() {
             return Err(Error::Stale);
         }
         let registry = Registry::open(path).map_err(|_| Error::Denied)?;
         self.offline(&registry, grant, |store| {
-            store.save_if(job, &data, data.len(), expires, || !cancelled.load(Ordering::Acquire) && allowed())
+            let checksum =
+                store.save_if(job, &data, data.len(), expires, || !cancelled.load(Ordering::Acquire) && allowed())?;
+            store.save_peaks(job, &checksum, generation, &peaks, || !cancelled.load(Ordering::Acquire));
+            Ok(())
         })
     }
 }

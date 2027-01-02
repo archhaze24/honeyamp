@@ -78,6 +78,21 @@ pub(in crate::net) struct Recording {
     pub(in crate::net) expires: u64,
 }
 
+// The grant and lookup already bind both tracks to the same account, package
+// and opaque ID. A service can still change the recording behind a catalog row.
+// The transport (ranges or a single response) doesn't matter for complete bytes.
+fn matches_recording(request: &Remote, saved: &Remote) -> bool {
+    request.offline_only()
+        || (request.extension == saved.extension
+            && request.duration_ms == saved.duration_ms
+            && request.album_id.as_ref().zip(saved.album_id.as_ref()).is_none_or(|(a, b)| a == b)
+            && request.bitrate_kbps.zip(saved.bitrate_kbps).is_none_or(|(a, b)| a == b))
+}
+
+fn cached_part(db: &Connection, grant: &Grant, track: &Remote) -> Result<Option<Part>> {
+    Ok(cache::lookup(db, grant, &track.id)?.and_then(|(saved, part)| matches_recording(track, &saved).then_some(part)))
+}
+
 impl Offline<'_> {
     /// One row per available track, including complete, unexpired ordinary cache hits.
     pub fn available(&mut self) -> Result<Vec<Remote>> {
@@ -172,7 +187,9 @@ impl Offline<'_> {
                      AND length(checksum)=32",
                         params![grant.scope, track.id, unix_now() as i64, super::MAX_BYTES as i64],
                         |r| {
-                            let valid = grant.playable_metadata(&track.id, &r.get::<_, Vec<u8>>(2)?).is_some();
+                            let valid = grant
+                                .playable_metadata(&track.id, &r.get::<_, Vec<u8>>(2)?)
+                                .is_some_and(|saved| matches_recording(track, &saved));
                             Ok(valid.then_some((r.get(0)?, r.get::<_, i64>(1)? as u64)))
                         },
                     )
@@ -184,7 +201,7 @@ impl Offline<'_> {
             if !cache.readable() {
                 return Ok(None);
             }
-            let Some((_, part)) = cache::lookup(db, grant, &track.id)? else { return Ok(None) };
+            let Some(part) = cached_part(db, grant, track)? else { return Ok(None) };
             let version = if part.block == 0 {
                 db.query_row("SELECT checksum FROM entries WHERE id=?1", [part.version], |r| r.get(0))?
             } else {
@@ -209,7 +226,10 @@ impl Offline<'_> {
                          AND length(checksum)=32",
                         params![grant.scope, track.id, unix_now() as i64, super::MAX_BYTES as i64],
                         |r| {
-                            if grant.playable_metadata(&track.id, &r.get::<_, Vec<u8>>(1)?).is_none() {
+                            if !grant
+                                .playable_metadata(&track.id, &r.get::<_, Vec<u8>>(1)?)
+                                .is_some_and(|saved| matches_recording(track, &saved))
+                            {
                                 return Ok(None);
                             }
                             let data: Vec<u8> = r.get(3)?;
@@ -226,7 +246,7 @@ impl Offline<'_> {
             if !cache.readable() {
                 return Ok(None);
             }
-            let Some((_, part)) = cache::lookup(db, grant, &track.id)? else { return Ok(None) };
+            let Some(part) = cached_part(db, grant, track)? else { return Ok(None) };
             let recording = Cached::from_part(track, part).read(db, part.expires, |_, _| {})?;
             if generation != cache.generation() || recording.expires <= unix_now() {
                 return Err(Error::Stale);
@@ -321,7 +341,7 @@ impl Offline<'_> {
         expected: usize,
         expires: u64,
         current: impl Fn() -> bool,
-    ) -> Result<()> {
+    ) -> Result<[u8; 32]> {
         if expected != data.len() || data.is_empty() || data.len() as u64 > super::MAX_BYTES {
             return Err(Error::Incomplete);
         }
@@ -331,8 +351,23 @@ impl Offline<'_> {
             if !current() {
                 return Err(Error::Stale);
             }
-            Ok(())
+            Ok(checksum)
         })
+    }
+
+    // Write only after the audio transaction commits. A miss in the metadata
+    // cache can cost another decode but must never fail a download.
+    pub(super) fn save_peaks(
+        &self,
+        job: &Download,
+        checksum: &[u8; 32],
+        generation: u64,
+        peaks: &honeyamp_audio::Peaks,
+        current: impl Fn() -> bool,
+    ) {
+        let version = self.grant.cache_key(checksum);
+        let cache = crate::net::stream::WaveformCache::new(self.metadata, generation, &version, &job.track.extension);
+        cache.save(peaks, || current() && (self.current)() && self.grant.check(self.db, self.registry).is_ok());
     }
 
     /// Atomically move verified entries out of the LRU. A miss, interrupted clear or
@@ -344,9 +379,10 @@ impl Offline<'_> {
         cached: Cached<'_>,
         expires: u64,
         current: impl Fn() -> bool,
-        verify: impl FnOnce(Vec<u8>) -> Result<Arc<[u8]>>,
+        verify: impl FnOnce(Vec<u8>) -> Result<(Arc<[u8]>, honeyamp_audio::Peaks)>,
     ) -> Result<()> {
         let mut entries = Vec::new();
+        let generation = self.metadata.generation();
         let Recording { data, expires, .. } = self.run(false, |db, grant| {
             let (Cached::Buffered { track, .. } | Cached::Ranges { track, .. }) = &cached;
             if !grant.rights.pin || !grant.rights.cache || !grant.owns(track) || track.id != job.track.id || !current()
@@ -357,7 +393,7 @@ impl Offline<'_> {
         })?;
         // Decoding may take longer than a playback worker can wait for SQLite.
         // Release the snapshot, then move exactly the entries we verified.
-        let data = verify(data)?;
+        let (data, peaks) = verify(data)?;
         let checksum = key(&[&data]);
         self.run(true, |db, grant| {
             let mut remove = db.prepare("DELETE FROM entries WHERE id=?1 AND checksum=?2")?;
@@ -371,7 +407,9 @@ impl Offline<'_> {
                 return Err(Error::Stale);
             }
             Ok(())
-        })
+        })?;
+        self.save_peaks(job, &checksum, generation, &peaks, current);
+        Ok(())
     }
 }
 

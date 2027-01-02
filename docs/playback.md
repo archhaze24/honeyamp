@@ -536,9 +536,9 @@ lets honeyamp load ahead to draw the waveform, even on pause. To limit downloads
 turn off analysis and turn on **Data Saver**. You can still seek within the loaded audio.
 If a saved position hasn't loaded when you reopen the player and resume, the track starts at zero.
 
-For music played from [Offline](browsing.md#listen-offline), honeyamp calculates the full waveform
-from the saved copy, even with stream analysis off. When you reopen the player on pause, it shows
-the cached waveform if available.
+When you [save a song for offline listening](browsing.md#listen-offline), honeyamp prepares its full
+waveform, even with stream analysis off. You also see it when you play the saved copy from the
+online album. If you reopen the player on pause, it shows the cached waveform when available.
 
 Press `,v` to toggle the spectrum on the right. Each bar responds to changes in its frequency band
 over the last few seconds, so it moves even in quiet passages. The playing track marker, search popup

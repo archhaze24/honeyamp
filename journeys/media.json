@@ -876,7 +876,7 @@
     "size": [422, 476]
   },
   "interrupt-cursor.gif": {
-    "caption": "The zz and p shortcuts bring the selected cover back into view",
+    "caption": "After scrolling past the selection, zz or the first press of p reveals the cover without starting playback",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "c6eeec6182d289ae8e04916a5f7dca1697a45aaa78c11685709c59402e69a789",
     "size": [504, 516]

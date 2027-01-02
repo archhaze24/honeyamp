@@ -34,11 +34,11 @@ fn access(allowed: bool) -> Access {
 
 impl Offline<'_> {
     fn promote(&mut self, job: &Download, cached: Cached<'_>, expires: u64, current: impl Fn() -> bool) -> Result<()> {
-        self.promote_checked(job, cached, expires, current, |bytes| Ok(bytes.into()))
+        self.promote_checked(job, cached, expires, current, |bytes| Ok((bytes.into(), Default::default())))
     }
 
     fn save(&mut self, job: &Download, data: &[u8], expected: usize, expires: u64) -> Result<()> {
-        self.save_if(job, data, expected, expires, || true)
+        self.save_if(job, data, expected, expires, || true).map(|_| ())
     }
 
     fn load(&mut self, track: &Remote) -> Result<Option<Vec<u8>>> {
@@ -92,7 +92,7 @@ impl Fixture {
     }
 
     fn open(&mut self) -> Offline<'_> {
-        self.grant.open(&mut self.db, &self.registry, &self.cache.audio, &|| true)
+        self.grant.open(&mut self.db, &self.registry, &self.cache, &|| true)
     }
 
     fn verify(
@@ -104,7 +104,7 @@ impl Fixture {
     }
 
     fn ordinary(&self, track: &Remote) -> Store {
-        self.cache.audio.for_offline(CacheRecord::new(self.grant.clone(), track).unwrap())
+        self.cache.audio.for_offline(CacheRecord::new(self.grant.clone(), track, &self.cache.metadata).unwrap())
     }
 
     fn tracks(&self, ids: &[&str]) -> Vec<Remote> {
@@ -589,7 +589,7 @@ fn a_cold_read_only_session_restores_display_fields_without_service_actions_or_l
     let mut db = Connection::open(f.root.path().join("media/audio-v1.sqlite")).unwrap();
     db.execute_batch("PRAGMA query_only=ON;").unwrap();
     let grant = Grant::resume(&db, &f.registry, "music", f.grant.digest).unwrap();
-    let mut offline = grant.open(&mut db, &f.registry, &f.cache.audio, &|| true);
+    let mut offline = grant.open(&mut db, &f.registry, &f.cache, &|| true);
     assert_eq!(offline.pins().unwrap(), std::slice::from_ref(&pin));
     let rows = offline.tracks(&pin).unwrap();
     assert_eq!(rows[0].session, Some(f.grant.session));
@@ -662,9 +662,9 @@ fn locked_copies_require_a_new_grant_for_the_same_listener_and_service() {
     );
     install(&mut f.registry, "other");
     let other = authorize(&mut f.db, &f.registry, "other", "listener-one", rights()).unwrap();
-    assert!(other.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).pins().unwrap().is_empty());
+    assert!(other.open(&mut f.db, &f.registry, &f.cache, &|| true).pins().unwrap().is_empty());
     let second = authorize(&mut f.db, &f.registry, "music", "listener-two", rights()).unwrap();
-    assert!(second.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).pins().unwrap().is_empty());
+    assert!(second.open(&mut f.db, &f.registry, &f.cache, &|| true).pins().unwrap().is_empty());
     f.registry.sign_out("music", old.digest).unwrap();
     second.logout_at(&mut f.db, false, unix_now()).unwrap();
     let no_retention = Rights { retain_on_logout: false, ..rights() };
@@ -695,7 +695,7 @@ fn a_listener_change_needs_a_new_session_and_finishes_interrupted_cleanup() {
     // The player exits before the offline cleanup can run.
     let next = authorize(&mut f.db, &f.registry, "music", "listener-two", rights()).unwrap();
     assert_eq!(pinned_bytes(&f.db).unwrap(), 0);
-    assert!(next.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).playable(&tracks).is_err());
+    assert!(next.open(&mut f.db, &f.registry, &f.cache, &|| true).playable(&tracks).is_err());
 }
 
 #[test]
@@ -750,7 +750,7 @@ fn restrictions_follow_the_recording_across_restarts_but_not_replacements() {
 
     let mut fresh = Connection::open(f.db.path().unwrap()).unwrap();
     let grant = Grant::resume(&fresh, &f.registry, "music", f.grant.digest).unwrap();
-    let pending = grant.open(&mut fresh, &f.registry, &f.cache.audio, &|| true).pending().unwrap();
+    let pending = grant.open(&mut fresh, &f.registry, &f.cache, &|| true).pending().unwrap();
     assert_eq!(pending[0].restriction, Some(Restriction::TooLarge));
     assert_eq!(pending[1].restriction, Some(Restriction::NotCacheable));
     f.open().unpin(&single).unwrap();
@@ -958,7 +958,7 @@ fn a_failed_grant_or_pin_cannot_publish_links_private_lookups_or_stale_replies()
     for id in ["https://service.test/track", "//service.test/track", "track?signature=value", "bad\ntrack"] {
         let tracks = f.tracks(&[id]);
         assert!(f.open().pin(Kind::Track, id, "Example", &tracks).is_err());
-        assert!(CacheRecord::new(f.grant.clone(), &tracks[0]).is_err());
+        assert!(CacheRecord::new(f.grant.clone(), &tracks[0], &f.cache.metadata).is_err());
     }
     let tracks = f.tracks(&["a"]);
     let ordinary = f.ordinary(&tracks[0]);
@@ -997,7 +997,7 @@ fn cached_error_pages_and_changes_during_validation_do_not_publish_a_pin() {
         || true,
         |data| {
             assert!(slot.put_audio(&entry, b"other", part, || true));
-            Ok(data.into())
+            Ok((data.into(), Default::default()))
         },
     );
     assert!(matches!(result, Err(Error::Incomplete)));

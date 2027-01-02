@@ -1,7 +1,8 @@
 //! A complete version can be found by track ID without resolving its URL.
 //! The payload remains in the ordinary LRU until the listener pins it.
 
-use super::{Connection, Grant, OptionalExtension, Remote, Result, params, unix_now};
+use super::{Connection, Grant, OptionalExtension, Remote, Result, Store, params, unix_now};
+use crate::net::stream::WaveformCache;
 
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS offline_cache (
@@ -47,15 +48,28 @@ pub(crate) struct CacheRecord {
     id: String,
     metadata: Vec<u8>,
     cover: Option<([u8; 32], [u8; 32])>,
+    waveforms: Store,
+    generation: u64,
 }
 
 impl CacheRecord {
-    pub(crate) fn new(grant: Grant, track: &Remote) -> Result<Self> {
+    pub(crate) fn new(grant: Grant, track: &Remote, waveforms: &Store) -> Result<Self> {
         if !grant.rights.cache {
             return Err(super::Error::Denied);
         }
         let metadata = grant.metadata(track)?;
-        Ok(Self { grant, id: track.id.clone(), metadata, cover: None })
+        Ok(Self {
+            grant,
+            id: track.id.clone(),
+            metadata,
+            cover: None,
+            waveforms: waveforms.clone(),
+            generation: waveforms.generation(),
+        })
+    }
+
+    pub(in crate::net) fn waveform(&self, version: &[u8; 32], extension: &str) -> WaveformCache {
+        WaveformCache::new(&self.waveforms, self.generation, &self.grant.cache_key(version), extension)
     }
 
     pub(crate) fn with_cover(mut self, cover: Option<([u8; 32], [u8; 32])>) -> Self {

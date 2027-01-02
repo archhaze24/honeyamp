@@ -17,23 +17,23 @@ fn older_libraries_gain_covers_without_downloading_saved_audio_again() {
     f.open().save(&job, b"recording", 9, rights().expires).unwrap();
     let mut db = Connection::open(f.db.path().unwrap()).unwrap();
     let grant = Grant::resume(&db, &f.registry, "music", f.grant.digest).unwrap();
-    let mut legacy = grant.open(&mut db, &f.registry, &f.cache.audio, &|| true);
+    let mut legacy = grant.open(&mut db, &f.registry, &f.cache, &|| true);
     assert_eq!(legacy.cover("a").unwrap(), None);
     assert!(legacy.cover_ids().unwrap().is_empty());
     assert!(!db.table_exists(None, "offline_covers").unwrap());
-    grant.open(&mut db, &f.registry, &f.cache.audio, &|| true).save_cover("a", b"picture", u64::MAX).unwrap();
+    grant.open(&mut db, &f.registry, &f.cache, &|| true).save_cover("a", b"picture", u64::MAX).unwrap();
     let expires = db.query_row("SELECT expires FROM offline_covers", [], |r| r.get::<_, i64>(0)).unwrap() as u64;
     assert_eq!(expires, grant.rights.expires);
 
     let mut db = Connection::open(f.db.path().unwrap()).unwrap();
     let grant = Grant::resume(&db, &f.registry, "music", f.grant.digest).unwrap();
-    let mut store = grant.open(&mut db, &f.registry, &f.cache.audio, &|| true);
+    let mut store = grant.open(&mut db, &f.registry, &f.cache, &|| true);
     assert_eq!(store.cover("a").unwrap().unwrap(), b"picture");
     assert_eq!(store.cover_ids().unwrap(), HashSet::from(["a".into()]));
     store.save_cover("a", b"replacement", expires).unwrap();
     assert_eq!(counts(&db), (1, 1));
     db.execute("UPDATE offline_images SET data=zeroblob(size)", []).unwrap();
-    let mut store = grant.open(&mut db, &f.registry, &f.cache.audio, &|| true);
+    let mut store = grant.open(&mut db, &f.registry, &f.cache, &|| true);
     assert!(store.cover_ids().unwrap().is_empty());
     store.save_cover("a", b"replacement", expires).unwrap();
     assert_eq!(store.cover("a").unwrap().unwrap(), b"replacement");
@@ -92,12 +92,12 @@ fn streamed_covers_wait_for_complete_audio_and_work_in_either_arrival_order() {
     let reference = cache.cover_reference(art).unwrap();
     let tracks = f.tracks(&["a", "b"]);
     for (n, track) in tracks.iter().enumerate() {
-        let record = CacheRecord::new(f.grant.clone(), track).unwrap().with_cover(Some(reference));
+        let record = CacheRecord::new(f.grant.clone(), track, &f.cache.metadata).unwrap().with_cover(Some(reference));
         let ordinary = f.cache.audio.for_offline(record);
         let part = Part { version: [n as u8; 32], size: 6, block: 3, expires: rights().expires };
         let entry = |start: u64| key(&[&part.version, &start.to_le_bytes()]);
         assert!(ordinary.put_audio(&entry(0), b"abc", part, || true));
-        let mut library = f.grant.open(&mut f.db, &f.registry, &f.cache.audio, &|| true);
+        let mut library = f.grant.open(&mut f.db, &f.registry, &f.cache, &|| true);
         assert!(library.cached_cover_ids(&cache).unwrap().is_empty());
         assert!(ordinary.put_audio(&entry(3), b"def", part, || true));
         if n == 0 {
@@ -200,7 +200,7 @@ fn covers_require_the_right_grant_session_and_account_even_for_the_same_track() 
     let old = f.grant.clone();
     let cache_only = Rights { pin: false, retain_on_logout: false, ..rights() };
     f.grant = authorize(&mut f.db, &f.registry, "music", "listener-one", cache_only).unwrap();
-    assert!(matches!(old.open(&mut f.db, &f.registry, &f.cache.audio, &|| true).cover("a"), Err(Error::Denied)));
+    assert!(matches!(old.open(&mut f.db, &f.registry, &f.cache, &|| true).cover("a"), Err(Error::Denied)));
     assert_eq!(f.open().cover("a").unwrap(), None);
     assert!(f.open().cover_ids().unwrap().is_empty());
     assert!(matches!(f.open().save_cover("a", b"hidden", rights().expires), Err(Error::Stale)));

@@ -215,9 +215,9 @@
       "box": [1920, 540, 452, 414],
       "title": "Show or hide the waveform",
       "trigger": "Press `,` then `w`.",
-      "state": "Enable Waveform in Settings → Appearance. Try a file and a song in Offline.",
+      "state": "Enable Waveform in Settings → Appearance. Try a file, then the same saved song from its online album and Offline.",
       "response": "Dots replace the bars. Press `,w` again to restore them. Hover to preview a time or drag to seek.",
-      "check": "Hold `w` after the comma. It switches once without seeking. Skip while loading. Check the new song through its last bars and restart on pause with the network off.",
+      "check": "Hold `w` after the comma. It switches once without seeking. Skip while loading. The new song's waveform should reach the end of the bar. Restart on pause. In Offline, try this without a connection.",
       "keys": ",w",
       "commands": [
         "toggle-waveform"
@@ -651,7 +651,7 @@
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L275",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L282",
       "see": [
         "settings",
         "service"

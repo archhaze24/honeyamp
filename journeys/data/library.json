@@ -104,7 +104,7 @@
         "grid-nested.gif",
         "grid-group-repeat.gif"
       ],
-      "motion": "Click another album in the group. Its dim outline fades in. Press j during the fade. The outline moves from the new cover to the first track. With Reduce Motion it jumps there."
+      "motion": "Click an album. The panel starts changing color as the album opens. With the keyboard, the color change waits briefly. Press k from the first row to reach the group tile, then j to return. The outline lands without a jump in size. Press j as a clicked cover lights up. Its outline moves to the first track. With Reduce Motion it jumps there."
     },
     {
       "id": "B13",
@@ -243,7 +243,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3322",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3336",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -295,7 +295,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L4192",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L4206",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",

@@ -1,6 +1,7 @@
-//! A local queue entry never falls through to the service resolver.
+//! Online entries can play a saved recording without losing their service
+//! actions. An Offline entry must never fall through to the service resolver.
 
-use super::{Access, Analysis, MediaSource, Registry, Remote, Source, StreamRequest};
+use super::{Access, Analysis, Gate, MediaSource, Registry, Remote, Source, StreamBuffer, StreamRequest};
 use crate::{
     net::{offline, stream, unix_now},
     player::Waveform,
@@ -83,9 +84,24 @@ pub(super) struct Saved {
 }
 
 impl Source {
+    fn saved_gate(&self) -> Option<&Gate> {
+        let gate = self.gate.as_ref()?;
+        if gate.server_revoked.load(Ordering::Acquire) {
+            return None;
+        }
+        // Online queues keep their network and server restrictions even if
+        // the bytes turn out to be local.
+        if !self.item.offline_only()
+            && (!gate.is_on() || gate.server.as_ref().is_some_and(|pin| pin.plugin() == self.item.provider))
+        {
+            return None;
+        }
+        Some(gate)
+    }
+
     /// Check already decoded packets without asking the database or the service.
     pub(crate) fn saved_expired(&self) -> bool {
-        self.item.offline_only() && self.saved_expired_at(unix_now())
+        self.saved_expired_at(unix_now())
     }
 
     pub(super) fn saved_expired_at(&self, now: u64) -> bool {
@@ -96,12 +112,15 @@ impl Source {
 
     /// Restore the paused entry without loading the audio or resolving a URL.
     pub(crate) fn saved_waveform(&self, entry: EntryId) -> Option<Waveform> {
-        let gate = self.gate.as_ref()?;
+        self.with_saved_peaks(|peaks| peaks.read(entry)).flatten()
+    }
+
+    /// A complete recording also needs no speculative download, even when
+    /// its waveform hasn't been built yet.
+    pub(super) fn with_saved_peaks<T>(&self, read: impl FnOnce(stream::WaveformCache) -> T) -> Option<T> {
+        let gate = self.saved_gate()?;
         let cache = gate.media_cache.as_ref()?;
         let track = &self.item;
-        if !track.offline_only() || gate.server_revoked.load(Ordering::Acquire) {
-            return None;
-        }
         let registry = Registry::open(gate.registry.as_ref()?).ok()?;
         let grant = cache.resume_offline(&registry, &track.provider, track.digest).ok()?;
         let generation = cache.audio.generation();
@@ -112,22 +131,40 @@ impl Source {
             &grant.cache_key(&version),
             &track.extension,
         );
-        let wave = peaks.read(entry)?;
+        let wave = read(peaks);
         cache.check_offline(&registry, &grant).ok()?;
-        (generation == cache.audio.generation() && !gate.server_revoked.load(Ordering::Acquire) && unix_now() < expires)
-            .then_some(wave)
+        self.saved_gate()?;
+        (generation == cache.audio.generation() && unix_now() < expires).then_some(wave)
     }
 
-    pub(super) fn open_saved(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+    pub(super) fn saved_response(&self, cancelled: &Arc<AtomicBool>) -> io::Result<Option<Arc<dyn StreamBuffer>>> {
+        match self.open_saved(cancelled.clone()) {
+            Ok(saved) => Ok(Some(saved)),
+            Err(_) if !self.item.offline_only() && !self.session_revoked() => Ok(None),
+            Err(error) => {
+                // A failed Offline retry must leave the entry paused. Cancelling
+                // an obsolete decoder must not retire an otherwise valid source.
+                if matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound)
+                    && !cancelled.load(Ordering::Acquire)
+                {
+                    self.revoked.store(true, Ordering::Release);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    fn open_saved(&self, cancelled: Arc<AtomicBool>) -> io::Result<Arc<dyn StreamBuffer>> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
-        let gate = self.gate.as_ref().ok_or_else(denied)?;
+        let gate = self.saved_gate().ok_or_else(denied)?;
         let path = gate.registry.as_ref().ok_or_else(denied)?;
         let cache = gate.media_cache.clone().ok_or_else(denied)?;
-        if cancelled.load(Ordering::Acquire) || gate.server_revoked.load(Ordering::Acquire) {
+        if cancelled.load(Ordering::Acquire) {
             return Err(denied());
         }
-        let registry = Registry::open(path).map_err(|_| denied())?;
         let track = &self.item;
+        let online = (!track.offline_only()).then(|| (gate.switch.clone(), gate.switch.0.load(Ordering::Acquire)));
+        let registry = Registry::open(path).map_err(|_| denied())?;
         let grant = cache.resume_offline(&registry, &track.provider, track.digest).map_err(|_| denied())?;
         let audio = cache
             .offline(&registry, &grant, |store| store.recording(track))
@@ -148,7 +185,11 @@ impl Source {
         let server = gate.server_revoked.clone();
         let active = permit.clone();
         let allowed: Access = Arc::new(move || {
-            if cancelled.load(Ordering::Acquire) {
+            if cancelled.load(Ordering::Acquire)
+                || online
+                    .as_ref()
+                    .is_some_and(|(switch, epoch)| !switch.is_on() || switch.0.load(Ordering::Acquire) != *epoch)
+            {
                 return false;
             }
             if unix_now() < expires
@@ -166,10 +207,38 @@ impl Source {
         }
         let data = Arc::new(audio.data);
         let mut live = self.live.lock().map_err(|_| denied())?;
-        live.reset_analysis();
+        live.reset_response();
         live.saved = Some(Saved { check: allowed.clone(), permit, expires });
         live.pending = Some(Analysis::Saved(Pending { data: Arc::downgrade(&data), allowed: allowed.clone(), peaks }));
-        Ok(Box::new(Reader::new(data, allowed)))
+        Ok(Arc::new(SavedBuffer { data, allowed }))
+    }
+}
+
+// A buffered stream keeps the same response across seeks. Reuse the checked
+// bytes for every decoder cursor without retaining a copy in the queue.
+struct SavedBuffer {
+    data: Arc<Vec<u8>>,
+    allowed: Access,
+}
+
+impl StreamBuffer for SavedBuffer {
+    fn reader(self: Arc<Self>) -> io::Result<Box<dyn MediaSource>> {
+        self.check_access()?;
+        Ok(Box::new(Reader::new(self.data.clone(), self.allowed.clone())))
+    }
+
+    fn check_access(&self) -> io::Result<()> {
+        if (self.allowed)() { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
+    }
+
+    fn decoded_to(&self, _: u64) {}
+
+    fn is_complete(&self) -> bool {
+        true
+    }
+
+    fn check_seek(&self, _: u64) -> Result<(), honeyamp_audio::DecodeError> {
+        Ok(())
     }
 }
 
@@ -195,9 +264,8 @@ impl Pending {
         if peaks.frames == 0 || !active() {
             return None;
         }
-        let wave = Waveform { entry, path: Default::default(), min: peaks.min, max: peaks.max, rms: peaks.rms };
-        self.peaks.save(&wave, || !cancel.load(Ordering::Acquire));
-        active().then_some(wave)
+        self.peaks.save(&peaks, || !cancel.load(Ordering::Acquire));
+        active().then_some(Waveform { entry, path: Default::default(), min: peaks.min, max: peaks.max, rms: peaks.rms })
     }
 }
 

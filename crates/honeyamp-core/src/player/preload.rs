@@ -18,11 +18,13 @@ use crate::queue::{EntryId, Queue, Repeat};
 pub(super) struct Job {
     item: Arc<Remote>,
     wave: Option<EntryId>,
+    cached_only: bool,
 }
 
 impl PartialEq for Job {
     fn eq(&self, other: &Self) -> bool {
         self.wave == other.wave
+            && self.cached_only == other.cached_only
             && self.item.offline_only() == other.item.offline_only()
             && same(&self.item, &other.item)
     }
@@ -58,7 +60,7 @@ pub(super) fn plan(
             continue;
         }
         let wave = if index == current && network.stream_analysis { queue.entry_id(index) } else { None };
-        jobs.push(Job { item: item.clone(), wave });
+        jobs.push(Job { item: item.clone(), wave, cached_only: false });
     }
     jobs
 }
@@ -82,22 +84,21 @@ impl Worker {
         self.jobs.clear();
     }
 
-    pub(super) fn restore_waveform(
+    pub(super) fn schedule(
         &mut self,
-        item: Arc<Remote>,
-        entry: EntryId,
+        mut jobs: Vec<Job>,
+        waveform: Option<(Arc<Remote>, EntryId)>,
         gate: Option<Gate>,
         input: &Sender<Input>,
     ) {
-        debug_assert!(item.offline_only());
-        self.submit(vec![Job { item, wave: Some(entry) }], gate, input);
-    }
-
-    pub(super) fn schedule(&mut self, jobs: Vec<Job>, gate: Option<Gate>, input: &Sender<Input>) {
-        self.submit(jobs, gate.and_then(Gate::for_preload), input);
-    }
-
-    fn submit(&mut self, jobs: Vec<Job>, gate: Option<Gate>, input: &Sender<Input>) {
+        let gate = if jobs.is_empty() { gate } else { gate.and_then(Gate::for_preload) };
+        // Normal stream analysis checks the saved waveform first. Otherwise
+        // try just the local lookup without replacing any audio preloads.
+        if let Some((item, entry)) = waveform
+            && !jobs.iter().any(|job| job.wave == Some(entry))
+        {
+            jobs.insert(0, Job { item, wave: Some(entry), cached_only: true });
+        }
         if self.jobs == jobs {
             return;
         }
@@ -128,7 +129,7 @@ fn run(rx: Receiver<Batch>, input: Sender<Input>) {
     let Ok(mut batch) = rx.recv() else { return };
     'batch: loop {
         'jobs: for job in &batch.jobs {
-            if job.item.offline_only() {
+            if job.cached_only {
                 if !batch.cancel.load(Ordering::Acquire)
                     && let Some(entry) = job.wave
                     && let Some(wave) = job.item.source(Some(batch.gate.clone())).saved_waveform(entry)

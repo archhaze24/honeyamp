@@ -35,6 +35,20 @@ impl Slot {
         self.store.indexes_audio()
     }
 
+    pub(super) fn save_peaks(
+        &self,
+        bytes: &[u8],
+        extension: &str,
+        peaks: &honeyamp_audio::Peaks,
+        active: impl Fn() -> bool,
+    ) {
+        let Some(record) = self.store.active_record() else { return };
+        // A temporary URL can serve different bytes on a later play. Match
+        // the checksum of the complete entry, including its expiry prefix.
+        let waveform = record.waveform(&key(&[bytes]), extension);
+        waveform.save(peaks, || active() && self.store.active_record().is_some());
+    }
+
     pub(super) fn can_store(&self, length: Option<u64>) -> bool {
         // A connection close alone cannot prove that the recording is complete.
         (length.is_some() || !self.store.indexes_audio()) && self.current(length.unwrap_or_default())

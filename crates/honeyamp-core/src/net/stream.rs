@@ -175,7 +175,7 @@ impl WaveformCache {
         })
     }
 
-    pub(super) fn save(&self, wave: &Waveform, active: impl Fn() -> bool) {
+    pub(super) fn save(&self, wave: &honeyamp_audio::Peaks, active: impl Fn() -> bool) {
         let bytes: Vec<_> = wave.min.iter().chain(&wave.max).chain(&wave.rms).flat_map(|v| v.to_le_bytes()).collect();
         self.store.put_if(&self.id, &bytes, || self.store.generation() == self.generation && active());
     }
@@ -586,7 +586,12 @@ impl StreamReader {
         preload: bool,
     ) -> Option<crate::player::Waveform> {
         let cache = self.cache.as_ref()?;
-        let peaks = WaveformCache::new(&cache.store, cache.generation, &cache.version, extension);
+        let peaks = if cache.store.indexes_audio() {
+            cache.store.active_record()?.waveform(&cache.version, extension)
+        } else {
+            WaveformCache::new(&cache.store, cache.generation, &cache.version, extension)
+        };
+        let store = cache.store.clone();
         let access = self.access.clone();
         access.check().ok()?;
         let wave = if let Some(wave) = peaks.read(entry) {
@@ -601,10 +606,9 @@ impl StreamReader {
             if data.frames == 0 {
                 return None;
             }
-            let wave = Waveform { entry, path: Default::default(), min: data.min, max: data.max, rms: data.rms };
             access.check().ok()?;
-            peaks.save(&wave, || access.active());
-            wave
+            peaks.save(&data, || access.active() && (!store.indexes_audio() || store.active_record().is_some()));
+            Waveform { entry, path: Default::default(), min: data.min, max: data.max, rms: data.rms }
         };
         access.check().ok()?;
         Some(wave)

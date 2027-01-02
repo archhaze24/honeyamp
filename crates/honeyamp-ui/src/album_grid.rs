@@ -3731,7 +3731,7 @@ impl AlbumGrid {
                         if event.click_count() >= 2 {
                             cx.emit(GridEvent::Play(key));
                         } else {
-                            this.apply(cx, |model, clock| model.activate_strip(index, clock, clock.now()));
+                            this.apply(cx, |model, clock| model.click_strip(index, clock, clock.now()));
                         }
                     }))
                     .child(cover)
@@ -3840,21 +3840,12 @@ impl AlbumGrid {
                 let shape = cover_ring(Bounds::default(), radius::COVER + outset, palette.text, opacity);
                 let mark = (self.cursor_target == Some(cursor::Target::Strip)).then(|| self.cursor_mark.clone());
                 children.push(
-                    canvas(
-                        move |bounds, _, _| {
-                            let shape = shape.at(bounds);
-                            if let Some(mark) = &mark {
-                                mark.set(Some(shape));
-                            }
-                            shape
-                        },
-                        |_, shape, window, _| shape.paint(window),
-                    )
-                    .absolute()
-                    .left(px(left))
-                    .top(px(top))
-                    .size(px(size))
-                    .into_any_element(),
+                    cursor::cover_outline(mark, shape, 1.0)
+                        .absolute()
+                        .left(px(left))
+                        .top(px(top))
+                        .size(px(size))
+                        .into_any_element(),
                 );
             }
         } else if in_strip && let Some(album) = group.details.albums.get(group.selected) {
@@ -3871,15 +3862,11 @@ impl AlbumGrid {
             let shown = if self.morph.is_some() { 0.0 } else { self.model.inner_shown(now) };
             let shape = cursor::Shape::ring(Bounds::default(), ring_radius, RING_WIDTH, alpha, 0.0);
             children.push(
-                div()
+                cursor::cover_outline(Some(self.cursor_mark.clone()), shape, shown)
                     .absolute()
                     .left(px(left - outset))
                     .top(px(top - outset))
                     .size(px(side + 2.0 * outset))
-                    .rounded(px(ring_radius))
-                    .border(px(RING_WIDTH))
-                    .border_color(white(alpha * shown))
-                    .child(cursor::marker(&self.cursor_mark, shape))
                     .into_any_element(),
             );
         }

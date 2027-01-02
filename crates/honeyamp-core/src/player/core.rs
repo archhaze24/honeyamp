@@ -1684,28 +1684,28 @@ impl Core {
     }
 
     fn schedule_preload(&mut self) {
-        if let Some((entry, _)) = self.deferred_start
-            && self.shown_entry() == Some(entry)
-            && let Some(item) = self.queue.current().and_then(|track| track.remote.as_ref())
-            && item.offline_only()
-            && self.stream_enabled(item)
-        {
-            self.preload.restore_waveform(item.clone(), entry, self.gate.clone(), &self.input);
-            return;
-        }
-        let network = &self.config.network;
-        if !self.preload_requested
-            || network.audio_cache_gib == 0
-            || !self.network.is_on()
-            || (!self.engine_active && self.deferred_position().is_none())
-        {
-            self.preload.cancel();
-            return;
-        }
-        let jobs = super::preload::plan(&self.queue, self.repeat, !self.engine_active, network, |item| {
-            self.stream_enabled(item)
+        let deferred = self.deferred_start.filter(|(entry, _)| Some(*entry) == self.shown_entry());
+        // A paused online album can have a local waveform even before
+        // the listener presses Play or allows speculative downloads.
+        let waveform = deferred.and_then(|(entry, _)| {
+            let item = self.queue.current()?.remote.as_ref()?;
+            self.stream_enabled(item).then(|| (item.clone(), entry))
         });
-        self.preload.schedule(jobs, self.gate.clone(), &self.input);
+
+        let network = &self.config.network;
+        let jobs = if self.preload_requested
+            && network.audio_cache_gib > 0
+            && self.network.is_on()
+            && (self.engine_active || deferred.is_some())
+            && waveform.as_ref().is_none_or(|(item, _)| !item.offline_only())
+        {
+            super::preload::plan(&self.queue, self.repeat, !self.engine_active, network, |item| {
+                self.stream_enabled(item)
+            })
+        } else {
+            Vec::new()
+        };
+        self.preload.schedule(jobs, waveform, self.gate.clone(), &self.input);
     }
 
     fn refresh_streams(&mut self, revoked: bool) {

@@ -10,7 +10,7 @@ mod tests;
 mod transfer;
 
 use super::{playback::Remote, unix_now};
-use crate::media_cache::{Store, key};
+use crate::media_cache::{MediaCache, Store, key};
 pub use audio::Download;
 pub(crate) use audio::pinned_bytes;
 pub(crate) use cache::{CacheRecord, Part};
@@ -270,10 +270,10 @@ impl Grant {
         &'a self,
         db: &'a mut Connection,
         registry: &'a Registry,
-        cache: &'a Store,
+        cache: &'a MediaCache,
         current: &'a dyn Fn() -> bool,
     ) -> Offline<'a> {
-        Offline { db, grant: self, registry, cache, current }
+        Offline { db, grant: self, registry, cache: &cache.audio, metadata: &cache.metadata, current }
     }
 
     pub(super) fn belongs_to(&self, provider: &str, digest: [u8; 32], session: u64) -> bool {
@@ -399,6 +399,7 @@ pub struct Offline<'a> {
     registry: &'a Registry,
     grant: &'a Grant,
     cache: &'a Store,
+    metadata: &'a Store,
     current: &'a dyn Fn() -> bool,
 }
 

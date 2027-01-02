@@ -2638,6 +2638,20 @@ impl Model {
         true
     }
 
+    /// A click picks a destination even if the keyboard cursor just passed
+    /// over it. Start the tint along with the card, skipping the cursor delay.
+    pub fn click_strip(&mut self, index: usize, clock: &Clock, now: Time) -> bool {
+        if !self.activate_strip(index, clock, now) {
+            return false;
+        }
+        if let Some(panel) = self.open_panel_mut()
+            && let Some(album) = panel.group().and_then(|group| group.details.albums.get(index))
+        {
+            panel.tint.follow_panel(album.colors, now, clock.tween_at(now, 0.0, 1.0, Motion::PANEL));
+        }
+        true
+    }
+
     /// Follows the link under the cursor in the line under the open album's title, or
     /// opens or folds the line on its chip.
     pub fn activate_meta(&mut self, clock: &Clock, now: Time) -> bool {
@@ -5625,6 +5639,34 @@ mod tests {
         assert_ne!(midway, model.albums[0].colors);
         model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
         assert_eq!(tint(&model, Time(3.0)), Some(CoverColors::single(Rgb::hex(0x10a040))));
+    }
+
+    #[test]
+    fn a_group_click_skips_the_keyboard_delay_and_reverses_from_the_current_tint() {
+        let (mut model, mut clock) = grid();
+        let red = CoverColors::single(Rgb::hex(0xdc3420));
+        let blue = CoverColors::single(Rgb::hex(0x3074d8));
+        let mut albums = group(1000..1002);
+        albums.albums[0].colors = red;
+        albums.albums[1].colors = blue;
+        model.open_group(AlbumKey(0), albums, &clock, Time(1.0));
+        let tint = |model: &Model, now| model.open_panel().unwrap().tint.at(now);
+        let original = tint(&model, Time(2.0));
+        model.select_in_group(0, &clock, Time(2.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(tint(&model, Time(2.04)), original);
+        assert!(model.click_strip(0, &clock, Time(2.04)));
+        model.prepare(Time(2.08), WIDTH, HEIGHT, 0.0, &clock);
+        let middle = tint(&model, Time(2.08));
+        assert_ne!(middle, original);
+        assert_ne!(middle, red);
+        assert!(model.click_strip(1, &clock, Time(2.08)));
+        assert_eq!(tint(&model, Time(2.08)), middle);
+        assert_eq!(tint(&model, Time(2.5)), blue);
+        clock.set_reduce_motion(true);
+        assert!(model.click_strip(0, &clock, Time(3.0)));
+        assert_eq!(tint(&model, Time(3.0)), red);
+        assert!(!model.click_strip(2, &clock, Time(3.0)));
     }
 
     #[test]

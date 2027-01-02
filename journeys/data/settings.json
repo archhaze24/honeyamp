@@ -876,12 +876,12 @@
       "box": [-1280, 5400, 452, 358],
       "title": "Stream analysis",
       "trigger": "Turn on Analyse full streamed tracks.",
-      "state": "Settings → Network. The audio cache has room for a streamed track.",
+      "state": "Settings → Network. The server allows caching and the audio cache has room for the track.",
       "response": "The player can download the whole current track for the waveform and spectrum, even on pause.",
-      "check": "With Data Saver on, pause a new stream. Watch the waveform fill. Turn analysis off. New streams show played peaks. Songs in Offline still get full waveforms.",
+      "check": "With Data Saver on, pause a new stream. Watch the waveform fill. Turn analysis off. New streams show dots ahead of playback. Play a saved track from its online album. Its full waveform still appears.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L37"
     },
     {
       "id": "S50",
@@ -896,7 +896,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L37",
       "see": [
         "playback",
         "window"

@@ -188,13 +188,13 @@ Motion without a recording · Tab moves
 
 `Enter`
 
-**Start** A service album or track list is open.
+**Start** Open a service album or track list. Include a saved song and one whose copy has expired.
 
 **Event** Press Enter on a track.
 
-**Response** An unavailable row never starts another song. On an artist page with shuffle off, choose the second popular track. The third plays next. Check Show All too.
+**Response** A matching saved copy plays locally. An expired copy needs a stream. An unavailable row never starts another song.
 
-**Check** While tracks load, switch sources, press Stop or play another queue entry. A late reply cannot change the active source, restart playback or interrupt the new song.
+**Check** On an artist page with shuffle off, choose the second popular track. The third plays next. Check Show All too. While tracks load, switch sources, press Stop or play another queue entry. A late reply cannot change the active source, restart playback or interrupt the new song.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1128) · [activate](commands.md#activate) · [open](commands.md#open) · [Playback and audio](playback.md) · [Route 18](routes.md#route-18)
 
@@ -1284,7 +1284,7 @@ Motion without a recording · Open the menu on a different result, close it and 
 
 **Event** Press d on a track, album or playlist. Or press gca on a song, then Shift+D or Keep offline to save the open album.
 
-**Response** The playback bar counts tracks, then covers and permitted lyrics. Shift+D again keeps the saved list. Playback and the queue stay put.
+**Response** The player saves waveforms with the audio. The bar counts tracks, then covers and permitted lyrics. Shift+D skips a completed list. Playback and the queue stay put.
 
 **Check** Click progress to stop. Choose Resume download or Shift+D. If no item appeared, use Keep offline. Save a second album while lyrics load. Audio goes first.
 
@@ -1378,7 +1378,7 @@ Motion without a recording · The playback bar counts downloaded tracks. Click t
 
 **Check** Remove a playlist during an update. It disappears when the update finishes. Clear cached music. Other saved copies still play and count toward downloads.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L543) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#listen-offline) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/offline.rs#L544) · [context-menu](commands.md#context-menu) · [Settings](settings.md) · [Route 20](routes.md#route-20)
 
 Motion without a recording · Watch the row selection after removing the album.
 

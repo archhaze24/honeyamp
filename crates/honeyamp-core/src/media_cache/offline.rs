@@ -126,7 +126,7 @@ impl MediaCache {
     ) -> Result<T> {
         let mut db = self.audio.existing_cache(WORKER_WAIT)?.ok_or(Error::Denied)?;
         grant.check(&db, registry)?;
-        action(&mut grant.open(&mut db, registry, &self.audio, &current))
+        action(&mut grant.open(&mut db, registry, self, &current))
     }
 
     /// Lock or remove this account's pins. An ordinary cache hit never survives logout.
@@ -153,6 +153,12 @@ impl Store {
 
     pub(crate) fn indexes_audio(&self) -> bool {
         self.offline.is_some()
+    }
+
+    pub(crate) fn active_record(&self) -> Option<&CacheRecord> {
+        let record = self.offline.as_deref()?;
+        let db = self.existing_cache(PLAYBACK_WAIT).ok()??;
+        record.current(&db).ok()?.then_some(record)
     }
 
     pub(crate) fn put_audio(&self, id: &[u8; 32], data: &[u8], part: Part, current: impl Fn() -> bool) -> bool {

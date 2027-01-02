@@ -170,6 +170,27 @@ pub fn marker(mark: &Mark, shape: Shape) -> Canvas<()> {
         .size_full()
 }
 
+/// Measure and paint the same outer rectangle. A marker inside a bordered
+/// element would give the moving cursor only the space inside the border.
+pub(super) fn cover_outline(mark: Option<Mark>, shape: Shape, shown: f32) -> Canvas<Shape> {
+    canvas(
+        move |bounds, _, _| {
+            let shape = shape.at(bounds);
+            if let Some(mark) = &mark {
+                mark.set(Some(shape));
+            }
+            shape
+        },
+        move |_, mut shape, window, _| {
+            if shown > 0.0 {
+                shape.border_alpha *= shown;
+                shape.glow_alpha *= shown;
+                shape.paint(window);
+            }
+        },
+    )
+}
+
 /// The stand-in on its way.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Morph {

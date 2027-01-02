@@ -74,7 +74,7 @@ If the genres do not fit, expand `+N` to see the rest.
 
 In Artists, Years or Genres, select a group and press Enter. Press Down to reach its albums.
 Left and Right move along a row. If there are more groups below, Down past the last row reaches them.
-To open an album, press Enter on it. Down then moves into its tracks. Esc closes one level at a time.
+Click an album or press Enter to open it. Down then moves into its tracks. Esc closes one level at a time.
 
 With no marks, Shift+Enter on a group replaces the queue with its albums and starts playback.
 An artist's oldest album plays first. Years and genres use release date order.
@@ -365,6 +365,11 @@ Some services only let you replay complete songs in the [music cache](configurat
 Play a song through while connected, then check **Offline**. Clearing the cache or making room
 for new songs can remove these copies. Use **Keep offline** when available to protect a song
 from cache cleanup.
+
+You can play a saved track directly from its online album or playlist.
+If the service identifies it as the same recording and the copy is still valid,
+honeyamp plays it without downloading the audio again. To listen without a connection,
+start playback in **Offline**.
 
 Before a trip, connect to the internet and open the main **Offline** list.
 If you've used **Keep offline**, press F5 or click the circular arrow beside the filter

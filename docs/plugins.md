@@ -352,18 +352,20 @@ To switch accounts, open Settings → Plugins → Installed, select the plugin, 
 **Sign in** with the other account. Both accounts share the saved queue and local playlists.
 Use stable track IDs across accounts. Signing out pauses the stream, stops pending exports
 and discards station cursors, cached likes and artwork. Files already saved stay in the library.
-Pressing Play calls `resolve` with the new session. Seekable tracks resume at the saved position.
+Pressing Play uses the new session. Seekable tracks resume at the saved position.
 
-If your plugin manages sign-in privately, honeyamp cannot detect the switch. No plugin call
-resets the player's session. Use [account sign-in](#account-sign-in) or a
-[web sign-in form](plugin-web-requests.md) for automatic resets. Otherwise stop old jobs,
-clear private entries with `storage.list` and `storage.remove`, and reject cursors from older
-sessions. A saved track ID carries no account information. Check the current listener's
-access to the track on every `resolve`.
+If your plugin switches accounts privately, honeyamp cannot detect the switch.
+Leave `honeyamp.offline` out of `provides` in that case. The player can replay a saved copy
+without calling your plugin. To support offline playback across accounts, use
+[account sign-in](#account-sign-in) or a [web sign-in form](plugin-web-requests.md).
+If you manage sign-in yourself, stop old jobs, clear private entries with `storage.list` and
+`storage.remove`, and reject cursors from older sessions. A saved track ID carries no account
+information. Check the current listener's access to the track on every `resolve`.
 
-An update that keeps access preserves both areas. Each plugin disabled by a missing
-dependency loses its own sign-in, client credentials and account cache. Restoring a
-version does not restore lost credentials or cache entries. Uninstalling clears both areas.
+[Updates that keep access](#updating-a-plugin-with-a-saved-account) preserve both areas.
+Adding `honeyamp.offline` changes `provides`, so a catalog update requires approval and a new sign-in.
+Each plugin disabled by a missing dependency loses its sign-in, client credentials and account cache.
+Restoring a version does not restore lost credentials or cache entries. Uninstalling clears both areas.
 Keep secrets out of storage, settings and logs.
 
 ## Playback notifications
@@ -1075,7 +1077,7 @@ session's favorites queue. Restored tracks and saved playlists do not get this h
 When `params.stream_details` and `params.item_actions` are also true, you can set `liked` and offer
 `unlike` without fetching the list again.
 
-The player restores duplicate rows. It calls `resolve` for the stream URL when opening the audio.
+The player restores duplicate rows. It calls `resolve` when it needs a stream URL.
 If any requested row is unavailable, playback leaves the current queue intact.
 
 ### Stream a track
@@ -1131,6 +1133,7 @@ A failed range request never switches modes automatically.
 * For a single GET, set `"buffered":true` if `params.buffered_audio` is true.
   Otherwise set `"sequential":true` to play and pause without seeking.
 * If the service forbids listener seeks, always use `"sequential":true`.
+  This also disables seeking when the listener plays the saved track in **Offline**.
 
 For example, return this from `resolve` on a player that supports buffering.
 
@@ -1150,8 +1153,9 @@ In a unit test, call your handler with a `resolve` request that omits `buffered_
 [Web Music tests](plugin-web-requests.md#run-the-web-music-example)
 cover both replies. To check a file, serve it as one slow HTTP 200 response and confirm that
 playback starts before the transfer ends.
-When the delivery mode is unknown until you [probe the URL](plugin-web-requests.md#check-whether-audio-supports-seeking),
-playback 1.0 uses individual lookups and supports sequential mode.
+If you need to [probe the URL](plugin-web-requests.md#check-whether-audio-supports-seeking)
+to choose a mode, do so before returning the track's metadata. With playback 1.0 you can
+omit `queue_metadata` and probe in `resolve` for each track.
 
 With buffering, the listener can [seek in the loaded audio](playback.md#the-seek-bar-and-the-spectrum).
 The player keeps up to 64 MiB per track in memory. A larger `Content-Length` disables seeking.
@@ -1162,10 +1166,11 @@ Test with `Cache-Control: private, max-age=300` for five minutes of reuse or
 `Cache-Control: no-store` for playback only. With storage disabled, the listener can still
 rewind the current track in memory.
 
-On replay the player calls `resolve` again. It can reuse a complete cached response for the same
-plugin build, account session, track, format and URL while access is still granted.
-A new temporary URL starts a fresh GET. Only range requests retry HTTP 403 or 410. The cache respects the server's restrictions and expires
-within 24 hours.
+On replay the player first checks for a [valid offline copy](#allow-offline-playback).
+If it needs a stream, it calls `resolve` again. It can reuse a complete cached response for the
+same plugin build, account session, track, format and URL. A new URL starts a fresh GET.
+Only range requests retry HTTP 403 or 410. Without offline access, the HTTP cache respects
+the server's restrictions and expires within 24 hours.
 
 ### Export MP3 files
 
@@ -1199,14 +1204,16 @@ whole package. Rebuilding with different bytes changes that hash even at the sam
 
 ### Allow offline playback
 
-If your service permits local storage, add these entries to its manifest.
+Plugins that stream on honeyamp 0.5.0 can keep streaming on 0.6.0 without adding offline support.
+If your service permits local storage, add these entries to its manifest to enable downloads.
 
 ```json
 {"provides":{"honeyamp.music-source":"1.3.0","honeyamp.playback":"1.2.0","honeyamp.offline":"1.0.0"}}
 ```
 
-Honeyamp 0.6.0 adds offline playback. Version 0.5.0 accepts this manifest
-and ignores `honeyamp.offline`.
+Honeyamp 0.6.0 adds offline playback. It requires music-source 1.3 or later in the 1.x series.
+You can keep playback 1.0 for sequential streams. Use playback 1.2 for buffering.
+Version 0.5.0 accepts this manifest and ignores `honeyamp.offline`.
 To support 0.5.0 in the same package, omit `subscriptions` from the manifest and
 [check the request flags](#describe-a-source-and-its-pages). That player supports
 playback 1.2, including `buffered_audio`, but does not request `components`,
@@ -1252,6 +1259,7 @@ For example, return this grant with `Ok(...)` in the Rust SDK. On the wire, wrap
   after sign-out. The player blocks playback until the same account receives a fresh grant.
   It does not encrypt these files.
 
+The grant covers the whole account. You cannot revoke a single recording through this API.
 To revoke access, send `{"account":"listener42","expires":0,"cache":false,"pin":false}`
 with the same account ID. The player blocks saved copies and shows **Unavailable offline**.
 If nobody is signed in, return the same denial. Use a reserved ID such as `signed-out` if
@@ -1277,6 +1285,7 @@ the version, prevents that build from using the old copies.
 
 Downloads use the plugin's normal metadata and stream methods. Each recording must fit in
 256 MiB. [Sequential and buffered streams](#tracks-without-byte-ranges) need `Content-Length`.
+The 64 MiB limit on seeking in a buffered stream does not apply to a saved copy.
 For byte ranges, return
 HTTP 206 and a matching `Content-Range` with the total size. The player checks the byte
 count and decodes the recording before saving it.
@@ -1311,7 +1320,13 @@ The player should call `resolve` for a new stream only for the interrupted track
 Supply a complete recording for it. For the other two, offer cacheable files below the limit
 and choose **Update offline music**. Check that the whole album plays with network access off.
 
-Offline playback skips `resolve` and the source's `honeyamp.playback-events` calls.
+Use the same track ID for the same recording across views. When a listener plays it from
+your online catalog, honeyamp can reuse a valid local copy and skip `resolve`.
+The `extension` and `duration_ms` fields must match exactly. If both entries specify
+`album_id` or `bitrate_kbps`, those values must match too.
+The source still receives [playback events](#receive-playback-events) if it supports them.
+
+Starting playback in **Offline** skips both `resolve` and the source's `honeyamp.playback-events` calls.
 Plugins that [subscribe to `player.changed`](#playback-notifications) still receive playback updates.
 
 ### Receive playback events
@@ -1591,12 +1606,14 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 
 ### Updating a plugin with a saved account
 
-**From a catalog.** If the plugin is enabled, leave the checkbox selected to keep access.
+**From a catalog.** Open **Settings → Plugins → Find plugins** and choose **Update** next to the plugin.
+If the plugin is enabled, leave **Enable the update with the permissions above and let it use my account if saved**
+checked to keep access. Plugins without an account show **Allow and enable** instead.
 The same signed catalog must supply the update. It must keep all `account` or `session` fields, the plugin API,
 `provides` and `requires` including versions, runtime and MP3 export folder unchanged.
 New permissions, event subscriptions or automatic startup triggers remove the checkbox. The only exception
-is a WebAssembly plugin with an `account` that adds only audio redirects. Review the
-new destinations and check the box yourself.
+is a WebAssembly plugin with an `account` that adds only
+[`audio_redirect` permissions](#stream-a-track). Review the new destinations and check the box yourself.
 If the box is missing or you clear it,
 the update starts disabled and loses the saved sign-in and app credentials. Enter them again after enabling it.
 

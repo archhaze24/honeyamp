@@ -619,7 +619,7 @@
       "y": 5400,
       "width": 452,
       "height": 358,
-      "text": "### Stream analysis\n\n`Enter`\n\nTurn on Analyse full streamed tracks.\n\n**Response** The player can download the whole current track for the waveform and spectrum, even on pause.\n\n[[settings#S49|S49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35)"
+      "text": "### Stream analysis\n\n`Enter`\n\nTurn on Analyse full streamed tracks.\n\n**Response** The player can download the whole current track for the waveform and spectrum, even on pause.\n\n[[settings#S49|S49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L37)"
     },
     {
       "id": "S50",
@@ -628,7 +628,7 @@
       "y": 5400,
       "width": 452,
       "height": 358,
-      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player pauses daily update checks and automatic offline downloads, including covers and lyrics. It preloads fewer tracks and lists and waits longer to search.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L35) · [[playback.canvas|Playback and audio]] · [[window.canvas|Window and focus]]"
+      "text": "### Data saver\n\n`Enter`\n\nThe user enables data saver.\n\n**Response** The player pauses daily update checks and automatic offline downloads, including covers and lyrics. It preloads fewer tracks and lists and waits longer to search.\n\n[[settings#S50|S50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L37) · [[playback.canvas|Playback and audio]] · [[window.canvas|Window and focus]]"
     },
     {
       "id": "S51",

@@ -76,7 +76,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The cursor moves from the cover through the track rows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tracks.gif) · [B10 · Start at a track](library.md#b10)
 - [A rescan clears the warning after the tags are fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [B15 · Inspect tag issues](library.md#b15) · [D06 · Tag warnings](files.md#d06)
 - [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif) · [B07 · Resize covers](library.md#b07)
-- [The zz and p shortcuts bring the selected cover back into view](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [B06 · Reveal the cursor](library.md#b06)
+- [After scrolling past the selection, zz or the first press of p reveals the cover without starting playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [B06 · Reveal the cursor](library.md#b06)
 - [Press Shift+Enter on one album, then on another to replace the queue.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/interrupt-replace.gif) · [B11 · Play an album](library.md#b11)
 - [Start two albums in quick succession. Only the last one stays in the queue.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/ae4cc9800723944032dd9091bd4f53338be37464/clips/queue-replace-fast.gif) · [B11 · Play an album](library.md#b11)
 - [The album changes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums-reduced.gif) · [B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09)
@@ -87,7 +87,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - No clip · Stop on a long album or artist name. After a pause the text scrolls. Move away mid-scroll. It returns smoothly and nearby shadows stay put. Repeat with the pointer. Reduce Motion keeps the ellipsis. · [B04 · Scroll the grid](library.md#b04)
 - No clip · Click a cover. The dim outline fades in. Press h or l to move the outline and see it brighten. Enter opens the selected cover. Reduce Motion skips the fade. · [B08 · Open an album](library.md#b08)
 - No clip · Click a cover and press j during the fade. The outline moves from its current brightness to the first track. A second j continues to the next track, skipping any disc heading. Reduce Motion moves it immediately. · [B10 · Start at a track](library.md#b10)
-- No clip · Click another album in the group. Its dim outline fades in. Press j during the fade. The outline moves from the new cover to the first track. With Reduce Motion it jumps there. · [B12 · Expand a group](library.md#b12)
+- No clip · Click an album. The panel starts changing color as the album opens. With the keyboard, the color change waits briefly. Press k from the first row to reach the group tile, then j to return. The outline lands without a jump in size. Press j as a clicked cover lights up. Its outline moves to the first track. With Reduce Motion it jumps there. · [B12 · Expand a group](library.md#b12)
 
 ## Search and commands
 
@@ -491,6 +491,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 - [The list returns and the third track reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [U17 · Open a track page](service.md#u17) · [U25 · Return to an item](service.md#u25) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
 - [Enter brings the selected track back into view after scrolling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/svc-wheel.gif) · [U14 · Scroll a list](service.md#u14)
 - No clip · Tab moves · [U04 · Swipe between tabs](service.md#u04)
+- No clip · Open an online album with track metadata. Play a seekable saved song, skip ahead, switch songs and return. Expect a full waveform without another `resolve` call or audio download. · [U11 · Play from a track](service.md#u11)
 - No clip · Click the padding while the button has focus. The outline disappears and a caret appears in the field. · [U47 · Focus a form field](service.md#u47)
 - No clip · Scroll past the field and type a letter. The field returns with the caret after the new letter. · [U48 · Edit a field](service.md#u48)
 - No clip · Press Tab twice and reverse with Shift+Tab. The same outline changes direction without fading out. Reduce Motion skips the glide. · [U49 · Move between fields](service.md#u49)
